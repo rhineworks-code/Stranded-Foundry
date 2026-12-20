@@ -31,6 +31,7 @@ const HELP := [
 	["tp <x> <y> | tp ship", "Teleportieren (Kachel-Koordinaten)"],
 	["pos", "Eigene Position anzeigen"],
 	["reveal [radius]", "Karte aufdecken (Radius in Chunks, Standard 12)"],
+	["music [next|list|stop|play <nr>]", "Musik: aktuellen Titel zeigen, weiter, Liste, stoppen, Titel wählen"],
 	["set <einstellung> <wert>", "Einstellung ändern (siehe „settings“)"],
 	["settings", "Alle Einstellungen mit aktuellem Wert"],
 	["save", "Spiel speichern"],
@@ -517,6 +518,38 @@ func _cmd_reveal(args: Array) -> void:
 	_ok("Karte im Umkreis von %d Chunks aufgedeckt." % int(r))
 
 
+func _cmd_music(args: Array) -> void:
+	var a: String = str(args[0]).to_lower() if args.size() > 0 else ""
+	match a:
+		"next", "weiter", "skip":
+			Music.play_next()
+		"stop":
+			Music.stop()
+			_ok("Musik gestoppt („music next“ startet wieder).")
+			return
+		"list", "liste":
+			for i in Music.TRACKS.size():
+				var t: Dictionary = Music.TRACKS[i]
+				_print("%s%2d  %s – %s" % ["▶" if i == Music.current else " ", i + 1, t["title"], t["artist"]])
+			return
+		"play":
+			var n := int(_num(args[1] if args.size() > 1 else null, 0))
+			if n < 1 or n > Music.TRACKS.size():
+				_err("Benutzung: music play <1–%d>" % Music.TRACKS.size())
+				return
+			Music.play_index(n - 1)
+		"":
+			pass
+		_:
+			_err("Benutzung: music [next|list|stop|play <nr>]")
+			return
+	var c: Dictionary = Music.current_info()
+	if c.is_empty() or not Music.is_playing():
+		_print("Gerade läuft keine Musik.")
+	else:
+		_print("♪ %s – %s  (%d:%02d / %d:%02d)  ·  Lautstärke %d %%" % [c["title"], c["artist"], int(c["pos"]) / 60, int(c["pos"]) % 60, int(c["len"]) / 60, int(c["len"]) % 60, int(Settings.vol_music * 100)])
+
+
 func _cmd_seed(_args: Array) -> void:
 	_print("Seed: %d" % _w().seed_value)
 
@@ -549,7 +582,7 @@ func _cmd_quit(_args: Array) -> void:
 # ---------------------------------------------------------------- Einstellungen
 func _settings_keys() -> Array:
 	return ["fullscreen", "vsync", "fps", "ui", "zoomspeed", "daynight", "intro", "edgescroll",
-		"volume", "sfx", "ambient"]
+		"volume", "sfx", "ambient", "music"]
 
 
 func _bool(s: String):
@@ -578,6 +611,7 @@ func _cmd_settings(_args: Array) -> void:
 		["volume", "%d %%" % int(Settings.vol_master * 100), "0–100"],
 		["sfx", "%d %%" % int(Settings.vol_sfx * 100), "0–100"],
 		["ambient", "%d %%" % int(Settings.vol_ambient * 100), "0–100"],
+		["music", "%d %%" % int(Settings.vol_music * 100), "0–100"],
 	]
 	for r in rows:
 		_print("[color=#ffd27a]%s[/color] = %s   [color=#9aa4b8](%s)[/color]" % r)
@@ -638,6 +672,8 @@ func _cmd_set(args: Array) -> void:
 			Settings.vol_sfx = clampf(_num(v, 80) / 100.0, 0.0, 1.0)
 		"ambient":
 			Settings.vol_ambient = clampf(_num(v, 60) / 100.0, 0.0, 1.0)
+		"music", "musik":
+			Settings.vol_music = clampf(_num(v, 45) / 100.0, 0.0, 1.0)
 		_:
 			_err("Unbekannte Einstellung „%s“ – „settings“ zeigt alle." % k)
 			return

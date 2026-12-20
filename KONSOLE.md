@@ -70,6 +70,18 @@ items kabel
 
 `god` und `speed` gelten bis zum Verlassen des Spiels und werden nicht gespeichert.
 
+## Musik
+
+| Befehl | Wirkung |
+|---|---|
+| `music` | Aktuellen Titel mit Laufzeit anzeigen |
+| `music next` | Nächster Titel |
+| `music list` | Alle 10 Titel auflisten (▶ = läuft gerade) |
+| `music play <nr>` | Bestimmten Titel spielen, z. B. `music play 3` |
+| `music stop` | Musik anhalten (`music next` startet wieder) |
+
+Die Lautstärke stellst du mit `set music 0–100` ein, oder in den Einstellungen unter „Musik“.
+
 ## Einstellungen
 
 `settings` zeigt alle Einstellungen mit ihrem aktuellen Wert. `set <einstellung> <wert>` ändert sie sofort und speichert sie dauerhaft.
@@ -87,6 +99,7 @@ items kabel
 | `volume` | 0–100 | Gesamtlautstärke in % |
 | `sfx` | 0–100 | Effekte & Maschinen in % |
 | `ambient` | 0–100 | Umgebung (Wind, Vögel) in % |
+| `music` | 0–100 | Hintergrundmusik in % (0 = aus) |
 
 Statt `an`/`aus` gehen auch `on`/`off`, `ja`/`nein` und `1`/`0`.
 

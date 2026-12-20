@@ -68,6 +68,9 @@ func apply_volumes() -> void:
 	AudioServer.set_bus_mute(0, Settings.vol_master <= 0.001)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("SFX"), linear_to_db(maxf(Settings.vol_sfx, 0.0001)))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Ambient"), linear_to_db(maxf(Settings.vol_ambient, 0.0001)))
+	var music := get_node_or_null("/root/Music")
+	if music != null:
+		music.apply_volume()
 
 
 ## Name ohne Nummer wählt zufällig eine Variante (z. B. "step_grass" -> step_grass_0..3)

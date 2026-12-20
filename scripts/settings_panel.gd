@@ -37,6 +37,7 @@ func _ready() -> void:
 	_slider(v, "Gesamtlautstärke", 0.0, 1.0, 0.05, Settings.vol_master, func(x): Settings.vol_master = x; Sfx.apply_volumes(), "%d %%", 100.0)
 	_slider(v, "Effekte & Maschinen", 0.0, 1.0, 0.05, Settings.vol_sfx, func(x): Settings.vol_sfx = x; Sfx.apply_volumes(); Sfx.play("ui_click"), "%d %%", 100.0)
 	_slider(v, "Umgebung (Wind, Vögel)", 0.0, 1.0, 0.05, Settings.vol_ambient, func(x): Settings.vol_ambient = x; Sfx.apply_volumes(), "%d %%", 100.0)
+	_slider(v, "Musik", 0.0, 1.0, 0.05, Settings.vol_music, func(x): Settings.vol_music = x; Sfx.apply_volumes(), "%d %%", 100.0)
 
 	var b := Button.new()
 	b.text = "Fertig"

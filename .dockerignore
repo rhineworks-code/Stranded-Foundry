@@ -7,3 +7,4 @@ server-data/
 Claude outputs/
 *.zip
 **/__pycache__/
+assets/music/

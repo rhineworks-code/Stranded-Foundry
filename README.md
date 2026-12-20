@@ -14,6 +14,11 @@ Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/
 
 *(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
+## Musik
+10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
+Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.
+Alle Titel sind CC0 oder CC-BY – Künstler und Quellen in [assets/music/CREDITS.txt](assets/music/CREDITS.txt).
+
 ## Automatische Builds
 Bei jedem Push auf `main` baut GitHub Actions (`.github/workflows/build.yml`) mit Godot 4.8:
 - die Windows-Version → Release **latest** (`StrandedFoundry-Windows.zip`, fester Download-Link oben)

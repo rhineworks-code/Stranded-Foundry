@@ -31,6 +31,7 @@ Gfx="*res://scripts/gfx.gd"
 Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
 Net="*res://scripts/net.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 

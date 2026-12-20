@@ -89,6 +89,7 @@ var ui_timer := 0.0
 
 
 func _ready() -> void:
+	Music.track_changed.connect(_on_track)
 	layer = 2
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1756,6 +1757,10 @@ func _build_tooltip() -> void:
 	tip_label.add_theme_font_size_override("font_size", 14)
 	tip_panel.add_child(tip_label)
 	root.add_child(tip_panel)
+
+
+func _on_track(title: String, artist: String) -> void:
+	toast("♪  %s – %s" % [title, artist], Color(0.7, 0.82, 1.0))
 
 
 func toast(t: String, col := Color.WHITE) -> void:

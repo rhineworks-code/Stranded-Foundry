@@ -1,0 +1,17 @@
+Musik – Quellen (alle frei verwendbar, siehe Lizenz je Titel)
+Lautstärke angeglichen und Ein-/Ausblendungen ergänzt; Titel 04, 07 und 08 wurden durch nahtlose
+Wiederholung mit Überblendung auf ca. 5 Minuten verlängert.
+
+01_solar_sail.ogg: "Solar Sail" von vitalezzz – CC0 – https://opengameart.org/content/solar-sail
+02_space_atmosphere.ogg: "Space Atmosphere" von Alexandr Zhelanov – CC-BY 3.0 – https://opengameart.org/content/space-atmospere
+03_biolumina.ogg: "Biolumina" von Tsorthan Grove – CC0 – https://opengameart.org/content/biolumina
+04_drifting_through_the_nebula.ogg: "Drifting Through the Nebula (Ambient)" von Hitctrl – CC-BY 3.0 – https://opengameart.org/content/drifting-through-the-nebula-ambient
+05_nebula_passage.ogg: "Nebula Passage" von vitalezzz – CC0 – https://opengameart.org/content/nebula-passage
+06_space_graveyard.ogg: "Space Graveyard" von TinyWorlds – CC0 – https://opengameart.org/content/space-graveyard-ambient-track
+07_cosmic_navigation.ogg: "Cosmic Navigation" von Synth-thetic – CC0 – https://opengameart.org/content/cosmic-navigation
+08_drifting_beyond_the_stars.ogg: "Drifting Beyond the Stars" von Hitctrl – CC-BY 3.0 – https://opengameart.org/content/drifting-beyond-the-stars-background-ambient
+09_dark_zen.ogg: "Dark Zen" von Tsorthan Grove – CC0 – https://opengameart.org/content/dark-zen
+10_space_ambient.ogg: "Space Ambient" von Ville Seppänen (Osmic) – CC-BY 3.0 – https://opengameart.org/content/space-ambient
+
+CC-BY 3.0: https://creativecommons.org/licenses/by/3.0/
+CC0: https://creativecommons.org/publicdomain/zero/1.0/

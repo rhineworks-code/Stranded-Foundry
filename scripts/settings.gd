@@ -21,6 +21,7 @@ var net_error := ""        # Meldung für das Hauptmenü nach Verbindungsabbruch
 var vol_master := 0.8
 var vol_sfx := 0.8
 var vol_ambient := 0.6
+var vol_music := 0.45
 
 # Wie das Spiel gestartet werden soll: "new" oder "load"
 var launch_mode := "new"
@@ -87,6 +88,7 @@ func load_settings() -> void:
 	mp_port = cf.get_value("multiplayer", "port", mp_port)
 	mp_favs = cf.get_value("multiplayer", "favorites", mp_favs)
 	vol_master = cf.get_value("audio", "master", vol_master)
+	vol_music = cf.get_value("audio", "music", vol_music)
 	vol_sfx = cf.get_value("audio", "sfx", vol_sfx)
 	vol_ambient = cf.get_value("audio", "ambient", vol_ambient)
 
@@ -106,6 +108,7 @@ func save_settings() -> void:
 	cf.set_value("multiplayer", "port", mp_port)
 	cf.set_value("multiplayer", "favorites", mp_favs)
 	cf.set_value("audio", "master", vol_master)
+	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "ambient", vol_ambient)
 	cf.save(PATH)
