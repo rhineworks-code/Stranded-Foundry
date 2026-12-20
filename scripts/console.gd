@@ -75,6 +75,7 @@ func _ready() -> void:
 	input.placeholder_text = "Befehl eingeben … (help für Hilfe, Tab ergänzt, ↑/↓ Verlauf)"
 	input.add_theme_font_size_override("font_size", 16)
 	input.text_submitted.connect(_submit)
+	input.text_changed.connect(_strip_caret)
 	input.gui_input.connect(_input_keys)
 	v.add_child(input)
 	_print("[color=#ffb347][b]Stranded Foundry – Konsole[/b][/color]  ·  „help“ zeigt alle Befehle  ·  ^ schließt")
@@ -82,6 +83,14 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+
+
+## „^“ und „`“ (Konsolentaste/Tottaste) nie in die Eingabe übernehmen
+func _strip_caret(t: String) -> void:
+	if t.contains("^") or t.contains("`"):
+		var col := input.caret_column
+		input.text = t.replace("^", "").replace("`", "")
+		input.caret_column = mini(col, input.text.length())
 
 
 func is_open() -> bool:
@@ -100,7 +109,9 @@ func toggle() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: InputEventKey = event
-		if k.physical_keycode == KEY_QUOTELEFT or k.keycode == KEY_ASCIICIRCUM or k.unicode == 94:
+		# Nur die Taste selbst (links neben der 1). Auf deutschen Tastaturen ist ^ eine Tottaste:
+		# Windows schickt das Zeichen „^“ beim nächsten Buchstaben noch einmal – das darf nicht schließen.
+		if k.physical_keycode == KEY_QUOTELEFT and k.unicode != 94:
 			toggle()
 			get_viewport().set_input_as_handled()
 		elif k.keycode == KEY_ESCAPE and panel.visible:
@@ -581,7 +592,8 @@ func _cmd_quit(_args: Array) -> void:
 
 # ---------------------------------------------------------------- Einstellungen
 func _settings_keys() -> Array:
-	return ["fullscreen", "vsync", "fps", "ui", "zoomspeed", "daynight", "intro", "edgescroll",
+	return ["fullscreen", "window", "resolution", "vsync", "fpslimit", "fps", "ui", "quality", "renderer", "renderscale",
+		"shadows", "aa", "vegetation", "viewdist", "ssao", "glow", "clouds", "zoomspeed", "daynight", "intro", "edgescroll",
 		"volume", "sfx", "ambient", "music"]
 
 
@@ -599,9 +611,22 @@ func _cmd_settings(_args: Array) -> void:
 	for u in Settings.UI_SIZES:
 		if is_equal_approx(u[1], Settings.ui_scale):
 			ui_name = u[0]
+	var onoff := func(b): return "an" if b else "aus"
 	var rows := [
-		["fullscreen", "an" if Settings.fullscreen else "aus", "an|aus"],
-		["vsync", "an" if Settings.vsync else "aus", "an|aus"],
+		["window", Settings.WINDOW_MODES[Settings.window_mode], "fenster|vollbild|exklusiv"],
+		["resolution", Settings.resolution, "z. B. 1920x1080 (Fenstergröße)"],
+		["vsync", onoff.call(Settings.vsync), "an|aus"],
+		["fpslimit", "unbegrenzt" if Settings.max_fps == 0 else str(Settings.max_fps), "0 = unbegrenzt, z. B. 60"],
+		["quality", Settings.QUALITY_NAMES[Settings.quality] if Settings.quality >= 0 else "Benutzerdefiniert", "niedrig|mittel|hoch|ultra"],
+		["renderer", "OpenGL" if Settings.renderer == "gl_compatibility" else "Vulkan", "vulkan|opengl (Neustart)"],
+		["renderscale", "%d %%" % int(Settings.render_scale * 100), "50–100"],
+		["shadows", Settings.SHADOW_NAMES[Settings.shadows], "0–3 (aus|niedrig|mittel|hoch)"],
+		["aa", Settings.AA_NAMES[Settings.aa], "0–3 (aus|fxaa|msaa2|msaa4)"],
+		["vegetation", Settings.VEG_NAMES[Settings.vegetation], "0–3 (aus|wenig|normal|dicht)"],
+		["viewdist", "%d %%" % int(Settings.view_dist * 100), "50–150"],
+		["ssao", onoff.call(Settings.ssao), "an|aus"],
+		["glow", onoff.call(Settings.glow), "an|aus"],
+		["clouds", onoff.call(Settings.clouds), "an|aus"],
 		["fps", "an" if Settings.show_fps else "aus", "an|aus"],
 		["ui", "%s (%.2f)" % [ui_name, Settings.ui_scale], "klein|mittel|gross|sehrgross oder Zahl 0.5–2"],
 		["zoomspeed", "%.1f" % Settings.zoom_speed, "0.5–2"],
@@ -629,7 +654,56 @@ func _cmd_set(args: Array) -> void:
 			if b == null:
 				_err("Wert: an|aus")
 				return
-			Settings.fullscreen = b
+			Settings.window_mode = 1 if b else 0
+		"window", "fenster":
+			var wm := {"fenster": 0, "window": 0, "windowed": 0, "vollbild": 1, "fullscreen": 1, "randlos": 1, "exklusiv": 2, "exclusive": 2}
+			if not wm.has(v):
+				_err("Wert: fenster|vollbild|exklusiv")
+				return
+			Settings.window_mode = wm[v]
+		"resolution", "aufloesung", "auflösung":
+			if Settings.res_size(v) == Vector2i(1600, 900) and v != "1600x900":
+				_err("Wert z. B. 1920x1080")
+				return
+			Settings.resolution = v
+		"fpslimit", "maxfps":
+			Settings.max_fps = clampi(int(_num(v, 0)), 0, 1000)
+		"quality", "qualitaet", "qualität", "preset":
+			var qn := {"niedrig": 0, "low": 0, "mittel": 1, "medium": 1, "hoch": 2, "high": 2, "ultra": 3}
+			if not qn.has(v):
+				_err("Wert: niedrig|mittel|hoch|ultra")
+				return
+			Settings.set_quality(qn[v])
+		"renderer":
+			if not v in ["vulkan", "opengl"]:
+				_err("Wert: vulkan|opengl")
+				return
+			Settings.set_renderer("gl_compatibility" if v == "opengl" else "forward_plus")
+			_print("Der Renderer wechselt beim nächsten Start.")
+		"renderscale":
+			Settings.render_scale = clampf(_num(v, 100) / 100.0, 0.5, 1.0)
+			Settings.quality = -1
+		"shadows", "schatten":
+			var sn := {"aus": 0, "off": 0, "niedrig": 1, "low": 1, "mittel": 2, "medium": 2, "hoch": 3, "high": 3}
+			Settings.shadows = sn[v] if sn.has(v) else clampi(int(_num(v, 2)), 0, 3)
+			Settings.quality = -1
+		"aa":
+			var an := {"aus": 0, "off": 0, "fxaa": 1, "msaa2": 2, "msaa4": 3}
+			Settings.aa = an[v] if an.has(v) else clampi(int(_num(v, 1)), 0, 3)
+			Settings.quality = -1
+		"vegetation", "gras":
+			var vn := {"aus": 0, "off": 0, "wenig": 1, "low": 1, "normal": 2, "dicht": 3, "high": 3}
+			Settings.vegetation = vn[v] if vn.has(v) else clampi(int(_num(v, 2)), 0, 3)
+			Settings.quality = -1
+		"viewdist", "sichtweite":
+			Settings.view_dist = clampf(_num(v, 100) / 100.0, 0.5, 1.5)
+			Settings.quality = -1
+		"ssao", "glow", "clouds":
+			if b == null:
+				_err("Wert: an|aus")
+				return
+			Settings.set(k, b)
+			Settings.quality = -1
 		"vsync":
 			if b == null:
 				_err("Wert: an|aus")

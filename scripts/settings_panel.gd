@@ -1,43 +1,52 @@
 extends PanelContainer
-## Einstellungsfenster (Hauptmenü und Pausenmenü).
+## Einstellungsfenster (Hauptmenü und Pausenmenü) mit Reitern: Anzeige · Grafik · Spiel · Ton.
 
 signal closed
 
-var _fps: CheckBox
+const TABS := ["Anzeige", "Grafik", "Spiel", "Ton"]
+static var last_tab := 0
+
+var _tab_btns: Array = []
+var _page: VBoxContainer
+var _tab := 0
+var _preset_btns: Array = []
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.custom_minimum_size = Vector2(440, 0)
+	v.custom_minimum_size = Vector2(580, 0)
 	add_child(v)
 	var t := Label.new()
 	t.text = "Einstellungen"
 	t.theme_type_variation = "Title"
 	t.add_theme_font_size_override("font_size", 22)
 	v.add_child(t)
+	# Reiter
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	v.add_child(tabs)
+	var grp := ButtonGroup.new()
+	for i in TABS.size():
+		var b := Button.new()
+		b.text = TABS[i]
+		b.toggle_mode = true
+		b.button_group = grp
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(110, 36)
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(_show_tab.bind(i))
+		tabs.add_child(b)
+		_tab_btns.append(b)
 	var sep := ColorRect.new()
 	sep.color = Color(0.05, 0.05, 0.05)
 	sep.custom_minimum_size = Vector2(0, 2)
 	v.add_child(sep)
-
-	_section(v, "Grafik")
-	_check(v, "Vollbild", Settings.fullscreen, func(on): Settings.fullscreen = on; Settings.apply())
-	_check(v, "VSync", Settings.vsync, func(on): Settings.vsync = on; Settings.apply())
-	_fps = _check(v, "FPS anzeigen", Settings.show_fps, func(on): Settings.show_fps = on)
-	_ui_size_row(v)
-
-	_section(v, "Spiel")
-	_check(v, "Intro bei neuem Spiel zeigen", Settings.show_intro, func(on): Settings.show_intro = on)
-	_check(v, "Tag-/Nacht-Wechsel", Settings.day_night, func(on): Settings.day_night = on)
-	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)
-
-	_section(v, "Ton")
-	_slider(v, "Gesamtlautstärke", 0.0, 1.0, 0.05, Settings.vol_master, func(x): Settings.vol_master = x; Sfx.apply_volumes(), "%d %%", 100.0)
-	_slider(v, "Effekte & Maschinen", 0.0, 1.0, 0.05, Settings.vol_sfx, func(x): Settings.vol_sfx = x; Sfx.apply_volumes(); Sfx.play("ui_click"), "%d %%", 100.0)
-	_slider(v, "Umgebung (Wind, Vögel)", 0.0, 1.0, 0.05, Settings.vol_ambient, func(x): Settings.vol_ambient = x; Sfx.apply_volumes(), "%d %%", 100.0)
-	_slider(v, "Musik", 0.0, 1.0, 0.05, Settings.vol_music, func(x): Settings.vol_music = x; Sfx.apply_volumes(), "%d %%", 100.0)
+	_page = VBoxContainer.new()
+	_page.add_theme_constant_override("separation", 9)
+	_page.custom_minimum_size = Vector2(0, 430)
+	v.add_child(_page)
 
 	var b := Button.new()
 	b.text = "Fertig"
@@ -48,8 +57,175 @@ func _ready() -> void:
 		visible = false
 		closed.emit())
 	v.add_child(b)
+	_show_tab(last_tab)
 
 
+func _show_tab(i: int) -> void:
+	_tab = i
+	last_tab = i
+	_tab_btns[i].button_pressed = true
+	for c in _page.get_children():
+		c.queue_free()
+	match i:
+		0: _build_display()
+		1: _build_graphics()
+		2: _build_game()
+		3: _build_sound()
+
+
+func _rebuild() -> void:
+	call_deferred("_show_tab", _tab)
+
+
+# ---------------------------------------------------------------- Anzeige
+func _build_display() -> void:
+	var v := _page
+	_option(v, "Fenstermodus", Settings.WINDOW_MODES, Settings.window_mode, func(i):
+		Settings.window_mode = i
+		Settings.apply_display()
+		_rebuild())
+	var res_list: Array = Settings.RESOLUTIONS.duplicate()
+	if not Settings.resolution in res_list:
+		res_list.append(Settings.resolution)
+	var ro := _option(v, "Fenstergröße", res_list, res_list.find(Settings.resolution), func(i):
+		Settings.resolution = res_list[i]
+		Settings.apply_display())
+	ro.disabled = Settings.window_mode != 0
+	if Settings.window_mode != 0:
+		_hint(v, "Im Vollbild wird die Bildschirmauflösung genutzt – die Bildschärfe stellst du unter Grafik → Render-Auflösung ein.")
+	_check(v, "VSync (Bild ohne Zerreißen, begrenzt auf die Bildschirmfrequenz)", Settings.vsync, func(on):
+		Settings.vsync = on
+		Settings.apply_display())
+	var fps_names := []
+	for f in Settings.FPS_LIMITS:
+		fps_names.append("Unbegrenzt" if f == 0 else "%d FPS" % f)
+	_option(v, "FPS-Grenze", fps_names, maxi(0, Settings.FPS_LIMITS.find(Settings.max_fps)), func(i):
+		Settings.max_fps = Settings.FPS_LIMITS[i]
+		Settings.apply_display())
+	_check(v, "FPS anzeigen", Settings.show_fps, func(on): Settings.show_fps = on)
+	_ui_size_row(v)
+
+
+# ---------------------------------------------------------------- Grafik
+func _build_graphics() -> void:
+	var v := _page
+	# Voreinstellungen
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = "Qualität"
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	var grp := ButtonGroup.new()
+	grp.allow_unpress = true
+	_preset_btns = []
+	for i in Settings.QUALITY_NAMES.size():
+		var b := Button.new()
+		b.text = Settings.QUALITY_NAMES[i]
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = i == Settings.quality
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(78, 0)
+		b.pressed.connect(func():
+			Settings.set_quality(i)
+			_rebuild())
+		h.add_child(b)
+		_preset_btns.append(b)
+	v.add_child(h)
+	# Renderer
+	var cur_compat := Settings.is_compat()
+	var want_compat := Settings.renderer == "gl_compatibility"
+	_option(v, "Renderer", ["Vulkan – beste Qualität", "OpenGL – für ältere PCs"], 1 if want_compat else 0, func(i):
+		var r := "gl_compatibility" if i == 1 else "forward_plus"
+		Settings.set_renderer(r)
+		_rebuild())
+	if want_compat != cur_compat:
+		var hb := HBoxContainer.new()
+		var hl := Label.new()
+		hl.text = "Der Renderer wechselt nach einem Neustart."
+		hl.add_theme_color_override("font_color", Color(1.0, 0.8, 0.4))
+		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(hl)
+		var rb := Button.new()
+		rb.text = "Jetzt neu starten"
+		rb.focus_mode = Control.FOCUS_NONE
+		rb.disabled = not OS.has_feature("template")
+		rb.pressed.connect(func(): Settings.restart_game())
+		hb.add_child(rb)
+		v.add_child(hb)
+	_slider(v, "Render-Auflösung", 0.5, 1.0, 0.05, Settings.render_scale, func(x):
+		Settings.render_scale = x
+		_custom(), "%d %%", 100.0)
+	_option(v, "Schatten", Settings.SHADOW_NAMES, Settings.shadows, func(i):
+		Settings.shadows = i
+		_custom())
+	_option(v, "Kantenglättung", Settings.AA_NAMES, Settings.aa, func(i):
+		Settings.aa = i
+		_custom())
+	_option(v, "Gras & Pflanzen", Settings.VEG_NAMES, Settings.vegetation, func(i):
+		Settings.vegetation = i
+		_custom())
+	_slider(v, "Sichtweite (Bäume, Steine)", 0.5, 1.5, 0.05, Settings.view_dist, func(x):
+		Settings.view_dist = x
+		_custom(), "%d %%", 100.0)
+	var c := _check(v, "Umgebungsverdeckung (SSAO)", Settings.ssao, func(on):
+		Settings.ssao = on
+		_custom())
+	if cur_compat:
+		c.disabled = true
+		c.tooltip_text = "Mit OpenGL nicht verfügbar"
+	_check(v, "Leuchteffekte (Glow)", Settings.glow, func(on):
+		Settings.glow = on
+		_custom())
+	_check(v, "Wolkenschatten", Settings.clouds, func(on):
+		Settings.clouds = on
+		_custom())
+	_hint(v, "Grafikkarte: %s · %s" % [RenderingServer.get_video_adapter_name(), "OpenGL" if cur_compat else "Vulkan"])
+
+
+## Einzelne Grafikoption geändert → „Benutzerdefiniert“
+func _custom() -> void:
+	Settings.apply_graphics()
+	Settings.quality = -1
+	for b in _preset_btns:
+		if is_instance_valid(b):
+			b.set_pressed_no_signal(false)
+
+
+# ---------------------------------------------------------------- Spiel / Ton
+func _build_game() -> void:
+	var v := _page
+	_check(v, "Intro bei neuem Spiel zeigen", Settings.show_intro, func(on): Settings.show_intro = on)
+	_check(v, "Tag-/Nacht-Wechsel", Settings.day_night, func(on): Settings.day_night = on)
+	_check(v, "Kamera am Bildschirmrand verschieben", Settings.edge_scroll, func(on): Settings.edge_scroll = on)
+	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)
+	_hint(v, "Spielkonsole: Taste ^ (links neben der 1) – alle Befehle in KONSOLE.md")
+
+
+func _build_sound() -> void:
+	var v := _page
+	_slider(v, "Gesamtlautstärke", 0.0, 1.0, 0.05, Settings.vol_master, func(x): Settings.vol_master = x; Sfx.apply_volumes(), "%d %%", 100.0)
+	_slider(v, "Musik", 0.0, 1.0, 0.05, Settings.vol_music, func(x): Settings.vol_music = x; Sfx.apply_volumes(), "%d %%", 100.0)
+	_slider(v, "Effekte & Maschinen", 0.0, 1.0, 0.05, Settings.vol_sfx, func(x): Settings.vol_sfx = x; Sfx.apply_volumes(); Sfx.play("ui_click"), "%d %%", 100.0)
+	_slider(v, "Umgebung (Wind, Vögel)", 0.0, 1.0, 0.05, Settings.vol_ambient, func(x): Settings.vol_ambient = x; Sfx.apply_volumes(), "%d %%", 100.0)
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var c: Dictionary = Music.current_info()
+	l.text = ("♪ " + c["title"] + " – " + c["artist"]) if not c.is_empty() else "♪ –"
+	l.clip_text = true
+	h.add_child(l)
+	var nb := Button.new()
+	nb.text = "Nächster Titel"
+	nb.focus_mode = Control.FOCUS_NONE
+	nb.pressed.connect(func():
+		Music.play_next()
+		_rebuild())
+	h.add_child(nb)
+	_page.add_child(h)
+
+
+# ---------------------------------------------------------------- Bausteine
 ## Oberflächengröße: Klein / Mittel / Groß / Sehr groß
 func _ui_size_row(v: VBoxContainer) -> void:
 	var h := HBoxContainer.new()
@@ -78,12 +254,31 @@ func _ui_size_row(v: VBoxContainer) -> void:
 	v.add_child(h)
 
 
-func _section(v: VBoxContainer, text: String) -> void:
+func _hint(v: VBoxContainer, text: String) -> void:
 	var l := Label.new()
-	l.text = text.to_upper()
-	l.theme_type_variation = "Title"
-	l.add_theme_font_size_override("font_size", 14)
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color(0.65, 0.7, 0.78))
 	v.add_child(l)
+
+
+func _option(v: VBoxContainer, text: String, items: Array, sel: int, cb: Callable) -> OptionButton:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(str(it))
+	o.selected = clampi(sel, 0, items.size() - 1)
+	o.custom_minimum_size = Vector2(260, 32)
+	o.focus_mode = Control.FOCUS_NONE
+	o.item_selected.connect(cb)
+	h.add_child(o)
+	v.add_child(h)
+	return o
 
 
 func _check(v: VBoxContainer, text: String, val: bool, cb: Callable) -> CheckBox:
@@ -107,7 +302,7 @@ func _slider(v: VBoxContainer, text: String, mn: float, mx: float, step: float, 
 	s.max_value = mx
 	s.step = step
 	s.value = val
-	s.custom_minimum_size = Vector2(160, 20)
+	s.custom_minimum_size = Vector2(200, 20)
 	s.focus_mode = Control.FOCUS_NONE
 	h.add_child(s)
 	var vl := Label.new()

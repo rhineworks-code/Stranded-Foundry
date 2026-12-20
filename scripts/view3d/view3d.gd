@@ -105,6 +105,7 @@ func setup(p_main) -> void:
 	cam.far = 600.0
 	add_child(cam)
 	cam.make_current()
+	Settings.graphics_changed.connect(apply_graphics)
 	# Gelände
 	terrain = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -189,6 +190,7 @@ func fx_hurt() -> void:
 
 
 func on_new_world() -> void:
+	apply_graphics()
 	if hv != null:
 		hv.clear_all()
 	terrain_mat.set_shader_parameter("map_tex", world.map_tex)
@@ -264,7 +266,8 @@ func _mm(mesh: Mesh, n: int) -> MultiMesh:
 func _mmi(mm: MultiMesh, vis: float, shadows: bool) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.visibility_range_end = vis
+	mi.set_meta("vis", vis)
+	mi.visibility_range_end = vis * Settings.view_dist
 	if not shadows:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -370,7 +373,7 @@ func _build_cchunk(c: Vector2i) -> void:
 				shore = 1.0
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0
 			var open_g := (1.0 - g.y) * (1.0 - g.z) * (1.0 - g.w) * (1.0 - shore)
-			var ng := 0 if ore else int(open_g * 4.0 + _h(x, y, 200))
+			var ng := 0 if ore or _veg == 0.0 else int(open_g * 4.0 * _veg + _h(x, y, 200))
 			for k in ng:
 				var px := x + _h(x, y, 210 + k)
 				var pz := y + _h(x, y, 220 + k)
@@ -381,7 +384,7 @@ func _build_cchunk(c: Vector2i) -> void:
 				col = Color(col.r * cv, col.g * cv, col.b * cv)
 				var fl := g.x < 0.4 and _h(x, y, 270 + k) < 0.05
 				lists[1 if fl else 0].append([Transform3D(basis, Vector3(px, 0, pz)), col])
-			var np := int(g.w * 5.0 + g.y * 1.3 + g.z * 0.7 + shore * 0.8 + (2.5 if ore else 0.0) + _h(x, y, 300))
+			var np := int((g.w * 5.0 + g.y * 1.3 + g.z * 0.7 + shore * 0.8 + (2.5 if ore else 0.0)) * minf(1.0, _veg + 0.35) + _h(x, y, 300))
 			for k in np:
 				var px := x + _h(x, y, 310 + k)
 				var pz := y + _h(x, y, 320 + k)
@@ -405,6 +408,54 @@ func _build_cchunk(c: Vector2i) -> void:
 			mm.set_instance_color(i, list[i][1])
 		nodes.append(_mmi(mm, 70.0 if li < 2 else 90.0, li == 3))
 	cchunks[c] = nodes
+
+
+# ======================================================================
+# Grafikoptionen (Settings → Grafik)
+# ======================================================================
+const VEG_FACTOR := [0.0, 0.4, 1.0, 1.6]
+var _veg := 1.0
+var _view_dist := 1.0
+
+
+func apply_graphics() -> void:
+	if sun == null:
+		return
+	# Schatten
+	var sh: int = Settings.shadows
+	sun.shadow_enabled = sh > 0
+	match sh:
+		1:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			sun.directional_shadow_max_distance = 55.0
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+		2:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_max_distance = 90.0
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+		3:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_max_distance = 130.0
+			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	# Effekte
+	env.ssao_enabled = Settings.ssao
+	env.glow_enabled = Settings.glow
+	if clouds != null:
+		clouds.visible = Settings.clouds
+	# Gras & Sichtweite (Bodenbewuchs wird bei Bedarf neu aufgebaut)
+	var vf: float = VEG_FACTOR[clampi(Settings.vegetation, 0, 3)]
+	if not is_equal_approx(vf, _veg):
+		_veg = vf
+		for c in cchunks.keys():
+			_free_cchunk(c)
+	if not is_equal_approx(Settings.view_dist, _view_dist):
+		_view_dist = Settings.view_dist
+		for n in get_children():
+			if n is MultiMeshInstance3D and n.has_meta("vis"):
+				n.visibility_range_end = float(n.get_meta("vis")) * _view_dist
 
 
 func _free_cchunk(c: Vector2i) -> void:

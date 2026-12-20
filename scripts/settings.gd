@@ -4,7 +4,37 @@ extends Node
 const PATH := "user://settings.cfg"
 const SAVE_PATH := "user://strandedfoundry_save.json"
 
-var fullscreen := false
+var fullscreen := false          # veraltet, wird zu window_mode übernommen
+
+# ---- Grafik ----
+signal graphics_changed
+const WINDOW_MODES := ["Fenster", "Vollbild (randlos)", "Vollbild (exklusiv)"]
+const RESOLUTIONS := ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1080", "2560x1440", "3440x1440", "3840x2160"]
+const FPS_LIMITS := [0, 30, 60, 90, 120, 144, 165, 240]
+const QUALITY_NAMES := ["Niedrig", "Mittel", "Hoch", "Ultra"]
+const SHADOW_NAMES := ["Aus", "Niedrig", "Mittel", "Hoch"]
+const AA_NAMES := ["Aus", "FXAA", "MSAA 2×", "MSAA 4×"]
+const VEG_NAMES := ["Aus", "Wenig", "Normal", "Dicht"]
+## Voreinstellungen: render_scale, shadows, aa, vegetation, ssao, glow, clouds, view_dist
+const PRESETS := [
+	{"render_scale": 0.67, "shadows": 0, "aa": 0, "vegetation": 1, "ssao": false, "glow": false, "clouds": false, "view_dist": 0.7},
+	{"render_scale": 0.85, "shadows": 1, "aa": 1, "vegetation": 2, "ssao": false, "glow": true, "clouds": true, "view_dist": 0.85},
+	{"render_scale": 1.0, "shadows": 2, "aa": 1, "vegetation": 2, "ssao": true, "glow": true, "clouds": true, "view_dist": 1.0},
+	{"render_scale": 1.0, "shadows": 3, "aa": 3, "vegetation": 3, "ssao": true, "glow": true, "clouds": true, "view_dist": 1.25},
+]
+var window_mode := 0             # Index in WINDOW_MODES
+var resolution := "1600x900"     # Fenstergröße im Fenstermodus
+var max_fps := 0                 # 0 = unbegrenzt
+var quality := -2                # Index in QUALITY_NAMES, -1 = benutzerdefiniert, -2 = noch nicht erkannt
+var render_scale := 1.0          # 3D-Auflösung (0.5–1.0)
+var shadows := 2
+var aa := 1
+var vegetation := 2
+var ssao := true
+var glow := true
+var clouds := true
+var view_dist := 1.0             # Sichtweite für Bäume, Steine, Gras
+var renderer := "forward_plus"   # forward_plus (Vulkan) oder gl_compatibility (OpenGL, für ältere PCs)
 var vsync := true
 var ui_scale := 1.0
 var show_intro := true
@@ -46,6 +76,7 @@ func apply_ui() -> void:
 func _ready() -> void:
 	_migrate_old_data()
 	load_settings()
+	_auto_quality()
 	apply()
 
 
@@ -72,9 +103,23 @@ func _migrate_old_data() -> void:
 
 func load_settings() -> void:
 	var cf := ConfigFile.new()
+	renderer = _current_renderer()
 	if cf.load(PATH) != OK:
 		return
 	fullscreen = cf.get_value("video", "fullscreen", fullscreen)
+	window_mode = cf.get_value("video", "window_mode", 1 if fullscreen else 0)
+	resolution = cf.get_value("video", "resolution", resolution)
+	max_fps = cf.get_value("video", "max_fps", max_fps)
+	quality = cf.get_value("graphics", "quality", quality)
+	render_scale = cf.get_value("graphics", "render_scale", render_scale)
+	shadows = cf.get_value("graphics", "shadows", shadows)
+	aa = cf.get_value("graphics", "aa", aa)
+	vegetation = cf.get_value("graphics", "vegetation", vegetation)
+	ssao = cf.get_value("graphics", "ssao", ssao)
+	glow = cf.get_value("graphics", "glow", glow)
+	clouds = cf.get_value("graphics", "clouds", clouds)
+	view_dist = cf.get_value("graphics", "view_dist", view_dist)
+	renderer = cf.get_value("graphics", "renderer", _current_renderer())
 	vsync = cf.get_value("video", "vsync", vsync)
 	ui_scale = cf.get_value("video", "ui_scale", ui_scale)
 	show_fps = cf.get_value("video", "show_fps", show_fps)
@@ -95,7 +140,20 @@ func load_settings() -> void:
 
 func save_settings() -> void:
 	var cf := ConfigFile.new()
-	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("video", "fullscreen", window_mode > 0)
+	cf.set_value("video", "window_mode", window_mode)
+	cf.set_value("video", "resolution", resolution)
+	cf.set_value("video", "max_fps", max_fps)
+	cf.set_value("graphics", "quality", quality)
+	cf.set_value("graphics", "render_scale", render_scale)
+	cf.set_value("graphics", "shadows", shadows)
+	cf.set_value("graphics", "aa", aa)
+	cf.set_value("graphics", "vegetation", vegetation)
+	cf.set_value("graphics", "ssao", ssao)
+	cf.set_value("graphics", "glow", glow)
+	cf.set_value("graphics", "clouds", clouds)
+	cf.set_value("graphics", "view_dist", view_dist)
+	cf.set_value("graphics", "renderer", renderer)
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "ui_scale", ui_scale)
 	cf.set_value("video", "show_fps", show_fps)
@@ -118,8 +176,126 @@ func apply() -> void:
 	apply_ui()
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	apply_display()
+	apply_graphics()
+
+
+# ======================================================================
+# Anzeige & Grafik
+# ======================================================================
+func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+## Fenstermodus, Auflösung, VSync, FPS-Grenze
+func apply_display() -> void:
+	if _headless():
+		return
+	fullscreen = window_mode > 0
+	var wm: int = [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN,
+		DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][clampi(window_mode, 0, 2)]
+	if DisplayServer.window_get_mode() != wm:
+		DisplayServer.window_set_mode(wm)
+	if window_mode == 0:
+		var sz := res_size(resolution)
+		var scr := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		sz = Vector2i(mini(sz.x, scr.size.x), mini(sz.y, scr.size.y))
+		if DisplayServer.window_get_size() != sz:
+			DisplayServer.window_set_size(sz)
+			DisplayServer.window_set_position(scr.position + (scr.size - sz) / 2)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = max_fps
+
+
+static func res_size(r: String) -> Vector2i:
+	var p := r.split("x")
+	if p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int():
+		return Vector2i(int(p[0]), int(p[1]))
+	return Vector2i(1600, 900)
+
+
+func _current_renderer() -> String:
+	return "gl_compatibility" if is_compat() else "forward_plus"
+
+
+func is_compat() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+## Bildqualität des Hauptfensters (Render-Auflösung, Kantenglättung); die 3D-Ansicht
+## reagiert über das Signal graphics_changed (Schatten, Gras, Effekte, Wolken).
+func apply_graphics() -> void:
+	if _headless() or get_tree() == null:
+		return
+	var vp := get_tree().root
+	vp.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+	if render_scale < 0.99 and not is_compat():
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.fsr_sharpness = 0.3
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 and not is_compat() else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(aa, 0, 3)]
+	graphics_changed.emit()
+
+
+## Voreinstellung übernehmen (Niedrig … Ultra)
+func set_quality(q: int) -> void:
+	quality = clampi(q, 0, PRESETS.size() - 1)
+	var p: Dictionary = PRESETS[quality]
+	render_scale = p["render_scale"]
+	shadows = p["shadows"]
+	aa = p["aa"]
+	vegetation = p["vegetation"]
+	ssao = p["ssao"]
+	glow = p["glow"]
+	clouds = p["clouds"]
+	view_dist = p["view_dist"]
+	apply_graphics()
+
+
+## Beim allerersten Start: Grafikkarte erkennen und passende Stufe wählen
+func _auto_quality() -> void:
+	if quality != -2 or _headless():
+		return
+	var t := RenderingServer.get_video_adapter_type()
+	var name := RenderingServer.get_video_adapter_name().to_lower()
+	var q := 2
+	if t == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU or t == RenderingDevice.DEVICE_TYPE_CPU \
+			or t == RenderingDevice.DEVICE_TYPE_VIRTUAL_GPU or name.contains("llvmpipe") or name.contains("basic render"):
+		q = 0
+	elif t != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU and (name.contains("intel") and not name.contains("arc")):
+		q = 0     # Typ unbekannt (z. B. OpenGL): Intel-Grafik ohne „Arc“ gilt als Onboard
+	if is_compat():
+		q = mini(q, 1)
+	print("Grafik erkannt: %s (%d) -> %s" % [RenderingServer.get_video_adapter_name(), t, QUALITY_NAMES[q]])
+	set_quality(q)
+	save_settings()
+
+
+## Renderer wechseln (wirkt nach Neustart): schreibt override.cfg neben die .exe
+func set_renderer(r: String) -> bool:
+	renderer = r
+	save_settings()
+	if not OS.has_feature("template"):
+		return false     # im Editor: Projekteinstellung verwenden
+	var path := OS.get_executable_path().get_base_dir().path_join("override.cfg")
+	if r == "forward_plus":
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+		return true
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string("[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\nrenderer/rendering_method.mobile=\"gl_compatibility\"\n")
+	f.close()
+	return true
+
+
+func restart_game() -> void:
+	save_settings()
+	OS.set_restart_on_exit(true)
+	get_tree().quit()
 
 
 func has_save() -> bool:

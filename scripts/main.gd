@@ -1210,13 +1210,17 @@ func _overlay() -> void:
 				if world.view_rect.intersects(r):
 					view.ov_rect(r, Color(0.3, 0.65, 1.0, 0.14), 0.02)
 	var hb = world.building_at(hover_tile)
-	if selected == "" and hb != null and not outro:
+	# Maus über einem Fenster/Bedienelement: keine Markierung und kein Bau-Geist in der Welt
+	var over_ui := get_viewport().gui_get_hovered_control() != null
+	if over_ui:
+		pass
+	elif selected == "" and hb != null and not outro:
 		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
 	elif selected == "" and not outro and (world.deco_at(hover_tile) != world.NO_DECO or world.resource_type(hover_tile) != 0):
 		view.ov_frame(Rect2(Vector2(hover_tile * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
 		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
-	if selected != "":
+	if selected != "" and not over_ui:
 		_ghost(hb)
 	view.overlay_end()
 	# Abbau-Fortschritt als Balken über dem Ziel

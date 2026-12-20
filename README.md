@@ -14,6 +14,12 @@ Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/
 
 *(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
+## Grafik & Leistung
+Einstellungen → **Grafik**: Voreinstellungen Niedrig / Mittel / Hoch / Ultra (beim ersten Start automatisch nach Grafikkarte gewählt),
+Render-Auflösung (50–100 %, mit FSR-Hochskalierung), Schatten, Kantenglättung, Gras & Pflanzen, Sichtweite, SSAO, Glow, Wolken
+und der Renderer: **Vulkan** (beste Qualität) oder **OpenGL** (für ältere PCs/Onboard-Grafik, wirkt nach Neustart über `override.cfg` neben der .exe).
+Einstellungen → **Anzeige**: Fenster / Vollbild (randlos) / Vollbild (exklusiv), Fenstergröße, VSync, FPS-Grenze, Oberflächengröße.
+
 ## Musik
 10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
 Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.

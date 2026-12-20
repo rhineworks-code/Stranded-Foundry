@@ -88,18 +88,31 @@ Die Lautstärke stellst du mit `set music 0–100` ein, oder in den Einstellunge
 
 | Einstellung | Werte | Bedeutung |
 |---|---|---|
-| `fullscreen` | `an` / `aus` | Vollbild |
+| `window` | `fenster`, `vollbild`, `exklusiv` | Fenstermodus |
+| `fullscreen` | `an` / `aus` | Kurzform für Vollbild/Fenster |
+| `resolution` | z. B. `1920x1080` | Fenstergröße im Fenstermodus |
 | `vsync` | `an` / `aus` | VSync |
+| `fpslimit` | `0` (unbegrenzt), `30`, `60`, `144` … | FPS-Grenze |
 | `fps` | `an` / `aus` | FPS-Anzeige |
-| `ui` | `klein`, `mittel`, `gross`, `sehrgross` oder eine Zahl 0.5–2 | Größe der Oberfläche |
+| `ui` | `klein`, `mittel`, `gross`, `sehrgross` oder Zahl 0.5–2 | Größe der Oberfläche |
+| `quality` | `niedrig`, `mittel`, `hoch`, `ultra` | Grafik-Voreinstellung (setzt alle Werte darunter) |
+| `renderer` | `vulkan` / `opengl` | Renderer, OpenGL für ältere PCs (wirkt nach Neustart) |
+| `renderscale` | 50–100 | 3D-Render-Auflösung in % (weniger = schneller) |
+| `shadows` | `aus`, `niedrig`, `mittel`, `hoch` (oder 0–3) | Schattenqualität |
+| `aa` | `aus`, `fxaa`, `msaa2`, `msaa4` (oder 0–3) | Kantenglättung |
+| `vegetation` | `aus`, `wenig`, `normal`, `dicht` (oder 0–3) | Gras & Pflanzen |
+| `viewdist` | 50–150 | Sichtweite für Bäume, Steine, Gras in % |
+| `ssao` | `an` / `aus` | Umgebungsverdeckung (nur Vulkan) |
+| `glow` | `an` / `aus` | Leuchteffekte |
+| `clouds` | `an` / `aus` | Wolkenschatten |
 | `zoomspeed` | 0.5–2 | Zoom-Geschwindigkeit |
 | `daynight` | `an` / `aus` | Tag-/Nacht-Wechsel |
 | `intro` | `an` / `aus` | Intro bei neuem Spiel |
 | `edgescroll` | `an` / `aus` | Kamera am Bildschirmrand verschieben |
 | `volume` | 0–100 | Gesamtlautstärke in % |
+| `music` | 0–100 | Hintergrundmusik in % (0 = aus) |
 | `sfx` | 0–100 | Effekte & Maschinen in % |
 | `ambient` | 0–100 | Umgebung (Wind, Vögel) in % |
-| `music` | 0–100 | Hintergrundmusik in % (0 = aus) |
 
 Statt `an`/`aus` gehen auch `on`/`off`, `ja`/`nein` und `1`/`0`.
 
@@ -109,6 +122,9 @@ set ui gross
 set fps an
 set volume 40
 set fullscreen aus
+set quality niedrig
+set renderscale 75
+set renderer opengl
 ```
 
 ## Sonstiges

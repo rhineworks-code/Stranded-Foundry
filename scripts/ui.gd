@@ -1915,6 +1915,10 @@ func _refresh_inventory(force: bool) -> void:
 
 func _update_tip() -> void:
 	var w = main.world
+	# Maus über einem Fenster: keine Infos zu dem, was dahinter in der Welt liegt
+	if root.get_viewport().gui_get_hovered_control() != null:
+		tip_panel.visible = false
+		return
 	var t: Vector2i = main.hover_tile
 	var txt := ""
 	var b = w.building_at(t)
