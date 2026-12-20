@@ -56,6 +56,8 @@ Schneller forschen: mehr Labore · Forschungstempo 1–3 · Tempo-Module im Labo
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 ## Steuerung (Auszug)
+**^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
+
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
 Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen ·
 K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden

@@ -185,7 +185,12 @@ func set_mine_bar(on: bool, pos: Vector2, v: float, text := "", icon_item := "")
 	mine_box.position = c
 
 
+var console = null
+
+
 func blocks_input() -> bool:
+	if console != null and console.is_open():
+		return true
 	return story_panel.visible or victory_panel.visible or settings_panel.visible or chat_open() or task_input_active()
 
 

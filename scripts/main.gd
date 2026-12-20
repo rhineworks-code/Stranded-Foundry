@@ -55,6 +55,9 @@ var outro := false
 var outro_t := 0.0
 var ship = null
 var ship_warned := false
+var console = null              # Spielkonsole (^)
+var cheat_god := false
+var cheat_speed := 1.0
 var ok_reach_cache := true
 
 
@@ -74,6 +77,10 @@ func _ready() -> void:
 	ui = UIScript.new()
 	ui.main = self
 	add_child(ui)
+	console = preload("res://scripts/console.gd").new()
+	console.main = self
+	add_child(console)
+	ui.console = console
 	world.goal_reached.connect(func(t): ui.toast("Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
 	world.message.connect(func(t): ui.toast(t, Color(1, 0.9, 0.6)))
 	Net.failed.connect(_on_net_failed)
@@ -206,7 +213,7 @@ var _shot_cd := 0.0
 
 
 func hurt(dmg: float) -> void:
-	if outro:
+	if outro or cheat_god:
 		return
 	_hurt_t = 0.0
 	if shield_hp > 0.0:
@@ -422,7 +429,7 @@ func reach_bonus() -> float:
 
 
 func speed_mult() -> float:
-	var m := 1.0
+	var m := cheat_speed
 	if has_module("exoskeleton"):
 		m *= 1.35
 	if my_role == "explorer":
@@ -825,6 +832,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and console != null and console.is_open():
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if paused or outro:
 			return
