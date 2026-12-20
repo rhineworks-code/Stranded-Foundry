@@ -1,19 +1,21 @@
-# FactoryGame
+# Stranded Foundry
 
-Ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.3+** (GDScript).
+Ein Fabrik-Abenteuer auf einem fremden Planeten – ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.3+** (GDScript).
 Alle Grafiken liegen in `assets/` und werden vom Python-Skript `tools/generate_assets.py` erzeugt.
 
 ## Spielen (Windows)
-**[⬇ FactoryGame-Windows.zip herunterladen](https://github.com/rhineworks-code/factorygame/releases/download/latest/FactoryGame-Windows.zip)**
-– entpacken, `FactoryGame.exe` starten. Keine Installation nötig.
-Alle Versionen: [Releases](https://github.com/rhineworks-code/factorygame/releases)
+**[⬇ StrandedFoundry-Windows.zip herunterladen](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Windows.zip)**
+– entpacken, `StrandedFoundry.exe` starten. Keine Installation nötig.
+Alle Versionen: [Releases](https://github.com/rhineworks-code/stranded-foundry/releases)
 
-Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/factorygame-server:latest`.
+Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/stranded-foundry-server:latest`.
+
+*(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
 ## Automatische Builds
 Bei jedem Push auf `main` baut GitHub Actions (`.github/workflows/build.yml`) mit Godot 4.8:
-- die Windows-Version → Release **latest** (`FactoryGame-Windows.zip`, fester Download-Link oben)
-- das Server-Image → `ghcr.io/rhineworks-code/factorygame-server:latest`
+- die Windows-Version → Release **latest** (`StrandedFoundry-Windows.zip`, fester Download-Link oben)
+- das Server-Image → `ghcr.io/rhineworks-code/stranded-foundry-server:latest`
 
 Feste Versionen: Tag setzen (`git tag v0.5 && git push --tags`) → eigenes Release `v0.5` und Image `:v0.5`.
 Die Versionsnummer steht im Hauptmenü unten links.
@@ -103,4 +105,4 @@ scripts/gfx.gd         – lädt alle Grafiken
 scripts/buildings/*.gd – ein Skript pro Gebäudetyp
 ```
 
-Spielstand: `%APPDATA%\Godot\app_userdata\FactoryGame\factorygame_save.json`
+Spielstand: `%APPDATA%\Godot\app_userdata\Stranded Foundry\strandedfoundry_save.json`

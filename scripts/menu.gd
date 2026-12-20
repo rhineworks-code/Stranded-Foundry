@@ -32,7 +32,7 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 6)
 	add_child(left)
 	title = Label.new()
-	title.text = "GESTRANDET"
+	title.text = "STRANDED FOUNDRY"
 	title.theme_type_variation = "Title"
 	title.add_theme_font_size_override("font_size", 72)
 	title.add_theme_color_override("font_color", Color(1.0, 0.72, 0.3))
@@ -51,6 +51,8 @@ func _ready() -> void:
 
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
+	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	buttons.custom_minimum_size = Vector2(540, 0)
 	left.add_child(buttons)
 	if Settings.has_save():
 		_button("Fortsetzen", func(): Settings.continue_game())
@@ -66,7 +68,7 @@ func _ready() -> void:
 
 	var ver := Label.new()
 	var build := str(ProjectSettings.get_setting("application/config/version", ""))
-	ver.text = "FactoryGame " + (build if build != "" else "(Entwicklerversion)") + " · Godot " + Engine.get_version_info()["string"]
+	ver.text = "Stranded Foundry " + (build if build != "" else "(Entwicklerversion)") + " · Godot " + Engine.get_version_info()["string"]
 	ver.theme_type_variation = "Small"
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.position = Vector2(16, -30)
@@ -461,7 +463,7 @@ func _probe_done(p: Dictionary, d: Dictionary) -> void:
 	p["tcp"] = null
 	var dot: Label = p["dot"]
 	var lb: Label = p["label"]
-	if d.get("game", "") != "factorygame":
+	if not str(d.get("game", "")) in ["strandedfoundry", "factorygame"]:
 		dot.add_theme_color_override("font_color", Color(0.85, 0.3, 0.25))
 		lb.text = "Offline oder nicht erreichbar"
 		return

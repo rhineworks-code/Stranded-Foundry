@@ -1,4 +1,4 @@
-# Dedizierter FactoryGame-Server (Godot headless)
+# Dedizierter Stranded-Foundry-Server (Godot headless)
 #   docker compose up -d --build
 # Die Godot-Version muss zu der passen, mit der das Spiel gebaut wurde.
 FROM debian:bookworm-slim
@@ -23,7 +23,7 @@ RUN godot --headless --path /game --import >/dev/null 2>&1 || true
 ENV FG_PORT=24600 \
     FG_PASSWORD="" \
     FG_MAX_PLAYERS=4 \
-    FG_SERVER_NAME="FactoryGame-Server" \
+    FG_SERVER_NAME="Stranded-Foundry-Server" \
     FG_AUTOSAVE_MIN=5 \
     FG_BACKUPS=10 \
     FG_HTTP_PORT=8080 \

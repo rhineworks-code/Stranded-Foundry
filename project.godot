@@ -14,8 +14,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="FactoryGame"
-config/description="Ein Fabrikbau-Spiel nach dem Vorbild von Factorio"
+config/name="Stranded Foundry"
+config/description="Stranded Foundry – ein Fabrik-Abenteuer auf einem fremden Planeten"
 run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.8")
 

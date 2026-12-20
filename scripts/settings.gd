@@ -2,7 +2,7 @@ extends Node
 ## Einstellungen (werden in user://settings.cfg gespeichert) und Szenenwechsel-Zustand.
 
 const PATH := "user://settings.cfg"
-const SAVE_PATH := "user://factorygame_save.json"
+const SAVE_PATH := "user://strandedfoundry_save.json"
 
 var fullscreen := false
 var vsync := true
@@ -34,8 +34,30 @@ func ui_factor() -> float:
 
 
 func _ready() -> void:
+	_migrate_old_data()
 	load_settings()
 	apply()
+
+
+## Das Spiel hieß früher „FactoryGame“: Godot legte Spielstand und Einstellungen in
+## …/app_userdata/FactoryGame ab. Beim ersten Start unter neuem Namen einmalig übernehmen.
+func _migrate_old_data() -> void:
+	var new_dir := OS.get_user_data_dir()
+	var old_dir := new_dir.get_base_dir().path_join("FactoryGame")
+	if old_dir == new_dir or not DirAccess.dir_exists_absolute(old_dir):
+		return
+	var pairs := [["settings.cfg", "settings.cfg"], ["factorygame_save.json", "strandedfoundry_save.json"]]
+	for pr in pairs:
+		var src: String = old_dir.path_join(pr[0])
+		var dst: String = new_dir.path_join(pr[1])
+		if FileAccess.file_exists(src) and not FileAccess.file_exists(dst):
+			DirAccess.make_dir_recursive_absolute(new_dir)
+			DirAccess.copy_absolute(src, dst)
+			print("Übernommen: ", src, " -> ", dst)
+	# Spielstand aus dem gleichen Ordner (falls schon unter neuem Namen, aber alte Datei)
+	var old_save := new_dir.path_join("factorygame_save.json")
+	if FileAccess.file_exists(old_save) and not FileAccess.file_exists(new_dir.path_join("strandedfoundry_save.json")):
+		DirAccess.copy_absolute(old_save, new_dir.path_join("strandedfoundry_save.json"))
 
 
 func load_settings() -> void:

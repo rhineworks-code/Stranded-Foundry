@@ -1,18 +1,18 @@
 services:
-  factorygame:
+  stranded-foundry:
     # Fertiges Image von GitHub (wird bei jeder Änderung am Spiel automatisch gebaut).
     # Update:  docker compose pull && docker compose up -d
-    image: ghcr.io/rhineworks-code/factorygame-server:latest
+    image: ghcr.io/rhineworks-code/stranded-foundry-server:latest
     # Stattdessen selbst aus dem Projektordner bauen: die image-Zeile auskommentieren und
     # build: { context: ., args: { GODOT_VERSION: "4.8-stable" } }  eintragen, dann  docker compose up -d --build
-    container_name: factorygame-server
+    container_name: stranded-foundry-server
     restart: unless-stopped
     ports:
       - "24600:24600/udp"   # Spiel (ENet)
       - "24600:24600/tcp"   # Status für die Serverliste im Spiel
       - "8080:8080/tcp"     # Statusseite http://<server>:8080/  (JSON: /api)
     environment:
-      FG_SERVER_NAME: "Homelab FactoryGame"
+      FG_SERVER_NAME: "Homelab Stranded Foundry"
       FG_PASSWORD: ""           # leer = ohne Passwort
       FG_MAX_PLAYERS: "4"
       FG_AUTOSAVE_MIN: "5"      # Minuten zwischen automatischen Speicherungen

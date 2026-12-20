@@ -39,7 +39,7 @@ func _ready() -> void:
 	backups = int(_env("FG_BACKUPS", "10"))
 	http_port = int(_env("FG_HTTP_PORT", "8080"))
 	Net.max_players = int(_env("FG_MAX_PLAYERS", "4"))
-	Net.server_name = _env("FG_SERVER_NAME", "FactoryGame-Server")
+	Net.server_name = _env("FG_SERVER_NAME", "Stranded-Foundry-Server")
 	world = WorldScript.new()
 	add_child(world)
 	world.goal_reached.connect(func(t): Net.broadcast_chat("", "Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
@@ -53,7 +53,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	Net.attach(self, world)
-	print("FactoryGame-Server '%s' läuft auf UDP-Port %d (max. %d Spieler, Passwort: %s)" % [
+	print("Stranded-Foundry-Server '%s' läuft auf UDP-Port %d (max. %d Spieler, Passwort: %s)" % [
 		Net.server_name, port, Net.max_players, "ja" if Net.password != "" else "nein"])
 	print("Spielversion: %s" % str(ProjectSettings.get_setting("application/config/version", "Entwicklerversion")))
 	if http_port > 0:
@@ -261,7 +261,7 @@ h1{color:#ffb84d;margin:0 0 4px;font-size:28px}.sub{color:#8f96a3;margin-bottom:
 .bar{height:8px;background:#2c323d;border-radius:4px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%%;background:#ffb84d}
 ul{list-style:none;padding:0;margin:0}li{padding:8px 0;border-bottom:1px solid #2c323d}li span{color:#8f96a3;font-size:13px;margin-left:6px}
 .none{color:#8f96a3}</style></head><body><main>
-<h1>%s</h1><div class="sub">FactoryGame-Server · Laufzeit %dh %02dm · Spielzeit %s Uhr</div>
+<h1>%s</h1><div class="sub">Stranded-Foundry-Server · Laufzeit %dh %02dm · Spielzeit %s Uhr</div>
 <div class="grid">
 <div class="card"><div class="k">Spieler online</div><div class="v">%d / %d</div></div>
 <div class="card"><div class="k">AURORA repariert</div><div class="v">%d %%</div><div class="bar"><i style="width:%d%%"></i></div></div>

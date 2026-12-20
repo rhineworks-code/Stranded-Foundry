@@ -24,7 +24,7 @@ var player_name := "Astronaut"
 var password := ""
 var port := DEFAULT_PORT
 var max_players := 4
-var server_name := "FactoryGame"
+var server_name := "Stranded Foundry"
 var want_host := false            # Menü: nach dem Laden der Welt als Host starten
 
 var game          # main.gd bzw. server.gd
@@ -115,7 +115,7 @@ func status_info() -> Dictionary:
 	var names := []
 	for id in players:
 		names.append(players[id]["name"])
-	var d := {"game": "factorygame", "version": VERSION, "name": server_name if mode == DEDICATED else player_name + "s Spiel",
+	var d := {"game": "strandedfoundry", "version": VERSION, "name": server_name if mode == DEDICATED else player_name + "s Spiel",
 		"players": names, "max": max_players + (0 if mode == DEDICATED else 1), "password": password != "",
 		"build": str(ProjectSettings.get_setting("application/config/version", ""))}
 	if world != null:

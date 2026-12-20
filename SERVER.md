@@ -1,4 +1,4 @@
-# FactoryGame – Mehrspieler & dedizierter Server
+# Stranded Foundry – Mehrspieler & dedizierter Server
 
 ## Im Spiel
 Hauptmenü → **Mehrspieler**
@@ -13,7 +13,7 @@ Bis zu 4 Spieler.
 ## Dedizierter Server (Docker)
 Es reicht die Datei `docker-compose.yml` (kein Projektordner nötig) – das Image kommt fertig von GitHub:
 ```bash
-mkdir factorygame-server && cd factorygame-server
+mkdir stranded-foundry-server && cd stranded-foundry-server
 # docker-compose.yml hier ablegen, dann:
 docker compose up -d
 docker compose logs -f    # Chat, Beitritte, Speicherungen
@@ -36,13 +36,13 @@ Selbst bauen statt herunterladen: im Projektordner in `docker-compose.yml` die `
 - Spielstand: `./server-data/world.json`, ältere Stände in `./server-data/backups/`
 - Gespeichert wird alle `FG_AUTOSAVE_MIN` Minuten und sobald der letzte Spieler geht.
 - Neue Welt: Container stoppen, `server-data/world.json` wegschieben, starten.
-- Einen Einzelspieler-Stand auf den Server bringen: die Datei `factorygame_save.json`
+- Einen Einzelspieler-Stand auf den Server bringen: die Datei `strandedfoundry_save.json`
   (Godot-Benutzerordner) als `server-data/world.json` ablegen.
 
 ### Einstellungen (Umgebungsvariablen)
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| FG_SERVER_NAME | FactoryGame-Server | Name auf der Statusseite |
+| FG_SERVER_NAME | Stranded-Foundry-Server | Name auf der Statusseite |
 | FG_PASSWORD | (leer) | Passwort zum Beitreten |
 | FG_MAX_PLAYERS | 4 | gleichzeitige Spieler |
 | FG_PORT | 24600 | UDP-Port des Spiels |
@@ -57,7 +57,7 @@ Selbst bauen statt herunterladen: im Projektordner in `docker-compose.yml` die `
 
 ### Hinweise
 - `GODOT_VERSION` in `docker-compose.yml` muss zur Editor-Version passen (aktuell 4.8-stable).
-- Server und Spiel sollten denselben Stand haben: Spieler laden die aktuelle `FactoryGame-Windows.zip`, der Server macht `docker compose pull && docker compose up -d`.
+- Server und Spiel sollten denselben Stand haben: Spieler laden die aktuelle `StrandedFoundry-Windows.zip`, der Server macht `docker compose pull && docker compose up -d`.
 - Von außen erreichbar machen: UDP 24600 im Router/MikroTik weiterleiten (NPM hilft hier nicht, da UDP). Damit die Serverliste im Menü „Online“ und die Spieler anzeigt, zusätzlich TCP 24600 weiterleiten.
 - Im Menü unter Mehrspieler kannst du Server mit „☆ Adresse merken“ speichern; die Liste zeigt Online-Status, Spielerzahl, Namen und Spielmodus.
 - Ohne Docker: `godot --headless --path <Projektordner> res://server.tscn`

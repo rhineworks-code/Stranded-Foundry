@@ -1,6 +1,6 @@
 # Baut bei jedem Push auf main:
-#   1. das Spiel für Windows (FactoryGame-Windows.zip) -> Release "latest"
-#   2. das Server-Image -> ghcr.io/<owner>/factorygame-server:latest
+#   1. das Spiel für Windows (StrandedFoundry-Windows.zip) -> Release "latest"
+#   2. das Server-Image -> ghcr.io/<owner>/stranded-foundry-server:latest
 # Bei einem Tag v* (z. B. v0.5) zusätzlich ein eigenes Release mit dieser Versionsnummer.
 name: Build
 
@@ -21,7 +21,7 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.8-stable"
-  GAME_ZIP: FactoryGame-Windows.zip
+  GAME_ZIP: StrandedFoundry-Windows.zip
 
 jobs:
   version:
@@ -73,29 +73,29 @@ jobs:
           set -e
           ~/godot/godot --headless --path . --import || true
           mkdir -p builds/windows
-          ~/godot/godot --headless --path . --export-release "Windows Desktop" "$PWD/builds/windows/FactoryGame.exe"
-          test -s builds/windows/FactoryGame.exe
+          ~/godot/godot --headless --path . --export-release "Windows Desktop" "$PWD/builds/windows/StrandedFoundry.exe"
+          test -s builds/windows/StrandedFoundry.exe
 
       - name: ZIP packen
         run: |
           cd builds/windows
           cat > LIESMICH.txt <<'EOF'
-          FactoryGame – GESTRANDET
+          Stranded Foundry
           Version: ${{ needs.version.outputs.label }}
 
-          Starten: FactoryGame.exe doppelklicken (keine Installation nötig).
+          Starten: StrandedFoundry.exe doppelklicken (keine Installation nötig).
           Windows-SmartScreen meldet evtl. "Unbekannter Herausgeber" -> "Weitere Informationen" -> "Trotzdem ausführen".
 
           Mehrspieler: Hauptmenü -> Mehrspieler -> Server-Adresse eintragen -> Beitreten.
           Mit "Adresse merken" landet der Server in deiner Liste mit Online-Status.
-          Spielstände und Einstellungen liegen in %APPDATA%\Godot\app_userdata\FactoryGame
+          Spielstände und Einstellungen liegen in %APPDATA%\Godot\app_userdata\Stranded Foundry
           EOF
           sed -i 's/^          //' LIESMICH.txt
-          zip -9 "../../$GAME_ZIP" FactoryGame.exe LIESMICH.txt
+          zip -9 "../../$GAME_ZIP" StrandedFoundry.exe LIESMICH.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FactoryGame-Windows
+          name: StrandedFoundry-Windows
           path: ${{ env.GAME_ZIP }}
 
       - name: Release "latest" aktualisieren
@@ -107,7 +107,7 @@ jobs:
           git tag -f latest && git push -f origin latest
           NOTES="Automatischer Build von main – ${{ needs.version.outputs.label }}
 
-          Download: **$GAME_ZIP** entpacken und FactoryGame.exe starten.
+          Download: **$GAME_ZIP** entpacken und StrandedFoundry.exe starten.
           Fester Link: https://github.com/${{ github.repository }}/releases/download/latest/$GAME_ZIP"
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest "$GAME_ZIP" --clobber
@@ -120,7 +120,7 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" --title "FactoryGame $GITHUB_REF_NAME" --generate-notes --latest=false
+        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" --title "Stranded Foundry $GITHUB_REF_NAME" --generate-notes --latest=false
 
   server:
     needs: version
@@ -142,7 +142,7 @@ jobs:
       - name: Image-Namen
         id: img
         run: |
-          I="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/factorygame-server"
+          I="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/stranded-foundry-server"
           T="$I:${GITHUB_SHA::7}"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then T="$T,$I:$GITHUB_REF_NAME"; else T="$T,$I:latest"; fi
           echo "tags=$T" >> "$GITHUB_OUTPUT"
