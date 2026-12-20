@@ -13,7 +13,7 @@ RUN apt-get update \
  && rm -rf /tmp/godot /tmp/godot.zip \
  && apt-get purge -y wget unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
-RUN useradd -m -u 1000 factory && mkdir -p /data && chown factory:factory /data
+RUN useradd -m -u 1000 factory && mkdir -p /data /game && chown factory:factory /data /game
 WORKDIR /game
 COPY --chown=factory:factory . /game
 USER factory
