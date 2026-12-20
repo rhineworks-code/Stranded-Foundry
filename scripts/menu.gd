@@ -9,7 +9,7 @@ var space
 var ship_x := -0.3
 var buttons: VBoxContainer
 var settings_panel
-var title: Label
+var title: TextureRect
 var t := 0.0
 var ship_layer: Control
 
@@ -28,31 +28,25 @@ func _ready() -> void:
 	add_child(ship_layer)
 
 	var left := VBoxContainer.new()
-	left.position = Vector2(110, 150)
+	left.position = Vector2(80, 36)
 	left.add_theme_constant_override("separation", 6)
 	add_child(left)
-	title = Label.new()
-	title.text = "STRANDED FOUNDRY"
-	title.theme_type_variation = "Title"
-	title.add_theme_font_size_override("font_size", 72)
-	title.add_theme_color_override("font_color", Color(1.0, 0.72, 0.3))
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	title.add_theme_constant_override("shadow_offset_x", 3)
-	title.add_theme_constant_override("shadow_offset_y", 4)
+	# Logo (assets/branding/logo.png) statt Text-Titel
+	title = TextureRect.new()
+	title.texture = load("res://assets/branding/logo.png")
+	title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title.custom_minimum_size = Vector2(440, 450)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(title)
-	var sub := Label.new()
-	sub.text = "Ein Fabrik-Abenteuer auf einem fremden Planeten"
-	sub.add_theme_font_size_override("font_size", 20)
-	sub.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95))
-	left.add_child(sub)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 50)
+	gap.custom_minimum_size = Vector2(0, 14)
 	left.add_child(gap)
 
 	buttons = VBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	buttons.custom_minimum_size = Vector2(540, 0)
+	buttons.custom_minimum_size = Vector2(440, 0)
 	left.add_child(buttons)
 	if Settings.has_save():
 		_button("Fortsetzen", func(): Settings.continue_game())
@@ -535,7 +529,7 @@ func _mp_host(from_save: bool) -> void:
 func _button(text: String, cb: Callable) -> void:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(320, 52)
+	b.custom_minimum_size = Vector2(320, 46)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(cb)
@@ -545,13 +539,6 @@ func _button(text: String, cb: Callable) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	_poll_probes(delta)
-	# Oberfläche mit der Bildschirmgröße skalieren
-	var sc: float = Settings.ui_factor()
-	if not is_equal_approx(scale.x, sc):
-		set_anchors_preset(Control.PRESET_TOP_LEFT)
-		scale = Vector2(sc, sc)
-		position = Vector2.ZERO
-	size = get_viewport().get_visible_rect().size / sc
 	space.scroll += Vector2(18, 4) * delta
 	ship_x += delta * 0.035
 	if ship_x > 1.4:

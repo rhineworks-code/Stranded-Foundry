@@ -1771,11 +1771,6 @@ func _process(delta: float) -> void:
 		msg_time -= delta
 		msg_label.modulate.a = clampf(msg_time, 0.0, 1.0)
 	reach_cool -= delta
-	# Oberflächen-Skalierung
-	var sc: float = Settings.ui_factor()
-	scale = Vector2(sc, sc)
-	root.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	root.size = get_viewport().get_visible_rect().size / sc
 	fps_label.visible = Settings.show_fps
 	_update_tip()
 	minimap_overlay.queue_redraw()

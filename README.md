@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/branding/logo.png" alt="Stranded Foundry" width="480"></p>
+
 # Stranded Foundry
 
 Ein Fabrik-Abenteuer auf einem fremden Planeten – ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.3+** (GDScript).

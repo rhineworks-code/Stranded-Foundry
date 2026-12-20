@@ -26,7 +26,7 @@ func _ready() -> void:
 	_check(v, "Vollbild", Settings.fullscreen, func(on): Settings.fullscreen = on; Settings.apply())
 	_check(v, "VSync", Settings.vsync, func(on): Settings.vsync = on; Settings.apply())
 	_fps = _check(v, "FPS anzeigen", Settings.show_fps, func(on): Settings.show_fps = on)
-	_slider(v, "Größe der Oberfläche", 0.75, 2.0, 0.05, Settings.ui_scale, func(x): Settings.ui_scale = x, "%d %%", 100.0)
+	_ui_size_row(v)
 
 	_section(v, "Spiel")
 	_check(v, "Intro bei neuem Spiel zeigen", Settings.show_intro, func(on): Settings.show_intro = on)
@@ -47,6 +47,34 @@ func _ready() -> void:
 		visible = false
 		closed.emit())
 	v.add_child(b)
+
+
+## Oberflächengröße: Klein / Mittel / Groß / Sehr groß
+func _ui_size_row(v: VBoxContainer) -> void:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = "Oberfläche"
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	var grp := ButtonGroup.new()
+	# nächstliegende Stufe zur gespeicherten Größe markieren
+	var best := 0
+	for i in Settings.UI_SIZES.size():
+		if absf(Settings.UI_SIZES[i][1] - Settings.ui_scale) < absf(Settings.UI_SIZES[best][1] - Settings.ui_scale):
+			best = i
+	for i in Settings.UI_SIZES.size():
+		var b := Button.new()
+		b.text = Settings.UI_SIZES[i][0]
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = i == best
+		b.focus_mode = Control.FOCUS_NONE
+		var val: float = Settings.UI_SIZES[i][1]
+		b.pressed.connect(func():
+			Settings.ui_scale = val
+			Settings.apply_ui())
+		h.add_child(b)
+	v.add_child(h)
 
 
 func _section(v: VBoxContainer, text: String) -> void:

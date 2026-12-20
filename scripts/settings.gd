@@ -26,11 +26,20 @@ var vol_ambient := 0.6
 var launch_mode := "new"
 
 
-## Tatsächlicher Oberflächen-Faktor: Einstellung × Bildschirmgröße (Basis 900 Pixel Höhe)
+## Größen der Oberfläche (Einstellung „Oberfläche“). Godot passt die Oberfläche zusätzlich
+## automatisch an die Bildschirmauflösung an (Basis 1600×900, project.godot: stretch canvas_items).
+const UI_SIZES := [["Klein", 0.85], ["Mittel", 1.0], ["Groß", 1.2], ["Sehr groß", 1.45]]
+
+
+## Bleibt für ältere Aufrufer: die Skalierung übernimmt jetzt das Fenster selbst.
 func ui_factor() -> float:
-	var vp := get_viewport()
-	var h: float = vp.get_visible_rect().size.y if vp != null else 900.0
-	return ui_scale * clampf(h / 900.0, 1.0, 3.0)
+	return 1.0
+
+
+func apply_ui() -> void:
+	var root := get_tree().root if get_tree() != null else null
+	if root != null:
+		root.content_scale_factor = clampf(ui_scale, 0.5, 2.0)
 
 
 func _ready() -> void:
@@ -103,6 +112,7 @@ func save_settings() -> void:
 
 
 func apply() -> void:
+	apply_ui()
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
