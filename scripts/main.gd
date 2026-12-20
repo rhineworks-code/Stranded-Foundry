@@ -828,6 +828,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if paused or outro:
 			return
+		# Mausrad über einem Fenster/einer Liste: nicht zoomen (auch wenn die Liste am Ende ist)
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_viewport().gui_get_hovered_control() != null:
+			return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
 				zoom_target = clampf(zoom_target * (1.0 + 0.15 * Settings.zoom_speed), 0.35, 3.0)
