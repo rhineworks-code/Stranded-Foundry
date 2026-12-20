@@ -1,0 +1,409 @@
+extends Node3D
+## Darstellung von Wrackteilen, Nestern, Kreaturen, Wetter und Effekten (Schüsse, Blitze, Meteoriten).
+
+const M := preload("res://scripts/view3d/mat.gd")
+const HM := preload("res://scripts/view3d/hazard_models.gd")
+const T := 32.0
+
+var view = null
+var world = null
+
+var wreck_nodes := {}
+var marker_nodes := {}    # "x,y" -> Node3D
+var nest_nodes := {}
+var cr_nodes := {}        # id -> {model..., "vis": Vector3}
+var fx: Array = []        # [{node, life, max, kind, ...}]
+var rain: CPUParticles3D
+var dust: CPUParticles3D
+var flash := 0.0
+var hurt_rect: ColorRect
+var hurt_a := 0.0
+var _t := 0.0
+var _tracer_mat: StandardMaterial3D
+var _laser_mat: StandardMaterial3D
+var _bolt_mat: StandardMaterial3D
+
+
+func setup(p_view, p_world) -> void:
+	view = p_view
+	world = p_world
+	world.hz.fx.connect(_on_fx)
+	_tracer_mat = M.emissive(Color(1.0, 0.85, 0.4), 4.0)
+	_laser_mat = M.emissive(Color(1.0, 0.15, 0.1), 6.0)
+	_bolt_mat = M.emissive(Color(0.75, 0.85, 1.0), 8.0)
+	rain = _mk_weather_particles(Color(0.7, 0.8, 0.95, 0.55), Vector3(0, -1, 0.15), 22.0, 900, Vector2(0.03, 0.6))
+	dust = _mk_weather_particles(Color(0.78, 0.66, 0.45, 0.35), Vector3(1, -0.1, 0.3), 9.0, 500, Vector2(1.6, 1.6))
+	var cl := CanvasLayer.new()
+	cl.layer = 5
+	add_child(cl)
+	hurt_rect = ColorRect.new()
+	hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_rect.color = Color(0.8, 0.05, 0.0, 0.0)
+	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(hurt_rect)
+
+
+func clear_all() -> void:
+	for d in [wreck_nodes, nest_nodes]:
+		for k in d:
+			d[k].queue_free()
+		d.clear()
+	for k in cr_nodes:
+		cr_nodes[k]["root"].queue_free()
+	cr_nodes.clear()
+	for k in marker_nodes:
+		marker_nodes[k].queue_free()
+	marker_nodes.clear()
+
+
+func _mk_weather_particles(col: Color, dir: Vector3, speed: float, n: int, sz: Vector2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = sz
+	p.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = Gfx.soft if sz.x > 0.5 else null
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if sz.x > 0.5 else BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	p.material_override = m
+	p.amount = n
+	p.lifetime = 1.6
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(32, 2, 26)
+	p.direction = dir
+	p.spread = 6.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = speed * 0.85
+	p.initial_velocity_max = speed
+	p.color = col
+	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+
+# ======================================================================
+# Laufende Aktualisierung
+# ======================================================================
+func update(dt: float, night: float, center: Vector2, vr: float) -> void:
+	_t += dt
+	var hz = world.hz
+	# Wrackteile & Nester in Sichtweite
+	_sync_features(hz.wrecks, wreck_nodes, center, vr, true)
+	_sync_features(hz.nests, nest_nodes, center, vr, false)
+	for p in nest_nodes:
+		var g: StandardMaterial3D = nest_nodes[p].get_meta("glow")
+		var nd: Dictionary = hz.nests[p]
+		g.emission_energy_multiplier = 1.2 + 0.8 * sin(_t * 2.0 + p.x) + clampf(float(nd["anger"]) / 40.0, 0.0, 1.0) * 2.0
+	for p in wreck_nodes:
+		var lm: StandardMaterial3D = wreck_nodes[p].get_meta("lamp")
+		lm.emission_energy_multiplier = 4.0 if int(_t * 2.0) % 2 == 0 else 0.3
+	# Kreaturen
+	var seen := {}
+	for cr in hz.creatures:
+		var id: int = int(cr["id"])
+		seen[id] = true
+		var pos: Vector2 = cr["pos"]
+		var tp := Vector3(pos.x / T, 0, pos.y / T)
+		if not cr_nodes.has(id):
+			var m: Dictionary = HM.creature(str(cr["kind"]))
+			m["vis"] = tp
+			add_child(m["root"])
+			cr_nodes[id] = m
+		var n: Dictionary = cr_nodes[id]
+		var prev: Vector3 = n["vis"]
+		var nv: Vector3 = prev.lerp(tp, minf(1.0, dt * 10.0))
+		if prev.distance_to(tp) > 6.0:
+			nv = tp
+		var moving := nv.distance_to(prev) > dt * 0.25
+		n["vis"] = nv
+		var root: Node3D = n["root"]
+		root.position = nv
+		root.rotation.y = lerp_angle(root.rotation.y, -float(cr["face"]), minf(1.0, dt * 10.0))
+		root.visible = Vector2(nv.x, nv.z).distance_to(center) < vr
+		HM.update_creature(n, moving, bool(cr.get("atk", false)) or (not moving and _near_target(cr)), _t + id)
+	for id in cr_nodes.keys():
+		if not seen.has(id):
+			cr_nodes[id]["root"].queue_free()
+			cr_nodes.erase(id)
+	_update_markers()
+	_update_fx(dt)
+	_update_weather(dt, night, center)
+	hurt_a = maxf(0.0, hurt_a - dt * 1.5)
+	var low: float = 0.0
+	if view.main != null and "player_hp" in view.main:
+		low = clampf(0.6 - view.main.player_hp / 100.0, 0.0, 1.0) * 0.15
+	hurt_rect.color.a = maxf(hurt_a, low)
+
+
+func _update_markers() -> void:
+	var seen := {}
+	for m in world.markers:
+		var k := "%d,%d" % [m["x"], m["y"]]
+		seen[k] = true
+		if marker_nodes.has(k):
+			continue
+		var r := Node3D.new()
+		r.position = Vector3(m["x"] + 0.5, 0, m["y"] + 0.5)
+		M.cyl(r, 0.03, 0.04, 2.2, M.metal(Color(0.8, 0.8, 0.82)), Vector3(0, 1.1, 0), Vector3.ZERO, 6)
+		var flag := M.box(r, Vector3(0.6, 0.38, 0.02), M.emissive(Color(1.0, 0.75, 0.2), 1.2), Vector3(0.32, 1.95, 0))
+		flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lb := Label3D.new()
+		lb.text = str(m["name"]) + ((" (" + str(m["by"]) + ")") if str(m["by"]) != "" else "")
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.font_size = 40
+		lb.outline_size = 10
+		lb.pixel_size = 0.01
+		lb.no_depth_test = true
+		lb.position = Vector3(0, 2.6, 0)
+		r.add_child(lb)
+		add_child(r)
+		marker_nodes[k] = r
+	for k in marker_nodes.keys():
+		if not seen.has(k):
+			marker_nodes[k].queue_free()
+			marker_nodes.erase(k)
+
+
+func ping(pos: Vector2, col: Color) -> void:
+	var r := Node3D.new()
+	r.position = _v3(pos, 0.05)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.05
+	var mi := MeshInstance3D.new()
+	mi.mesh = tm
+	mi.material_override = M.emissive_unique(col, 4.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(mi)
+	var beam := M.cyl(r, 0.06, 0.06, 14.0, M.emissive_unique(col, 3.0), Vector3(0, 7.0, 0), Vector3.ZERO, 8)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(r)
+	fx.append({"node": r, "life": 6.0, "max": 6.0, "kind": "ping", "ring": mi})
+
+
+func _near_target(cr: Dictionary) -> bool:
+	return false
+
+
+func _sync_features(src: Dictionary, nodes: Dictionary, center: Vector2, vr: float, is_wreck: bool) -> void:
+	for p in src:
+		var c := Vector2(p) + (Vector2(1, 1) if is_wreck else Vector2(1.5, 1.5))
+		var near: bool = c.distance_to(center) < vr and world.is_charted(p)
+		if near and not nodes.has(p):
+			var n: Node3D = HM.wreck(p.x * 7 + p.y) if is_wreck else HM.nest(p.x + p.y * 3)
+			n.position = Vector3(c.x, 0, c.y)
+			add_child(n)
+			if n.has_meta("smoke"):
+				n.get_meta("smoke").emitting = true
+			nodes[p] = n
+		elif not near and nodes.has(p):
+			nodes[p].queue_free()
+			nodes.erase(p)
+	for p in nodes.keys():
+		if not src.has(p):
+			nodes[p].queue_free()
+			nodes.erase(p)
+
+
+# ======================================================================
+# Wetter
+# ======================================================================
+func _update_weather(dt: float, night: float, center: Vector2) -> void:
+	var hz = world.hz
+	var k: float = hz.weather_k
+	var cpos := Vector3(center.x, 18.0, center.y)
+	rain.position = cpos
+	dust.position = Vector3(center.x - 8.0, 3.0, center.y)
+	rain.emitting = hz.weather == "storm" and k > 0.2
+	dust.emitting = hz.weather == "sandstorm" and k > 0.2
+	flash = maxf(0.0, flash - dt * 3.5)
+	var env: Environment = view.env
+	var sun: DirectionalLight3D = view.sun
+	match hz.weather:
+		"sandstorm":
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.72, 0.58, 0.38) * lerpf(1.0, 0.2, night), k)
+			env.fog_density = lerpf(0.0018, 0.028, k)
+			sun.light_energy *= lerpf(1.0, 0.45, k)
+			sun.light_color = sun.light_color.lerp(Color(1.0, 0.8, 0.55), k * 0.6)
+		"storm":
+			env.fog_density = lerpf(0.0018, 0.01, k)
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.25, 0.28, 0.33) * lerpf(1.0, 0.3, night), k)
+			sun.light_energy *= lerpf(1.0, 0.4, k)
+			env.ambient_light_energy *= lerpf(1.0, 0.75, k)
+			env.background_color = env.background_color.lerp(Color(0.2, 0.22, 0.26) * lerpf(1.0, 0.3, night), k)
+		"meteors":
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.6, 0.45, 0.4) * lerpf(1.0, 0.3, night), k * 0.5)
+			env.fog_density = lerpf(0.0018, 0.005, k)
+		_:
+			env.fog_density = lerpf(0.0018, env.fog_density, 0.0)
+	if flash > 0.0:
+		env.ambient_light_energy += flash * 2.5
+		env.background_color = env.background_color.lerp(Color(0.85, 0.9, 1.0), flash * 0.6)
+
+
+# ======================================================================
+# Effekte
+# ======================================================================
+func fx_hurt() -> void:
+	hurt_a = 0.22
+
+
+func _v3(px: Vector2, y := 0.6) -> Vector3:
+	return Vector3(px.x / T, y, px.y / T)
+
+
+func shot(from_px: Vector2, to_px: Vector2, laser: bool, y0 := 0.9) -> void:
+	var a := _v3(from_px, y0)
+	var b := _v3(to_px, 0.45)
+	var mi := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	var l := a.distance_to(b)
+	bx.size = Vector3(0.04 if not laser else 0.07, 0.04 if not laser else 0.07, l)
+	mi.mesh = bx
+	mi.material_override = _laser_mat if laser else _tracer_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.look_at_from_position((a + b) * 0.5, b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+	fx.append({"node": mi, "life": 0.18 if laser else 0.07, "kind": "shot"})
+	# Treffer-Funke
+	var sp := _burst(b, Color(1.0, 0.7, 0.3) if not laser else Color(1.0, 0.3, 0.2), 6, 0.25, 1.5)
+	fx.append({"node": sp, "life": 0.5, "kind": "burst"})
+
+
+func _burst(pos: Vector3, col: Color, n: int, size: float, speed: float, grav := -4.0) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	p.mesh = q
+	p.material_override = M.billboard(Gfx.glow, true)
+	p.amount = n
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.lifetime = 0.6
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 80.0
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, grav, 0)
+	var g := Gradient.new()
+	g.set_color(0, col)
+	g.set_color(1, Color(col.r, col.g * 0.4, col.b * 0.2, 0.0))
+	p.color_ramp = g
+	p.position = pos
+	p.local_coords = false
+	add_child(p)
+	p.emitting = true
+	return p
+
+
+func _smoke_burst(pos: Vector3, n: int, scale: float) -> CPUParticles3D:
+	var p := M.particles(self, pos, "smoke")
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = n
+	p.scale_amount_min = scale
+	p.scale_amount_max = scale * 1.6
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 2.2
+	p.spread = 60.0
+	p.emitting = true
+	return p
+
+
+func _on_fx(kind: String, pos: Vector2, extra) -> void:
+	var p3 := _v3(pos, 0.3)
+	match kind:
+		"explosion", "nest_die":
+			var big: float = 1.6 if kind == "nest_die" else clampf(float(extra if extra != null else 1) * 0.7, 0.8, 2.0)
+			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(1.0, 0.75, 0.3), int(30 * big), 0.6 * big, 5.0 * big), "life": 1.0, "kind": "burst"})
+			fx.append({"node": _smoke_burst(p3 + Vector3(0, 0.5, 0), int(10 * big), 1.6 * big), "life": 3.5, "kind": "burst"})
+			var l := M.light(self, p3 + Vector3(0, 1.2, 0), Color(1.0, 0.55, 0.2), 8.0 * big)
+			fx.append({"node": l, "life": 0.6, "max": 0.6, "kind": "light", "e": 5.0})
+			Sfx.play_at("blast", pos, 1.0, 0.1)
+		"creature_die":
+			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(0.6, 0.9, 0.3), 14, 0.25, 3.0), "life": 0.8, "kind": "burst"})
+			Sfx.play_at("creature_die", pos, 0.8, 0.15)
+		"lightning":
+			_bolt(p3, bool(extra))
+			Sfx.play_at("thunder", pos, 1.0, 0.1)
+		"meteor":
+			var start := p3 + Vector3(14.0, 32.0, -6.0)
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.35
+			sm.height = 0.7
+			mi.mesh = sm
+			mi.material_override = M.emissive(Color(1.0, 0.55, 0.2), 6.0)
+			mi.position = start
+			add_child(mi)
+			var trail := M.particles(mi, Vector3.ZERO, "fire")
+			trail.local_coords = false
+			trail.amount = 40
+			trail.lifetime = 0.9
+			trail.scale_amount_min = 2.5
+			trail.scale_amount_max = 4.0
+			trail.emitting = true
+			var ml := M.light(mi, Vector3.ZERO, Color(1.0, 0.6, 0.3), 10.0)
+			ml.light_energy = 3.0
+			fx.append({"node": mi, "life": 1.1, "max": 1.1, "kind": "meteor", "from": start, "to": p3, "px": pos})
+			Sfx.play_at("meteor", pos, 1.0, 0.1)
+
+
+func _bolt(at: Vector3, rod: bool) -> void:
+	var im := ImmediateMesh.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	mi.material_override = _bolt_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var top := at + Vector3(randf_range(-3, 3), 26.0, randf_range(-3, 3))
+	var end := at + Vector3(0, 1.6 if rod else 0.2, 0)
+	var pts := [top]
+	var n := 12
+	for i in range(1, n):
+		var f := float(i) / n
+		pts.append(top.lerp(end, f) + Vector3(randf_range(-0.9, 0.9), 0, randf_range(-0.9, 0.9)) * (1.0 - f * 0.7))
+	pts.append(end)
+	# dicke Linie aus Quads (zwei gekreuzte Bänder)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		for off in [Vector3(0.09, 0, 0), Vector3(0, 0, 0.09)]:
+			im.surface_add_vertex(a - off)
+			im.surface_add_vertex(a + off)
+			im.surface_add_vertex(b + off)
+			im.surface_add_vertex(a - off)
+			im.surface_add_vertex(b + off)
+			im.surface_add_vertex(b - off)
+	im.surface_end()
+	add_child(mi)
+	fx.append({"node": mi, "life": 0.35, "kind": "bolt"})
+	var l := M.light(self, end + Vector3(0, 3, 0), Color(0.7, 0.8, 1.0), 25.0)
+	fx.append({"node": l, "life": 0.4, "max": 0.4, "kind": "light", "e": 12.0})
+	fx.append({"node": _burst(end, Color(0.8, 0.9, 1.0), 20, 0.3, 4.0), "life": 0.8, "kind": "burst"})
+	flash = 1.0
+
+
+func _update_fx(dt: float) -> void:
+	for e in fx.duplicate():
+		e["life"] = float(e["life"]) - dt
+		var n: Node3D = e["node"]
+		match e["kind"]:
+			"light":
+				(n as OmniLight3D).light_energy = float(e["e"]) * maxf(0.0, float(e["life"]) / float(e["max"]))
+			"ping":
+				var ph: float = fmod(float(e["life"]), 1.0)
+				e["ring"].scale = Vector3.ONE * (0.4 + (1.0 - ph) * 1.6)
+			"meteor":
+				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
+				n.position = (e["from"] as Vector3).lerp(e["to"], f * f)
+				if e["life"] <= 0.0:
+					_on_fx("explosion", e["px"], 2)
+		if e["life"] <= 0.0:
+			n.queue_free()
+			fx.erase(e)

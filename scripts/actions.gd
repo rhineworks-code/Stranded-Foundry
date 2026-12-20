@@ -1,0 +1,163 @@
+extends RefCounted
+## Alle Spielaktionen, die die gemeinsame Welt verändern.
+## Einzelspieler & Host führen sie direkt aus, Clients schicken sie an den Server.
+## Ablauf: Der Auslöser zahlt vorab (prepay), der Server führt aus und gibt mit
+## {"inv": {...}} zurück, was der Auslöser bekommt bzw. zurückerstattet wird; optional {"err": Text}.
+
+
+static func exec(world, game, a: String, p: Array) -> Dictionary:
+	match a:
+		"place":
+			var type: String = p[0]
+			var pos := Vector2i(p[1], p[2])
+			var d: int = p[3]
+			var ex = world.building_at(pos)
+			if Data.is_belt(type) and ex != null and ex.type == type:
+				ex.dir = d
+				world.belts_dirty = true
+				return {"inv": {type: 1}}
+			var err: String = world.can_place(type, pos, d)
+			if err != "":
+				return {"err": err, "inv": {type: 1}}
+			world.place(type, pos, d)
+			return {}
+		"orient":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b != null and Data.is_belt(b.type):
+				b.dir = int(p[2])
+				world.belts_dirty = true
+			return {}
+		"remove":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b == null or b.type == "ship":
+				return {}
+			return {"inv": world.remove(b)}
+		"deco":
+			var t := Vector2i(p[0], p[1])
+			var dv: int = world.deco_at(t)
+			if dv == world.NO_DECO:
+				return {}
+			world.remove_deco(t)
+			return {"inv": {"wood": 4} if dv < 4 else {"stone": 20}}
+		"mine":
+			var t := Vector2i(p[0], p[1])
+			var rt: int = world.resource_type(t)
+			if not Data.res_minable(rt, "hand"):
+				return {}
+			world.deplete(t, 1)
+			world.on_produced(Data.RES_ITEM[rt], 1)
+			return {"inv": {Data.RES_ITEM[rt]: 1}}
+		"pickup":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b == null or not Data.is_belt(b.type):
+				return {}
+			var got := {}
+			for n in int(p[2]):
+				if b.items.is_empty():
+					break
+				var it: String = b.items.pop_front()["item"]
+				got[it] = got.get(it, 0) + 1
+			return {"inv": got}
+		"insert":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			var item: String = p[2]
+			var n := 0
+			if b != null:
+				while n < int(p[3]) and b.accepts(item) and b.insert(item):
+					n += 1
+			return {"inv": {item: int(p[3]) - n}, "n": n}
+		"take":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			var got := {}
+			var guard := 0
+			while b != null and guard < 5000:
+				guard += 1
+				var outs: Array = b.outputs()
+				if outs.is_empty() or not b.take(outs[0]):
+					break
+				got[outs[0]] = got.get(outs[0], 0) + 1
+			return {"inv": got}
+		"recipe":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b == null or not b.type in ["assembler", "oil_refinery", "chemical_plant", "centrifuge"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
+				return {}
+			return {"inv": b.set_recipe(p[2])}
+		"research":
+			world.start_research(p[0])
+			return {}
+		# ---------- Mehrspieler-Komfort ----------
+		"marker_add":
+			world.markers.append({"x": int(p[0]), "y": int(p[1]), "name": str(p[2]), "by": str(p[3])})
+			return {}
+		"marker_del":
+			for m in world.markers.duplicate():
+				if int(m["x"]) == int(p[0]) and int(m["y"]) == int(p[1]):
+					world.markers.erase(m)
+			return {}
+		"task_add":
+			world.tasks.append({"id": world._task_id, "text": str(p[0]).left(120), "done": false, "by": str(p[1])})
+			world._task_id += 1
+			if game != null and game.has_method("on_tasks_changed"):
+				game.on_tasks_changed()
+			return {}
+		"task_toggle", "task_del":
+			for t in world.tasks.duplicate():
+				if int(t["id"]) == int(p[0]):
+					if a == "task_del":
+						world.tasks.erase(t)
+					else:
+						t["done"] = not t["done"]
+						t["by"] = str(p[1]) if p.size() > 1 else t["by"]
+			if game != null and game.has_method("on_tasks_changed"):
+				game.on_tasks_changed()
+			return {}
+		# ---------- Gefahren & Entdeckungen ----------
+		"loot":
+			return world.hz.loot(Vector2i(p[0], p[1]))
+		"shoot":
+			if p[0] == "c":
+				world.hz.damage_enemy({"kind": "creature", "id": int(p[1])}, float(p[2]))
+			else:
+				world.hz.damage_enemy({"kind": "nest", "id": Vector2i(int(p[1]), int(p[2]))}, float(p[3]))
+			return {}
+		"destroy":
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b == null or b.type == "ship":
+				return {}
+			world.remove(b)
+			world.hz.fx.emit("explosion", b.center_px(), b.size.x)
+			if game != null and game.has_method("on_building_destroyed"):
+				game.on_building_destroyed(b)
+			return {}
+		"nest_dead":
+			world.hz.kill_nest(Vector2i(p[0], p[1]))
+			return {}
+		"weather":
+			world.hz.set_weather(str(p[0]), float(p[1]))
+			world.message.emit("Wetter: " + world.hz.WEATHER_NAMES.get(str(p[0]), "") + ("" if p[0] != "clear" else " – es klart auf"))
+			return {}
+		"strike":
+			var r: Dictionary = world.hz.lightning(Vector2(float(p[0]), float(p[1])))
+			world.hz.fx.emit("lightning", r["pos"], r["rod"])
+			return {}
+		"meteor":
+			world.hz.fx.emit("meteor", Vector2(int(p[0]) * 32 + 16, int(p[1]) * 32 + 16), int(p[2]))
+			world.hz.meteor(Vector2i(p[0], p[1]), int(p[2]))
+			return {}
+		"launch":
+			if game != null and game.has_method("launch_ship"):
+				game.launch_ship()
+			return {}
+	return {}
+
+
+## Kosten, die der Auslöser vorab zahlt (damit nichts doppelt verbaut wird)
+static func prepay(a: String, p: Array) -> Dictionary:
+	match a:
+		"place":
+			return {p[0]: -1}
+		"insert":
+			return {p[2]: -int(p[3])}
+		"shoot":
+			return {"ammo": -1}
+	return {}

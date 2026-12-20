@@ -1,0 +1,1232 @@
+extends Node2D
+## Spielwelt: Karte, Ressourcen, Bäume, Gebäude, Simulation, Zeichnen, Speichern.
+
+const W := 768                 # maximale Kartengröße (wächst chunkweise bis hierhin)
+const H := 768
+const T := 32
+const CHUNK := 16
+const CW := W / CHUNK          # Chunks pro Achse
+const START_SIZE := 16         # Startgebiet in Chunks (256 x 256 Kacheln)
+const CHART_R := 2.7           # Aufdeck-Radius um die Spielfigur (Chunks)
+const GEN_R := 4.6             # Vorausgenerierung (Chunks)
+const REGION := 32
+const DAY_LENGTH := 480.0
+const NO_DECO := 255
+
+const SCRIPTS := {
+	"belt": preload("res://scripts/buildings/belt.gd"),
+	"fast_belt": preload("res://scripts/buildings/belt.gd"),
+	"underground_belt": preload("res://scripts/buildings/underground.gd"),
+	"splitter": preload("res://scripts/buildings/splitter.gd"),
+	"radar": preload("res://scripts/buildings/radar.gd"),
+	"lab": preload("res://scripts/buildings/lab.gd"),
+	"inserter": preload("res://scripts/buildings/inserter.gd"),
+	"burner_inserter": preload("res://scripts/buildings/inserter.gd"),
+	"burner_drill": preload("res://scripts/buildings/drill.gd"),
+	"electric_drill": preload("res://scripts/buildings/drill.gd"),
+	"furnace": preload("res://scripts/buildings/furnace.gd"),
+	"assembler": preload("res://scripts/buildings/assembler.gd"),
+	"chest": preload("res://scripts/buildings/chest.gd"),
+	"pole": preload("res://scripts/buildings/pole.gd"),
+	"generator": preload("res://scripts/buildings/generator.gd"),
+	"solar_panel": preload("res://scripts/buildings/solar.gd"),
+	"ship": preload("res://scripts/buildings/ship.gd"),
+	"pipe": preload("res://scripts/buildings/pipe.gd"),
+	"offshore_pump": preload("res://scripts/buildings/offshore_pump.gd"),
+	"boiler": preload("res://scripts/buildings/boiler.gd"),
+	"steam_engine": preload("res://scripts/buildings/steam_engine.gd"),
+	"pumpjack": preload("res://scripts/buildings/pumpjack.gd"),
+	"oil_refinery": preload("res://scripts/buildings/assembler.gd"),
+	"chemical_plant": preload("res://scripts/buildings/assembler.gd"),
+	"centrifuge": preload("res://scripts/buildings/assembler.gd"),
+	"wall": preload("res://scripts/buildings/wall.gd"),
+	"gun_turret": preload("res://scripts/buildings/turret.gd"),
+	"laser_turret": preload("res://scripts/buildings/turret.gd"),
+	"lightning_rod": preload("res://scripts/buildings/lightning_rod.gd"),
+	"rover": preload("res://scripts/buildings/rover.gd"),
+}
+const FluidScript := preload("res://scripts/fluids.gd")
+const HazardScript := preload("res://scripts/hazards.gd")
+var fluids = null
+var hz = null           # Wracks, Smog, Nester, Kreaturen, Wetter
+var game_ref = null     # main.gd bzw. server.gd
+const PowerScript := preload("res://scripts/power.gd")
+const TerrainShader := preload("res://scripts/terrain.gdshader")
+
+signal goal_reached(text: String)
+signal message(text: String)
+signal deco_removed(t: Vector2i)
+signal ore_depleted(t: Vector2i)
+signal chunk_generated(c: Vector2i)
+signal chunk_revealed(c: Vector2i)
+signal tiles_changed(r: Rect2i)
+signal ore_changed(t: Vector2i)
+
+var belt_version := 0
+
+var seed_value := 0
+# Spieleinstellungen (beim Start gewählt, im Spielstand gespeichert)
+var opts := {"mode": "normal", "map": "large", "res": "normal"}
+const MAP_LIMIT := {"small": 176, "medium": 272, "large": 372}       # Kacheln ab Mitte
+const RES_MULT := {"low": 0.6, "normal": 1.0, "high": 1.6}
+const MODE_NAMES := {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}
+
+
+func mode() -> String:
+	return str(opts.get("mode", "normal"))
+
+
+func res_mult() -> float:
+	return float(RES_MULT.get(opts.get("res", "normal"), 1.0))
+var time := 0.0
+var res_type := PackedByteArray()
+var res_amount := PackedInt32Array()
+var water := PackedByteArray()
+var deco := PackedByteArray()        # 0-3 Bäume, 4-5 Felsen, 255 nichts
+var deco_chunks := {}                # Vector2i -> Array[Vector2i]
+
+var buildings: Array = []
+var grid := {}
+var inventory := {}
+var produced := {}
+var goals_done := 0
+
+var power = null
+var belts_dirty := true
+
+# Forschung
+var unlocked := {}
+var researched := {}
+var hotbar: Array = []        # Schnellleiste (Gegenstands-IDs, "" = leer)
+var suit: Array = ["", "", "", ""]   # Raumanzug-Module (lokaler Spieler)
+var markers: Array = []       # gemeinsame Kartenmarkierungen {x, y, name, by}
+var tasks: Array = []         # gemeinsame Aufgabenliste {id, text, done, by}
+var _task_id := 1
+var research_units := {}       # tech -> erledigte Einheiten
+var current_research := ""
+var bonuses := {}              # "research", "mining", "inserter"
+var _research_speed := 1.0
+var ship_ref = null
+
+var map_img: Image
+var map_tex: ImageTexture
+var map_dirty := false
+var water_tex: ImageTexture
+var water_img: Image
+var ground_img: Image
+var ground_tex: ImageTexture
+var fog_img: Image
+var fog_tex: ImageTexture
+var tex_dirty := false
+var gmask := PackedByteArray()          # je Kachel 4 Byte Bodenanteile
+var chunk_state := PackedByteArray()    # 0 = nicht erzeugt, 1 = erzeugt (verdeckt), 2 = aufgedeckt
+var fog := PackedFloat32Array()
+var _fading := []
+var _region_cache := {}
+var _start_patches := []
+var _chart_t := 0.0
+var _wn: FastNoiseLite
+var _on: FastNoiseLite
+var _fn: FastNoiseLite
+var _pn: FastNoiseLite
+var _gn: FastNoiseLite
+var _gn2: FastNoiseLite
+var _rn: FastNoiseLite
+var terrain_rect: ColorRect
+var terrain_mat: ShaderMaterial
+var entity_layer: Node2D
+var overlay_layer: Node2D
+var glow_layer: Node2D
+
+var view_rect := Rect2()
+var overlay_cb: Callable
+var player_cb: Callable
+
+
+func _ready() -> void:
+	power = PowerScript.new()
+	power.world = self
+	fluids = FluidScript.new()
+	fluids.world = self
+	hz = HazardScript.new()
+	hz.world = self
+	hz.setup()
+
+
+# ================= Kartengenerierung (chunkweise, unendlich wachsend bis W x H) =================
+func generate(p_seed: int, _build_tex := true) -> void:
+	seed_value = p_seed
+	var n := W * H
+	res_type.resize(n)
+	res_type.fill(0)
+	res_amount.resize(n)
+	res_amount.fill(0)
+	water.resize(n)
+	water.fill(0)
+	deco.resize(n)
+	deco.fill(NO_DECO)
+	gmask.resize(n * 4)
+	gmask.fill(0)
+	deco_chunks = {}
+	default_hotbar()
+	chunk_state.resize(CW * CW)
+	chunk_state.fill(0)
+	fog.resize(CW * CW)
+	fog.fill(0.0)
+	_fading = []
+	_region_cache = {}
+	_chart_t = 0.0
+	_mk_noise(p_seed)
+	if not _keep_hz:
+		hz.setup()
+	_keep_hz = false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = p_seed
+	var center := Vector2(W / 2.0, H / 2.0)
+	var types := [Data.RES_IRON, Data.RES_COPPER, Data.RES_COAL, Data.RES_STONE]
+	_start_patches = []
+	var base_angle := rng.randf() * TAU
+	for i in types.size():
+		var a := base_angle + i * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
+		var dist := rng.randf_range(13.0, 20.0)
+		var c := center + Vector2(cos(a), sin(a)) * dist
+		_start_patches.append({"c": c, "r": 6.5 if types[i] != Data.RES_STONE else 5.0, "t": types[i], "rich": res_mult()})
+	map_img = Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
+	water_img = Image.create_empty(W, H, false, Image.FORMAT_L8)
+	ground_img = Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
+	fog_img = Image.create_empty(CW, CW, false, Image.FORMAT_L8)
+	# Startgebiet in der Größe der bisherigen Karte, aber noch verdeckt
+	var s0 := (CW - START_SIZE) / 2
+	for cy in range(s0, s0 + START_SIZE):
+		for cx in range(s0, s0 + START_SIZE):
+			_gen_chunk(Vector2i(cx, cy), false)
+	map_tex = ImageTexture.create_from_image(map_img)
+	water_tex = ImageTexture.create_from_image(water_img)
+	ground_tex = ImageTexture.create_from_image(ground_img)
+	fog_tex = ImageTexture.create_from_image(fog_img)
+
+
+var _keep_hz := false
+
+
+func _mk_noise(p_seed: int) -> void:
+	_wn = FastNoiseLite.new()
+	_wn.seed = p_seed
+	_wn.frequency = 0.025
+	_wn.fractal_octaves = 3
+	_on = FastNoiseLite.new()
+	_on.seed = p_seed + 7
+	_on.frequency = 0.15
+	_fn = FastNoiseLite.new()
+	_fn.seed = p_seed + 11
+	_fn.frequency = 0.035
+	_pn = FastNoiseLite.new()
+	_pn.seed = p_seed + 12
+	_pn.frequency = 0.02
+	_gn = FastNoiseLite.new()
+	_gn.seed = p_seed + 21
+	_gn.frequency = 0.011
+	_gn.fractal_octaves = 3
+	_gn2 = FastNoiseLite.new()
+	_gn2.seed = p_seed + 22
+	_gn2.frequency = 0.05
+	_rn = FastNoiseLite.new()
+	_rn.seed = p_seed + 23
+	_rn.frequency = 0.018
+	_rn.fractal_octaves = 2
+
+
+func _calc_water(x: int, y: int) -> bool:
+	if x < 2 or y < 2 or x >= W - 2 or y >= H - 2:
+		return true
+	var lim: float = MAP_LIMIT.get(opts.get("map", "large"), 372)
+	if maxf(absf(x - W / 2.0), absf(y - H / 2.0)) + _wn.get_noise_2d(x * 0.5, y * 0.5) * 14.0 > lim:
+		return true
+	var dx := x - W / 2.0
+	var dy := y - H / 2.0
+	if dx * dx + dy * dy < 196.0:
+		return false
+	return _wn.get_noise_2d(x, y) > 0.32
+
+
+## Erzfelder einer 32er-Region (deterministisch aus dem Seed)
+func _region_patches(r: Vector2i) -> Array:
+	if _region_cache.has(r):
+		return _region_cache[r]
+	var arr := []
+	var center := Vector2(W / 2.0, H / 2.0)
+	var cnt := 0
+	var h0 := _hash(r.x + 1000, r.y + 1000, 91 + seed_value % 997)
+	if h0 % 100 < int(62.0 * clampf(res_mult(), 0.5, 1.5)):
+		cnt = 1
+		if h0 % 1000 < 110:
+			cnt = 2
+	for k in cnt:
+		var hx := _hash(r.x + 1000, r.y + 1000, 92 + k * 5 + seed_value % 991)
+		var hy := _hash(r.x + 1000, r.y + 1000, 93 + k * 5 + seed_value % 983)
+		var c := Vector2(r.x * REGION + 4 + hx % (REGION - 8), r.y * REGION + 4 + hy % (REGION - 8))
+		var d := c.distance_to(center)
+		if d < 35.0:
+			continue
+		var ht := _hash(r.x + 1000, r.y + 1000, 94 + k * 5) % 100
+		var t := Data.RES_IRON
+		if ht >= 30:
+			t = Data.RES_COPPER
+		if ht >= 57:
+			t = Data.RES_COAL
+		if ht >= 82:
+			t = Data.RES_STONE
+		var lim: float = MAP_LIMIT.get(opts.get("map", "large"), 372)
+		var h2 := _hash(r.x + 1000, r.y + 1000, 96 + k * 7 + seed_value % 977) % 100
+		if d > lim * 0.6 and h2 < 24:
+			t = Data.RES_CRYSTAL
+		elif d > lim * 0.4 and h2 >= 24 and h2 < 44:
+			t = Data.RES_URANIUM
+		elif d > 55.0 and h2 >= 44 and h2 < 62:
+			t = Data.RES_OIL
+		var rad := 5.0 + float(hx % 600) / 100.0 + minf(d / 120.0, 3.0)
+		if t == Data.RES_OIL:
+			rad = 4.0 + float(hx % 300) / 100.0
+		elif t >= Data.RES_URANIUM:
+			rad *= 0.7
+		arr.append({"c": c, "r": rad, "t": t, "rich": (1.0 + d / 60.0) * res_mult()})
+	_region_cache[r] = arr
+	return arr
+
+
+func _patches_for(c: Vector2i) -> Array:
+	var x0 := c.x * CHUNK
+	var y0 := c.y * CHUNK
+	var r0 := Vector2i(floori((x0 - 20.0) / REGION), floori((y0 - 20.0) / REGION))
+	var r1 := Vector2i(floori((x0 + CHUNK + 20.0) / REGION), floori((y0 + CHUNK + 20.0) / REGION))
+	var res := []
+	for p in _start_patches:
+		res.append(p)
+	for ry in range(r0.y, r1.y + 1):
+		for rx in range(r0.x, r1.x + 1):
+			for p in _region_patches(Vector2i(rx, ry)):
+				var pc: Vector2 = p["c"]
+				var pr: float = p["r"] * 1.6 + 2.0
+				if pc.x + pr >= x0 and pc.x - pr <= x0 + CHUNK and pc.y + pr >= y0 and pc.y - pr <= y0 + CHUNK:
+					res.append(p)
+	return res
+
+
+func _gen_chunk(c: Vector2i, emit := true) -> void:
+	var ci := c.y * CW + c.x
+	if chunk_state[ci] != 0:
+		return
+	var x0 := c.x * CHUNK
+	var y0 := c.y * CHUNK
+	var center := Vector2(W / 2.0, H / 2.0)
+	for y in range(y0, y0 + CHUNK):
+		for x in range(x0, x0 + CHUNK):
+			water[y * W + x] = 1 if _calc_water(x, y) else 0
+	var pats := _patches_for(c)
+	var list := []
+	for y in range(y0, y0 + CHUNK):
+		for x in range(x0, x0 + CHUNK):
+			var i := y * W + x
+			var wet := water[i] == 1
+			# Erz + Geröll-Rand um die Erzfelder
+			var rubble := 0.0
+			for p in pats:
+				var pc: Vector2 = p["c"]
+				var d := Vector2(x - pc.x, y - pc.y).length()
+				var lim: float = float(p["r"]) * (0.85 + 0.35 * _on.get_noise_2d(x, y))
+				if d < lim and not wet and res_type[i] == 0:
+					if p["t"] == Data.RES_OIL:
+						# Öl: einzelne Quellen statt geschlossener Felder
+						if _hash(x, y, 17) % 7 == 0:
+							res_type[i] = p["t"]
+							res_amount[i] = int(lerpf(3000.0, 1200.0, d / maxf(lim, 0.01)) * float(p["rich"]))
+						continue
+					res_type[i] = p["t"]
+					res_amount[i] = int(lerpf(1800.0, 350.0, d / maxf(lim, 0.01)) * float(p["rich"]))
+				rubble = maxf(rubble, 1.0 - smoothstep(0.85, 1.45, d / maxf(lim, 0.01)))
+			# Bodenarten
+			var g1 := _gn.get_noise_2d(x, y)
+			var g2 := _gn2.get_noise_2d(x, y)
+			var rk := _rn.get_noise_2d(x, y)
+			var dry := smoothstep(0.02, 0.3, g1 + g2 * 0.25)
+			var dirt := smoothstep(0.38, 0.62, g2 * 0.8 - g1 * 0.3)
+			var sand := smoothstep(-0.42, -0.6, g1 + g2 * 0.15)
+			var grav := smoothstep(0.32, 0.5, rk + g2 * 0.12)
+			grav = maxf(grav, rubble * 0.95)
+			dirt = maxf(dirt, rubble * 0.55)
+			var dc := Vector2(x, y).distance_to(center)
+			if dc < 11.0:
+				dirt = maxf(dirt, (1.0 - dc / 11.0) * 0.8)
+			var gi := i * 4
+			gmask[gi] = int(dry * 255.0)
+			gmask[gi + 1] = int(dirt * 255.0)
+			gmask[gi + 2] = int(sand * 255.0)
+			gmask[gi + 3] = int(grav * 255.0)
+			# Bäume & Felsen
+			if wet or res_type[i] != 0 or dc < 9.0:
+				continue
+			var near_water := false
+			for dv in Data.DIRS:
+				if _calc_water(x + dv.x, y + dv.y):
+					near_water = true
+					break
+			if near_water:
+				continue
+			var h := float(_hash(x, y, 3) % 10000) / 10000.0
+			if grav > 0.55:
+				if h > 0.965:
+					deco[i] = 4 + _hash(x, y, 5) % 2
+				continue
+			if sand > 0.55:
+				if h > 0.993:
+					deco[i] = 4 + _hash(x, y, 5) % 2
+				continue
+			var f := _fn.get_noise_2d(x, y)
+			var dens := 0.012
+			if f > 0.2:
+				dens = clampf((f - 0.2) * 2.2, 0.0, 0.62)
+			if dirt > 0.6:
+				dens *= 0.3
+			if h < dens:
+				var v := _hash(x, y, 4) % 3
+				if _pn.get_noise_2d(x, y) > 0.25:
+					v = 3
+				deco[i] = v
+			elif h > 0.996:
+				deco[i] = 4 + _hash(x, y, 5) % 2
+			if deco[i] != NO_DECO:
+				list.append(Vector2i(x, y))
+	deco_chunks[c] = list
+	hz.gen_chunk(c)
+	chunk_state[ci] = 1
+	_write_chunk_pixels(c)
+	if emit:
+		chunk_generated.emit(c)
+
+
+func _write_chunk_pixels(c: Vector2i) -> void:
+	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
+			var i := y * W + x
+			_update_map_pixel(x, y)
+			water_img.set_pixel(x, y, Color(1, 1, 1) if water[i] == 1 else Color(0, 0, 0))
+			var gi := i * 4
+			ground_img.set_pixel(x, y, Color8(gmask[gi], gmask[gi + 1], gmask[gi + 2], gmask[gi + 3]))
+	tex_dirty = true
+
+
+func _hash(x: int, y: int, k: int) -> int:
+	var h := (x * 374761393 + y * 668265263 + k * 1442695041) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return h ^ (h >> 16)
+
+
+func _rebuild_deco_chunks() -> void:
+	deco_chunks = {}
+	for cy in CW:
+		for cx in CW:
+			if chunk_state[cy * CW + cx] == 0:
+				continue
+			var list := []
+			for y in range(cy * CHUNK, cy * CHUNK + CHUNK):
+				for x in range(cx * CHUNK, cx * CHUNK + CHUNK):
+					if deco[y * W + x] != NO_DECO:
+						list.append(Vector2i(x, y))
+			deco_chunks[Vector2i(cx, cy)] = list
+
+
+func _update_map_pixel(x: int, y: int) -> void:
+	var i := y * W + x
+	var t := res_type[i] if res_amount[i] > 0 else 0
+	var lvl := clampf(float(res_amount[i]) / 1600.0, 0.0, 1.0)
+	map_img.set_pixel(x, y, Color(t / 255.0, lvl, 0, 1))
+
+
+## Bodenanteile einer Kachel: x = trockenes Gras, y = Erde, z = Sand, w = Geröll (0..1)
+func ground_at(x: int, y: int) -> Vector4:
+	var gi := (y * W + x) * 4
+	return Vector4(gmask[gi], gmask[gi + 1], gmask[gi + 2], gmask[gi + 3]) / 255.0
+
+
+# ================= Erkundung (Nebel des Krieges) =================
+func chunk_of(t: Vector2i) -> Vector2i:
+	return Vector2i(t.x / CHUNK, t.y / CHUNK)
+
+
+func chunk_in_range(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < CW and c.y < CW
+
+
+func is_charted(t: Vector2i) -> bool:
+	if not in_bounds(t):
+		return false
+	return chunk_state[(t.y / CHUNK) * CW + t.x / CHUNK] == 2
+
+
+func chunk_charted(c: Vector2i) -> bool:
+	return chunk_in_range(c) and chunk_state[c.y * CW + c.x] == 2
+
+
+func chart(c: Vector2i, instant := false) -> void:
+	if not chunk_in_range(c):
+		return
+	var ci := c.y * CW + c.x
+	if chunk_state[ci] == 0:
+		_gen_chunk(c)
+	if chunk_state[ci] == 2:
+		return
+	chunk_state[ci] = 2
+	if instant:
+		fog[ci] = 1.0
+		fog_img.set_pixel(c.x, c.y, Color(1, 1, 1))
+		tex_dirty = true
+	else:
+		_fading.append(ci)
+	chunk_revealed.emit(c)
+
+
+func chart_around(pos_tiles: Vector2, radius: float, instant := false) -> void:
+	var pc := Vector2(pos_tiles.x / CHUNK, pos_tiles.y / CHUNK)
+	var r := int(ceil(radius))
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := Vector2i(int(pc.x) + dx, int(pc.y) + dy)
+			if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(pc) <= radius:
+				chart(c, instant)
+
+
+## Jedes Frame mit der Position der Spielfigur (in Kacheln): Gelände vorausgenerieren,
+## Chunks nacheinander aufdecken.
+func update_exploration(pos_tiles: Vector2, dt: float) -> void:
+	var pc := Vector2(pos_tiles.x / CHUNK, pos_tiles.y / CHUNK)
+	var r := int(ceil(GEN_R))
+	var budget := 2
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := Vector2i(int(pc.x) + dx, int(pc.y) + dy)
+			if not chunk_in_range(c):
+				continue
+			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(pc)
+			var st := chunk_state[c.y * CW + c.x]
+			if st == 0 and d <= GEN_R and budget > 0:
+				_gen_chunk(c)
+				budget -= 1
+				st = 1
+			if st == 1 and d <= CHART_R and d < best_d:
+				best_d = d
+				best = c
+	_chart_t -= dt
+	if best.x >= 0 and _chart_t <= 0.0:
+		chart(best)
+		_chart_t = 0.07
+
+
+func _update_fog(dt: float) -> void:
+	if _fading.is_empty():
+		return
+	var keep := []
+	for ci in _fading:
+		fog[ci] = minf(1.0, fog[ci] + dt * 1.2)
+		var v := fog[ci]
+		fog_img.set_pixel(ci % CW, ci / CW, Color(v, v, v))
+		if v < 1.0:
+			keep.append(ci)
+	_fading = keep
+	tex_dirty = true
+
+
+## Bereich (in Chunks), der bisher erkundet ist – für die Minikarte
+func charted_bounds() -> Rect2i:
+	var mn := Vector2i(CW, CW)
+	var mx := Vector2i(-1, -1)
+	for cy in CW:
+		for cx in CW:
+			if chunk_state[cy * CW + cx] == 2:
+				mn = mn.min(Vector2i(cx, cy))
+				mx = mx.max(Vector2i(cx, cy))
+	if mx.x < 0:
+		return Rect2i(CW / 2, CW / 2, 1, 1)
+	return Rect2i(mn, mx - mn + Vector2i.ONE)
+
+
+# ================= Abfragen =================
+func in_bounds(t: Vector2i) -> bool:
+	return t.x >= 0 and t.y >= 0 and t.x < W and t.y < H
+
+
+func is_water(t: Vector2i) -> bool:
+	return not in_bounds(t) or water[t.y * W + t.x] == 1
+
+
+func resource_type(t: Vector2i) -> int:
+	if not in_bounds(t):
+		return 0
+	var i := t.y * W + t.x
+	return res_type[i] if res_amount[i] > 0 else 0
+
+
+func resource_amount(t: Vector2i) -> int:
+	if not in_bounds(t):
+		return 0
+	return res_amount[t.y * W + t.x]
+
+
+func deplete(t: Vector2i, n: int) -> void:
+	var i := t.y * W + t.x
+	var before := res_amount[i]
+	res_amount[i] = maxi(0, res_amount[i] - n)
+	if res_amount[i] == 0 or int(before / 400) != int(res_amount[i] / 400):
+		_update_map_pixel(t.x, t.y)
+		map_dirty = true
+	if res_amount[i] == 0 and before > 0:
+		ore_depleted.emit(t)
+
+
+func deco_at(t: Vector2i) -> int:
+	if not in_bounds(t):
+		return NO_DECO
+	return deco[t.y * W + t.x]
+
+
+func remove_deco(t: Vector2i) -> void:
+	if deco_at(t) == NO_DECO:
+		return
+	deco[t.y * W + t.x] = NO_DECO
+	var ck := Vector2i(t.x / CHUNK, t.y / CHUNK)
+	if deco_chunks.has(ck):
+		deco_chunks[ck].erase(t)
+	deco_removed.emit(t)
+
+
+## Fläche freiräumen (Erz, Bäume, Wasser) – z. B. für das Raumschiff
+func clear_area(p: Vector2i, s: Vector2i) -> void:
+	for y in range(p.y, p.y + s.y):
+		for x in range(p.x, p.x + s.x):
+			var t := Vector2i(x, y)
+			if not in_bounds(t):
+				continue
+			var i := y * W + x
+			if res_amount[i] > 0:
+				res_amount[i] = 0
+				ore_depleted.emit(t)
+			res_type[i] = 0
+			remove_deco(t)
+			if map_img:
+				_update_map_pixel(x, y)
+	map_dirty = map_img != null
+
+
+func building_at(t: Vector2i):
+	return grid.get(t, null)
+
+
+func daylight() -> float:
+	if not Settings.day_night:
+		return 1.0
+	var ph := fmod(time, DAY_LENGTH) / DAY_LENGTH
+	return clampf(cos(ph * TAU) * 2.0 + 1.2, 0.0, 1.0)
+
+
+# ================= Bauen =================
+func footprint(type: String, p: Vector2i, d: int) -> Array:
+	var s := Data.building_size(type, d)
+	var r := []
+	for x in s.x:
+		for y in s.y:
+			r.append(p + Vector2i(x, y))
+	return r
+
+
+func can_place(type: String, p: Vector2i, d: int) -> String:
+	var fp := footprint(type, p, d)
+	for t in fp:
+		if not is_charted(t):
+			return "Unerforschtes Gebiet"
+		if is_water(t):
+			return "Hier ist Wasser"
+		if grid.has(t):
+			return "Platz belegt"
+		if deco_at(t) != NO_DECO:
+			return "Baum oder Fels im Weg – mit Rechtsklick entfernen"
+		var ft: String = hz.blocked_text(t)
+		if ft != "":
+			return ft
+	if type == "offshore_pump":
+		var front: Vector2i = p + Data.DIRS[d]
+		if not is_water(front) or not in_bounds(front):
+			return "Muss mit der Vorderseite am Wasser stehen"
+	if type == "pumpjack":
+		var oil := false
+		for t in fp:
+			if resource_type(t) == Data.RES_OIL:
+				oil = true
+		if not oil:
+			return "Keine Ölquelle unter der Ölpumpe"
+	if type == "burner_drill" or type == "electric_drill":
+		var area := fp
+		if type == "electric_drill":
+			area = []
+			var c := p + Vector2i(1, 1)
+			for x in range(-2, 3):
+				for y in range(-2, 3):
+					area.append(c + Vector2i(x, y))
+		var ok := false
+		for t in area:
+			if Data.res_minable(resource_type(t), "electric" if type == "electric_drill" else "burner"):
+				ok = true
+				break
+		if not ok:
+			return "Keine Ressourcen unter dem Bohrer"
+	return ""
+
+
+func place(type: String, p: Vector2i, d: int):
+	var b = SCRIPTS[type].new()
+	b.setup(type, p, d, self)
+	buildings.append(b)
+	for t in b.tiles():
+		grid[t] = b
+	if b.is_consumer() or b.is_generator() or type == "pole":
+		power.dirty = true
+	if type == "pipe" or b.has_fluids():
+		fluids.dirty = true
+	fluids.dirty = true
+	if Data.is_belt(type):
+		belts_dirty = true
+	tiles_changed.emit(Rect2i(b.pos, b.size))
+	return b
+
+
+func remove(b) -> Dictionary:
+	var refund: Dictionary = b.contents()
+	refund[b.type] = refund.get(b.type, 0) + 1
+	for t in b.tiles():
+		grid.erase(t)
+	buildings.erase(b)
+	power.dirty = true
+	fluids.dirty = true
+	belts_dirty = true
+	tiles_changed.emit(Rect2i(b.pos, b.size))
+	return refund
+
+
+func inv_count(item: String) -> int:
+	return inventory.get(item, 0)
+
+
+func inv_add(item: String, n: int) -> void:
+	inventory[item] = inventory.get(item, 0) + n
+	if inventory[item] <= 0:
+		inventory.erase(item)
+
+
+func on_produced(item: String, n: int) -> void:
+	produced[item] = produced.get(item, 0) + n
+	if item != "power":
+		stat_add(item, n)
+	_check_goals()
+
+
+# ================= Statistik (Produktion pro Minute, Strom) =================
+const STAT_BUCKET := 5.0        # Sekunden je Messfenster
+const STAT_N := 720             # = 1 Stunde
+var stats := {}                 # Gegenstand -> PackedInt32Array(STAT_N)
+var stat_supply := PackedFloat32Array()
+var stat_demand := PackedFloat32Array()
+var _stat_cur := -1
+var _stat_acc := Vector3.ZERO   # Summe Angebot, Bedarf, Anzahl Proben
+
+
+func _stat_advance() -> void:
+	var cur := int(time / STAT_BUCKET)
+	if stat_supply.size() != STAT_N:
+		stat_supply.resize(STAT_N)
+		stat_demand.resize(STAT_N)
+	if _stat_cur < 0:
+		_stat_cur = cur
+	if cur == _stat_cur:
+		return
+	# abgeschlossenes Fenster: Strom-Mittelwert eintragen
+	var i_old := _stat_cur % STAT_N
+	if _stat_acc.z > 0.0:
+		stat_supply[i_old] = _stat_acc.x / _stat_acc.z
+		stat_demand[i_old] = _stat_acc.y / _stat_acc.z
+	_stat_acc = Vector3.ZERO
+	var steps := mini(cur - _stat_cur, STAT_N)
+	for k in range(1, steps + 1):
+		var i := (_stat_cur + k) % STAT_N
+		for item in stats:
+			stats[item][i] = 0
+		stat_supply[i] = 0.0
+		stat_demand[i] = 0.0
+	_stat_cur = cur
+
+
+func stat_add(item: String, n: int) -> void:
+	if not stats.has(item):
+		var a := PackedInt32Array()
+		a.resize(STAT_N)
+		stats[item] = a
+	if _stat_cur < 0:
+		_stat_advance()
+	stats[item][_stat_cur % STAT_N] += n
+
+
+## Menge der letzten `window` Sekunden, hochgerechnet auf pro Minute
+func stat_rate(item: String, window: float) -> float:
+	if not stats.has(item) or _stat_cur < 0:
+		return 0.0
+	var k := clampi(int(window / STAT_BUCKET), 1, STAT_N)
+	var a: PackedInt32Array = stats[item]
+	var sum := 0
+	for j in k:
+		sum += a[(_stat_cur - j + STAT_N * 4) % STAT_N]
+	var span := (k - 1) * STAT_BUCKET + fmod(time, STAT_BUCKET)
+	return float(sum) / maxf(span, STAT_BUCKET) * 60.0
+
+
+## Verlauf: n Werte (älteste zuerst), je Wert über `per` Messfenster summiert
+func stat_series(item: String, n: int, per: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(n)
+	if _stat_cur < 0:
+		return out
+	for i in n:
+		var v := 0.0
+		for j in per:
+			var idx := (_stat_cur - ((n - 1 - i) * per + j) + STAT_N * 8) % STAT_N
+			if item == "#supply":
+				v += stat_supply[idx]
+			elif item == "#demand":
+				v += stat_demand[idx]
+			elif stats.has(item):
+				v += stats[item][idx]
+		out[i] = v / float(per) if item.begins_with("#") else v
+	return out
+
+
+func _check_goals() -> void:
+	while goals_done < Data.GOALS.size():
+		var g: Dictionary = Data.GOALS[goals_done]
+		if produced.get(g["item"], 0) >= int(g["count"]):
+			goals_done += 1
+			goal_reached.emit(g["text"])
+			Sfx.play("goal_done", 0.8, 0.0, 0.5)
+		else:
+			break
+
+
+# ================= Forschung =================
+func reset_research() -> void:
+	unlocked = {}
+	for r in Data.START_UNLOCKED:
+		unlocked[r] = true
+	researched = {}
+	research_units = {}
+	current_research = ""
+	_recalc_bonuses()
+
+
+func is_unlocked(recipe: String) -> bool:
+	return unlocked.has(recipe) or not Data.tech_of.has(recipe)
+
+
+func bonus(kind: String) -> float:
+	return bonuses.get(kind, 0.0)
+
+
+func _recalc_bonuses() -> void:
+	bonuses = {}
+	for t in researched:
+		var b: Dictionary = Data.TECHS[t].get("bonus", {})
+		for k in b:
+			bonuses[k] = bonuses.get(k, 0.0) + b[k]
+
+
+func ship_bonus() -> float:
+	if ship_ref != null and ship_ref.progress_frac() >= 0.5:
+		return 0.2
+	return 0.0
+
+
+## Forschungstempo-Faktor (ohne Module)
+func research_speed() -> float:
+	return _research_speed
+
+
+func tech_available(id: String) -> bool:
+	if researched.has(id):
+		return false
+	for p in Data.TECHS[id]["pre"]:
+		if not researched.has(p):
+			return false
+	return true
+
+
+func start_research(id: String) -> bool:
+	if not tech_available(id):
+		return false
+	current_research = id
+	return true
+
+
+func research_progress(id: String) -> float:
+	return float(research_units.get(id, 0)) / float(Data.TECHS[id]["cost"])
+
+
+func research_unit_done() -> void:
+	var cur := current_research
+	if cur == "":
+		return
+	research_units[cur] = research_units.get(cur, 0) + 1
+	if research_units[cur] >= int(Data.TECHS[cur]["cost"]):
+		_complete(cur)
+
+
+func _complete(id: String) -> void:
+	var before := hotbar_size()
+	Sfx.play("research_done", 0.8, 0.0, 0.5)
+	researched[id] = true
+	for r in Data.TECHS[id]["unlocks"]:
+		unlocked[r] = true
+	if current_research == id:
+		current_research = ""
+	_recalc_bonuses()
+	on_produced("research_" + id, 1)
+	message.emit("Forschung abgeschlossen: " + Data.TECHS[id]["name"])
+	if hotbar_size() > before:
+		message.emit("Schnellleiste: neuer Platz freigeschaltet!")
+
+
+# ================= Schnellleiste =================
+## Freie Plätze: 6 zu Beginn, +1 je 3 abgeschlossene Forschungen (max. 12)
+func hotbar_size() -> int:
+	return mini(Data.HOTBAR_MAX, Data.HOTBAR_BASE + researched.size() / Data.HOTBAR_PER_TECHS)
+
+
+func default_hotbar() -> void:
+	hotbar = []
+	for i in Data.HOTBAR_MAX:
+		hotbar.append(Data.HOTBAR[i] if i < Data.HOTBAR_BASE else "")
+
+
+## Gegenstand in Platz i legen (steht er schon woanders, tauschen die Plätze)
+func hotbar_set(i: int, id: String) -> void:
+	var old: String = hotbar[i]
+	var j := hotbar.find(id)
+	hotbar[i] = id
+	if j >= 0 and j != i:
+		hotbar[j] = old
+
+
+# ================= Simulation =================
+func simulate(dt: float) -> void:
+	time += dt
+	_research_speed = 1.0 + bonus("research") + ship_bonus()
+	if belts_dirty:
+		belts_dirty = false
+		for b in buildings:
+			if Data.is_belt(b.type):
+				b.update_curve()
+		belt_version += 1
+	power.update(dt)
+	fluids.update(dt)
+	_stat_advance()
+	var sup := 0.0
+	var dem := 0.0
+	for n in power.networks:
+		sup += minf(n["supply"], n["demand"])
+		dem += n["demand"]
+	_stat_acc += Vector3(sup, dem, 1.0)
+	for b in buildings:
+		if b.stun > 0.0:
+			b.stun -= dt
+			b.working = false
+			continue
+		if b.hit_t > 0.0:
+			b.hit_t -= dt
+		elif b.hp < b.max_hp() and b.hp > 0.0:
+			b.hp = minf(b.max_hp(), b.hp + dt * 2.0)
+		b.tick(dt)
+	hz.simulate(dt, not Net.is_client())
+
+
+func _process(delta: float) -> void:
+	if fog_img != null:
+		_update_fog(delta)
+	if map_dirty or tex_dirty:
+		map_dirty = false
+		map_tex.update(map_img)
+	if tex_dirty:
+		tex_dirty = false
+		water_tex.update(water_img)
+		ground_tex.update(ground_img)
+		fog_tex.update(fog_img)
+
+
+# ================= Zeichnen =================
+func _visible_buildings() -> Array:
+	var vis := []
+	for b in buildings:
+		if view_rect.intersects(b.rect_px()):
+			vis.append(b)
+	return vis
+
+
+func _visible_deco() -> Array:
+	var r := []
+	var c0 := Vector2i(floori(view_rect.position.x / (T * CHUNK)), floori(view_rect.position.y / (T * CHUNK)))
+	var c1 := Vector2i(floori(view_rect.end.x / (T * CHUNK)), floori(view_rect.end.y / (T * CHUNK)))
+	for cy in range(c0.y, c1.y + 1):
+		for cx in range(c0.x, c1.x + 1):
+			var ck := Vector2i(cx, cy)
+			if deco_chunks.has(ck):
+				r.append_array(deco_chunks[ck])
+	return r
+
+
+func _deco_rect(t: Vector2i, v: int) -> Rect2:
+	var s := 0.85 + float(_hash(t.x, t.y, 9) % 100) / 330.0
+	var sz := (86.0 if v < 4 else 50.0) * s
+	var jitter := Vector2(float(_hash(t.x, t.y, 7) % 9) - 4.0, float(_hash(t.x, t.y, 8) % 9) - 4.0)
+	var ctr := Vector2(t * T) + Vector2(16, 12 if v < 4 else 16) + jitter
+	return Rect2(ctr - Vector2(sz, sz) * 0.5, Vector2(sz, sz))
+
+
+func _draw_deco(c: CanvasItem, t: Vector2i, v: int, shadow: bool) -> void:
+	var r := _deco_rect(t, v)
+	var ang := float(_hash(t.x, t.y, 6) % 628) / 100.0 if v == 3 else (float(_hash(t.x, t.y, 6) % 60) - 30.0) / 100.0
+	var ctr := r.get_center() + (Vector2(9, 7) if shadow else Vector2.ZERO)
+	c.draw_set_transform(ctr, ang, Vector2.ONE)
+	c.draw_texture_rect(Gfx.nature[v], Rect2(-r.size * 0.5, r.size), false, Color(0, 0, 0, 0.32) if shadow else Color.WHITE)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_entities() -> void:
+	var c := entity_layer
+	var vis := _visible_buildings()
+	var dvis := _visible_deco()
+	# 1. Bänder & Gegenstände
+	for b in vis:
+		if Data.is_belt(b.type):
+			b.draw(c)
+	for b in vis:
+		if Data.is_belt(b.type):
+			b.draw_items(c)
+	# 2. Schatten
+	for t in dvis:
+		var v := deco[t.y * W + t.x]
+		_draw_deco(c, t, v, true)
+	for b in vis:
+		if not Data.is_belt(b.type):
+			b.draw_shadow(c)
+	# 3. Gebäude
+	for b in vis:
+		if not Data.is_belt(b.type) and b.type != "inserter" and b.type != "pole":
+			b.draw(c)
+	for b in vis:
+		if b.type == "inserter":
+			b.draw(c)
+	# Spielfigur
+	if player_cb.is_valid():
+		player_cb.call(c)
+	# 4. Bäume & Felsen
+	for t in dvis:
+		_draw_deco(c, t, deco[t.y * W + t.x], false)
+	# 5. Masten & Leitungen
+	for b in vis:
+		if b.type == "pole":
+			b.draw(c)
+	_draw_wires(c)
+	# 6. Rauch
+	for b in vis:
+		b.draw_fx(c)
+
+
+func _draw_wires(c: CanvasItem) -> void:
+	for link in power.links:
+		var p = link[0]
+		var q = link[1]
+		var a: Array = p.anchors()
+		var b: Array = q.anchors()
+		var mid: Vector2 = (a[0] + b[0]) * 0.5
+		if not view_rect.grow(200).has_point(mid):
+			continue
+		for k in 2:
+			_catenary(c, a[k], b[k])
+
+
+func _catenary(c: CanvasItem, a: Vector2, b: Vector2) -> void:
+	var pts := PackedVector2Array()
+	var shadow := PackedVector2Array()
+	var sag := a.distance_to(b) * 0.08
+	for i in 11:
+		var t := i / 10.0
+		var p := a.lerp(b, t) + Vector2(0, sag * 4.0 * t * (1.0 - t))
+		pts.append(p)
+		shadow.append(p + Vector2(10, 12) + Vector2(4, 6) * 4.0 * t * (1.0 - t))
+	c.draw_polyline(shadow, Color(0, 0, 0, 0.13), 1.5, true)
+	c.draw_polyline(pts, Color(0.35, 0.2, 0.1, 0.95), 1.3, true)
+
+
+func _draw_glow() -> void:
+	var night := 1.0 - daylight()
+	for b in _visible_buildings():
+		b.draw_glow(glow_layer, night)
+
+
+func _draw_overlay() -> void:
+	if overlay_cb.is_valid():
+		overlay_cb.call(overlay_layer)
+
+
+# ================= Speichern / Laden =================
+func to_dict() -> Dictionary:
+	var bl := []
+	for b in buildings:
+		var sd: Dictionary = b.save_state()
+		if b.hp < b.max_hp():
+			sd["_hp"] = b.hp
+		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
+	return {
+		"version": 3,
+		"seed": seed_value,
+		"opts": opts,
+		"time": time,
+		"chunks": Marshalls.raw_to_base64(chunk_state),
+		"amounts": Marshalls.raw_to_base64(_chunk_data(true)),
+		"deco": Marshalls.raw_to_base64(_chunk_data(false)),
+		"inventory": inventory,
+		"produced": produced,
+		"goals_done": goals_done,
+		"buildings": bl,
+		"researched": researched.keys(),
+		"hotbar": hotbar,
+		"research_units": research_units,
+		"current_research": current_research,
+		"hazards": hz.to_dict(),
+		"suit": suit,
+		"markers": markers,
+		"tasks": tasks,
+	}
+
+
+func clear_buildings() -> void:
+	suit = ["", "", "", ""]
+	markers = []
+	tasks = []
+	buildings = []
+	grid = {}
+	power.dirty = true
+	fluids.dirty = true
+	belts_dirty = true
+
+
+## Ressourcen bzw. Bäume aller erzeugten Chunks hintereinander (Chunk-Reihenfolge)
+func _chunk_data(amounts: bool) -> PackedByteArray:
+	var out := PackedByteArray()
+	var ia := PackedInt32Array()
+	for ci in CW * CW:
+		if chunk_state[ci] == 0:
+			continue
+		var cx := ci % CW
+		var cy := ci / CW
+		for y in range(cy * CHUNK, cy * CHUNK + CHUNK):
+			for x in range(cx * CHUNK, cx * CHUNK + CHUNK):
+				if amounts:
+					ia.append(res_amount[y * W + x])
+				else:
+					out.append(deco[y * W + x])
+	return ia.to_byte_array() if amounts else out
+
+
+func from_dict(d: Dictionary) -> bool:
+	if int(d.get("version", 1)) < 3 or not d.has("chunks"):
+		return false
+	clear_buildings()
+	var o: Dictionary = d.get("opts", {})
+	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal"))}
+	hz.from_dict_pre(d.get("hazards", {}))
+	_keep_hz = true
+	generate(int(d["seed"]), false)
+	time = float(d.get("time", 0.0))
+	var cs := Marshalls.base64_to_raw(str(d["chunks"]))
+	var amts := Marshalls.base64_to_raw(str(d["amounts"])).to_int32_array()
+	var dd := Marshalls.base64_to_raw(str(d["deco"]))
+	if cs.size() != CW * CW:
+		return false
+	var kk := 0
+	for ci in CW * CW:
+		if cs[ci] == 0:
+			continue
+		var c := Vector2i(ci % CW, ci / CW)
+		_gen_chunk(c, false)
+		for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+			for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
+				if kk < amts.size():
+					res_amount[y * W + x] = amts[kk]
+				if kk < dd.size():
+					deco[y * W + x] = dd[kk]
+				kk += 1
+		if cs[ci] == 2:
+			chunk_state[ci] = 2
+			fog[ci] = 1.0
+			fog_img.set_pixel(c.x, c.y, Color(1, 1, 1))
+		_write_chunk_pixels(c)
+	_rebuild_deco_chunks()
+	map_tex.update(map_img)
+	water_tex.update(water_img)
+	ground_tex.update(ground_img)
+	fog_tex.update(fog_img)
+	inventory = {}
+	for k in d.get("inventory", {}):
+		inventory[str(k)] = int(d["inventory"][k])
+	produced = {}
+	for k in d.get("produced", {}):
+		produced[str(k)] = int(d["produced"][k])
+	goals_done = int(d.get("goals_done", 0))
+	reset_research()
+	if d.has("hotbar"):
+		var hb: Array = d["hotbar"]
+		for i in mini(hb.size(), Data.HOTBAR_MAX):
+			hotbar[i] = str(hb[i])
+	for t in d.get("researched", []):
+		if Data.TECHS.has(str(t)):
+			researched[str(t)] = true
+			for r in Data.TECHS[str(t)]["unlocks"]:
+				unlocked[r] = true
+	var ru: Dictionary = d.get("research_units", {})
+	for k in ru:
+		research_units[str(k)] = int(ru[k])
+	current_research = str(d.get("current_research", ""))
+	if current_research != "" and not Data.TECHS.has(current_research):
+		current_research = ""
+	_recalc_bonuses()
+	for bd in d.get("buildings", []):
+		var type := str(bd["type"])
+		if not SCRIPTS.has(type):
+			continue
+		var b = place(type, Vector2i(int(bd["x"]), int(bd["y"])), int(bd["dir"]))
+		var sd: Dictionary = bd.get("s", {})
+		b.load_state(sd)
+		if sd.has("_hp"):
+			b.hp = float(sd["_hp"])
+	hz.from_dict_post(d.get("hazards", {}))
+	suit = ["", "", "", ""]
+	var su: Array = d.get("suit", [])
+	for i in mini(su.size(), 4):
+		suit[i] = str(su[i])
+	markers = []
+	for m in d.get("markers", []):
+		markers.append({"x": int(m["x"]), "y": int(m["y"]), "name": str(m["name"]), "by": str(m.get("by", ""))})
+	tasks = []
+	_task_id = 1
+	for t in d.get("tasks", []):
+		tasks.append({"id": int(t["id"]), "text": str(t["text"]), "done": bool(t["done"]), "by": str(t.get("by", ""))})
+		_task_id = maxi(_task_id, int(t["id"]) + 1)
+	power.dirty = true
+	fluids.dirty = true
+	belts_dirty = true
+	return true

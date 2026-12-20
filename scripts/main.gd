@@ -1,0 +1,1274 @@
+extends Node2D
+## Hauptszene: Spielfigur, Kamera, Eingabe, Bauen, Abbauen, Handwerk, Speichern.
+
+const WorldScript := preload("res://scripts/world.gd")
+const UIScript := preload("res://scripts/ui.gd")
+const View3D := preload("res://scripts/view3d/view3d.gd")
+const T := 32
+const MINE_TIME := 0.6
+const DECON_TIME := 0.35
+const TREE_TIME := 1.0
+const ROCK_TIME := 2.0
+const BUILD_REACH := 10.0       # Kacheln
+const MINE_REACH := 3.2         # Kacheln
+const WALK_SPEED := 190.0       # Pixel pro Sekunde
+const PLAYER_HALF := 7.0
+const SHIP_POS := Vector2i(381, 382)   # Kartenmitte (768/2) – 3 / – 2
+
+var world
+var ui
+var view
+
+# Spielfigur
+var player_pos := Vector2.ZERO
+var player_prev := Vector2.ZERO    # Position im vorigen Physik-Schritt (für weiche Darstellung)
+var walk_prev := 0.0
+var facing := 0.0
+var walk_anim := 0.0
+var moving := false
+var mining_anim := 0.0
+var is_mining := false
+
+var selected := ""
+var rot := 0
+var lmb := false
+var rmb := false
+var last_place := Vector2i(-9999, -9999)
+var last_belt_pos := Vector2i(-9999, -9999)
+var mine_tile := Vector2i(-9999, -9999)
+var mine_item := ""       # zuletzt abgebauter Rohstoff
+var mine_count := 0       # davon in dieser Abbau-Serie gesammelt
+var mine_idle := 0.0
+var mine_progress := 0.0
+var craft_queue: Array = []
+var paused := false
+var hover_tile := Vector2i.ZERO
+var zoom_target := 1.3
+var zoom := 1.3
+var view_center := Vector2.ZERO
+const MAX_TILT := 62.0
+const MIN_TILT := 0.0
+var mmb := false
+var space_target := Vector2i(-9999, -9999)
+var play_time := 0.0
+var outro := false
+var outro_t := 0.0
+var ship = null
+var ship_warned := false
+var ok_reach_cache := true
+
+
+func _ready() -> void:
+	randomize()
+	var host_err := ""
+	if Net.want_host:
+		Net.want_host = false
+		if Net.host(Net.port, Net.password) != OK:
+			host_err = "Server konnte nicht gestartet werden (Port %d belegt?)" % Net.port
+	world = WorldScript.new()
+	add_child(world)
+	world.game_ref = self
+	view = View3D.new()
+	add_child(view)
+	view.setup(self)
+	ui = UIScript.new()
+	ui.main = self
+	add_child(ui)
+	world.goal_reached.connect(func(t): ui.toast("Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
+	world.message.connect(func(t): ui.toast(t, Color(1, 0.9, 0.6)))
+	Net.failed.connect(_on_net_failed)
+	Net.chat_msg.connect(func(from, text, col): ui.add_chat(from, text, col))
+	Net.pinged.connect(_on_ping)
+	if Net.is_client():
+		Net.attach(self, world)
+		_start_from_net()
+		return
+	if Settings.launch_mode == "load" and Settings.has_save():
+		new_game()
+		load_game()
+	else:
+		new_game()
+		ui.show_story_start()
+	if host_err != "":
+		ui.toast(host_err, Color(1, 0.5, 0.4))
+	elif Net.mode == Net.HOST:
+		ui.add_chat("", "Server läuft auf Port %d – Mitspieler treten mit deiner IP bei" % Net.port, Color(0.6, 1.0, 0.6))
+	Net.attach(self, world)
+
+
+## Mehrspieler-Client: Welt vom Server übernehmen
+func _start_from_net() -> void:
+	world.clear_buildings()
+	if not world.from_dict(Net.welcome_world):
+		_on_net_failed("Welt vom Server konnte nicht geladen werden")
+		return
+	Net.welcome_world = {}
+	var pd: Dictionary = Net.welcome_player
+	world.inventory = {}
+	for k in pd.get("inv", {}):
+		world.inventory[str(k)] = int(pd["inv"][k])
+	var hb: Array = pd.get("hotbar", [])
+	if hb.size() == Data.HOTBAR_MAX:
+		world.hotbar = hb.duplicate()
+	var su: Array = pd.get("suit", [])
+	if su.size() == Data.SUIT_SLOTS:
+		world.suit = su.duplicate()
+	craft_queue = []
+	selected = ""
+	_ensure_ship()
+	player_pos = pd.get("pos", ship.center_px() + Vector2(0, 3.4 * T))
+	player_prev = player_pos
+	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
+	facing = -PI * 0.5
+	view_center = player_pos
+	zoom_target = 1.3
+	zoom = zoom_target
+	view.yaw = 0.0
+	view.yaw_target = 0.0
+	view.on_new_world()
+	ui.on_new_world()
+	ui.add_chat("", "Verbunden als %s" % Net.player_name, Color(0.6, 1.0, 0.6))
+
+
+func _on_net_failed(reason: String) -> void:
+	Settings.net_error = reason
+	Settings.to_menu()
+
+
+## Spawnpunkt für neue Mitspieler (Host)
+func spawn_pos(i: int) -> Vector2:
+	var base: Vector2 = ship.center_px() + Vector2(0, 3.4 * T)
+	return base + Vector2((i % 4) * 1.2 - 1.8, (i / 4) * 1.2) * T
+
+
+## Rückmeldung nach einer Aktion (sofort oder vom Server)
+func on_action_result(a: String, p: Array, r: Dictionary) -> void:
+	if r.has("err"):
+		ui.toast(str(r["err"]), Color(1, 0.6, 0.4))
+		Sfx.play("error", 0.7, 0.0, 0.25)
+	match a:
+		"pickup":
+			var inv: Dictionary = r.get("inv", {})
+			for k in inv:
+				_pick_sum[k] = _pick_sum.get(k, 0) + int(inv[k])
+				Sfx.play("pickup", 0.7, 0.12, 0.05)
+		"insert":
+			if int(r.get("n", 0)) > 0:
+				ui.toast("%d × %s eingelegt" % [r["n"], Data.item_name(p[2])])
+			ui.bw_dirty()
+		"take":
+			var n := 0
+			for k in r.get("inv", {}):
+				n += int(r["inv"][k])
+			if n > 0:
+				ui.toast("%d Gegenstände entnommen" % n)
+			ui.bw_dirty()
+		"recipe":
+			ui.bw_dirty()
+		"loot":
+			if r.has("log"):
+				var got := []
+				for k in r.get("inv", {}):
+					got.append("%d × %s" % [int(r["inv"][k]), Data.item_name(k)])
+				Sfx.play("craft_done", 0.8)
+				ui.show_wreck_log(int(r["log_n"]), str(r["log"]), got, Data.TECHS[r["tech"]]["name"] if r.has("tech") else "")
+
+
+func _on_ping(from: String, pos: Vector2, col: Color) -> void:
+	view.hv.ping(pos, col)
+	Sfx.play("ui_open", 0.9)
+	if from != "":
+		ui.add_chat("", "%s pingt bei %d, %d" % [from, int(pos.x / T), int(pos.y / T)], col)
+
+
+func on_tasks_changed() -> void:
+	ui._refresh_tasks(true)
+
+
+# ---------------- Kartenmarkierungen ----------------
+func _toggle_marker(t: Vector2i) -> void:
+	for m in world.markers:
+		if Vector2i(m["x"], m["y"]).distance_to(t) < 2.5:
+			Net.request("marker_del", [int(m["x"]), int(m["y"])])
+			Sfx.play("remove", 0.6)
+			return
+	var n: int = world.markers.size() + 1
+	Net.request("marker_add", [t.x, t.y, "Markierung %d" % n, Net.player_name if Net.is_multi() else ""])
+	Sfx.play("place", 0.6)
+
+
+# ---------------- Lebenspunkte & Waffe ----------------
+const MAX_HP := 100.0
+const SHOT_RANGE := 9.0
+var player_hp := MAX_HP
+var _hurt_t := 99.0
+var _shot_cd := 0.0
+
+
+func hurt(dmg: float) -> void:
+	if outro:
+		return
+	_hurt_t = 0.0
+	if shield_hp > 0.0:
+		var ab := minf(shield_hp, dmg)
+		shield_hp -= ab
+		dmg -= ab
+	player_hp -= dmg
+	view.fx_hurt()
+	Sfx.play("hurt", 0.8, 0.1)
+	if player_hp <= 0.0:
+		player_hp = MAX_HP
+		player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+		player_prev = player_pos
+		view_center = player_pos
+		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …", Color(1, 0.45, 0.4))
+
+
+func _combat(delta: float) -> void:
+	_hurt_t += delta
+	if _hurt_t > 6.0 and player_hp < MAX_HP:
+		player_hp = minf(MAX_HP, player_hp + delta * 6.0)
+	_shot_cd -= delta
+	if _shot_cd > 0.0 or world.inv_count("ammo") <= 0:
+		return
+	var e: Dictionary = world.hz.nearest_enemy(player_pos, SHOT_RANGE * T)
+	if e.is_empty():
+		return
+	_shot_cd = 0.32
+	facing = (e["pos"] - player_pos).angle()
+	if e["kind"] == "creature":
+		Net.request("shoot", ["c", int(e["id"]), 7.0 * damage_mult()])
+	else:
+		Net.request("shoot", ["n", e["id"].x, e["id"].y, 7.0 * damage_mult()])
+	view.fx_shot(player_pos, e["pos"], false)
+	Sfx.play_at("shot", player_pos, 0.7, 0.15)
+
+
+func on_building_destroyed(b) -> void:
+	if ui.open_b == b:
+		ui.close_building()
+	if b.center_px().distance_to(player_pos) < 40.0 * T:
+		ui.toast("%s wurde zerstört!" % Data.item_name(b.type), Color(1, 0.45, 0.35))
+
+
+func new_game() -> void:
+	world.clear_buildings()
+	var o: Dictionary = Settings.new_opts
+	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal")}
+	var sd := int(o.get("seed", 0))
+	world.generate(sd if sd != 0 else randi())
+	world.time = 30.0
+	world.inventory = Data.start_inventory(world.mode())
+	world.produced = {}
+	world.goals_done = 0
+	world.reset_research()
+	craft_queue = []
+	selected = ""
+	play_time = 0.0
+	ui.close_building()
+	_ensure_ship()
+	player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+	player_prev = player_pos
+	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
+	facing = -PI * 0.5
+	view_center = player_pos
+	zoom_target = 1.3
+	zoom = zoom_target
+	view.yaw = 0.0
+	view.yaw_target = 0.0
+	view.on_new_world()
+	ui.on_new_world()
+
+
+func _ensure_ship() -> void:
+	ship = null
+	for b in world.buildings:
+		if b.type == "ship":
+			ship = b
+			world.ship_ref = ship
+			return
+	world.clear_area(SHIP_POS - Vector2i(3, 3), Vector2i(12, 10))
+	ship = world.place("ship", SHIP_POS, 0)
+	world.ship_ref = ship
+
+
+# ======================================================================
+# Simulation
+# ======================================================================
+func _physics_process(delta: float) -> void:
+	if paused and not Net.is_multi():
+		return
+	if paused:
+		world.simulate(delta)
+		return
+	play_time += delta
+	world.simulate(delta)
+	if not craft_queue.is_empty():
+		var e: Dictionary = craft_queue[0]
+		e["left"] = float(e["left"]) - delta * craft_mult()
+		if e["left"] <= 0.0:
+			craft_queue.pop_front()
+			var rec: Dictionary = Data.recipes[e["rid"]]
+			if e["give"]:
+				world.inv_add(e["rid"], int(rec["out"]))
+				Sfx.play("craft_done", 0.6, 0.03)
+			world.on_produced(e["rid"], int(rec["out"]))
+	player_prev = player_pos
+	walk_prev = walk_anim
+	_move_player(delta)
+	if player_prev.distance_to(player_pos) > T * 2.0:
+		player_prev = player_pos
+	world.update_exploration(player_pos / T, delta)
+	_pickup_from_belts(delta)
+	if not outro:
+		_combat(delta)
+		_update_suit(delta)
+	is_mining = false
+	var space: bool = Input.is_key_pressed(KEY_SPACE) and not ui.blocks_input() and not paused
+	if rmb and not outro:
+		_handle_mining(delta, hover_tile)
+	elif space and not outro:
+		var t := _space_target()
+		if t.x > -9000:
+			_handle_mining(delta, t)
+		else:
+			mine_progress = 0.0
+	else:
+		mine_progress = 0.0
+	if is_mining:
+		var ph0 := fmod(mining_anim * 1.6, TAU)
+		mining_anim += delta * 6.0
+		var ph1 := fmod(mining_anim * 1.6, TAU)
+		if (ph0 < PI * 1.5 and ph1 >= PI * 1.5) or (ph1 < ph0 and ph0 < PI * 1.5):
+			_hit_sound(mine_tile)
+	if mine_progress <= 0.0:
+		mine_idle += delta
+		if mine_idle > 2.0:
+			mine_count = 0
+	else:
+		mine_idle = 0.0
+
+
+# ---------------- Spielfigur ----------------
+func _solid_at(t: Vector2i) -> bool:
+	if world.is_water(t) or world.deco_at(t) != world.NO_DECO:
+		return true
+	var b = world.building_at(t)
+	return b != null and not Data.is_belt(b.type)
+
+
+func _box_free(p: Vector2) -> bool:
+	for o in [Vector2(-PLAYER_HALF, -PLAYER_HALF), Vector2(PLAYER_HALF, -PLAYER_HALF),
+			Vector2(-PLAYER_HALF, PLAYER_HALF), Vector2(PLAYER_HALF, PLAYER_HALF)]:
+		var q: Vector2 = p + o
+		if _solid_at(Vector2i(floori(q.x / T), floori(q.y / T))):
+			return false
+	return true
+
+
+func _move_player(delta: float) -> void:
+	var mv := Vector2.ZERO
+	if not paused and not outro and not ui.blocks_input():
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): mv.y += 1
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1
+	mv = view.rotate_input(mv)
+	var vel := mv.normalized() * WALK_SPEED * speed_mult()
+	moving = mv != Vector2.ZERO
+	# Förderbänder tragen die Spielfigur mit
+	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
+	var under = world.building_at(pt)
+	if under != null and Data.is_belt(under.type):
+		vel += Vector2(under.dir_vec()) * under.speed * T
+	if moving:
+		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 14.0))
+		var st0 := floori(walk_anim / PI)
+		walk_anim += delta * 11.0
+		if floori(walk_anim / PI) != st0:
+			_step_sound()
+		# eingeklemmt? Dann freie Bewegung erlauben
+	var stuck := not _box_free(player_pos)
+	var nx := player_pos + Vector2(vel.x * delta, 0)
+	if stuck or _box_free(nx):
+		player_pos = nx
+	var ny := player_pos + Vector2(0, vel.y * delta)
+	if stuck or _box_free(ny):
+		player_pos = ny
+	player_pos = player_pos.clamp(Vector2(T * 3, T * 3), Vector2((world.W - 3) * T, (world.H - 3) * T))
+
+
+func player_rect() -> Rect2:
+	return Rect2(player_pos - Vector2(PLAYER_HALF, PLAYER_HALF), Vector2(PLAYER_HALF, PLAYER_HALF) * 2)
+
+
+func in_reach(p: Vector2, tiles: float) -> bool:
+	return player_pos.distance_to(p) <= (tiles + reach_bonus()) * T
+
+
+# ---------------- Anzug, Rolle, Rover ----------------
+var riding := false
+var _fuel_t := 0.0
+var shield_hp := 0.0
+var my_role := ""
+
+
+func has_module(m: String) -> bool:
+	return m in world.suit
+
+
+func reach_bonus() -> float:
+	return (3.0 if has_module("reach_module") else 0.0) + (2.0 if my_role == "builder" else 0.0)
+
+
+func speed_mult() -> float:
+	var m := 1.0
+	if has_module("exoskeleton"):
+		m *= 1.35
+	if my_role == "explorer":
+		m *= 1.15
+	if riding:
+		m *= 2.6 if _fuel_t > 0.0 else 1.3
+	return m
+
+
+func craft_mult() -> float:
+	return 1.25 if my_role == "logistics" else 1.0
+
+
+func damage_mult() -> float:
+	return 1.5 if my_role == "defender" else 1.0
+
+
+func shield_max() -> float:
+	return 60.0 if has_module("shield_module") else 0.0
+
+
+func set_role(r: String) -> void:
+	my_role = r
+	if Net.is_multi():
+		Net.set_role(r)
+
+
+## Modul anlegen (aus dem Inventar) bzw. ablegen
+func equip(item: String) -> void:
+	if not Data.SUIT_MODULES.has(item) or world.inv_count(item) <= 0:
+		return
+	for i in Data.SUIT_SLOTS:
+		if world.suit[i] == "":
+			world.suit[i] = item
+			world.inv_add(item, -1)
+			Sfx.play("place", 0.6)
+			ui.toast("%s angelegt: %s" % [Data.item_name(item), Data.SUIT_MODULES[item]], Color(0.6, 1, 0.6))
+			return
+	ui.toast("Alle Anzug-Plätze sind belegt", Color(1, 0.7, 0.4))
+
+
+func unequip(i: int) -> void:
+	if world.suit[i] == "":
+		return
+	world.inv_add(world.suit[i], 1)
+	world.suit[i] = ""
+	Sfx.play("remove", 0.6)
+
+
+## B: in den Rover ein- bzw. aussteigen
+func toggle_rover() -> void:
+	if riding:
+		var p := Vector2i(floori(player_pos.x / T) - 1, floori(player_pos.y / T) - 1)
+		for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+			if world.can_place("rover", p + off, rot) == "" and not Rect2(Vector2((p + off) * T), Vector2(2, 2) * T).intersects(player_rect().grow(-4)):
+				riding = false
+				Net.request("place", ["rover", p.x + off.x, p.y + off.y, rot])
+				Sfx.play("place")
+				return
+		riding = false
+		ui.toast("Rover eingepackt – hier ist kein Platz zum Abstellen")
+		return
+	# nächsten abgestellten Rover suchen
+	var best = null
+	for b in world.buildings:
+		if b.type == "rover" and b.center_px().distance_to(player_pos) < 3.5 * T:
+			best = b
+	if best != null:
+		Net.request("remove", [best.pos.x, best.pos.y])
+		player_pos = best.center_px()
+		player_prev = player_pos
+		riding = true
+		rot = best.dir
+		Sfx.play("craft_done", 0.6)
+		return
+	if world.inv_count("rover") > 0:
+		riding = true
+		Sfx.play("craft_done", 0.6)
+		return
+	ui.toast("Kein Rover in der Nähe oder im Inventar", Color(1, 0.7, 0.4))
+
+
+func _update_suit(delta: float) -> void:
+	if riding:
+		if world.inv_count("rover") <= 0:
+			riding = false
+		elif moving:
+			_fuel_t -= delta
+			if _fuel_t <= 0.0:
+				for f in ["solid_fuel", "coal", "wood"]:
+					if world.inv_count(f) > 0:
+						world.inv_add(f, -1)
+						_fuel_t = Data.FUEL_VALUE[f] / 300.0
+						break
+	if _hurt_t > 4.0:
+		shield_hp = minf(shield_max(), shield_hp + delta * 8.0)
+	shield_hp = minf(shield_hp, shield_max())
+
+
+# ---------------- Abbauen ----------------
+func mining_time(t: Vector2i) -> float:
+	var b = world.building_at(t)
+	if b != null:
+		return 0.0 if b.type == "ship" else DECON_TIME
+	var dv: int = world.deco_at(t)
+	if dv != world.NO_DECO:
+		return TREE_TIME if dv < 4 else ROCK_TIME
+	if Data.res_minable(world.resource_type(t), "hand"):
+		return MINE_TIME
+	return 0.0
+
+
+## Ziel für die Leertaste: Kachel unter der Maus, sonst das nächste Erz / der nächste Baum in Reichweite
+func _minable_nature(t: Vector2i) -> bool:
+	return world.building_at(t) == null and (world.deco_at(t) != world.NO_DECO or Data.res_minable(world.resource_type(t), "hand"))
+
+
+func _tile_in_mine_reach(t: Vector2i) -> bool:
+	return in_reach(Vector2(t * T) + Vector2(16, 16), MINE_REACH)
+
+
+func _space_target() -> Vector2i:
+	if _minable_nature(hover_tile) and _tile_in_mine_reach(hover_tile):
+		return hover_tile
+	if _minable_nature(space_target) and _tile_in_mine_reach(space_target):
+		return space_target
+	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
+	var best := Vector2i(-9999, -9999)
+	var bd := INF
+	var r := int(ceil(MINE_REACH))
+	for y in range(pt.y - r, pt.y + r + 1):
+		for x in range(pt.x - r, pt.x + r + 1):
+			var t := Vector2i(x, y)
+			if not _minable_nature(t) or not _tile_in_mine_reach(t):
+				continue
+			var d := player_pos.distance_squared_to(Vector2(t * T) + Vector2(16, 16))
+			if d < bd:
+				bd = d
+				best = t
+	space_target = best
+	return best
+
+
+func _handle_mining(delta: float, t: Vector2i) -> void:
+	if t != mine_tile:
+		mine_tile = t
+		mine_progress = 0.0
+	var b = world.building_at(t)
+	if b != null and b.type == "ship":
+		if not ship_warned:
+			ship_warned = true
+			ui.toast("Die Raumfähre AURORA kann nicht abgerissen werden – du willst ja nach Hause!", Color(1, 0.7, 0.4))
+		return
+	var mt := mining_time(t)
+	if mt <= 0.0:
+		mine_progress = 0.0
+		return
+	var center := Vector2(t * T) + Vector2(16, 16)
+	var reach := BUILD_REACH if b != null else MINE_REACH
+	if not in_reach(center, reach):
+		mine_progress = 0.0
+		ui.reach_hint()
+		return
+	is_mining = b == null
+	if is_mining:
+		facing = lerp_angle(facing, (center - player_pos).angle(), minf(1.0, delta * 16.0))
+	mine_progress += delta / mt
+	if mine_progress < 1.0:
+		return
+	mine_progress = 0.0
+	if b != null:
+		if b == ui.open_b:
+			ui.close_building()
+		if b.pos == last_belt_pos:
+			last_belt_pos = Vector2i(-9999, -9999)
+		Net.request("remove", [b.pos.x, b.pos.y])
+		Sfx.play("remove")
+		return
+	var dv: int = world.deco_at(t)
+	if dv != world.NO_DECO:
+		Net.request("deco", [t.x, t.y])
+		ui.refresh_minimap_tile(t)
+		Sfx.play_at("tree_fall" if dv < 4 else "rock_break", center)
+		if dv < 4:
+			_count_mined("wood", 4)
+			ui.toast("+4 Holz")
+		else:
+			_count_mined("stone", 20)
+			ui.toast("+20 Stein")
+		return
+	var rt: int = world.resource_type(t)
+	if Data.res_minable(rt, "hand"):
+		Net.request("mine", [t.x, t.y])
+		_count_mined(Data.RES_ITEM[rt], 1)
+		Sfx.play("collect", 0.7, 0.1)
+		if world.resource_type(t) == 0:
+			ui.refresh_minimap_tile(t)
+
+
+## Aufprall der Spitzhacke / Axt
+func _hit_sound(t: Vector2i) -> void:
+	var p := Vector2(t * T) + Vector2(16, 16)
+	var dv: int = world.deco_at(t)
+	if dv != world.NO_DECO:
+		Sfx.play_at("chop" if dv < 4 else "mine_stone", p, 0.9)
+	elif world.resource_type(t) != 0:
+		var rt: int = world.resource_type(t)
+		Sfx.play_at("mine_stone" if rt == Data.RES_STONE or rt == Data.RES_COAL else "mine_ore", p, 0.9)
+
+
+## Schritte je nach Untergrund
+func _step_sound() -> void:
+	var t := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
+	var g: Vector4 = world.ground_at(t.x, t.y)
+	var kind := "step_grass"
+	if world.resource_type(t) != 0 or g.w > 0.5:
+		kind = "step_gravel"
+	elif g.z > 0.5 or world._wn.get_noise_2d(t.x, t.y) > 0.24:
+		kind = "step_sand"
+	elif world.building_at(t) != null:
+		kind = "step_gravel"
+	Sfx.play(kind, 0.8, 0.1, 0.05)
+
+
+## Maschinen- und Umgebungsgeräusche rund um die Kamera
+var _snd_t := 0.0
+const LOOP_OF := {"furnace": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
+	"assembler": "loop_assembler", "generator": "loop_generator", "lab": "loop_lab",
+	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
+	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge"}
+
+
+func _update_sound(delta: float) -> void:
+	Sfx.listener = view_center
+	Sfx.hear_range = 420.0 + view.dist * T * 0.55
+	_snd_t -= delta
+	if _snd_t > 0.0:
+		return
+	_snd_t = 0.25
+	if paused:
+		Sfx.stop_loops()
+		return
+	var day: float = world.daylight()
+	Sfx.set_loop("loop_engine", 0.0)
+	var wk: float = world.hz.weather_k
+	Sfx.set_loop("amb_wind", 0.45)
+	Sfx.set_loop("amb_rain", wk * 0.8 if world.hz.weather == "storm" else 0.0)
+	Sfx.set_loop("amb_storm", wk * 0.8 if world.hz.weather == "sandstorm" else 0.0)
+	Sfx.set_loop("amb_birds", day * 0.55 * (1.0 - wk))
+	Sfx.set_loop("amb_night", (1.0 - day) * 0.5)
+	var lv := {}
+	var belts := 0.0
+	var r := Sfx.hear_range
+	for b in world.buildings:
+		var d: float = b.center_px().distance_to(view_center)
+		if d > r:
+			continue
+		var w := pow(1.0 - d / r, 2.0)
+		if Data.is_belt(b.type):
+			if not b.items.is_empty():
+				belts += w
+			continue
+		var ln: String = LOOP_OF.get(b.type, "")
+		if ln != "" and b.working:
+			lv[ln] = float(lv.get(ln, 0.0)) + w
+	var seen := {}
+	for ln in LOOP_OF.values():
+		if seen.has(ln):
+			continue
+		seen[ln] = true
+		Sfx.set_loop(ln, minf(1.0, float(lv.get(ln, 0.0)) * 0.7))
+	Sfx.set_loop("loop_belt", minf(0.8, belts * 0.08))
+	var fire := 0.0
+	if ship != null and not ship.launching:
+		var d2: float = ship.center_px().distance_to(view_center)
+		fire = (1.0 - ship.progress_frac()) * clampf(1.0 - d2 / r, 0.0, 1.0) * 0.7
+	Sfx.set_loop("loop_fire", fire)
+
+
+## Taste F halten: Gegenstände von Förderbändern rund um die Spielfigur aufheben
+var _pick_t := 0.0
+var _pick_sum := {}
+var _pick_msg_t := 0.0
+
+
+func _pickup_from_belts(delta: float) -> void:
+	_pick_msg_t -= delta
+	if not _pick_sum.is_empty() and _pick_msg_t <= 0.0:
+		var parts := []
+		for k in _pick_sum:
+			parts.append("+%d %s" % [_pick_sum[k], Data.item_name(k)])
+		ui.toast("  ".join(parts), Color(0.85, 1.0, 0.85))
+		_pick_sum = {}
+	if not Input.is_key_pressed(KEY_F) or ui.blocks_input() or paused or outro:
+		_pick_t = 0.0
+		return
+	_pick_t -= delta
+	if _pick_t > 0.0:
+		return
+	_pick_t = 0.06
+	var pt := player_pos / T
+	var c := Vector2i(floori(pt.x), floori(pt.y))
+	var best = null
+	var best_d := INF
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var b = world.building_at(c + Vector2i(dx, dy))
+			if b == null or not Data.is_belt(b.type) or b.items.is_empty():
+				continue
+			var d: float = (Vector2(b.pos) + Vector2(0.5, 0.5)).distance_to(pt)
+			if d < 1.9 and d < best_d:
+				best_d = d
+				best = b
+	if best == null:
+		return
+	Net.request("pickup", [best.pos.x, best.pos.y, 2])
+	if _pick_msg_t <= 0.0:
+		_pick_msg_t = 0.6
+
+
+func _count_mined(item: String, n: int) -> void:
+	if item != mine_item:
+		mine_item = item
+		mine_count = 0
+	mine_count += n
+	mine_idle = 0.0
+
+
+## Text & Symbol über dem Abbau-Balken
+func _mine_info(t: Vector2i) -> Array:
+	var b = world.building_at(t)
+	if b != null:
+		return ["%s abbauen" % Data.item_name(b.type), b.type]
+	var dv: int = world.deco_at(t)
+	if dv != world.NO_DECO:
+		var it := "wood" if dv < 4 else "stone"
+		var nm := "Baum fällen" if dv < 4 else "Felsen zerschlagen"
+		if mine_item == it and mine_count > 0:
+			return ["%s  ·  %s +%d" % [nm, Data.item_name(it), mine_count], it]
+		return ["%s  →  %s" % [nm, Data.item_name(it)], it]
+	var rt: int = world.resource_type(t)
+	if rt != 0:
+		var it: String = Data.RES_ITEM[rt]
+		var n := mine_count if mine_item == it else 0
+		return ["%s  +%d   (%d übrig)" % [Data.item_name(it), n, world.resource_amount(t)], it]
+	return ["", ""]
+
+
+# ======================================================================
+# Eingabe & Kamera
+# ======================================================================
+## Darstellungs-Position: zwischen den Physik-Schritten interpoliert, damit die
+## Figur bei hohen Bildraten nicht ruckelt / doppelt erscheint
+func player_vis() -> Vector2:
+	return player_prev.lerp(player_pos, Engine.get_physics_interpolation_fraction())
+
+
+func walk_vis() -> float:
+	return lerpf(walk_prev, walk_anim, Engine.get_physics_interpolation_fraction())
+
+
+func _process(delta: float) -> void:
+	_update_sound(delta)
+	zoom = lerpf(zoom, zoom_target, minf(1.0, delta * 12.0))
+	var target := player_vis()
+	if outro and ship != null:
+		target = ship.center_px() + ship.camera_offset()
+		outro_t += delta
+		if outro_t > 7.5 and not ui.victory_visible():
+			ui.show_victory()
+	view_center = view_center.lerp(target, minf(1.0, delta * 8.0))
+	view.target = Vector3(view_center.x / T, 0.4, view_center.y / T)
+	if outro and ship != null:
+		view.target = ship.model_pos()
+	view.dist = 39.0 / zoom
+	view.update(delta)
+	_overlay()
+	var mp: Vector2 = mouse_world()
+	hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
+	if lmb and selected != "" and not paused and hover_tile != last_place:
+		_place_drag(_ghost_pos())
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and not event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT:
+				lmb = false
+				last_belt_pos = Vector2i(-9999, -9999)
+				last_place = Vector2i(-9999, -9999)
+			MOUSE_BUTTON_RIGHT:
+				rmb = false
+				mine_progress = 0.0
+			MOUSE_BUTTON_MIDDLE:
+				mmb = false
+	if event is InputEventMouseMotion and mmb:
+		view.tilt_target = clampf(view.tilt_target - event.relative.y * 0.25, MIN_TILT, MAX_TILT)
+		view.yaw -= event.relative.x * 0.006
+		view.yaw_target = view.yaw
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if paused or outro:
+			return
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				zoom_target = clampf(zoom_target * (1.0 + 0.15 * Settings.zoom_speed), 0.35, 3.0)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				zoom_target = clampf(zoom_target / (1.0 + 0.15 * Settings.zoom_speed), 0.35, 3.0)
+			MOUSE_BUTTON_MIDDLE:
+				mmb = true
+			MOUSE_BUTTON_LEFT:
+				lmb = true
+				if selected != "":
+					last_place = Vector2i(-9999, -9999)
+					_place_drag(_ghost_pos())
+				else:
+					var b = world.building_at(hover_tile)
+					var feat: Array = world.hz.feature_at(hover_tile)
+					if b != null:
+						if in_reach(b.center_px(), BUILD_REACH + max(b.size.x, b.size.y) * 0.5):
+							ui.open_building(b)
+						else:
+							ui.reach_hint()
+					elif not feat.is_empty() and feat[0] == "wreck":
+						var wp: Vector2i = feat[1]
+						if in_reach(Vector2(wp * T) + Vector2(T, T), BUILD_REACH + 1.0):
+							Net.request("loot", [wp.x, wp.y])
+						else:
+							ui.reach_hint()
+					else:
+						ui.close_building()
+			MOUSE_BUTTON_RIGHT:
+				rmb = true
+				mine_progress = 0.0
+				mine_tile = hover_tile
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.keycode
+		if k == KEY_ESCAPE:
+			if outro:
+				return
+			if selected != "":
+				selected = ""
+			elif not ui.close_windows():
+				toggle_menu()
+			return
+		if paused or outro:
+			return
+		match k:
+			KEY_Q:
+				view.rotate_view(-1)
+				Sfx.play("rotate", 0.6)
+			KEY_E:
+				view.rotate_view(1)
+				Sfx.play("rotate", 0.6)
+			KEY_R:
+				rot = (rot + (3 if event.shift_pressed else 1)) % 4
+				Sfx.play("rotate")
+			KEY_P:
+				if selected != "":
+					selected = ""
+				else:
+					var b = world.building_at(hover_tile)
+					if b != null and b.type != "ship" and world.inv_count(b.type) > 0:
+						selected = b.type
+						rot = b.dir
+			KEY_TAB, KEY_I, KEY_C:
+				ui.toggle_inventory()
+			KEY_F1, KEY_H:
+				ui.show_help(not ui.help_visible())
+			KEY_M:
+				ui.toggle_minimap()
+			KEY_T:
+				ui.toggle_research()
+			KEY_G:
+				ui.toggle_stats()
+			KEY_B:
+				toggle_rover()
+			KEY_K:
+				_toggle_marker(hover_tile)
+			KEY_N:
+				Net.send_ping(Vector2(hover_tile * T) + Vector2(16, 16))
+			KEY_L:
+				ui.toggle_tasks()
+			KEY_V:
+				view.tilt_target = 45.0 if view.tilt_target < 20.0 else 0.0
+			KEY_HOME:
+				view.yaw_target = 0.0
+			KEY_X:
+				view.rotate_view(1)
+			KEY_Y, KEY_Z:
+				view.rotate_view(-1)
+			KEY_ENTER, KEY_KP_ENTER:
+				if Net.is_multi():
+					ui.open_chat()
+			KEY_F5:
+				save_game()
+			KEY_F9:
+				load_game()
+			_:
+				if k >= KEY_0 and k <= KEY_9:
+					var idx := (k - KEY_1) if k != KEY_0 else 9
+					if idx < world.hotbar_size() and world.hotbar[idx] != "":
+						select_item(world.hotbar[idx])
+
+
+func select_item(id: String) -> void:
+	if not Data.is_building(id) or id == "ship":
+		return
+	if selected == id:
+		selected = ""
+	else:
+		selected = id
+		if world.inv_count(id) == 0:
+			ui.toast("Keine %s im Inventar – im Handwerk [Tab] herstellen" % Data.item_name(id), Color(1, 0.7, 0.4))
+
+
+func _ghost_pos() -> Vector2i:
+	if selected == "":
+		return hover_tile
+	var s := Data.building_size(selected, rot)
+	return hover_tile - Vector2i((s.x - 1) / 2, (s.y - 1) / 2)
+
+
+func _place_drag(p: Vector2i) -> void:
+	var prev := last_place
+	last_place = hover_tile
+	if selected == "pipe" and prev.x > -9000 and prev != hover_tile and (prev - hover_tile).length() < 12:
+		# Rohre lückenlos entlang des Mauswegs legen
+		var cur2: Vector2i = prev
+		while cur2 != hover_tile:
+			if cur2.x != hover_tile.x:
+				cur2.x += signi(hover_tile.x - cur2.x)
+			else:
+				cur2.y += signi(hover_tile.y - cur2.y)
+			if world.building_at(cur2) == null:
+				_try_place("pipe", cur2, 0, false)
+		return
+	if Data.is_belt(selected) and selected != "underground_belt" and last_belt_pos.x > -9000 and prev.x > -9000:
+		var cur: Vector2i = prev
+		while cur != hover_tile:
+			var step := Vector2i.ZERO
+			if cur.x != hover_tile.x:
+				step.x = signi(hover_tile.x - cur.x)
+			else:
+				step.y = signi(hover_tile.y - cur.y)
+			var d: int = Data.DIRS.find(step)
+			rot = d
+			if last_belt_pos == cur:
+				Net.request("orient", [cur.x, cur.y, d])
+			cur += step
+			if _try_place(selected, cur, d, false):
+				last_belt_pos = cur
+			else:
+				last_belt_pos = Vector2i(-9999, -9999)
+				break
+		return
+	var ok := _try_place(selected, p, rot, true)
+	if Data.is_belt(selected) and selected != "underground_belt":
+		last_belt_pos = p if ok else Vector2i(-9999, -9999)
+
+
+func placement_error(type: String, p: Vector2i, d: int) -> String:
+	var s := Data.building_size(type, d)
+	var r := Rect2(Vector2(p * T), Vector2(s * T))
+	if not in_reach(r.get_center(), BUILD_REACH):
+		return "Außer Reichweite – lauf näher heran"
+	var err: String = world.can_place(type, p, d)
+	if err != "":
+		return err
+	if not Data.is_belt(type) and r.intersects(player_rect()):
+		return "Die Spielfigur steht im Weg"
+	return ""
+
+
+func _try_place(type: String, p: Vector2i, d: int, verbose: bool) -> bool:
+	var existing = world.building_at(p)
+	if Data.is_belt(type) and existing != null and existing.type == type and type != "underground_belt":
+		if existing.dir != d:
+			Net.request("orient", [p.x, p.y, d])
+		return true
+	if world.inv_count(type) <= 0:
+		if verbose:
+			ui.toast("Keine %s im Inventar" % Data.item_name(type), Color(1, 0.6, 0.4))
+		return false
+	var err := placement_error(type, p, d)
+	if err != "":
+		if verbose:
+			ui.toast(err, Color(1, 0.6, 0.4))
+			Sfx.play("error", 0.7, 0.0, 0.25)
+		return false
+	Sfx.play("place", 0.9, 0.08, 0.06)
+	Net.request("place", [type, p.x, p.y, d])
+	return true
+
+
+# ======================================================================
+# Handwerk
+# ======================================================================
+func craft(rid: String, times: int) -> void:
+	if not world.is_unlocked(rid):
+		ui.toast("%s muss erst erforscht werden (%s)" % [Data.item_name(rid), Data.TECHS[Data.tech_for(rid)]["name"]], Color(1, 0.7, 0.4))
+		return
+	if not Data.hand_craftable(rid):
+		ui.toast("%s kann nur in der %s hergestellt werden" % [Data.item_name(rid), Data.item_name(Data.recipes[rid].get("machine", "assembler"))], Color(1, 0.7, 0.4))
+		return
+	var inv: Dictionary = world.inventory.duplicate()
+	var plan := []
+	var made := 0
+	for i in times:
+		var inv_try := inv.duplicate()
+		var plan_try := []
+		if _plan(rid, inv_try, plan_try, 0):
+			inv = inv_try
+			plan.append_array(plan_try)
+			made += 1
+		else:
+			break
+	if made == 0:
+		ui.toast("Nicht genug Material für %s" % Data.item_name(rid), Color(1, 0.6, 0.4))
+		return
+	inv[rid] = inv.get(rid, 0) - made * int(Data.recipes[rid]["out"])
+	if inv[rid] <= 0:
+		inv.erase(rid)
+	world.inventory = inv
+	craft_queue.append_array(plan)
+
+
+func _plan(rid: String, inv: Dictionary, plan: Array, depth: int) -> bool:
+	if depth > 6 or not Data.hand_craftable(rid) or not world.is_unlocked(rid):
+		return false
+	var rec: Dictionary = Data.recipes[rid]
+	for k in rec["in"]:
+		var need := int(rec["in"][k])
+		var guard := 0
+		while inv.get(k, 0) < need:
+			guard += 1
+			if guard > 50 or not Data.recipes.has(k):
+				return false
+			if not _plan(k, inv, plan, depth + 1):
+				return false
+	for k in rec["in"]:
+		inv[k] = inv.get(k, 0) - int(rec["in"][k])
+		if inv[k] <= 0:
+			inv.erase(k)
+	inv[rid] = inv.get(rid, 0) + int(rec["out"])
+	var tm := float(rec["time"]) * (2.0 if world.mode() == "survival" and Data.HAND_SMELT.has(rid) else 1.0)
+	plan.append({"rid": rid, "left": tm, "total": tm, "give": depth == 0})
+	return true
+
+
+func can_craft(rid: String) -> bool:
+	return _plan(rid, world.inventory.duplicate(), [], 0)
+
+
+# ======================================================================
+# Speichern / Laden / Menü / Finale
+# ======================================================================
+func save_game() -> void:
+	if Net.is_client():
+		ui.toast("Im Mehrspieler speichert der Server", Color(1, 0.8, 0.5))
+		return
+	var d: Dictionary = world.to_dict()
+	if Net.mode == Net.HOST:
+		d["players"] = Net.save_players()
+	d["player_x"] = player_pos.x
+	d["player_y"] = player_pos.y
+	d["play_time"] = play_time
+	var f := FileAccess.open(Settings.SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		ui.toast("Speichern fehlgeschlagen", Color(1, 0.4, 0.4))
+		return
+	f.store_string(JSON.stringify(d))
+	f.close()
+	ui.toast("Spiel gespeichert", Color(0.6, 1, 0.6))
+
+
+func load_game() -> void:
+	if Net.is_client() or (Net.is_server() and Net.players.size() > 1):
+		ui.toast("Laden ist nur ohne Mitspieler möglich", Color(1, 0.8, 0.5))
+		return
+	if not Settings.has_save():
+		ui.toast("Kein Spielstand vorhanden", Color(1, 0.6, 0.4))
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(Settings.SAVE_PATH))
+	if typeof(d) != TYPE_DICTIONARY:
+		ui.toast("Spielstand beschädigt", Color(1, 0.4, 0.4))
+		return
+	ui.close_building()
+	craft_queue = []
+	selected = ""
+	if not world.from_dict(d):
+		ui.toast("Spielstand stammt aus einer älteren Version – neues Spiel gestartet", Color(1, 0.7, 0.4))
+		new_game()
+		return
+	_ensure_ship()
+	Net.load_players(d.get("players", {}))
+	if d.has("player_x"):
+		player_pos = Vector2(float(d["player_x"]), float(d["player_y"]))
+	else:
+		player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+	player_prev = player_pos
+	play_time = float(d.get("play_time", 0.0))
+	view_center = player_pos
+	view.on_new_world()
+	ui.on_new_world()
+	ui.toast("Spiel geladen", Color(0.6, 1, 0.6))
+
+
+func toggle_menu() -> void:
+	paused = not paused
+	ui.show_menu(paused)
+	lmb = false
+	rmb = false
+
+
+func to_main_menu(save_first: bool) -> void:
+	if save_first and not Net.is_client():
+		save_game()
+	Net.leave()
+	Settings.to_menu()
+
+
+## Start der AURORA anfordern (im Mehrspieler für alle)
+func request_launch() -> void:
+	Net.request("launch", [])
+
+
+func launch_ship() -> void:
+	if ship == null or not ship.is_repaired():
+		return
+	ui.close_windows()
+	selected = ""
+	outro = true
+	outro_t = 0.0
+	ship.launching = true
+	ship.launch_t = 0.0
+	zoom_target = 0.8
+	Sfx.play("launch", 1.0, 0.0)
+
+
+func end_outro() -> void:
+	outro = false
+	ship.launching = false
+	ship.launch_t = 0.0
+	zoom_target = 1.3
+	ui.toast("Das Schiff wartet startklar – du kannst weiterbauen.", Color(0.7, 1, 0.7))
+
+
+## Mausposition in Weltkoordinaten (Pixel)
+func mouse_world() -> Vector2:
+	return view.mouse_world()
+
+
+func format_time(t: float) -> String:
+	var s := int(t)
+	return "%d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
+
+
+
+# ======================================================================
+# Vorschau-Zeichnung
+# ======================================================================
+func _overlay() -> void:
+	view.overlay_begin()
+	var power_view := selected in ["pole", "inserter", "electric_drill", "assembler", "generator", "solar_panel", "lab", "radar",
+		"steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]
+	if power_view:
+		for b in world.buildings:
+			if b.type == "pole":
+				var r := Rect2(Vector2((b.pos - Vector2i(2, 2)) * T), Vector2(5, 5) * T)
+				if world.view_rect.intersects(r):
+					view.ov_rect(r, Color(0.3, 0.65, 1.0, 0.14), 0.02)
+	var hb = world.building_at(hover_tile)
+	if selected == "" and hb != null and not outro:
+		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
+	elif selected == "" and not outro and (world.deco_at(hover_tile) != world.NO_DECO or world.resource_type(hover_tile) != 0):
+		view.ov_frame(Rect2(Vector2(hover_tile * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
+	if ui.open_b != null:
+		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
+	if selected != "":
+		_ghost(hb)
+	view.overlay_end()
+	# Abbau-Fortschritt als Balken über dem Ziel
+	if mine_progress > 0.0 or (mine_idle < 0.12 and mine_tile.x > -9000 and (rmb or Input.is_key_pressed(KEY_SPACE))):
+		var sp: Vector2 = view.screen_pos(Vector2(mine_tile * T) + Vector2(16, 16), 1.2)
+		var info := _mine_info(mine_tile)
+		ui.set_mine_bar(true, sp, mine_progress, info[0], info[1])
+	else:
+		ui.set_mine_bar(false, Vector2.ZERO, 0.0)
+
+
+func _ghost(hb) -> void:
+	var p := _ghost_pos()
+	var s := Data.building_size(selected, rot)
+	var r := Rect2(Vector2(p * T), Vector2(s * T))
+	var err := placement_error(selected, p, rot)
+	var ok: bool = err == "" and world.inv_count(selected) > 0
+	if Data.is_belt(selected) and hb != null and hb.type == selected:
+		ok = true
+	view.ov_ghost(selected, r, rot, ok)
+	view.ov_rect(r, Color(0.4, 1.0, 0.5, 0.18) if ok else Color(1.0, 0.3, 0.25, 0.22), 0.025)
+	if not in_reach(r.get_center(), BUILD_REACH):
+		view.ov_ring(player_pos, BUILD_REACH * T, Color(1, 1, 1, 0.45))
+	var d := Vector2(Data.DIRS[rot])
+	var ctr := r.get_center()
+	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "lab", "radar", "chest", "gun_turret", "laser_turret"]:
+		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
+		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
+		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
+	if selected == "electric_drill":
+		view.ov_frame(Rect2(Vector2((p - Vector2i(1, 1)) * T), Vector2(5, 5) * T), Color(1, 0.85, 0.3, 0.8), 0.05)
+	if selected == "radar":
+		view.ov_ring(ctr, 7.0 * 16.0 * T, Color(0.5, 0.9, 1.0, 0.5))
+	if selected == "underground_belt":
+		for k in range(1, 6):
+			var t: Vector2i = p + Data.DIRS[rot] * k
+			view.ov_rect(Rect2(Vector2(t * T), Vector2(T, T)), Color(1, 0.85, 0.3, 0.1), 0.02)
+	if selected == "pole":
+		view.ov_rect(Rect2(Vector2((p - Vector2i(2, 2)) * T), Vector2(5, 5) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
+		view.ov_ring(ctr, 7.5 * T, Color(1.0, 0.7, 0.3, 0.6))
+	if selected in ["inserter", "burner_inserter"]:
+		view.ov_frame(Rect2(ctr - d * T - Vector2(13, 13), Vector2(26, 26)), Color(0.4, 0.7, 1.0, 0.9), 0.05)
+		view.ov_frame(Rect2(ctr + d * T - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
+	if selected in ["burner_drill", "electric_drill", "furnace", "assembler", "chemical_plant", "centrifuge"]:
+		var ft := _drill_front(p, s)
+		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
+	if selected in ["boiler", "oil_refinery", "chemical_plant"]:
+		# Flüssigkeits-Ausgang: ganze Vorderseite
+		for k in (s.y if rot % 2 == 0 else s.x):
+			var t2: Vector2i
+			match rot:
+				0: t2 = Vector2i(p.x + s.x, p.y + k)
+				1: t2 = Vector2i(p.x + k, p.y + s.y)
+				2: t2 = Vector2i(p.x - 1, p.y + k)
+				_: t2 = Vector2i(p.x + k, p.y - 1)
+			view.ov_rect(Rect2(Vector2(t2 * T), Vector2(T, T)), Color(0.75, 0.4, 1.0, 0.22), 0.03)
+	if selected == "offshore_pump":
+		var wt: Vector2i = p + Data.DIRS[rot]
+		view.ov_frame(Rect2(Vector2(wt * T), Vector2(T, T)), Color(0.3, 0.6, 1.0, 0.9), 0.05)
+
+
+func _drill_front(p: Vector2i, s: Vector2i) -> Vector2i:
+	match rot:
+		0: return Vector2i(p.x + s.x, p.y + (s.y - 1) / 2)
+		1: return Vector2i(p.x + s.x / 2, p.y + s.y)
+		2: return Vector2i(p.x - 1, p.y + s.y / 2)
+		_: return Vector2i(p.x + (s.x - 1) / 2, p.y - 1)

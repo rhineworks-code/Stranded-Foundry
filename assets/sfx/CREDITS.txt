@@ -1,0 +1,18 @@
+Soundeffekte – Quellen (alle CC0 / gemeinfrei, keine Namensnennung nötig)
+Gebaut mit tools/build_sounds.py (Schnitt, Lautstärke, nahtlose Schleifen).
+
+Kenney (www.kenney.nl) – Sci-Fi Sounds, Interface Sounds, 50 RPG Sound Effects
+Park ambiences (OpenGameArt, CC0) – Vögel, Wind
+Crickets Ambient Noise – loopable, Wolfgang_ (OpenGameArt, CC0)
+Rain (loopable) (OpenGameArt, CC0)
+wind1 (OpenGameArt, CC0)
+Fantozzi footsteps, qubodup (OpenGameArt, CC0; Original: freesound.org/people/Fantozzi)
+Different steps on wood, stone, leaves, gravel and mud, TinyWorlds/kdd (OpenGameArt, CC0)
+75 CC0 breaking/falling/hit sfx, 100 CC0 SFX, 100 CC0 SFX #2, 30 CC0 SFX loops, rubberduck (OpenGameArt, CC0)
+Impact, qubodup (OpenGameArt, CC0)
+68 workshop sounds (OpenGameArt, CC0)
+Steam boiler sound loop (OpenGameArt, CC0)
+Steamboat engine sound (OpenGameArt, CC0)
+Muffled distant explosion, NenadSimic (OpenGameArt, CC0)
+RPG Sound Pack (OpenGameArt, CC0)
+Feuer-Schleife (loop_fire): weiterhin selbst erzeugt (tools/gen_sounds.py)

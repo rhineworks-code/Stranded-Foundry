@@ -1,0 +1,1948 @@
+extends CanvasLayer
+## Benutzeroberfläche: HUD, Schnellleiste, Inventar/Handwerk, Gebäudefenster, Minikarte, Menüs.
+
+const UITheme := preload("res://scripts/ui_theme.gd")
+const SettingsPanel := preload("res://scripts/settings_panel.gd")
+const ResearchWindow := preload("res://scripts/research_window.gd")
+const StatsWindow := preload("res://scripts/stats_window.gd")
+const T := 32
+
+var main = null
+var root: Control
+var open_b = null
+
+# HUD
+var power_bar: ProgressBar
+var power_label: Label
+var time_label: Label
+var fps_label: Label
+var goal_title: Label
+var goal_bar: ProgressBar
+var goal_label: Label
+var hotbar_slots: Array = []
+var hotbar_sig := ""
+var tip_panel: PanelContainer
+var tip_label: Label
+var msg_label: Label
+var msg_time := 0.0
+# Minikarte
+var minimap_panel: PanelContainer
+var compass_label: Label
+var minimap_rect: TextureRect
+var minimap_overlay: Control
+var minimap_base: Image
+var minimap_img: Image
+var minimap_tex: ImageTexture
+var minimap_atlas: AtlasTexture
+var minimap_region := Rect2()
+var minimap_timer := 0.0
+# Inventar
+var inv_window: PanelContainer
+var inv_grid: GridContainer
+var inv_sig := ""
+var craft_slots := {}
+var craft_list: VBoxContainer
+var craft_tab_btns: Array = []
+var craft_cat := 0
+var craft_rows: Array = []
+var queue_box: HBoxContainer
+var queue_bar: ProgressBar
+var queue_sig := ""
+# Gebäudefenster
+var bwin: PanelContainer
+var bw_icon: TextureRect
+var bw_title: Label
+var bw_status: Label
+var bw_bar: ProgressBar
+var bw_slots: HBoxContainer
+var bw_info: Label
+var bw_insert_title: Label
+var bw_insert: GridContainer
+var bw_recipes_box: VBoxContainer
+var bw_recipes: GridContainer
+var bw_take: Button
+var bw_sig := ""
+var bw_slot_sig := ""
+# Menüs
+var menu_panel: PanelContainer
+var help_panel: PanelContainer
+var story_panel: PanelContainer
+var victory_panel: PanelContainer
+var victory_stats: Label
+var settings_panel: PanelContainer
+var ship_bar: ProgressBar
+var ship_label: Label
+var bw_launch: Button
+var research_win
+var res_label: Label
+var res_bar: ProgressBar
+var craft_locks := {}
+var recipe_locks := {}
+var reach_cool := 0.0
+var mine_bar: ColorRect
+var mine_fill: ColorRect
+var mine_box: Control
+var mine_plate: PanelContainer
+var mine_icon: TextureRect
+var mine_label: Label
+var ui_timer := 0.0
+
+
+func _ready() -> void:
+	layer = 2
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UITheme.build()
+	add_child(root)
+	_build_hud()
+	_build_minimap()
+	_build_hotbar()
+	_build_hp_bar()
+	_build_inventory()
+	_build_building_window()
+	_build_menu()
+	_build_help()
+	_build_story()
+	_build_victory()
+	_build_chat()
+	stats_win = StatsWindow.new()
+	stats_win.main = main
+	stats_win.visible = false
+	_center(stats_win)
+	research_win = ResearchWindow.new()
+	research_win.main = main
+	research_win.visible = false
+	_center(research_win)
+	settings_panel = SettingsPanel.new()
+	settings_panel.visible = false
+	_center(settings_panel)
+	settings_panel.closed.connect(func():
+		if main.paused:
+			menu_panel.visible = true)
+	_build_tooltip()
+	# Abbau-Anzeige: Symbol + Name + Menge, darunter ein schmaler Balken
+	mine_box = Control.new()
+	mine_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mine_box.visible = false
+	root.add_child(mine_box)
+	var plate := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.06, 0.08, 0.72)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 5
+	sb.content_margin_right = 7
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	plate.add_theme_stylebox_override("panel", sb)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mine_box.add_child(plate)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(hb)
+	mine_icon = TextureRect.new()
+	mine_icon.custom_minimum_size = Vector2(18, 18)
+	mine_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mine_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mine_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(mine_icon)
+	mine_label = Label.new()
+	mine_label.add_theme_font_size_override("font_size", 13)
+	mine_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	mine_label.add_theme_constant_override("outline_size", 3)
+	mine_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(mine_label)
+	mine_plate = plate
+	# schmaler Fortschrittsbalken (zwei Farbflächen)
+	mine_bar = ColorRect.new()
+	mine_bar.color = Color(0.02, 0.02, 0.03, 0.8)
+	mine_bar.size = Vector2(64, 5)
+	mine_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mine_box.add_child(mine_bar)
+	mine_fill = ColorRect.new()
+	mine_fill.color = Color(1.0, 0.68, 0.2)
+	mine_fill.position = Vector2(1, 1)
+	mine_fill.size = Vector2(0, 3)
+	mine_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mine_bar.add_child(mine_fill)
+
+
+func set_mine_bar(on: bool, pos: Vector2, v: float, text := "", icon_item := "") -> void:
+	mine_box.visible = on
+	if not on:
+		return
+	mine_fill.size = Vector2(62.0 * clampf(v, 0.0, 1.0), 3)
+	if mine_label.text != text:
+		mine_label.text = text
+	mine_icon.visible = icon_item != ""
+	if icon_item != "":
+		mine_icon.texture = Gfx.icon(icon_item)
+	var c := pos / Settings.ui_factor()
+	mine_bar.position = Vector2(-32, 0)
+	mine_plate.reset_size()
+	mine_plate.position = Vector2(-mine_plate.size.x * 0.5, -mine_plate.size.y - 3)
+	mine_box.position = c
+
+
+func blocks_input() -> bool:
+	return story_panel.visible or victory_panel.visible or settings_panel.visible or chat_open() or task_input_active()
+
+
+func reach_hint() -> void:
+	if reach_cool <= 0.0:
+		reach_cool = 1.5
+		toast("Außer Reichweite – lauf näher heran", Color(1, 0.7, 0.4))
+
+
+# ======================================================================
+# Bausteine
+# ======================================================================
+func slot(item: String, count: int, sz := 46, show_count := true) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "Slot"
+	b.custom_minimum_size = Vector2(sz, sz)
+	b.focus_mode = Control.FOCUS_NONE
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if item != "":
+		b.icon = Gfx.icon(item)
+		b.tooltip_text = Data.item_name(item)
+	if show_count and count > 0:
+		var l := Label.new()
+		l.text = _fmt(count)
+		l.add_theme_font_size_override("font_size", 13)
+		l.add_theme_color_override("font_color", Color.WHITE)
+		l.add_theme_color_override("font_outline_color", Color.BLACK)
+		l.add_theme_constant_override("outline_size", 5)
+		l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		l.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		l.offset_right = -3
+		l.offset_bottom = 1
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.name = "Count"
+		b.add_child(l)
+	return b
+
+
+func _fmt(n: int) -> String:
+	if n >= 10000:
+		return "%dk" % (n / 1000)
+	if n >= 1000:
+		return "%.1fk" % (n / 1000.0)
+	return str(n)
+
+
+func _window(title: String, closable := true) -> Array:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	var t := Label.new()
+	t.theme_type_variation = "Title"
+	t.text = title
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	if closable:
+		var x := Button.new()
+		x.text = "✕"
+		x.focus_mode = Control.FOCUS_NONE
+		x.custom_minimum_size = Vector2(30, 28)
+		x.pressed.connect(func():
+			p.visible = false
+			if p == bwin:
+				close_building())
+		head.add_child(x)
+	v.add_child(head)
+	var sep := ColorRect.new()
+	sep.color = Color(0.05, 0.05, 0.05)
+	sep.custom_minimum_size = Vector2(0, 2)
+	v.add_child(sep)
+	return [p, v, t]
+
+
+func _center(p: Control) -> void:
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(p)
+	root.add_child(cc)
+
+
+# ======================================================================
+# HUD
+# ======================================================================
+func _build_hud() -> void:
+	var p := PanelContainer.new()
+	p.position = Vector2(12, 12)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var h := HBoxContainer.new()
+	var t := Label.new()
+	t.theme_type_variation = "Title"
+	t.text = "⚡ Strom"
+	t.add_theme_font_size_override("font_size", 15)
+	h.add_child(t)
+	power_label = Label.new()
+	power_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	power_label.theme_type_variation = "Small"
+	h.add_child(power_label)
+	v.add_child(h)
+	power_bar = ProgressBar.new()
+	power_bar.custom_minimum_size = Vector2(240, 10)
+	power_bar.show_percentage = false
+	power_bar.max_value = 1.0
+	v.add_child(power_bar)
+	var h2 := HBoxContainer.new()
+	time_label = Label.new()
+	time_label.theme_type_variation = "Small"
+	time_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h2.add_child(time_label)
+	fps_label = Label.new()
+	fps_label.theme_type_variation = "Small"
+	h2.add_child(fps_label)
+	v.add_child(h2)
+	root.add_child(p)
+
+	# Toast
+	msg_label = Label.new()
+	msg_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	msg_label.anchor_left = 0.0
+	msg_label.anchor_right = 1.0
+	msg_label.offset_top = -132
+	msg_label.offset_bottom = -104
+	msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg_label.add_theme_font_size_override("font_size", 18)
+	msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	msg_label.add_theme_constant_override("outline_size", 7)
+	msg_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(msg_label)
+
+
+func _build_minimap() -> void:
+	minimap_panel = PanelContainer.new()
+	minimap_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap_panel.anchor_left = 1.0
+	minimap_panel.anchor_right = 1.0
+	minimap_panel.offset_left = -248
+	minimap_panel.offset_right = -12
+	minimap_panel.offset_top = 12
+	var v := VBoxContainer.new()
+	minimap_panel.add_child(v)
+	minimap_rect = TextureRect.new()
+	minimap_rect.custom_minimum_size = Vector2(212, 212)
+	minimap_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	minimap_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	minimap_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	minimap_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(minimap_rect)
+	minimap_overlay = Control.new()
+	minimap_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	minimap_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap_overlay.draw.connect(_draw_minimap_overlay)
+	minimap_rect.add_child(minimap_overlay)
+	# Kompass / Kartendrehung
+	var rot := HBoxContainer.new()
+	rot.alignment = BoxContainer.ALIGNMENT_CENTER
+	rot.add_theme_constant_override("separation", 6)
+	v.add_child(rot)
+	var bl := Button.new()
+	bl.text = "◀"
+	bl.tooltip_text = "Karte drehen [Q]"
+	bl.focus_mode = Control.FOCUS_NONE
+	bl.custom_minimum_size = Vector2(34, 24)
+	bl.pressed.connect(func(): main.view.rotate_view(-1))
+	rot.add_child(bl)
+	compass_label = Label.new()
+	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	compass_label.custom_minimum_size = Vector2(120, 0)
+	compass_label.add_theme_font_size_override("font_size", 13)
+	rot.add_child(compass_label)
+	var br := Button.new()
+	br.text = "▶"
+	br.tooltip_text = "Karte drehen [E]"
+	br.focus_mode = Control.FOCUS_NONE
+	br.custom_minimum_size = Vector2(34, 24)
+	br.pressed.connect(func(): main.view.rotate_view(1))
+	rot.add_child(br)
+	# Ziel
+	var sep := ColorRect.new()
+	sep.color = Color(0.05, 0.05, 0.05)
+	sep.custom_minimum_size = Vector2(0, 2)
+	v.add_child(sep)
+	goal_title = Label.new()
+	goal_title.theme_type_variation = "Title"
+	goal_title.add_theme_font_size_override("font_size", 14)
+	v.add_child(goal_title)
+	goal_label = Label.new()
+	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	goal_label.custom_minimum_size = Vector2(212, 0)
+	v.add_child(goal_label)
+	goal_bar = ProgressBar.new()
+	goal_bar.custom_minimum_size = Vector2(0, 8)
+	goal_bar.show_percentage = false
+	goal_bar.max_value = 1.0
+	v.add_child(goal_bar)
+	var sep2 := ColorRect.new()
+	sep2.color = Color(0.05, 0.05, 0.05)
+	sep2.custom_minimum_size = Vector2(0, 2)
+	v.add_child(sep2)
+	var sh := HBoxContainer.new()
+	var si := TextureRect.new()
+	si.texture = Gfx.icon("ship")
+	si.custom_minimum_size = Vector2(28, 28)
+	si.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	si.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sh.add_child(si)
+	ship_label = Label.new()
+	ship_label.theme_type_variation = "Title"
+	ship_label.add_theme_font_size_override("font_size", 14)
+	sh.add_child(ship_label)
+	v.add_child(sh)
+	ship_bar = ProgressBar.new()
+	ship_bar.custom_minimum_size = Vector2(0, 10)
+	ship_bar.show_percentage = false
+	ship_bar.max_value = 1.0
+	ship_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.35, 0.7, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0))
+	v.add_child(ship_bar)
+	var sep3 := ColorRect.new()
+	sep3.color = Color(0.05, 0.05, 0.05)
+	sep3.custom_minimum_size = Vector2(0, 2)
+	v.add_child(sep3)
+	res_label = Label.new()
+	res_label.theme_type_variation = "Small"
+	res_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	res_label.custom_minimum_size = Vector2(212, 0)
+	v.add_child(res_label)
+	res_bar = ProgressBar.new()
+	res_bar.custom_minimum_size = Vector2(0, 8)
+	res_bar.show_percentage = false
+	res_bar.max_value = 1.0
+	res_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.45, 0.85, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0))
+	v.add_child(res_bar)
+	root.add_child(minimap_panel)
+
+
+func on_new_world() -> void:
+	var w = main.world
+	minimap_base = Image.create_empty(w.W, w.H, false, Image.FORMAT_RGB8)
+	minimap_base.fill(MINI_FOG)
+	for cy in w.CW:
+		for cx in w.CW:
+			if w.chunk_state[cy * w.CW + cx] == 2:
+				_mini_chunk(Vector2i(cx, cy))
+	if not w.chunk_revealed.is_connected(_on_chunk_revealed):
+		w.chunk_revealed.connect(_on_chunk_revealed)
+	minimap_img = minimap_base.duplicate()
+	minimap_tex = ImageTexture.create_from_image(minimap_img)
+	minimap_atlas = AtlasTexture.new()
+	minimap_atlas.atlas = minimap_tex
+	minimap_rect.texture = minimap_atlas
+	minimap_region = Rect2()
+	_calc_minimap_region()
+	minimap_timer = 0.0
+	inv_sig = ""
+	queue_sig = ""
+
+
+const MINI_FOG := Color(0.04, 0.05, 0.07)
+
+
+func _on_chunk_revealed(c: Vector2i) -> void:
+	if minimap_base != null:
+		_mini_chunk(c)
+
+
+func _mini_chunk(c: Vector2i) -> void:
+	var w = main.world
+	for y in range(c.y * w.CHUNK, c.y * w.CHUNK + w.CHUNK):
+		for x in range(c.x * w.CHUNK, c.x * w.CHUNK + w.CHUNK):
+			minimap_base.set_pixel(x, y, _mini_color(Vector2i(x, y)))
+
+
+## Sichtbereich der Minikarte: Startgebiet bzw. alles Erkundete (quadratisch)
+func _calc_minimap_region() -> void:
+	var w = main.world
+	var b: Rect2i = w.charted_bounds()
+	var s0: int = (w.CW - w.START_SIZE) / 2
+	var r := Rect2(Vector2(b.position * w.CHUNK), Vector2(b.size * w.CHUNK))
+	r = r.merge(Rect2(Vector2(s0, s0) * w.CHUNK, Vector2(w.START_SIZE, w.START_SIZE) * w.CHUNK))
+	r = r.grow(8)
+	var side := maxf(r.size.x, r.size.y)
+	var c := r.get_center()
+	r = Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side))
+	r.position = r.position.clamp(Vector2.ZERO, Vector2(w.W, w.H) - r.size)
+	if r != minimap_region:
+		minimap_region = r
+		minimap_atlas.region = r
+
+
+func _mini_color(t: Vector2i) -> Color:
+	var w = main.world
+	if not w.is_charted(t):
+		return MINI_FOG
+	if w.is_water(t):
+		return Color(0.12, 0.25, 0.33)
+	var rt: int = w.resource_type(t)
+	if rt != 0:
+		if rt == Data.RES_OIL:
+			return Color(0.55, 0.2, 0.6)
+		return Data.RES_COLOR[rt].darkened(0.1) if rt != 3 else Color(0.1, 0.1, 0.1)
+	var dv: int = w.deco_at(t)
+	if dv != w.NO_DECO:
+		return Color(0.13, 0.22, 0.08) if dv < 4 else Color(0.45, 0.43, 0.4)
+	var g: Vector4 = w.ground_at(t.x, t.y)
+	var col := Color(0.25, 0.33, 0.14)
+	col = col.lerp(Color(0.38, 0.37, 0.17), g.x * 0.8)
+	col = col.lerp(Color(0.33, 0.27, 0.18), g.y * 0.8)
+	col = col.lerp(Color(0.6, 0.54, 0.38), g.z * 0.9)
+	col = col.lerp(Color(0.4, 0.38, 0.35), g.w * 0.8)
+	return col
+
+
+func _update_minimap() -> void:
+	var w = main.world
+	_calc_minimap_region()
+	minimap_img.copy_from(minimap_base)
+	for b in w.buildings:
+		var col := Color(0.85, 0.7, 0.2) if Data.is_belt(b.type) else Color(0.75, 0.8, 0.85)
+		for t in b.tiles():
+			minimap_img.set_pixelv(t, col)
+	minimap_tex.update(minimap_img)
+	minimap_overlay.queue_redraw()
+
+
+## Kachel hat sich geändert (Abbau / Baum gefällt)
+func refresh_minimap_tile(t: Vector2i) -> void:
+	if minimap_base:
+		minimap_base.set_pixelv(t, _mini_color(t))
+
+
+func _mini_pos(px: Vector2) -> Vector2:
+	return (px / T - minimap_region.position) * (minimap_rect.size / minimap_region.size)
+
+
+func _draw_minimap_overlay() -> void:
+	if main == null or minimap_region.size.x <= 0.0:
+		return
+	var w = main.world
+	var vr: Rect2 = w.view_rect.grow(-96)
+	var a := _mini_pos(vr.position)
+	var b := _mini_pos(vr.end)
+	var r := Rect2(a, b - a).intersection(Rect2(Vector2.ZERO, minimap_rect.size))
+	minimap_overlay.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
+	if main.ship != null:
+		var sp: Vector2 = _mini_pos(main.ship.center_px())
+		minimap_overlay.draw_circle(sp, 4.5, Color(0.2, 0.6, 1.0))
+		minimap_overlay.draw_arc(sp, 4.5, 0, TAU, 16, Color.WHITE, 1.0)
+	var pp: Vector2 = _mini_pos(main.player_pos)
+	# Smog, Nester, Wracks, Kreaturen
+	var hz = w.hz
+	var cs: float = w.CHUNK * minimap_rect.size.x / minimap_region.size.x
+	for ci in hz.pollution.size():
+		var pv: float = hz.pollution[ci]
+		if pv < 0.5:
+			continue
+		var cpos := _mini_pos(Vector2((ci % w.CW) * w.CHUNK, (ci / w.CW) * w.CHUNK) * T)
+		minimap_overlay.draw_rect(Rect2(cpos, Vector2(cs, cs)), Color(0.9, 0.2, 0.1, clampf(pv / 60.0, 0.05, 0.35)))
+	for np in hz.nests:
+		if w.is_charted(np):
+			minimap_overlay.draw_circle(_mini_pos(Vector2(np * T) + Vector2(48, 48)), 3.0, Color(0.9, 0.15, 0.15))
+	for wp in hz.wrecks:
+		if w.is_charted(wp):
+			minimap_overlay.draw_rect(Rect2(_mini_pos(Vector2(wp * T)) - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.85, 0.2))
+	for cr in hz.creatures:
+		minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
+	for m in w.markers:
+		var mp := _mini_pos(Vector2(m["x"], m["y"]) * T)
+		minimap_overlay.draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -5), mp + Vector2(4, 0), mp + Vector2(0, 5), mp + Vector2(-4, 0)]), Color(1, 0.8, 0.2))
+	if Net.is_multi():
+		for id in Net.players:
+			if id != Net.my_id():
+				minimap_overlay.draw_circle(_mini_pos(Net.players[id]["pos"]), 3.0, Net.players[id]["color"])
+	minimap_overlay.draw_circle(pp, 3.5, Color(1, 0.6, 0.15))
+	minimap_overlay.draw_arc(pp, 3.5, 0, TAU, 16, Color.BLACK, 1.0)
+
+
+func toggle_minimap() -> void:
+	minimap_rect.visible = not minimap_rect.visible
+
+
+# ======================================================================
+# Schnellleiste
+# ======================================================================
+var hp_bar: ProgressBar
+var shield_bar: ProgressBar
+var suit_slots: Array = []
+var suit_info: Label
+var wreck_panel: PanelContainer
+var wreck_label: Label
+
+
+func _build_hp_bar() -> void:
+	var wrap := CenterContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	wrap.offset_top = -120
+	wrap.offset_bottom = -92
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(vb)
+	shield_bar = ProgressBar.new()
+	shield_bar.custom_minimum_size = Vector2(300, 7)
+	shield_bar.show_percentage = false
+	shield_bar.max_value = 1.0
+	shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shield_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.35, 0.65, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0))
+	shield_bar.add_theme_stylebox_override("background", UITheme.box(Color(0, 0, 0, 0.6), Color(0.3, 0.3, 0.3), 1, 2, 0.0))
+	vb.add_child(shield_bar)
+	hp_bar = ProgressBar.new()
+	hp_bar.custom_minimum_size = Vector2(300, 12)
+	hp_bar.show_percentage = false
+	hp_bar.max_value = 1.0
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.9, 0.25, 0.2), Color(0, 0, 0, 0), 0, 2, 0.0))
+	hp_bar.add_theme_stylebox_override("background", UITheme.box(Color(0, 0, 0, 0.6), Color(0.3, 0.3, 0.3), 1, 2, 0.0))
+	vb.add_child(hp_bar)
+	wrap.visible = false
+	root.add_child(wrap)
+
+
+## Fundstück aus einem Wrackteil anzeigen
+func show_wreck_log(n: int, text: String, got: Array, tech: String) -> void:
+	if wreck_panel == null:
+		var w := _window("Wrackteil der AURORA", true)
+		wreck_panel = w[0]
+		var v: VBoxContainer = w[1]
+		wreck_label = Label.new()
+		wreck_label.custom_minimum_size = Vector2(460, 0)
+		wreck_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+		v.add_child(wreck_label)
+		var b := Button.new()
+		b.text = "Weiter"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 40)
+		b.pressed.connect(func(): wreck_panel.visible = false)
+		v.add_child(b)
+		_center(wreck_panel)
+	var t := "Logbuch-Fragment %d:\n„%s“\n\nGefunden: %s" % [n, text, ", ".join(got)]
+	if tech != "":
+		t += "\n\nBauplan entdeckt – Forschung abgeschlossen: " + tech
+	wreck_label.text = t
+	wreck_panel.visible = true
+
+
+func _build_hotbar() -> void:
+	var wrap := CenterContainer.new()
+	wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	wrap.offset_top = -86
+	wrap.offset_bottom = -10
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p := PanelContainer.new()
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	p.add_child(h)
+	wrap.add_child(p)
+	root.add_child(wrap)
+	hotbar_slots = []
+	for i in Data.HOTBAR_MAX:
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(56, 56)
+		var b := slot("", 0, 56, false)
+		b.set_anchors_preset(Control.PRESET_FULL_RECT)
+		b.toggle_mode = true
+		var idx := i
+		b.pressed.connect(func(): _hotbar_click(idx))
+		b.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+				if idx < main.world.hotbar_size():
+					main.world.hotbar[idx] = ""
+					hotbar_sig = ""
+					refresh(false))
+		b.set_drag_forwarding(func(_pos): return _hotbar_drag(idx),
+			func(_pos, data): return _can_drop_hotbar(idx, data),
+			func(_pos, data): _drop_hotbar(idx, data))
+		holder.add_child(b)
+		var key := Label.new()
+		key.text = str((i + 1) % 10) if i < 10 else ""
+		key.add_theme_font_size_override("font_size", 11)
+		key.add_theme_color_override("font_color", Color(1, 0.85, 0.6))
+		key.add_theme_color_override("font_outline_color", Color.BLACK)
+		key.add_theme_constant_override("outline_size", 4)
+		key.position = Vector2(4, 1)
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(key)
+		var cnt := Label.new()
+		cnt.add_theme_font_size_override("font_size", 13)
+		cnt.add_theme_color_override("font_outline_color", Color.BLACK)
+		cnt.add_theme_constant_override("outline_size", 5)
+		cnt.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		cnt.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		cnt.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		cnt.offset_right = -4
+		cnt.offset_bottom = 0
+		cnt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(cnt)
+		var lk := _lock_icon(Vector2(36, 2))
+		holder.add_child(lk)
+		# Gesperrter Platz (noch nicht erforscht)
+		var big_lock := _lock_icon(Vector2(16, 14))
+		big_lock.custom_minimum_size = Vector2(24, 24)
+		big_lock.size = Vector2(24, 24)
+		holder.add_child(big_lock)
+		h.add_child(holder)
+		hotbar_slots.append({"holder": holder, "b": b, "cnt": cnt, "lk": lk, "key": key, "slot_lock": big_lock})
+
+
+func _hotbar_click(i: int) -> void:
+	var w = main.world
+	if i >= w.hotbar_size():
+		return
+	var id: String = w.hotbar[i]
+	if id != "":
+		main.select_item(id)
+	else:
+		toast("Leerer Platz – ziehe ein Gebäude aus dem Inventar [Tab] hierher", Color(0.8, 0.9, 1.0))
+
+
+func _hotbar_drag(i: int) -> Variant:
+	var w = main.world
+	if i >= w.hotbar_size() or w.hotbar[i] == "":
+		return null
+	_drag_preview(w.hotbar[i], hotbar_slots[i]["b"])
+	return {"hb_item": w.hotbar[i], "from": i}
+
+
+## Ziehbare Gegenstände (Inventar / Handwerk): nur Gebäude
+func item_drag(id: String, src: Control) -> Variant:
+	if not Data.is_building(id) or id == "ship":
+		return null
+	_drag_preview(id, src)
+	return {"hb_item": id, "from": -1}
+
+
+func _drag_preview(id: String, src: Control) -> void:
+	var tr := TextureRect.new()
+	tr.texture = Gfx.icon(id)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.size = Vector2(48, 48)
+	tr.position = Vector2(-24, -24)
+	tr.modulate = Color(1, 1, 1, 0.85)
+	var c := Control.new()
+	c.add_child(tr)
+	src.set_drag_preview(c)
+
+
+func _can_drop_hotbar(i: int, data) -> bool:
+	return data is Dictionary and data.has("hb_item") and i < main.world.hotbar_size()
+
+
+func _drop_hotbar(i: int, data) -> void:
+	var w = main.world
+	var id: String = data["hb_item"]
+	var from: int = data["from"]
+	if from >= 0:
+		var tmp: String = w.hotbar[i]
+		w.hotbar[i] = id
+		w.hotbar[from] = tmp
+	else:
+		w.hotbar_set(i, id)
+	hotbar_sig = ""
+	refresh(false)
+
+
+func _refresh_hotbar() -> void:
+	var w = main.world
+	var n: int = w.hotbar_size()
+	var sig := "%d|%s" % [n, ",".join(w.hotbar)]
+	var rebuild := sig != hotbar_sig
+	hotbar_sig = sig
+	for i in hotbar_slots.size():
+		var e: Dictionary = hotbar_slots[i]
+		var b: Button = e["b"]
+		var id: String = w.hotbar[i]
+		var open := i < n
+		e["holder"].visible = i <= n and i < Data.HOTBAR_MAX
+		if rebuild:
+			e["slot_lock"].visible = not open
+			e["key"].visible = open
+			b.disabled = not open
+			if not open:
+				b.icon = null
+				b.tooltip_text = "Gesperrter Platz – wird durch weitere Forschung freigeschaltet"
+			elif id == "":
+				b.icon = null
+				b.tooltip_text = "Leerer Platz\nZiehe ein Gebäude aus dem Inventar oder Handwerksmenü hierher"
+			else:
+				b.icon = Gfx.icon(id)
+				b.tooltip_text = "%s%s\nZiehen: verschieben   Rechtsklick: entfernen" % [
+					Data.item_name(id), ("  [%d]" % ((i + 1) % 10)) if i < 10 else ""]
+		var c: int = w.inv_count(id) if id != "" and open else 0
+		e["cnt"].text = _fmt(c) if c > 0 else ""
+		e["lk"].visible = open and id != "" and c == 0 and not w.is_unlocked(id)
+		b.set_pressed_no_signal(open and id != "" and main.selected == id)
+		if not open:
+			b.modulate = Color(0.4, 0.4, 0.42, 0.7)
+		elif id == "":
+			b.modulate = Color(0.75, 0.75, 0.75, 0.6)
+		else:
+			b.modulate = Color.WHITE if c > 0 else Color(0.55, 0.55, 0.55)
+
+
+# ======================================================================
+# Inventar & Handwerk
+# ======================================================================
+func _build_inventory() -> void:
+	var w := _window("Inventar & Handwerk")
+	inv_window = w[0]
+	inv_window.visible = false
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 14)
+	w[1].add_child(body)
+	# Inventar
+	var lv := VBoxContainer.new()
+	var lt := Label.new()
+	lt.text = "Inventar"
+	lt.theme_type_variation = "Title"
+	lt.add_theme_font_size_override("font_size", 15)
+	lv.add_child(lt)
+	var lp := PanelContainer.new()
+	lp.theme_type_variation = "Inner"
+	lp.custom_minimum_size = Vector2(0, 300)
+	inv_grid = GridContainer.new()
+	inv_grid.columns = 7
+	inv_grid.add_theme_constant_override("h_separation", 3)
+	inv_grid.add_theme_constant_override("v_separation", 3)
+	lp.add_child(inv_grid)
+	lv.add_child(lp)
+	var hint := Label.new()
+	hint.theme_type_variation = "Small"
+	hint.text = "Klick auf Gebäude: in die Hand nehmen  ·  Ziehen: in die Schnellleiste\nKlick auf Anzugmodul: anlegen"
+	lv.add_child(hint)
+	var st := Label.new()
+	st.text = "Raumanzug"
+	st.theme_type_variation = "Title"
+	st.add_theme_font_size_override("font_size", 15)
+	lv.add_child(st)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 4)
+	suit_slots = []
+	for i in Data.SUIT_SLOTS:
+		var b := slot("", 0, 46, false)
+		var idx := i
+		b.pressed.connect(func(): main.unequip(idx); refresh(true))
+		sh.add_child(b)
+		suit_slots.append(b)
+	suit_info = Label.new()
+	suit_info.theme_type_variation = "Small"
+	suit_info.custom_minimum_size = Vector2(150, 0)
+	suit_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	sh.add_child(suit_info)
+	lv.add_child(sh)
+	body.add_child(lv)
+	# Handwerk: Reiter + Liste mit Zutaten und Knöpfen
+	var rv := VBoxContainer.new()
+	rv.custom_minimum_size = Vector2(500, 0)
+	var rt := Label.new()
+	rt.text = "Handwerk"
+	rt.theme_type_variation = "Title"
+	rt.add_theme_font_size_override("font_size", 15)
+	rv.add_child(rt)
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 3)
+	tabs.add_theme_constant_override("v_separation", 3)
+	rv.add_child(tabs)
+	craft_tab_btns = []
+	for i in Data.CRAFT_CATS.size():
+		var tb := Button.new()
+		tb.text = Data.CRAFT_CATS[i][0]
+		tb.toggle_mode = true
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 13)
+		var ci := i
+		tb.pressed.connect(func(): _show_craft_cat(ci))
+		tabs.add_child(tb)
+		craft_tab_btns.append(tb)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(500, 300)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var rp := PanelContainer.new()
+	rp.theme_type_variation = "Inner"
+	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	craft_list = VBoxContainer.new()
+	craft_list.add_theme_constant_override("separation", 3)
+	craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rp.add_child(craft_list)
+	sc.add_child(rp)
+	rv.add_child(sc)
+	_show_craft_cat(0)
+	var ql := Label.new()
+	ql.text = "Warteschlange"
+	ql.theme_type_variation = "Small"
+	rv.add_child(ql)
+	queue_box = HBoxContainer.new()
+	queue_box.custom_minimum_size = Vector2(0, 36)
+	queue_box.add_theme_constant_override("separation", 2)
+	rv.add_child(queue_box)
+	queue_bar = ProgressBar.new()
+	queue_bar.custom_minimum_size = Vector2(0, 8)
+	queue_bar.show_percentage = false
+	queue_bar.max_value = 1.0
+	rv.add_child(queue_bar)
+	body.add_child(rv)
+	inv_window.position = Vector2(12, 110)
+	root.add_child(inv_window)
+
+
+func _show_craft_cat(i: int) -> void:
+	craft_cat = i
+	for k in craft_tab_btns.size():
+		craft_tab_btns[k].set_pressed_no_signal(k == i)
+	for ch in craft_list.get_children():
+		ch.queue_free()
+	craft_rows = []
+	for rid in Data.CRAFT_CATS[i][1]:
+		craft_rows.append(_craft_row(rid))
+	if main != null:
+		_refresh_craft_rows()
+
+
+## Eine Zeile: Symbol · Name · Zutaten (vorhanden/benötigt) · Zeit · [1] [5] [Max]
+func _craft_row(rid: String) -> Dictionary:
+	var rec: Dictionary = Data.recipes[rid]
+	var row := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.035)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	row.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	row.add_child(h)
+	var ic := slot(rid, 0, 40, false)
+	ic.pressed.connect(func(): main.craft(rid, 1); refresh(true))
+	if Data.is_building(rid):
+		ic.set_drag_forwarding(func(_p): return item_drag(rid, ic), Callable(), Callable())
+	var lk := _lock_icon(Vector2(23, 1))
+	ic.add_child(lk)
+	h.add_child(ic)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 1)
+	h.add_child(mid)
+	var nm := Label.new()
+	nm.text = Data.item_name(rid) + ((" ×%d" % rec["out"]) if int(rec["out"]) > 1 else "")
+	nm.add_theme_font_size_override("font_size", 14)
+	mid.add_child(nm)
+	var ingb := HBoxContainer.new()
+	ingb.add_theme_constant_override("separation", 6)
+	mid.add_child(ingb)
+	var ings := []
+	for k in rec["in"]:
+		var ih := HBoxContainer.new()
+		ih.add_theme_constant_override("separation", 1)
+		var t := TextureRect.new()
+		t.texture = Gfx.icon(k)
+		t.custom_minimum_size = Vector2(18, 18)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.tooltip_text = Data.item_name(k)
+		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		ih.add_child(t)
+		var l := Label.new()
+		l.add_theme_font_size_override("font_size", 12)
+		ih.add_child(l)
+		ingb.add_child(ih)
+		ings.append([k, int(rec["in"][k]), l])
+	var tl := Label.new()
+	tl.theme_type_variation = "Small"
+	tl.text = "%.1f s" % rec["time"]
+	ingb.add_child(tl)
+	var note := Label.new()
+	note.theme_type_variation = "Small"
+	note.add_theme_font_size_override("font_size", 11)
+	mid.add_child(note)
+	var btns := []
+	for n in [1, 5, -1]:
+		var b := Button.new()
+		b.text = "Max" if n < 0 else str(n)
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(42 if n < 0 else 34, 30)
+		b.add_theme_font_size_override("font_size", 13)
+		var cnt: int = n if n > 0 else 100
+		b.pressed.connect(func(): main.craft(rid, cnt); refresh(true))
+		h.add_child(b)
+		btns.append(b)
+	craft_list.add_child(row)
+	return {"rid": rid, "row": row, "ings": ings, "btns": btns, "note": note, "lock": lk, "name": nm}
+
+
+func _refresh_craft_rows() -> void:
+	var w = main.world
+	for e in craft_rows:
+		var rid: String = e["rid"]
+		var unl: bool = w.is_unlocked(rid)
+		var hand: bool = Data.hand_craftable(rid)
+		var ok: bool = unl and hand and main.can_craft(rid)
+		for ing in e["ings"]:
+			var have: int = w.inv_count(ing[0])
+			var l: Label = ing[2]
+			l.text = "%s/%d" % [_fmt(have), ing[1]]
+			l.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55) if have >= ing[1] else Color(1.0, 0.55, 0.45))
+		e["lock"].visible = not unl
+		var note: Label = e["note"]
+		if not unl:
+			note.text = "Benötigt Forschung: " + Data.TECHS[Data.tech_for(rid)]["name"]
+			note.add_theme_color_override("font_color", Color(1, 0.7, 0.4))
+		elif not hand:
+			note.text = "Nur in der %s herstellbar" % Data.item_name(Data.recipes[rid].get("machine", "assembler"))
+			if Data.recipes[rid].has("fin"):
+				var fl := []
+				for f in Data.recipes[rid]["fin"]:
+					fl.append("%d %s" % [int(Data.recipes[rid]["fin"][f]), Data.fluid_name(f)])
+				note.text += " (braucht " + ", ".join(fl) + ")"
+			note.add_theme_color_override("font_color", Color(0.75, 0.75, 0.8))
+		elif Data.HAND_SMELT.has(rid):
+			note.text = "Von Hand geschmolzen – im Steinofen geht es schneller"
+			note.add_theme_color_override("font_color", Color(0.75, 0.73, 0.7))
+		elif not ok:
+			note.text = "Fehlendes Material (Zwischenprodukte werden automatisch mit hergestellt)"
+			note.add_theme_color_override("font_color", Color(0.75, 0.73, 0.7))
+		else:
+			note.text = ""
+		note.visible = note.text != ""
+		for b in e["btns"]:
+			b.disabled = not ok
+		e["row"].modulate = Color.WHITE if (unl and hand) else Color(0.65, 0.63, 0.6, 0.85)
+
+
+func _lock_icon(pos: Vector2) -> TextureRect:
+	var lk := TextureRect.new()
+	lk.texture = Gfx.lock
+	lk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lk.size = Vector2(16, 16)
+	lk.position = pos
+	lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lk.visible = false
+	return lk
+
+
+var stats_win
+
+
+func toggle_stats() -> void:
+	stats_win.visible = not stats_win.visible
+	Sfx.play("ui_open" if stats_win.visible else "ui_close")
+	if stats_win.visible:
+		stats_win.refresh()
+
+
+func toggle_research() -> void:
+	research_win.visible = not research_win.visible
+	Sfx.play("ui_open" if research_win.visible else "ui_close")
+	research_win.refresh()
+
+
+func toggle_inventory() -> void:
+	inv_window.visible = not inv_window.visible
+	Sfx.play("ui_open" if inv_window.visible else "ui_close")
+	refresh(true)
+
+
+# ======================================================================
+# Gebäudefenster
+# ======================================================================
+func _build_building_window() -> void:
+	var w := _window("Gebäude")
+	bwin = w[0]
+	bwin.visible = false
+	bw_title = w[2]
+	var v: VBoxContainer = w[1]
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	var ip := PanelContainer.new()
+	ip.theme_type_variation = "Inner"
+	bw_icon = TextureRect.new()
+	bw_icon.custom_minimum_size = Vector2(56, 56)
+	bw_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bw_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ip.add_child(bw_icon)
+	top.add_child(ip)
+	var sv := VBoxContainer.new()
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bw_status = Label.new()
+	bw_status.add_theme_font_size_override("font_size", 15)
+	sv.add_child(bw_status)
+	bw_bar = ProgressBar.new()
+	bw_bar.custom_minimum_size = Vector2(220, 10)
+	bw_bar.show_percentage = false
+	bw_bar.max_value = 1.0
+	sv.add_child(bw_bar)
+	top.add_child(sv)
+	v.add_child(top)
+	bw_slots = HBoxContainer.new()
+	bw_slots.add_theme_constant_override("separation", 6)
+	v.add_child(bw_slots)
+	bw_info = Label.new()
+	bw_info.theme_type_variation = "Small"
+	bw_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	bw_info.custom_minimum_size = Vector2(320, 0)
+	v.add_child(bw_info)
+	bw_recipes_box = VBoxContainer.new()
+	var rl := Label.new()
+	rl.text = "Rezept wählen"
+	rl.theme_type_variation = "Title"
+	rl.add_theme_font_size_override("font_size", 14)
+	bw_recipes_box.add_child(rl)
+	var rp := PanelContainer.new()
+	rp.theme_type_variation = "Inner"
+	bw_recipes = GridContainer.new()
+	bw_recipes.columns = 7
+	bw_recipes.add_theme_constant_override("h_separation", 3)
+	bw_recipes.add_theme_constant_override("v_separation", 3)
+	rp.add_child(bw_recipes)
+	bw_recipes_box.add_child(rp)
+	v.add_child(bw_recipes_box)
+	var all_r: Array = Data.machine_recipes("assembler")
+	for m in ["oil_refinery", "chemical_plant", "centrifuge"]:
+		all_r += Data.machine_recipes(m)
+	for rid in all_r:
+		var b := slot(Data.recipe_icon(rid), 0, 42, false)
+		b.tooltip_text = Data.recipe_name(rid)
+		b.toggle_mode = true
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		b.pressed.connect(_on_recipe_selected.bind(rid))
+		b.set_meta("rid", rid)
+		var lk := _lock_icon(Vector2(25, 1))
+		b.add_child(lk)
+		recipe_locks[rid] = lk
+		bw_recipes.add_child(b)
+	bw_insert_title = Label.new()
+	bw_insert_title.text = "Aus dem Inventar einlegen (Klick)"
+	bw_insert_title.theme_type_variation = "Small"
+	v.add_child(bw_insert_title)
+	bw_insert = GridContainer.new()
+	bw_insert.columns = 7
+	bw_insert.add_theme_constant_override("h_separation", 3)
+	v.add_child(bw_insert)
+	bw_take = Button.new()
+	bw_take.text = "Alles entnehmen"
+	bw_take.focus_mode = Control.FOCUS_NONE
+	bw_take.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	bw_take.pressed.connect(_take_all)
+	v.add_child(bw_take)
+	bw_launch = Button.new()
+	bw_launch.text = "▲  AURORA starten!"
+	bw_launch.focus_mode = Control.FOCUS_NONE
+	bw_launch.custom_minimum_size = Vector2(0, 46)
+	bw_launch.pressed.connect(func(): main.request_launch())
+	v.add_child(bw_launch)
+	bwin.anchor_left = 1.0
+	bwin.anchor_right = 1.0
+	bwin.offset_left = -620
+	bwin.offset_right = -262
+	bwin.offset_top = 12
+	root.add_child(bwin)
+
+
+const RECIPE_MACHINES := ["assembler", "oil_refinery", "chemical_plant", "centrifuge"]
+
+
+func open_building(b) -> void:
+	if open_b != b:
+		Sfx.play("ui_open", 0.7)
+	open_b = b
+	bw_sig = ""
+	bw_slot_sig = ""
+	bwin.visible = true
+	bw_title.text = Data.item_name(b.type)
+	bw_icon.texture = Gfx.icon(b.type)
+	bw_recipes_box.visible = b.type in RECIPE_MACHINES
+	if bw_recipes_box.visible:
+		var allowed: Array = Data.machine_recipes(b.type)
+		for rb in bw_recipes.get_children():
+			rb.visible = str(rb.get_meta("rid")) in allowed
+	_refresh_building()
+
+
+func close_building() -> void:
+	open_b = null
+	if bwin:
+		bwin.visible = false
+
+
+func close_windows() -> bool:
+	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible
+	if task_win != null and task_win.visible:
+		any = true
+		task_win.visible = false
+	if wreck_panel != null and wreck_panel.visible:
+		any = true
+		wreck_panel.visible = false
+	inv_window.visible = false
+	stats_win.visible = false
+	research_win.visible = false
+	help_panel.visible = false
+	story_panel.visible = false
+	if settings_panel.visible:
+		settings_panel.visible = false
+		Settings.save_settings()
+		if main.paused:
+			menu_panel.visible = true
+	close_building()
+	return any
+
+
+func _on_recipe_selected(rid: String) -> void:
+	if open_b == null or not open_b.type in RECIPE_MACHINES:
+		return
+	if rid == open_b.recipe:
+		return
+	Net.request("recipe", [open_b.pos.x, open_b.pos.y, rid])
+	bw_sig = ""
+	bw_slot_sig = ""
+	_refresh_building()
+
+
+func _insert_all(item: String) -> void:
+	if open_b == null:
+		return
+	var have: int = main.world.inv_count(item)
+	if have > 0 and open_b.accepts(item):
+		Net.request("insert", [open_b.pos.x, open_b.pos.y, item, have])
+	_refresh_building()
+
+
+func _take_all() -> void:
+	if open_b == null:
+		return
+	Net.request("take", [open_b.pos.x, open_b.pos.y])
+	_refresh_building()
+
+
+func bw_dirty() -> void:
+	bw_sig = ""
+	bw_slot_sig = ""
+	if open_b != null:
+		_refresh_building()
+
+
+# ======================================================================
+# Mehrspieler: Chat & Spielerliste
+# ======================================================================
+var chat_box: VBoxContainer
+var chat_input: LineEdit
+var chat_lines: Array = []      # [Label, Zeit]
+var players_label: Label
+
+
+func _build_chat() -> void:
+	chat_box = VBoxContainer.new()
+	chat_box.anchor_top = 1.0
+	chat_box.anchor_bottom = 1.0
+	chat_box.offset_left = 14
+	chat_box.offset_top = -330
+	chat_box.offset_bottom = -110
+	chat_box.offset_right = 560
+	chat_box.alignment = BoxContainer.ALIGNMENT_END
+	chat_box.add_theme_constant_override("separation", 2)
+	chat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(chat_box)
+	chat_input = LineEdit.new()
+	chat_input.anchor_top = 1.0
+	chat_input.anchor_bottom = 1.0
+	chat_input.offset_left = 14
+	chat_input.offset_right = 520
+	chat_input.offset_top = -104
+	chat_input.offset_bottom = -72
+	chat_input.placeholder_text = "Nachricht an alle …  (Enter senden, Esc abbrechen)"
+	chat_input.max_length = 200
+	chat_input.visible = false
+	chat_input.text_submitted.connect(func(t):
+		Net.send_chat(t)
+		close_chat())
+	chat_input.gui_input.connect(func(ev):
+		if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
+			close_chat()
+			get_viewport().set_input_as_handled())
+	root.add_child(chat_input)
+	players_label = Label.new()
+	players_label.position = Vector2(14, 96)
+	players_label.add_theme_font_size_override("font_size", 13)
+	players_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	players_label.add_theme_constant_override("outline_size", 4)
+	players_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(players_label)
+	Net.players_changed.connect(_update_players_label)
+	_update_players_label()
+
+
+func _update_players_label() -> void:
+	if players_label == null:
+		return
+	if not Net.is_multi():
+		players_label.text = ""
+		return
+	var names := []
+	for id in Net.players:
+		var r: String = Net.players[id].get("role", "")
+		names.append(Net.players[id]["name"] + ((" [" + Data.ROLES[r].split(" (")[0] + "]") if r != "" and Data.ROLES.has(r) else ""))
+	players_label.text = "Online (%d): %s" % [names.size(), ", ".join(names)]
+
+
+# ======================================================================
+# Team & Aufgaben (L)
+# ======================================================================
+var task_win: PanelContainer
+var task_list: VBoxContainer
+var task_edit: LineEdit
+var role_opt: OptionButton
+var role_row: HBoxContainer
+var task_sig := ""
+
+
+func _build_tasks() -> void:
+	var w := _window("Team & Aufgaben")
+	task_win = w[0]
+	task_win.visible = false
+	var v: VBoxContainer = w[1]
+	role_row = HBoxContainer.new()
+	role_row.add_theme_constant_override("separation", 8)
+	var rl := Label.new()
+	rl.text = "Meine Rolle:"
+	role_row.add_child(rl)
+	role_opt = OptionButton.new()
+	role_opt.focus_mode = Control.FOCUS_NONE
+	for k in Data.ROLES:
+		role_opt.add_item(Data.ROLES[k])
+		role_opt.set_item_metadata(role_opt.item_count - 1, k)
+	role_opt.item_selected.connect(func(i): main.set_role(str(role_opt.get_item_metadata(i))))
+	role_row.add_child(role_opt)
+	v.add_child(role_row)
+	var tl := Label.new()
+	tl.text = "Gemeinsame Aufgabenliste"
+	tl.theme_type_variation = "Title"
+	tl.add_theme_font_size_override("font_size", 15)
+	v.add_child(tl)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(480, 260)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var ip := PanelContainer.new()
+	ip.theme_type_variation = "Inner"
+	ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	task_list = VBoxContainer.new()
+	task_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ip.add_child(task_list)
+	sc.add_child(ip)
+	v.add_child(sc)
+	var h := HBoxContainer.new()
+	task_edit = LineEdit.new()
+	task_edit.placeholder_text = "Neue Aufgabe, z. B. „Kupfer-Schmelze ausbauen“"
+	task_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	task_edit.text_submitted.connect(func(_t): _add_task())
+	h.add_child(task_edit)
+	var ab := Button.new()
+	ab.text = "Hinzufügen"
+	ab.focus_mode = Control.FOCUS_NONE
+	ab.pressed.connect(_add_task)
+	h.add_child(ab)
+	v.add_child(h)
+	var hint := Label.new()
+	hint.theme_type_variation = "Small"
+	hint.text = "K: Kartenmarkierung setzen/entfernen  ·  N: Ping an der Mausposition  ·  B: Rover ein-/aussteigen"
+	v.add_child(hint)
+	_center(task_win)
+
+
+func _add_task() -> void:
+	var t := task_edit.text.strip_edges()
+	if t == "":
+		return
+	Net.request("task_add", [t, Net.player_name if Net.is_multi() else ""])
+	task_edit.text = ""
+	task_edit.release_focus()
+	_refresh_tasks(true)
+
+
+func toggle_tasks() -> void:
+	if task_win == null:
+		_build_tasks()
+	task_win.visible = not task_win.visible
+	if task_win.visible:
+		role_row.visible = Net.is_multi()
+		for i in role_opt.item_count:
+			if str(role_opt.get_item_metadata(i)) == main.my_role:
+				role_opt.select(i)
+		_refresh_tasks(true)
+
+
+func _refresh_tasks(force: bool) -> void:
+	if task_win == null or not task_win.visible:
+		return
+	var w = main.world
+	var sig := JSON.stringify(w.tasks)
+	if sig == task_sig and not force:
+		return
+	task_sig = sig
+	for ch in task_list.get_children():
+		ch.queue_free()
+	if w.tasks.is_empty():
+		var l := Label.new()
+		l.text = "Noch keine Aufgaben – unten eine eintragen."
+		l.theme_type_variation = "Small"
+		task_list.add_child(l)
+	for t in w.tasks:
+		var row := HBoxContainer.new()
+		var cb := CheckBox.new()
+		cb.button_pressed = t["done"]
+		cb.focus_mode = Control.FOCUS_NONE
+		var tid: int = t["id"]
+		cb.toggled.connect(func(_on): Net.request("task_toggle", [tid, Net.player_name if Net.is_multi() else ""]); _refresh_tasks(true))
+		row.add_child(cb)
+		var l := Label.new()
+		l.text = t["text"] + (("   – " + t["by"]) if t["by"] != "" else "")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		if t["done"]:
+			l.modulate = Color(0.6, 0.65, 0.6)
+		row.add_child(l)
+		var del := Button.new()
+		del.text = "✕"
+		del.focus_mode = Control.FOCUS_NONE
+		del.pressed.connect(func(): Net.request("task_del", [tid]); _refresh_tasks(true))
+		row.add_child(del)
+		task_list.add_child(row)
+
+
+func task_input_active() -> bool:
+	return task_edit != null and task_edit.has_focus()
+
+
+func add_chat(from: String, text: String, col: Color) -> void:
+	var l := Label.new()
+	l.text = ("%s: %s" % [from, text]) if from != "" else ("» " + text)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", col.lightened(0.25) if from != "" else Color(0.85, 0.9, 0.8))
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 5)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chat_box.add_child(l)
+	chat_lines.append([l, 12.0])
+	while chat_lines.size() > 9:
+		chat_lines.pop_front()[0].queue_free()
+	if from != "":
+		Sfx.play("ui_click", 0.6)
+
+
+func open_chat() -> void:
+	chat_input.visible = true
+	chat_input.text = ""
+	chat_input.grab_focus()
+	for e in chat_lines:
+		e[1] = maxf(e[1], 8.0)
+
+
+func close_chat() -> void:
+	chat_input.release_focus()
+	chat_input.visible = false
+
+
+func chat_open() -> bool:
+	return chat_input != null and chat_input.visible
+
+
+func _update_chat(delta: float) -> void:
+	for e in chat_lines:
+		if not chat_open():
+			e[1] -= delta
+		e[0].modulate.a = clampf(e[1], 0.0, 1.0) if not chat_open() else 1.0
+
+
+func _status(b) -> Array:
+	if b.type == "ship":
+		if b.is_repaired():
+			return ["✔ Startbereit", Color(0.45, 1.0, 0.45)]
+		return ["Beschädigt – %d %% repariert" % int(b.progress_frac() * 100), Color(1, 0.6, 0.3)]
+	if b.is_consumer() and b.network < 0:
+		return ["⚠ Kein Strom – Kohlegenerator bauen und mit Strommasten verbinden", Color(1, 0.4, 0.3)]
+	if b.is_consumer() and b.wants_power() and b.power_sat < 0.05:
+		return ["⚠ Kein Strom – Generator braucht Kohle", Color(1, 0.4, 0.3)]
+	if b.type in ["burner_drill", "furnace", "generator", "burner_inserter"] and not b.has_fuel():
+		return ["⚠ Kein Brennstoff", Color(1, 0.65, 0.25)]
+	if "exhausted" in b and b.exhausted:
+		return ["Ressourcen erschöpft", Color(1, 0.65, 0.25)]
+	if b.is_consumer() and b.working and b.power_sat < 0.99:
+		return ["Wenig Strom (%d%%)" % int(b.power_sat * 100), Color(1, 0.85, 0.3)]
+	if b.working:
+		return ["● Arbeitet", Color(0.45, 1.0, 0.45)]
+	if b.type in ["belt", "fast_belt", "chest", "pole"]:
+		return ["", Color.WHITE]
+	return ["Wartet", Color(0.95, 0.85, 0.5)]
+
+
+func _refresh_building() -> void:
+	if open_b == null:
+		return
+	if not main.world.buildings.has(open_b):
+		close_building()
+		return
+	var st := _status(open_b)
+	bw_status.text = st[0]
+	bw_status.add_theme_color_override("font_color", st[1])
+	var has_prog: bool = "progress" in open_b
+	bw_bar.visible = has_prog
+	if has_prog:
+		bw_bar.value = open_b.progress
+	bw_info.text = open_b.info()
+	# Slots
+	var sl: Array = open_b.ui_slots()
+	var ssig := str(sl)
+	if ssig != bw_slot_sig:
+		bw_slot_sig = ssig
+		for ch in bw_slots.get_children():
+			ch.queue_free()
+		for s in sl:
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", 1)
+			var b := slot(str(s[1]) if int(s[2]) > 0 else "", int(s[2]), 48)
+			b.mouse_filter = Control.MOUSE_FILTER_PASS
+			col.add_child(b)
+			if str(s[0]) != "":
+				var l := Label.new()
+				l.text = s[0]
+				l.theme_type_variation = "Small"
+				l.add_theme_font_size_override("font_size", 11)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				col.add_child(l)
+			bw_slots.add_child(col)
+	# Rezept-Auswahl
+	if open_b.type in RECIPE_MACHINES:
+		for b in bw_recipes.get_children():
+			var rid: String = b.get_meta("rid")
+			b.set_pressed_no_signal(rid == open_b.recipe)
+			var ok: bool = main.world.is_unlocked(rid)
+			b.disabled = not ok
+			recipe_locks[rid].visible = not ok
+			b.modulate = Color.WHITE if ok else Color(0.6, 0.58, 0.55)
+	# Einlegen
+	var ins := []
+	for k in Data.items:
+		if main.world.inv_count(k) > 0 and open_b.accepts(k) and not Data.is_building(k):
+			ins.append(k)
+	var sig := ""
+	for k in ins:
+		sig += "%s:%d," % [k, main.world.inv_count(k)]
+	if sig != bw_sig:
+		bw_sig = sig
+		for ch in bw_insert.get_children():
+			ch.queue_free()
+		for k in ins:
+			var b := slot(k, main.world.inv_count(k), 42)
+			b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+			b.tooltip_text = "%s einlegen" % Data.item_name(k)
+			b.pressed.connect(_insert_all.bind(k))
+			bw_insert.add_child(b)
+	bw_insert_title.visible = not ins.is_empty()
+	bw_take.visible = not open_b.outputs().is_empty()
+	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired()
+
+
+# ======================================================================
+# Menü, Hilfe, Tooltip, Meldungen
+# ======================================================================
+func _build_menu() -> void:
+	var w := _window("Pause", false)
+	menu_panel = w[0]
+	menu_panel.visible = false
+	var v: VBoxContainer = w[1]
+	v.custom_minimum_size = Vector2(280, 0)
+	var entries := [
+		["Weiterspielen", func(): main.toggle_menu()],
+		["Speichern  (F5)", func(): main.save_game(); main.toggle_menu()],
+		["Laden  (F9)", func(): main.load_game(); main.toggle_menu()],
+		["Einstellungen", func(): menu_panel.visible = false; settings_panel.visible = true],
+		["Steuerung  (F1)", func(): main.toggle_menu(); show_help(true)],
+		["Speichern & Hauptmenü", func(): main.to_main_menu(true)],
+		["Spiel beenden", func(): get_tree().quit()],
+	]
+	if Net.is_client():
+		entries = [entries[0], entries[3], entries[4],
+			["Verbindung trennen", func(): main.to_main_menu(false)], entries[6]]
+	elif Net.is_server():
+		entries = [entries[0], entries[1], entries[3], entries[4],
+			["Speichern & Server beenden", func(): main.to_main_menu(true)], entries[6]]
+	for e in entries:
+		var b := Button.new()
+		b.text = e[0]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 40)
+		b.pressed.connect(e[1])
+		v.add_child(b)
+	_center(menu_panel)
+
+
+func show_menu(on: bool) -> void:
+	menu_panel.visible = on
+
+
+func _build_help() -> void:
+	var w := _window("Steuerung & Hilfe")
+	help_panel = w[0]
+	help_panel.visible = false
+	var v: VBoxContainer = w[1]
+	var l := Label.new()
+	l.text = """Repariere deine Raumfähre AURORA mit den Rohstoffen dieses Planeten.
+
+STEUERUNG
+   W A S D / Pfeiltasten  Spielfigur bewegen   ·   Mausrad  Zoom
+   Rechtsklick halten  Erz abbauen, Bäume fällen (nur in der Nähe),
+                       Gebäude abreißen
+   1 – 0  Gebäude aus der Schnellleiste nehmen
+   Linksklick  Bauen  (halten & ziehen für Förderbänder)
+   R  Gebäude drehen   ·   P  Ablegen / Gebäude unter der Maus kopieren
+   Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
+   Tab  Inventar & Handwerk   ·   T  Forschung   ·   G  Statistik   ·   M  Minikarte   ·   Esc  Menü
+   Leertaste halten  nächstes Erz / nächsten Baum abbauen
+   F halten  Gegenstände vom Förderband aufheben
+   Q / E  Karte um 90° drehen (N – W – S – O)
+   B  Rover ein-/aussteigen   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
+   Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
+   V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
+   F5 Speichern   ·   F9 Laden
+
+ERSTE SCHRITTE
+   1. Lauf zum Eisenerz und baue es von Hand ab.
+   2. Brenner-Bohrer auf Erz setzen, Steinofen davor, Holz oder Kohle einlegen.
+   3. Kohle abbauen und mit Bändern + Greifarmen verteilen.
+   4. Strom: Kohlegenerator + Strommasten für Greifarme & Maschinen.
+   5. Montagemaschinen stellen die komplexen Schiffsteile her.
+   6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
+
+FLÜSSIGKEITEN
+   Wasserpumpe ans Ufer → Rohr → Dampfkessel → Rohr → Dampfmaschinen (900 kW).
+   Gebäude mit Ein- und Ausgang geben vorne (Pfeilrichtung) aus, die übrigen Seiten sind Eingänge.
+   Ein Rohrnetz führt immer nur eine Flüssigkeit – Netze nicht vermischen.
+   Öl gibt es weiter draußen: Ölpumpe → Raffinerie → Chemiefabrik (Kunststoff, Schwefel, Festbrennstoff).
+   Uran und Xeno-Kristalle liegen am Kartenrand und brauchen den Elektro-Bohrer."""
+	v.add_child(l)
+	var b := Button.new()
+	b.text = "Los geht's!"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 42)
+	b.pressed.connect(func(): help_panel.visible = false)
+	v.add_child(b)
+	_center(help_panel)
+
+
+func _build_story() -> void:
+	var w := _window("Logbuch – Tag 1 auf dem Planeten", false)
+	story_panel = w[0]
+	story_panel.visible = false
+	var v: VBoxContainer = w[1]
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	var ic := TextureRect.new()
+	ic.texture = Gfx.story["ship_wreck"]
+	ic.custom_minimum_size = Vector2(240, 160)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	h.add_child(ic)
+	var l := Label.new()
+	l.custom_minimum_size = Vector2(420, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.text = "Der Asteroidenhagel hat mein Schiff zerfetzt. Die Notlandung habe ich überlebt – das Schiff kaum.\n\nDie Bordsysteme melden, was für den Rückflug fehlt:\n" + _repair_list() + "\n\nDieser Planet ist reich an Erzen. Mit etwas Geschick kann ich hier alles herstellen, was ich brauche."
+	h.add_child(l)
+	v.add_child(h)
+	var hint := Label.new()
+	hint.theme_type_variation = "Small"
+	hint.text = "Laufen: W A S D  ·  Abbauen: Leertaste  ·  Aufheben: F  ·  Ansicht drehen: Q/E  ·  Forschung: T  ·  Inventar & Handwerk: Tab  ·  Hilfe: F1"
+	v.add_child(hint)
+	var b := Button.new()
+	b.text = "An die Arbeit!"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 44)
+	b.pressed.connect(func(): story_panel.visible = false)
+	v.add_child(b)
+	_center(story_panel)
+
+
+func _repair_list() -> String:
+	var parts := []
+	for r in Data.REPAIR:
+		parts.append("   •  %d × %s" % [r[1], Data.item_name(r[0])])
+	return "\n".join(parts)
+
+
+func show_story_start() -> void:
+	story_panel.visible = true
+
+
+func _build_victory() -> void:
+	var w := _window("Geschafft!", false)
+	victory_panel = w[0]
+	victory_panel.visible = false
+	var v: VBoxContainer = w[1]
+	var l := Label.new()
+	l.text = "Die AURORA hebt ab und lässt den fremden Planeten hinter sich.\nKurs: Heimat."
+	l.add_theme_font_size_override("font_size", 18)
+	v.add_child(l)
+	victory_stats = Label.new()
+	victory_stats.theme_type_variation = "Small"
+	victory_stats.add_theme_font_size_override("font_size", 15)
+	v.add_child(victory_stats)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var b1 := Button.new()
+	b1.text = "Weiterbauen"
+	b1.custom_minimum_size = Vector2(200, 44)
+	b1.focus_mode = Control.FOCUS_NONE
+	b1.pressed.connect(func():
+		victory_panel.visible = false
+		main.end_outro())
+	h.add_child(b1)
+	var b2 := Button.new()
+	b2.text = "Hauptmenü"
+	b2.custom_minimum_size = Vector2(200, 44)
+	b2.focus_mode = Control.FOCUS_NONE
+	b2.pressed.connect(func(): main.to_main_menu(true))
+	h.add_child(b2)
+	v.add_child(h)
+	_center(victory_panel)
+
+
+func show_victory() -> void:
+	var w = main.world
+	var circ: int = w.produced.get("circuit", 0)
+	victory_stats.text = "Spielzeit: %s\nGebäude errichtet: %d\nSchaltkreise produziert: %d\nEisenplatten geschmolzen: %d" % [
+		main.format_time(main.play_time), w.buildings.size() - 1, circ, w.produced.get("iron_plate", 0)]
+	victory_panel.visible = true
+
+
+func victory_visible() -> bool:
+	return victory_panel.visible
+
+
+func show_help(on: bool) -> void:
+	help_panel.visible = on
+
+
+func help_visible() -> bool:
+	return help_panel.visible
+
+
+func _build_tooltip() -> void:
+	tip_panel = PanelContainer.new()
+	tip_panel.add_theme_stylebox_override("panel", UITheme.box(Color(0.1, 0.095, 0.09, 0.9), Color(0.4, 0.34, 0.24), 1, 3, 6.0, 3))
+	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_label = Label.new()
+	tip_label.add_theme_font_size_override("font_size", 14)
+	tip_panel.add_child(tip_label)
+	root.add_child(tip_panel)
+
+
+func toast(t: String, col := Color.WHITE) -> void:
+	msg_label.text = t
+	msg_label.add_theme_color_override("font_color", col)
+	msg_time = 3.0
+	msg_label.modulate.a = 1.0
+
+
+# ======================================================================
+# Laufende Aktualisierung
+# ======================================================================
+func _process(delta: float) -> void:
+	if main == null or main.world == null:
+		return
+	_update_chat(delta)
+	if msg_time > 0.0:
+		msg_time -= delta
+		msg_label.modulate.a = clampf(msg_time, 0.0, 1.0)
+	reach_cool -= delta
+	# Oberflächen-Skalierung
+	var sc: float = Settings.ui_factor()
+	scale = Vector2(sc, sc)
+	root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	root.size = get_viewport().get_visible_rect().size / sc
+	fps_label.visible = Settings.show_fps
+	_update_tip()
+	minimap_overlay.queue_redraw()
+	minimap_timer -= delta
+	if minimap_timer <= 0.0 and minimap_img != null:
+		minimap_timer = 0.5
+		_update_minimap()
+	ui_timer -= delta
+	if ui_timer <= 0.0:
+		ui_timer = 0.15
+		refresh(false)
+
+
+func refresh(force: bool) -> void:
+	var w = main.world
+	var ps: Vector2 = w.power.total_stats()
+	power_label.text = "%s / %s" % [_kw(ps.x), _kw(ps.y)]
+	power_bar.value = (ps.x / ps.y) if ps.y > 0.0 else 0.0
+	var fill := Color(0.4, 0.9, 0.4) if ps.x <= ps.y else Color(1, 0.35, 0.3)
+	power_bar.add_theme_stylebox_override("fill", UITheme.box(fill, Color(0, 0, 0, 0), 0, 2, 0.0))
+	var l: float = w.daylight()
+	var hour := int(fmod(w.time / w.DAY_LENGTH * 24.0 + 12.0, 24.0))
+	time_label.text = "%s  %02d:00" % ["☀ Tag" if l > 0.6 else ("☾ Nacht" if l < 0.1 else "◐ Dämmerung"), hour]
+	if w.hz.weather != "clear":
+		time_label.text += "   ·   " + {"sandstorm": "≋ Sandsturm", "storm": "⚡ Gewitter", "meteors": "☄ Meteoriten"}.get(w.hz.weather, "")
+	# Lebenspunkte
+	if hp_bar != null:
+		var sm: float = main.shield_max()
+		hp_bar.get_parent().get_parent().visible = main.player_hp < main.MAX_HP - 0.5 or (sm > 0.0 and main.shield_hp < sm - 0.5)
+		hp_bar.value = main.player_hp / main.MAX_HP
+		shield_bar.visible = sm > 0.0
+		shield_bar.value = main.shield_hp / sm if sm > 0.0 else 0.0
+	fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	# Ziel
+	if w.goals_done < Data.GOALS.size():
+		var g: Dictionary = Data.GOALS[w.goals_done]
+		var have: int = w.produced.get(g["item"], 0)
+		goal_title.text = "ZIEL %d / %d" % [w.goals_done + 1, Data.GOALS.size()]
+		goal_label.text = "%s\n%d / %d" % [g["text"], mini(have, int(g["count"])), int(g["count"])]
+		goal_bar.value = clampf(float(have) / float(g["count"]), 0.0, 1.0)
+	else:
+		goal_title.text = "ALLE ZIELE ERREICHT"
+		goal_label.text = "Du bist ein Fabrik-Meister!"
+		goal_bar.value = 1.0
+	if w.current_research != "":
+		res_label.text = "Forschung: " + Data.TECHS[w.current_research]["name"]
+		res_bar.value = w.research_progress(w.current_research)
+	else:
+		res_label.text = "Keine Forschung aktiv – [T] öffnen"
+		res_bar.value = 0.0
+	if research_win.visible:
+		research_win.refresh()
+	if main.ship != null:
+		var pf: float = main.ship.progress_frac()
+		ship_bar.value = pf
+		ship_label.text = "AURORA  %d %%" % int(pf * 100)
+	if compass_label != null and main.view != null:
+		var hd: String = main.view.heading()
+		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]
+	_refresh_hotbar()
+	_refresh_tasks(false)
+	if inv_window.visible:
+		_refresh_inventory(force)
+	_refresh_building()
+
+
+func _kw(v: float) -> String:
+	if v >= 1000.0:
+		return "%.1f MW" % (v / 1000.0)
+	return "%d kW" % int(v)
+
+
+func _refresh_inventory(force: bool) -> void:
+	var w = main.world
+	var sig := ""
+	for k in Data.items:
+		if w.inv_count(k) > 0:
+			sig += "%s:%d," % [k, w.inv_count(k)]
+	sig += "|" + ",".join(w.suit)
+	if sig != inv_sig or force:
+		var effects := []
+		for i in Data.SUIT_SLOTS:
+			var m: String = w.suit[i]
+			suit_slots[i].icon = Gfx.icon(m) if m != "" else null
+			suit_slots[i].tooltip_text = ("%s – %s\nKlick: ablegen" % [Data.item_name(m), Data.SUIT_MODULES[m]]) if m != "" else "Freier Modulplatz"
+			if m != "":
+				effects.append(Data.SUIT_MODULES[m].split(":")[0])
+		suit_info.text = "\n".join(effects) if not effects.is_empty() else "Keine Module angelegt"
+		inv_sig = sig
+		for ch in inv_grid.get_children():
+			ch.queue_free()
+		var n := 0
+		for k in Data.items:
+			var c: int = w.inv_count(k)
+			if c <= 0:
+				continue
+			var b := slot(k, c, 46)
+			if Data.is_building(k):
+				b.pressed.connect(func(): main.select_item(k))
+				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
+			elif Data.SUIT_MODULES.has(k):
+				b.pressed.connect(func(): main.equip(k); refresh(true))
+				b.tooltip_text += "\n" + Data.SUIT_MODULES[k] + "\nKlick: anlegen"
+			inv_grid.add_child(b)
+			n += 1
+		while n < 35:
+			var e := slot("", 0, 46)
+			e.disabled = true
+			inv_grid.add_child(e)
+			n += 1
+		_refresh_craft_rows()
+	# Warteschlange
+	var q: Array = main.craft_queue
+	var qsig := ""
+	for e in q:
+		qsig += str(e["rid"]) + ","
+	if qsig != queue_sig:
+		queue_sig = qsig
+		for ch in queue_box.get_children():
+			ch.queue_free()
+		var shown := 0
+		for e in q:
+			if shown >= 12:
+				break
+			queue_box.add_child(slot(e["rid"], 0, 34, false))
+			shown += 1
+	if q.is_empty():
+		queue_bar.value = 0.0
+	else:
+		queue_bar.value = 1.0 - float(q[0]["left"]) / float(q[0]["total"])
+
+
+func _update_tip() -> void:
+	var w = main.world
+	var t: Vector2i = main.hover_tile
+	var txt := ""
+	var b = w.building_at(t)
+	if main.selected != "":
+		txt = "%s  ×%d\n[R] drehen   [P] ablegen   [Esc] abbrechen" % [Data.item_name(main.selected), w.inv_count(main.selected)]
+	elif b != null:
+		txt = Data.item_name(b.type)
+		var st := _status(b)
+		if st[0] != "":
+			txt += "\n" + st[0]
+	elif not w.hz.feature_at(t).is_empty():
+		var f: Array = w.hz.feature_at(t)
+		if f[0] == "wreck":
+			txt = "Wrackteil der AURORA\nLinksklick: durchsuchen"
+		else:
+			var nd: Dictionary = w.hz.nests.get(f[1], {})
+			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(float(nd.get("hp", 0.0)) / 5.0)
+	elif w.is_water(t):
+		txt = "Wasser"
+	elif w.deco_at(t) != w.NO_DECO:
+		txt = ("Baum – Rechtsklick halten: Holz" if w.deco_at(t) < 4 else "Felsen – Rechtsklick halten: Stein")
+	else:
+		var rt: int = w.resource_type(t)
+		if rt != 0:
+			var how := "Rechtsklick halten: abbauen"
+			if rt == Data.RES_OIL:
+				how = "Ölquelle – mit einer Ölpumpe fördern"
+			elif not Data.res_minable(rt, "hand"):
+				how = "Nur mit dem Elektro-Bohrer abbaubar"
+			txt = "%s: %d\n%s" % [Data.item_name(Data.RES_ITEM[rt]), w.resource_amount(t), how]
+	if not main.craft_queue.is_empty() and not inv_window.visible:
+		txt += ("\n" if txt != "" else "") + "Handwerk: %s (%d)" % [Data.item_name(main.craft_queue[0]["rid"]), main.craft_queue.size()]
+	tip_panel.visible = txt != ""
+	tip_label.text = txt
+	tip_panel.size = Vector2.ZERO
+	tip_panel.position = root.get_viewport().get_mouse_position() / Settings.ui_factor() + Vector2(20, 18)

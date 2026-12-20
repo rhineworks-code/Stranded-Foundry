@@ -1,0 +1,740 @@
+extends Node
+## Mehrspieler über ENet. Der Server (Host im Spiel oder dedizierter Server) ist maßgeblich:
+## Aktionen der Clients laufen über den Server, der sie prüft, ausführt und an alle verteilt.
+## Alle simulieren die Fabrik selbst; der Server schickt regelmäßig Abgleichs-Schnappschüsse.
+
+const Actions := preload("res://scripts/actions.gd")
+const VERSION := "fg-mp-2"
+const DEFAULT_PORT := 24600
+const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
+	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
+const SNAP_RADIUS := 3         # Chunks rund um jeden Spieler im Abgleich
+const SNAP_INTERVAL := 1.0
+const STATE_INTERVAL := 0.1
+
+enum { OFFLINE, HOST, CLIENT, DEDICATED }
+
+signal joined
+signal failed(reason: String)
+signal chat_msg(from: String, text: String, col: Color)
+signal players_changed
+
+var mode := OFFLINE
+var player_name := "Astronaut"
+var password := ""
+var port := DEFAULT_PORT
+var max_players := 4
+var server_name := "FactoryGame"
+var want_host := false            # Menü: nach dem Laden der Welt als Host starten
+
+var game          # main.gd bzw. server.gd
+var world
+var players := {}                 # Peer-ID -> {name, color, pos, facing, moving, walk, mining, mine}
+var stored := {}                  # Server: Name -> {inv, hotbar, pos} (auch für Spieler, die offline sind)
+var welcome_world := {}
+var welcome_player := {}
+var start_msec := 0
+
+var _snap_t := 0.0
+var _state_t := 0.0
+var _pdata_t := 0.0
+var _req_id := 0
+var _pending := {}               # Anfrage-Nr. -> [Aktion, Parameter]
+var _signals_ok := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func _exit_tree() -> void:
+	# Beim Beenden sauber abmelden, damit der Server es sofort merkt
+	if is_multi() and multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+
+
+func is_multi() -> bool:
+	return mode != OFFLINE
+
+
+func is_server() -> bool:
+	return mode == HOST or mode == DEDICATED
+
+
+func is_client() -> bool:
+	return mode == CLIENT
+
+
+func my_id() -> int:
+	return multiplayer.get_unique_id() if is_multi() else 1
+
+
+func _connect_signals() -> void:
+	if _signals_ok:
+		return
+	_signals_ok = true
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(func(): _fail("Verbindung zum Server fehlgeschlagen"))
+	multiplayer.server_disconnected.connect(func(): _fail("Verbindung zum Server verloren"))
+
+
+# ======================================================================
+# Starten / Beitreten / Verlassen
+# ======================================================================
+func host(p_port: int, p_password: String, dedicated := false) -> Error:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(p_port, max_players)
+	if err != OK:
+		return err
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	_connect_signals()
+	multiplayer.multiplayer_peer = peer
+	mode = DEDICATED if dedicated else HOST
+	port = p_port
+	password = p_password
+	start_msec = Time.get_ticks_msec()
+	players = {}
+	if not dedicated:
+		players[1] = _new_player(player_name, COLORS[0])
+	# Status-Abfrage für die Serverliste (TCP auf derselben Portnummer)
+	_status_srv = TCPServer.new()
+	if _status_srv.listen(p_port) != OK:
+		_status_srv = null
+	players_changed.emit()
+	return OK
+
+
+# ---------------- Status-Abfrage (Serverliste im Menü) ----------------
+var _status_srv: TCPServer
+
+
+func status_info() -> Dictionary:
+	var names := []
+	for id in players:
+		names.append(players[id]["name"])
+	var d := {"game": "factorygame", "version": VERSION, "name": server_name if mode == DEDICATED else player_name + "s Spiel",
+		"players": names, "max": max_players + (0 if mode == DEDICATED else 1), "password": password != "",
+		"build": str(ProjectSettings.get_setting("application/config/version", ""))}
+	if world != null:
+		d["mode"] = world.mode()
+	return d
+
+
+func _poll_status() -> void:
+	if _status_srv == null:
+		return
+	while _status_srv.is_connection_available():
+		var c := _status_srv.take_connection()
+		c.put_data((JSON.stringify(status_info()) + "\n").to_utf8_buffer())
+		c.disconnect_from_host()
+
+
+func join(ip: String, p_port: int, p_password: String) -> Error:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(ip, p_port)
+	if err != OK:
+		return err
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
+	_connect_signals()
+	multiplayer.multiplayer_peer = peer
+	mode = CLIENT
+	port = p_port
+	password = p_password
+	return OK
+
+
+func leave() -> void:
+	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	mode = OFFLINE
+	if _status_srv != null:
+		_status_srv.stop()
+		_status_srv = null
+	players = {}
+	_pending = {}
+	game = null
+	world = null
+	players_changed.emit()
+
+
+func attach(p_game, p_world) -> void:
+	game = p_game
+	world = p_world
+	if world != null:
+		world.game_ref = game
+		if not world.hz.player_hit.is_connected(hit_player):
+			world.hz.player_hit.connect(hit_player)
+
+
+func _fail(reason: String) -> void:
+	var was := mode
+	leave()
+	if was != OFFLINE:
+		failed.emit(reason)
+
+
+func _new_player(n: String, c: Color) -> Dictionary:
+	return {"name": n, "color": c, "pos": Vector2.ZERO, "facing": 0.0, "moving": false, "walk": 0.0, "mining": false, "mine": 0.0, "riding": false, "role": ""}
+
+
+func _public_players() -> Dictionary:
+	var d := {}
+	for id in players:
+		d[id] = {"name": players[id]["name"], "color": players[id]["color"], "role": players[id].get("role", "")}
+	return d
+
+
+# ======================================================================
+# Server: Verbindungen
+# ======================================================================
+func _on_peer_connected(_id: int) -> void:
+	pass   # Wartet auf _hello
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if not is_server() or not players.has(id):
+		return
+	var pl: Dictionary = players[id]
+	if stored.has(pl["name"]):
+		stored[pl["name"]]["pos"] = pl["pos"]
+	players.erase(id)
+	rpc("_plist", _public_players())
+	players_changed.emit()
+	broadcast_chat("", "%s hat das Spiel verlassen" % pl["name"], Color(0.8, 0.8, 0.8))
+
+
+@rpc("any_peer", "reliable")
+func _hello(n: String, pw: String, ver: String) -> void:
+	if not is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if ver != VERSION:
+		_kick(id, "Andere Spielversion (Server: %s, du: %s)" % [VERSION, ver])
+		return
+	if password != "" and pw != password:
+		_kick(id, "Falsches Passwort")
+		return
+	if players.size() >= max_players:
+		_kick(id, "Der Server ist voll (%d Spieler)" % max_players)
+		return
+	if world == null or game == null:
+		_kick(id, "Der Server startet noch – bitte gleich nochmal versuchen")
+		return
+	n = n.strip_edges().left(20)
+	if n == "":
+		n = "Astronaut"
+	var used := []
+	for pid in players:
+		used.append(players[pid]["name"])
+	var base := n
+	var k := 2
+	while n in used:
+		n = "%s %d" % [base, k]
+		k += 1
+	var col: Color = COLORS[0]
+	var cols := []
+	for pid in players:
+		cols.append(players[pid]["color"])
+	for c in COLORS:
+		if not c in cols:
+			col = c
+			break
+	var pd: Dictionary = stored.get(n, {})
+	if pd.is_empty():
+		pd = {"inv": Data.start_inventory(world.mode()), "hotbar": [], "pos": game.spawn_pos(players.size())}
+		stored[n] = pd
+	players[id] = _new_player(n, col)
+	players[id]["pos"] = pd["pos"]
+	var wd: Dictionary = world.to_dict()
+	wd.erase("inventory")
+	wd.erase("hotbar")
+	wd.erase("suit")
+	var raw := var_to_bytes(wd)
+	rpc_id(id, "_welcome", raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size(), pd, _public_players(), n)
+	rpc("_plist", _public_players())
+	players_changed.emit()
+	broadcast_chat("", "%s ist beigetreten" % n, Color(0.6, 1.0, 0.6))
+
+
+func _kick(id: int, reason: String) -> void:
+	rpc_id(id, "_kicked", reason)
+	get_tree().create_timer(0.5).timeout.connect(func():
+		if is_server() and id in multiplayer.get_peers():
+			multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
+# ======================================================================
+# Client: Beitritt
+# ======================================================================
+func _on_connected() -> void:
+	rpc_id(1, "_hello", player_name, password, VERSION)
+
+
+@rpc("authority", "reliable")
+func _kicked(reason: String) -> void:
+	_fail(reason)
+
+
+@rpc("authority", "reliable")
+func _welcome(data: PackedByteArray, raw_size: int, pd: Dictionary, plist: Dictionary, my_name: String) -> void:
+	welcome_world = bytes_to_var(data.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))
+	welcome_player = pd
+	player_name = my_name
+	_set_plist(plist)
+	joined.emit()
+
+
+@rpc("authority", "reliable")
+func _plist(plist: Dictionary) -> void:
+	_set_plist(plist)
+
+
+func _set_plist(plist: Dictionary) -> void:
+	var old := players
+	players = {}
+	for id in plist:
+		var p := _new_player(plist[id]["name"], plist[id]["color"])
+		p["role"] = plist[id].get("role", "")
+		if old.has(id):
+			for k in ["pos", "facing", "moving", "walk", "mining", "mine", "riding"]:
+				p[k] = old[id][k]
+		players[int(id)] = p
+	players_changed.emit()
+
+
+# ======================================================================
+# Aktionen
+# ======================================================================
+## Aktion auslösen (vom eigenen Spieler). Gibt bei sofortiger Ausführung das Ergebnis zurück.
+func request(a: String, p: Array) -> Dictionary:
+	_apply_inv(Actions.prepay(a, p))
+	if not is_client():
+		var r: Dictionary = Actions.exec(world, game, a, p)
+		_apply_inv(r.get("inv", {}))
+		if game != null and game.has_method("on_action_result"):
+			game.on_action_result(a, p, r)
+		if is_server():
+			rpc("_apply", a, p)
+		return r
+	_req_id += 1
+	_pending[_req_id] = [a, p]
+	rpc_id(1, "_req", _req_id, a, p)
+	return {"pending": true}
+
+
+## Ereignis vom Server bzw. Einzelspiel (Wetter, Zerstörung …): ausführen und an alle Clients spiegeln
+func server_event(a: String, p: Array) -> void:
+	if is_client() or world == null:
+		return
+	Actions.exec(world, game, a, p)
+	if is_server():
+		rpc("_apply", a, p)
+
+
+@rpc("any_peer", "reliable")
+func _req(rid: int, a: String, p: Array) -> void:
+	if not is_server() or world == null:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	var r: Dictionary = Actions.exec(world, game, a, p)
+	rpc_id(id, "_result", rid, r)
+	for pid in players:
+		if pid != id and pid != 1:
+			rpc_id(pid, "_apply", a, p)
+
+
+@rpc("authority", "reliable")
+func _result(rid: int, r: Dictionary) -> void:
+	if not _pending.has(rid) or world == null:
+		return
+	var e: Array = _pending[rid]
+	_pending.erase(rid)
+	# Welt wie der Server verändern, Inventar aber nur nach Server-Ergebnis
+	var inv_before: Dictionary = world.inventory.duplicate()
+	Actions.exec(world, game, e[0], e[1])
+	world.inventory = inv_before
+	_apply_inv(r.get("inv", {}))
+	if game != null and game.has_method("on_action_result"):
+		game.on_action_result(e[0], e[1], r)
+
+
+@rpc("authority", "reliable")
+func _apply(a: String, p: Array) -> void:
+	if world == null:
+		return
+	var inv_before: Dictionary = world.inventory.duplicate()
+	Actions.exec(world, game, a, p)
+	world.inventory = inv_before
+
+
+func _apply_inv(d: Dictionary) -> void:
+	if world == null or mode == DEDICATED:
+		return
+	for k in d:
+		if int(d[k]) != 0:
+			world.inv_add(str(k), int(d[k]))
+
+
+# ======================================================================
+# Chat
+# ======================================================================
+func send_chat(text: String) -> void:
+	text = text.strip_edges().left(200)
+	if text == "":
+		return
+	if is_server():
+		broadcast_chat(player_name, text, players.get(1, {}).get("color", Color.WHITE))
+	elif is_client():
+		rpc_id(1, "_chat_req", text)
+
+
+@rpc("any_peer", "reliable")
+func _chat_req(text: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_server() or not players.has(id):
+		return
+	broadcast_chat(players[id]["name"], text.strip_edges().left(200), players[id]["color"])
+
+
+func broadcast_chat(from: String, text: String, col: Color) -> void:
+	if mode == DEDICATED:
+		print("[Chat] %s%s" % [(from + ": ") if from != "" else "", text])
+	chat_msg.emit(from, text, col)
+	rpc("_chat", from, text, col)
+
+
+@rpc("authority", "reliable")
+func _chat(from: String, text: String, col: Color) -> void:
+	chat_msg.emit(from, text, col)
+
+
+# ======================================================================
+# Laufender Abgleich
+# ======================================================================
+func _physics_process(delta: float) -> void:
+	_poll_status()
+	if not is_multi() or world == null:
+		return
+	if is_client():
+		_client_tick(delta)
+	else:
+		_server_tick(delta)
+
+
+func _client_tick(delta: float) -> void:
+	_state_t -= delta
+	if _state_t <= 0.0 and game != null:
+		_state_t = STATE_INTERVAL
+		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding)
+	_pdata_t -= delta
+	if _pdata_t <= 0.0:
+		_pdata_t = 5.0
+		rpc_id(1, "_pdata", world.inventory, world.hotbar, world.suit)
+	# andere Spieler decken die Karte ebenfalls auf
+	for id in players:
+		if id != my_id():
+			world.update_exploration(players[id]["pos"] / world.T, delta)
+
+
+func _server_tick(delta: float) -> void:
+	if mode == HOST and game != null and players.has(1):
+		var me: Dictionary = players[1]
+		me["pos"] = game.player_pos
+		me["facing"] = game.facing
+		me["moving"] = game.moving
+		me["walk"] = game.walk_anim
+		me["mining"] = game.is_mining
+		me["mine"] = game.mining_anim
+		me["riding"] = game.riding
+	for id in players:
+		if id != 1 or mode == DEDICATED:
+			world.update_exploration(players[id]["pos"] / world.T, delta)
+	if players.size() <= (1 if mode == HOST else 0):
+		return
+	_state_t -= delta
+	if _state_t <= 0.0:
+		_state_t = STATE_INTERVAL
+		var d := {}
+		for id in players:
+			var p: Dictionary = players[id]
+			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false)]
+		rpc("_pstates", d)
+		rpc("_cstates", world.hz.pack_creatures())
+	_snap_t -= delta
+	if _snap_t <= 0.0:
+		_snap_t = SNAP_INTERVAL
+		_send_snapshots()
+
+
+@rpc("any_peer", "unreliable_ordered")
+func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not players.has(id):
+		return
+	var p: Dictionary = players[id]
+	p["pos"] = pos
+	p["facing"] = facing
+	p["moving"] = moving
+	p["walk"] = walk
+	p["mining"] = mining
+	p["mine"] = mine
+	p["riding"] = riding
+
+
+@rpc("any_peer", "reliable")
+func _pdata(inv: Dictionary, hotbar: Array, suit: Array = []) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_server() or not players.has(id):
+		return
+	var n: String = players[id]["name"]
+	stored[n] = {"inv": inv, "hotbar": hotbar, "suit": suit, "pos": players[id]["pos"]}
+
+
+# ---------------- Ping & Rollen ----------------
+signal pinged(from: String, pos: Vector2, col: Color)
+
+
+func send_ping(pos: Vector2) -> void:
+	if not is_multi():
+		pinged.emit("", pos, Color(1, 0.8, 0.3))
+		return
+	if is_server():
+		_ping(player_name, pos, players[1]["color"] if players.has(1) else Color.WHITE)
+		rpc("_ping", player_name, pos, players[1]["color"] if players.has(1) else Color.WHITE)
+	else:
+		rpc_id(1, "_ping_req", pos)
+
+
+@rpc("any_peer", "reliable")
+func _ping_req(pos: Vector2) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_server() or not players.has(id):
+		return
+	var p: Dictionary = players[id]
+	if mode == HOST:
+		_ping(p["name"], pos, p["color"])
+	rpc("_ping", p["name"], pos, p["color"])
+
+
+@rpc("authority", "reliable")
+func _ping(from: String, pos: Vector2, col: Color) -> void:
+	pinged.emit(from, pos, col)
+
+
+func set_role(r: String) -> void:
+	if is_server():
+		if players.has(1):
+			players[1]["role"] = r
+		rpc("_plist", _public_players())
+		players_changed.emit()
+	elif is_client():
+		rpc_id(1, "_role_req", r)
+
+
+@rpc("any_peer", "reliable")
+func _role_req(r: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not is_server() or not players.has(id) or not Data.ROLES.has(r):
+		return
+	players[id]["role"] = r
+	rpc("_plist", _public_players())
+	players_changed.emit()
+	broadcast_chat("", "%s ist jetzt %s" % [players[id]["name"], Data.ROLES[r].split(" (")[0]], Color(0.7, 0.85, 1.0))
+
+
+@rpc("authority", "unreliable_ordered")
+func _pstates(d: Dictionary) -> void:
+	for id in d:
+		var iid := int(id)
+		if iid == my_id() or not players.has(iid):
+			continue
+		var p: Dictionary = players[iid]
+		var v: Array = d[id]
+		p["pos"] = v[0]
+		p["facing"] = v[1]
+		p["moving"] = v[2]
+		p["walk"] = v[3]
+		p["mining"] = v[4]
+		p["mine"] = v[5]
+		p["riding"] = v[6] if v.size() > 6 else false
+
+
+@rpc("authority", "unreliable_ordered")
+func _cstates(a: Array) -> void:
+	if world != null:
+		world.hz.unpack_creatures(a)
+
+
+@rpc("authority", "reliable")
+func _hurt(dmg: float) -> void:
+	if game != null and game.has_method("hurt"):
+		game.hurt(dmg)
+
+
+## Treffer an einem Spieler weiterleiten (Server)
+func hit_player(peer: int, dmg: float) -> void:
+	if not is_multi() or peer == my_id():
+		if game != null and game.has_method("hurt"):
+			game.hurt(dmg)
+	elif is_server() and players.has(peer):
+		rpc_id(peer, "_hurt", dmg)
+
+
+## Speicherstand des Servers um die Spielerdaten ergänzen
+func save_players() -> Dictionary:
+	for id in players:
+		if id == 1 and mode == HOST:
+			continue
+		var n: String = players[id]["name"]
+		if stored.has(n):
+			stored[n]["pos"] = players[id]["pos"]
+	var out := {}
+	for n in stored:
+		var s: Dictionary = stored[n]
+		out[n] = {"inv": s["inv"], "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "x": s["pos"].x, "y": s["pos"].y}
+	return out
+
+
+func load_players(d: Dictionary) -> void:
+	stored = {}
+	for n in d:
+		var s: Dictionary = d[n]
+		var inv := {}
+		for k in s.get("inv", {}):
+			inv[str(k)] = int(s["inv"][k])
+		stored[str(n)] = {"inv": inv, "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "pos": Vector2(float(s.get("x", 0)), float(s.get("y", 0)))}
+
+
+# ======================================================================
+# Schnappschüsse (Server -> Client)
+# ======================================================================
+func _send_snapshots() -> void:
+	var by_chunk := {}
+	for b in world.buildings:
+		var c: Vector2i = world.chunk_of(b.pos)
+		if not by_chunk.has(c):
+			by_chunk[c] = []
+		by_chunk[c].append(b)
+	var glob := {"time": world.time, "researched": world.researched.keys(), "units": world.research_units,
+		"current": world.current_research, "goals": world.goals_done, "produced": world.produced,
+		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
+		"pol": world.hz.pollution.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE)}
+	if game != null and game.ship != null:
+		glob["ship"] = game.ship.save_state()
+	for id in players:
+		if id == 1:
+			continue
+		var pc: Vector2i = world.chunk_of(Vector2i(players[id]["pos"] / world.T))
+		var chunks := []
+		for dy in range(-SNAP_RADIUS, SNAP_RADIUS + 1):
+			for dx in range(-SNAP_RADIUS, SNAP_RADIUS + 1):
+				var c := pc + Vector2i(dx, dy)
+				if not world.chunk_in_range(c) or world.chunk_state[c.y * world.CW + c.x] == 0:
+					continue
+				var bl := []
+				for b in by_chunk.get(c, []):
+					bl.append([b.type, b.pos.x, b.pos.y, b.dir, b.save_state(), b.hp])
+				var am := PackedInt32Array()
+				var de := PackedByteArray()
+				for y in range(c.y * world.CHUNK, c.y * world.CHUNK + world.CHUNK):
+					for x in range(c.x * world.CHUNK, c.x * world.CHUNK + world.CHUNK):
+						am.append(world.res_amount[y * world.W + x])
+						de.append(world.deco[y * world.W + x])
+				chunks.append([c.x, c.y, bl, am, de])
+		var raw := var_to_bytes({"g": glob, "c": chunks})
+		rpc_id(id, "_snap", raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
+
+
+@rpc("authority", "reliable")
+func _snap(data: PackedByteArray, raw_size: int) -> void:
+	if world == null:
+		return
+	var d: Dictionary = bytes_to_var(data.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))
+	_apply_global(d["g"])
+	var by_chunk := {}
+	for b in world.buildings:
+		var c: Vector2i = world.chunk_of(b.pos)
+		if not by_chunk.has(c):
+			by_chunk[c] = []
+		by_chunk[c].append(b)
+	for e in d["c"]:
+		_apply_chunk(Vector2i(e[0], e[1]), e[2], e[3], e[4], by_chunk.get(Vector2i(e[0], e[1]), []))
+
+
+func _apply_global(g: Dictionary) -> void:
+	world.time = g["time"]
+	for id in g["researched"]:
+		if not world.researched.has(id):
+			world._complete(id)
+	world.research_units = g["units"]
+	world.current_research = g["current"]
+	world.goals_done = g["goals"]
+	world.produced = g["produced"]
+	if g.has("ship") and game != null and game.ship != null:
+		game.ship.load_state(g["ship"])
+	if g.has("weather"):
+		if world.hz.weather != g["weather"][0]:
+			world.hz.set_weather(g["weather"][0], g["weather"][1])
+		world.hz.weather_t = g["weather"][1]
+		world.hz.evolution = g["evo"]
+		var pb: PackedByteArray = g["pol"].decompress(world.hz.pollution.size() * 4, FileAccess.COMPRESSION_DEFLATE)
+		if pb.size() == world.hz.pollution.size() * 4:
+			world.hz.pollution = pb.to_float32_array()
+
+
+func _apply_chunk(c: Vector2i, bl: Array, am: PackedInt32Array, de: PackedByteArray, existing: Array) -> void:
+	if world.chunk_state[c.y * world.CW + c.x] == 0:
+		world._gen_chunk(c)
+	var k := 0
+	for y in range(c.y * world.CHUNK, c.y * world.CHUNK + world.CHUNK):
+		for x in range(c.x * world.CHUNK, c.x * world.CHUNK + world.CHUNK):
+			var i: int = y * world.W + x
+			var t := Vector2i(x, y)
+			if world.deco[i] != de[k] and de[k] == world.NO_DECO:
+				world.remove_deco(t)
+			var old: int = world.res_amount[i]
+			if am[k] < old:
+				world.deplete(t, old - am[k])
+			elif am[k] > old:
+				world.res_amount[i] = am[k]
+			k += 1
+	var have := {}
+	for b in existing:
+		have[b.pos] = b
+	var seen := {}
+	for e in bl:
+		var type: String = e[0]
+		var pos := Vector2i(e[1], e[2])
+		var dir: int = e[3]
+		var b = have.get(pos)
+		if b != null and b.type == type and b.dir == dir:
+			b.load_state(e[4])
+			if e.size() > 5:
+				b.hp = e[5]
+			seen[pos] = true
+			continue
+		if b != null and b.type == type and Data.is_belt(type):
+			b.dir = dir
+			world.belts_dirty = true
+			b.load_state(e[4])
+			seen[pos] = true
+			continue
+		# anderes oder fehlendes Gebäude: Platz frei machen und neu setzen
+		for t in world.footprint(type, pos, dir):
+			var o = world.building_at(t)
+			if o != null and o.type != "ship":
+				world.remove(o)
+		var nb = world.place(type, pos, dir)
+		if nb != null:
+			nb.load_state(e[4])
+		seen[pos] = true
+	for pos in have:
+		if not seen.has(pos) and have[pos].type != "ship" and is_instance_valid(have[pos]) and world.building_at(pos) == have[pos]:
+			world.remove(have[pos])

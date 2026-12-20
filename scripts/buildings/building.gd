@@ -1,0 +1,389 @@
+extends RefCounted
+## Basisklasse aller Gebäude.
+
+const T := 32
+const SHADOW := Vector2(7, 6)
+const SHADOW_COL := Color(0, 0, 0, 0.38)
+
+var type := ""
+var pos := Vector2i.ZERO      # obere linke Kachel
+var size := Vector2i.ONE
+var dir := 0
+var world = null               # Referenz auf world.gd
+
+# Strom
+var power_kw := 0.0
+var power_sat := 0.0
+var network := -1
+var working := false
+var anim := 0.0
+
+# Brennstoff (für Brenner-Gebäude)
+var fuel_item := ""
+var fuel := 0
+var energy := 0.0
+var fuel_max := 20
+
+
+# Zustand (Schaden durch Kreaturen, Blitze, Meteoriten)
+var hp := 100.0
+var stun := 0.0      # durch Blitz lahmgelegt (Sekunden)
+var hit_t := 0.0     # kürzlich getroffen – keine Selbstreparatur
+
+
+func max_hp() -> float:
+	if Data.buildings.has(type) and Data.buildings[type].has("hp"):
+		return float(Data.buildings[type]["hp"])
+	return 80.0 + 60.0 * size.x * size.y if type != "ship" else 0.0
+
+
+func armor() -> float:
+	return 1.0
+
+
+# Flüssigkeiten (für Rohre & Flüssigkeitsgebäude)
+var fluids := {}          # Flüssigkeit -> Menge im Gebäude
+var fnets: Array = []     # angrenzende Rohrnetze (Index)
+
+
+func has_fluids() -> bool:
+	return false
+
+
+func fluid_inputs() -> Array:
+	return []
+
+
+func fluid_outputs() -> Array:
+	return []
+
+
+func fluid_cap(_f: String) -> float:
+	return 200.0
+
+
+## Rolle eines angrenzenden Rohrs: 1 = Eingang, 2 = Ausgang, 3 = beides.
+## Gebäude mit Ein- und Ausgängen geben vorne (Pfeilrichtung) aus und nehmen an den übrigen Seiten auf.
+func fluid_role(t: Vector2i) -> int:
+	var has_in := not fluid_inputs().is_empty() or _fluid_in_possible()
+	var has_out := not fluid_outputs().is_empty() or _fluid_out_possible()
+	if has_in and has_out:
+		return 2 if _is_front(t) else 1
+	return 1 if has_in else 2
+
+
+func _fluid_in_possible() -> bool:
+	return false
+
+
+func _fluid_out_possible() -> bool:
+	return false
+
+
+func _is_front(t: Vector2i) -> bool:
+	match dir:
+		0: return t.x == pos.x + size.x
+		1: return t.y == pos.y + size.y
+		2: return t.x == pos.x - 1
+		_: return t.y == pos.y - 1
+
+
+func save_fluids(d: Dictionary) -> Dictionary:
+	if not fluids.is_empty():
+		d["fl"] = fluids.duplicate()
+	return d
+
+
+func load_fluids(d: Dictionary) -> void:
+	fluids = {}
+	var fl: Dictionary = d.get("fl", {})
+	for k in fl:
+		fluids[str(k)] = float(fl[k])
+
+
+func fluid_text() -> String:
+	var parts := []
+	for f in fluids:
+		if float(fluids[f]) >= 0.5:
+			parts.append("%s %d" % [Data.FLUIDS[f]["name"] if Data.FLUIDS.has(f) else f, int(fluids[f])])
+	return ", ".join(parts) if not parts.is_empty() else "keine Flüssigkeit"
+
+
+func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world) -> void:
+	type = p_type
+	pos = p_pos
+	dir = p_dir
+	world = p_world
+	size = Data.building_size(type, dir)
+	var def: Dictionary = Data.buildings[type]
+	power_kw = def.get("power", 0.0)
+	hp = max_hp()
+	_init_building()
+
+
+func _init_building() -> void:
+	pass
+
+
+func tiles() -> Array:
+	var r := []
+	for x in size.x:
+		for y in size.y:
+			r.append(pos + Vector2i(x, y))
+	return r
+
+
+func rect_px() -> Rect2:
+	return Rect2(Vector2(pos * T), Vector2(size * T))
+
+
+func center_px() -> Vector2:
+	return Vector2(pos * T) + Vector2(size * T) * 0.5
+
+
+func dir_vec() -> Vector2i:
+	return Data.DIRS[dir]
+
+
+## Ausgabefeld vor der Maschine (passend zur gedrehten 3D-Rutsche)
+func front_tile() -> Vector2i:
+	match dir:
+		0: return Vector2i(pos.x + size.x, pos.y + (size.y - 1) / 2)
+		1: return Vector2i(pos.x + size.x / 2, pos.y + size.y)
+		2: return Vector2i(pos.x - 1, pos.y + size.y / 2)
+		_: return Vector2i(pos.x + (size.x - 1) / 2, pos.y - 1)
+
+
+## Ausgang: ein Teil direkt auf das Förderband vor der Maschine legen
+var _out_cd := 0.0
+
+
+func push_to_belt(item: String, dt: float, interval := 0.2) -> bool:
+	_out_cd -= dt
+	if _out_cd > 0.0:
+		return false
+	var t = world.building_at(front_tile())
+	if t == null or not Data.is_belt(t.type):
+		return false
+	if (t.dir + 2) % 4 == dir:
+		return false          # Band läuft in die Maschine hinein
+	var entry := 0.0 if t.dir == dir else 0.5
+	var q: float = entry if t.can_insert_at(entry) else (t.find_slot(entry) if t.dir != dir else -1.0)
+	if q < 0.0:
+		return false
+	t.insert_at(item, q)
+	_out_cd = interval
+	return true
+
+
+# ---------- Brennstoff ----------
+func accepts_fuel(item: String) -> bool:
+	if not Data.FUEL_VALUE.has(item):
+		return false
+	if fuel >= fuel_max:
+		return false
+	return fuel == 0 or fuel_item == item
+
+
+func add_fuel(item: String) -> bool:
+	if not accepts_fuel(item):
+		return false
+	fuel_item = item
+	fuel += 1
+	return true
+
+
+## Verbraucht Energie (kJ). Gibt false zurück wenn kein Brennstoff.
+func burn(kj: float) -> bool:
+	if energy <= 0.0:
+		if fuel > 0:
+			fuel -= 1
+			energy += Data.FUEL_VALUE[fuel_item]
+			if fuel == 0:
+				pass
+		else:
+			return false
+	energy -= kj
+	return true
+
+
+func has_fuel() -> bool:
+	return fuel > 0 or energy > 0.0
+
+
+func fuel_contents(d: Dictionary) -> void:
+	if fuel > 0:
+		add_to(d, fuel_item, fuel)
+
+
+func fuel_text() -> String:
+	if fuel == 0:
+		return "Brennstoff: leer"
+	return "Brennstoff: %d × %s" % [fuel, Data.item_name(fuel_item)]
+
+
+func save_fuel(d: Dictionary) -> Dictionary:
+	d["fuel"] = fuel
+	d["fuel_item"] = fuel_item
+	d["energy"] = energy
+	return d
+
+
+func load_fuel(d: Dictionary) -> void:
+	fuel = int(d.get("fuel", 0))
+	fuel_item = str(d.get("fuel_item", "coal"))
+	energy = float(d.get("energy", 0.0))
+
+
+# ---------- Strom ----------
+func is_consumer() -> bool:
+	return power_kw > 0.0
+
+
+func is_generator() -> bool:
+	return false
+
+
+func wants_power() -> bool:
+	return false
+
+
+func available_supply() -> float:
+	return 0.0
+
+
+func consume_supply(_kj: float) -> void:
+	pass
+
+
+# ---------- Logistik ----------
+func accepts(_item: String) -> bool:
+	return false
+
+
+func insert(_item: String) -> bool:
+	return false
+
+
+func outputs() -> Array:
+	return []
+
+
+func take(_item: String) -> bool:
+	return false
+
+
+func contents() -> Dictionary:
+	return {}
+
+
+# ---------- Simulation / Anzeige ----------
+func tick(_dt: float) -> void:
+	pass
+
+
+func draw(_c: CanvasItem) -> void:
+	pass
+
+
+func draw_shadow(_c: CanvasItem) -> void:
+	pass
+
+
+func draw_glow(_c: CanvasItem, _night: float) -> void:
+	pass
+
+
+func draw_fx(_c: CanvasItem) -> void:
+	pass
+
+
+## Für das Gebäudefenster: [[Beschriftung, Gegenstand, Anzahl], ...]
+func ui_slots() -> Array:
+	return []
+
+
+func info() -> String:
+	return ""
+
+
+func save_state() -> Dictionary:
+	return {}
+
+
+func load_state(_d: Dictionary) -> void:
+	pass
+
+
+# ---------- Hilfsfunktionen ----------
+func add_to(dict: Dictionary, item: String, n: int) -> void:
+	dict[item] = dict.get(item, 0) + n
+	if dict[item] <= 0:
+		dict.erase(item)
+
+
+## Sprite zeichnen; rect in Weltkoordinaten (unrotiert), Drehung um die Mitte
+func sprite(c: CanvasItem, tex: Texture2D, center: Vector2, sz: Vector2, rot := 0.0, mod := Color.WHITE, flip_y := false) -> void:
+	if tex == null:
+		return
+	c.draw_set_transform(center, rot, Vector2(1, -1 if flip_y else 1))
+	c.draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, mod)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func body(c: CanvasItem, tex: Texture2D, shadow := false) -> void:
+	var r := rect_px()
+	if shadow:
+		c.draw_texture_rect(tex, Rect2(r.position + SHADOW, r.size), false, SHADOW_COL)
+	else:
+		c.draw_texture_rect(tex, r, false)
+
+
+func draw_smoke(c: CanvasItem, at: Vector2, strength: float, seed_off := 0.0) -> void:
+	var t0: float = world.time * 0.55 + seed_off
+	for k in 5:
+		var t := fmod(t0 + k / 5.0, 1.0)
+		var p := at + Vector2(t * 26.0 + sin(t * 6.0 + k) * 3.0, -t * 38.0)
+		var r := 5.0 + t * 16.0
+		var a := (1.0 - t) * 0.45 * strength * minf(1.0, t * 6.0)
+		c.draw_texture_rect(Gfx.soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(0.55, 0.55, 0.55, a))
+
+
+func draw_status_icon(c: CanvasItem, kind: String) -> void:
+	# kind: "power" oder "fuel"
+	if int(Time.get_ticks_msec() / 500) % 2 == 1:
+		return
+	var p := center_px()
+	var bg := Color(0.85, 0.15, 0.1, 0.95) if kind == "power" else Color(0.95, 0.55, 0.1, 0.95)
+	c.draw_circle(p + Vector2(1, 2), 11, Color(0, 0, 0, 0.4))
+	c.draw_circle(p, 11, bg)
+	c.draw_arc(p, 11, 0, TAU, 24, Color(0, 0, 0, 0.8), 1.5)
+	if kind == "power":
+		c.draw_colored_polygon(PackedVector2Array([p + Vector2(2, -8), p + Vector2(-5, 1), p + Vector2(-0.5, 1), p + Vector2(-2, 8), p + Vector2(5, -1), p + Vector2(0.5, -1)]), Color(1, 0.95, 0.35))
+	else:
+		var ic: Texture2D = Gfx.icon("coal")
+		if ic:
+			c.draw_texture_rect(ic, Rect2(p - Vector2(8, 8), Vector2(16, 16)), false)
+
+
+func draw_power_warning(c: CanvasItem) -> void:
+	if is_consumer() and wants_power() and power_sat < 0.05:
+		draw_status_icon(c, "power")
+
+
+func dict_text(d: Dictionary) -> String:
+	if d.is_empty():
+		return "leer"
+	var parts := []
+	for k in d:
+		parts.append("%s × %d" % [Data.item_name(k), d[k]])
+	return ", ".join(parts)
+
+
+func draw_item_icon(c: CanvasItem, item: String, p: Vector2, sz := 13.0) -> void:
+	var ic: Texture2D = Gfx.icon(item)
+	if ic == null:
+		c.draw_circle(p, sz * 0.35, Data.item_color(item))
+		return
+	c.draw_texture_rect(ic, Rect2(p - Vector2(sz, sz) * 0.5 + Vector2(1.2, 1.6), Vector2(sz, sz)), false, Color(0, 0, 0, 0.45))
+	c.draw_texture_rect(ic, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false)

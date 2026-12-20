@@ -1,0 +1,11 @@
+# Godot
+.godot/
+*.translation
+# Exporte und Server-Daten
+builds/*
+!builds/.gdignore
+server-data/
+# Ablage für Claude-Ausgaben auf dem NAS
+Claude outputs/
+# Python
+__pycache__/

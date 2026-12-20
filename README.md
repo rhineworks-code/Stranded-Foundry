@@ -1,0 +1,106 @@
+# FactoryGame
+
+Ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.3+** (GDScript).
+Alle Grafiken liegen in `assets/` und werden vom Python-Skript `tools/generate_assets.py` erzeugt.
+
+## Spielen (Windows)
+**[⬇ FactoryGame-Windows.zip herunterladen](https://github.com/rhineworks-code/factorygame/releases/download/latest/FactoryGame-Windows.zip)**
+– entpacken, `FactoryGame.exe` starten. Keine Installation nötig.
+Alle Versionen: [Releases](https://github.com/rhineworks-code/factorygame/releases)
+
+Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/factorygame-server:latest`.
+
+## Automatische Builds
+Bei jedem Push auf `main` baut GitHub Actions (`.github/workflows/build.yml`) mit Godot 4.8:
+- die Windows-Version → Release **latest** (`FactoryGame-Windows.zip`, fester Download-Link oben)
+- das Server-Image → `ghcr.io/rhineworks-code/factorygame-server:latest`
+
+Feste Versionen: Tag setzen (`git tag v0.5 && git push --tags`) → eigenes Release `v0.5` und Image `:v0.5`.
+Die Versionsnummer steht im Hauptmenü unten links.
+
+## Im Editor starten
+1. Godot 4.8 öffnen → „Importieren“ → `project.godot` in diesem Ordner wählen.
+2. F5 (Projekt starten).
+
+## 3D-Darstellung
+Die Spielwelt wird komplett in 3D gezeigt (`scripts/view3d/`): Gelände-Shader, prozedurale Bäume/Felsen/Erzbrocken
+(MultiMesh), 3D-Modelle aller Gebäude, Spielfigur und Raumschiff, Sonnenlicht mit Schatten, Tag/Nacht mit
+Lichtquellen, Rauch- und Feuerpartikel. Kamera: mittlere Maustaste ziehen = neigen/drehen, Mausrad = Zoom,
+V = Draufsicht/Schräg, Pos1 = nach Norden ausrichten. Die Spiellogik (world.gd, buildings/) arbeitet weiter in 2D-Pixeln.
+
+## Story
+Dein Frachter wird von einem Asteroidenhagel getroffen und muss auf einem fremden Planeten notlanden.
+Repariere das Raumschiff: 50 Rumpfplatten, 25 Hitzeschild-Kacheln, 20 Treibstoffzellen,
+10 Energiezellen, 4 Triebwerke und 1 Navigationscomputer. Danach kannst du starten.
+
+Produktionskette (⚙ = nur Montagemaschine):
+- Rohr ← Eisenplatte · Batterie ← Eisen + Kupfer + 2 Kohle
+- ⚙ Motoreinheit ← Stahl + Zahnrad + 2 Rohre
+- ⚙ Erweiterter Schaltkreis ← 2 Schaltkreise + 4 Kabel + Stahl
+- ⚙ Prozessoreinheit ← 2 erw. Schaltkreise + 10 Schaltkreise + Batterie
+- Rumpfplatte ← 2 Stahl + 2 Kupfer · Hitzeschild ← 5 Ziegel + Stahl
+- ⚙ Treibstoffzelle ← 10 Kohle + Batterie
+- ⚙ Triebwerk ← 5 Motoreinheiten + 3 Hitzeschilde + 10 Stahl + 2 erw. Schaltkreise
+- ⚙ Energiezelle ← 5 Batterien + 2 erw. Schaltkreise + 10 Kabel
+- ⚙ Navigationscomputer ← 10 Prozessoren + 10 erw. Schaltkreise + 5 Rumpfplatten
+
+## Forschung
+Labore (3×3, Strom) verbrauchen Forschungspakete: rot (Kupfer + Zahnrad), grün (Greifarm + Band),
+blau (⚙ 2 erw. Schaltkreise + Motoreinheit + Batterie). Der Technologiebaum hat 4 Stufen und
+schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**).
+Schneller forschen: mehr Labore · Forschungstempo 1–3 · Tempo-Module im Labor (+30 % je Modul, 2 Plätze) ·
+Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
+
+## Steuerung (Auszug)
+WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen ·
+K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
+
+## Inhalt
+- Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
+- Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
+- Zufällig generierte Karte (256×256) mit Seen und Erzfeldern: Eisen, Kupfer, Kohle, Stein
+- Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
+- Förderbänder (Ziehen zum Verlegen, Seiteneinspeisung), Greifarme, Kisten
+- Brenner-Bohrer, Elektro-Bohrer (5×5 Abbaubereich), Steinöfen (Eisen, Kupfer, Ziegel, Stahl)
+- Montagemaschinen mit wählbarem Rezept
+- Stromnetz: Kohlegenerator, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
+- Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
+- Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
+- Minikarte (M, anklicken zum Springen)
+- Spielmodi beim Start (Friedlich / Normal / Überleben), Kartengröße, Rohstoffmenge, Seed
+- Bandteiler, unterirdische Bänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)
+- Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
+- Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
+- Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
+- Wetter: Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
+- Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Waffe mit Munition
+- Raumanzug-Module (Exoskelett, Schild, Nachtsicht, Greifverstärker) und ein Rover
+- Mehrspieler: Kartenmarkierungen, Ping, Rollen, gemeinsame Aufgabenliste
+
+## Grafiken neu erzeugen
+```
+pip install cairocffi numpy pillow
+cd tools
+python generate_assets.py
+```
+Farben, Formen und Details stehen in `tools/gen_terrain.py` (Gelände, Erze, Bäume),
+`tools/gen_buildings.py` (Gebäude, Förderbänder) und `tools/gen_icons.py` (Icons).
+Das Gelände wird per Shader gezeichnet: `scripts/terrain.gdshader`.
+
+## Projektstruktur
+```
+project.godot, main.tscn
+scripts/data.gd        – Gegenstände, Rezepte, Gebäudewerte (Balancing hier)
+scripts/world.gd       – Karte, Simulation, Zeichnen, Speichern
+scripts/power.gd       – Stromnetze
+scripts/fluids.gd      – Rohrnetze (Flüssigkeiten)
+scripts/hazards.gd     – Wrackteile, Smog, Nester, Kreaturen, Wetter
+scripts/main.gd        – Kamera, Eingabe, Bauen, Handwerk
+scripts/ui.gd          – Oberfläche (Schnellleiste, Inventar, Gebäudefenster, Minikarte)
+scripts/ui_theme.gd    – Look der Oberfläche
+scripts/gfx.gd         – lädt alle Grafiken
+scripts/buildings/*.gd – ein Skript pro Gebäudetyp
+```
+
+Spielstand: `%APPDATA%\Godot\app_userdata\FactoryGame\factorygame_save.json`

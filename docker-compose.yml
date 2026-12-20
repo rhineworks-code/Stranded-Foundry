@@ -1,0 +1,25 @@
+services:
+  factorygame:
+    # Fertiges Image von GitHub (wird bei jeder Änderung am Spiel automatisch gebaut).
+    # Update:  docker compose pull && docker compose up -d
+    image: ghcr.io/rhineworks-code/factorygame-server:latest
+    # Stattdessen selbst aus dem Projektordner bauen: die image-Zeile auskommentieren und
+    # build: { context: ., args: { GODOT_VERSION: "4.8-stable" } }  eintragen, dann  docker compose up -d --build
+    container_name: factorygame-server
+    restart: unless-stopped
+    ports:
+      - "24600:24600/udp"   # Spiel (ENet)
+      - "24600:24600/tcp"   # Status für die Serverliste im Spiel
+      - "8080:8080/tcp"     # Statusseite http://<server>:8080/  (JSON: /api)
+    environment:
+      FG_SERVER_NAME: "Homelab FactoryGame"
+      FG_PASSWORD: ""           # leer = ohne Passwort
+      FG_MAX_PLAYERS: "4"
+      FG_AUTOSAVE_MIN: "5"      # Minuten zwischen automatischen Speicherungen
+      FG_BACKUPS: "10"          # so viele ältere Stände bleiben in /data/backups
+      FG_SEED: "0"              # 0 = zufällige neue Welt
+      FG_MODE: "normal"         # peaceful | normal | survival  (nur für neue Welten)
+      FG_MAP: "large"           # small | medium | large
+      FG_RESOURCES: "normal"    # low | normal | high
+    volumes:
+      - ./server-data:/data

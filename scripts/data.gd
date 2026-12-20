@@ -1,0 +1,466 @@
+extends Node
+## Zentrale Spieldaten: Gegenstände, Rezepte, Gebäude.
+
+const TILE := 32
+const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+
+# Ressourcen-Typen auf der Karte
+const RES_NONE := 0
+const RES_IRON := 1
+const RES_COPPER := 2
+const RES_COAL := 3
+const RES_STONE := 4
+const RES_OIL := 5
+const RES_URANIUM := 6
+const RES_CRYSTAL := 7
+
+const RES_ITEM := {1: "iron_ore", 2: "copper_ore", 3: "coal", 4: "stone", 5: "crude_oil", 6: "uranium_ore", 7: "xeno_crystal"}
+const RES_COLOR := {
+	1: Color(0.55, 0.62, 0.72),
+	2: Color(0.85, 0.45, 0.25),
+	3: Color(0.12, 0.12, 0.12),
+	4: Color(0.78, 0.70, 0.52),
+	5: Color(0.05, 0.04, 0.06),
+	6: Color(0.45, 0.85, 0.25),
+	7: Color(0.7, 0.35, 0.95),
+}
+
+# Flüssigkeiten (keine Inventar-Gegenstände)
+const FLUIDS := {
+	"water": {"name": "Wasser", "color": Color(0.25, 0.55, 0.95)},
+	"steam": {"name": "Dampf", "color": Color(0.85, 0.88, 0.92)},
+	"crude_oil": {"name": "Rohöl", "color": Color(0.12, 0.1, 0.12)},
+	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
+}
+
+# Brennwert in kJ
+const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0}
+
+var items := {
+	"iron_ore": {"name": "Eisenerz", "color": Color(0.55, 0.62, 0.72)},
+	"copper_ore": {"name": "Kupfererz", "color": Color(0.85, 0.45, 0.25)},
+	"coal": {"name": "Kohle", "color": Color(0.15, 0.15, 0.15)},
+	"stone": {"name": "Stein", "color": Color(0.75, 0.68, 0.52)},
+	"wood": {"name": "Holz", "color": Color(0.55, 0.38, 0.2)},
+	"iron_plate": {"name": "Eisenplatte", "color": Color(0.80, 0.84, 0.88)},
+	"copper_plate": {"name": "Kupferplatte", "color": Color(0.95, 0.55, 0.30)},
+	"stone_brick": {"name": "Ziegel", "color": Color(0.65, 0.40, 0.30)},
+	"steel_plate": {"name": "Stahlplatte", "color": Color(0.55, 0.60, 0.68)},
+	"iron_gear": {"name": "Zahnrad", "color": Color(0.70, 0.72, 0.75)},
+	"copper_cable": {"name": "Kupferkabel", "color": Color(1.0, 0.65, 0.35)},
+	"circuit": {"name": "Schaltkreis", "color": Color(0.30, 0.80, 0.35)},
+	"belt": {"name": "Förderband", "color": Color(0.95, 0.80, 0.20)},
+	"inserter": {"name": "Greifarm", "color": Color(0.95, 0.75, 0.25)},
+	"burner_inserter": {"name": "Kohle-Greifarm", "color": Color(0.55, 0.4, 0.3)},
+	"burner_drill": {"name": "Brenner-Bohrer", "color": Color(0.55, 0.45, 0.35)},
+	"electric_drill": {"name": "Elektro-Bohrer", "color": Color(0.35, 0.55, 0.75)},
+	"furnace": {"name": "Steinofen", "color": Color(0.70, 0.60, 0.45)},
+	"assembler": {"name": "Montagemaschine", "color": Color(0.55, 0.65, 0.75)},
+	"chest": {"name": "Eisenkiste", "color": Color(0.60, 0.55, 0.45)},
+	"pole": {"name": "Strommast", "color": Color(0.55, 0.40, 0.25)},
+	"generator": {"name": "Kohlegenerator", "color": Color(0.45, 0.45, 0.50)},
+	"solar_panel": {"name": "Solarmodul", "color": Color(0.20, 0.30, 0.55)},
+	"pipe": {"name": "Rohr", "color": Color(0.6, 0.62, 0.66)},
+	"battery": {"name": "Batterie", "color": Color(0.75, 0.2, 0.15)},
+	"engine_unit": {"name": "Motoreinheit", "color": Color(0.45, 0.46, 0.5)},
+	"advanced_circuit": {"name": "Erweiterter Schaltkreis", "color": Color(0.62, 0.15, 0.12)},
+	"processing_unit": {"name": "Prozessoreinheit", "color": Color(0.12, 0.25, 0.6)},
+	"hull_plate": {"name": "Rumpfplatte", "color": Color(0.8, 0.81, 0.83)},
+	"heat_shield": {"name": "Hitzeschild-Kachel", "color": Color(0.2, 0.2, 0.22)},
+	"rocket_fuel": {"name": "Treibstoffzelle", "color": Color(0.25, 0.55, 0.2)},
+	"thruster": {"name": "Triebwerk", "color": Color(0.5, 0.5, 0.55)},
+	"power_cell": {"name": "Energiezelle", "color": Color(0.3, 0.6, 1.0)},
+	"nav_computer": {"name": "Navigationscomputer", "color": Color(0.3, 0.9, 0.5)},
+	"ship": {"name": "Raumfähre AURORA", "color": Color(0.8, 0.8, 0.85)},
+	"uranium_ore": {"name": "Uranerz", "color": Color(0.45, 0.85, 0.25)},
+	"xeno_crystal": {"name": "Xeno-Kristall", "color": Color(0.7, 0.35, 0.95)},
+	"plastic_bar": {"name": "Kunststoff", "color": Color(0.92, 0.92, 0.95)},
+	"sulfur": {"name": "Schwefel", "color": Color(0.95, 0.85, 0.2)},
+	"solid_fuel": {"name": "Festbrennstoff", "color": Color(0.35, 0.3, 0.25)},
+	"enriched_uranium": {"name": "Angereichertes Uran", "color": Color(0.3, 1.0, 0.35)},
+	"offshore_pump": {"name": "Wasserpumpe", "color": Color(0.3, 0.5, 0.8)},
+	"boiler": {"name": "Dampfkessel", "color": Color(0.6, 0.45, 0.35)},
+	"steam_engine": {"name": "Dampfmaschine", "color": Color(0.6, 0.6, 0.62)},
+	"pumpjack": {"name": "Ölpumpe", "color": Color(0.5, 0.25, 0.25)},
+	"oil_refinery": {"name": "Ölraffinerie", "color": Color(0.55, 0.55, 0.6)},
+	"chemical_plant": {"name": "Chemiefabrik", "color": Color(0.4, 0.6, 0.5)},
+	"centrifuge": {"name": "Zentrifuge", "color": Color(0.5, 0.7, 0.45)},
+	"ammo": {"name": "Munition", "color": Color(0.85, 0.65, 0.2)},
+	"wall": {"name": "Steinmauer", "color": Color(0.6, 0.58, 0.55)},
+	"gun_turret": {"name": "Geschützturm", "color": Color(0.7, 0.55, 0.25)},
+	"laser_turret": {"name": "Laserturm", "color": Color(0.85, 0.2, 0.2)},
+	"lightning_rod": {"name": "Blitzableiter", "color": Color(0.8, 0.5, 0.25)},
+	"rover": {"name": "Rover", "color": Color(0.9, 0.6, 0.2)},
+	"exoskeleton": {"name": "Exoskelett", "color": Color(0.6, 0.65, 0.7)},
+	"shield_module": {"name": "Schildgenerator", "color": Color(0.3, 0.6, 1.0)},
+	"night_vision": {"name": "Nachtsicht", "color": Color(0.3, 0.9, 0.4)},
+	"reach_module": {"name": "Greifverstärker", "color": Color(0.9, 0.75, 0.3)},
+	"crude_oil": {"name": "Rohöl", "color": Color(0.12, 0.1, 0.12)},
+	"water": {"name": "Wasser", "color": Color(0.25, 0.55, 0.95)},
+	"steam": {"name": "Dampf", "color": Color(0.85, 0.88, 0.92)},
+	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
+	"lab": {"name": "Labor", "color": Color(0.3, 0.55, 0.9)},
+	"fast_belt": {"name": "Schnelles Förderband", "color": Color(0.85, 0.22, 0.15)},
+	"splitter": {"name": "Bandteiler", "color": Color(0.95, 0.75, 0.25)},
+	"underground_belt": {"name": "Unterirdisches Band", "color": Color(0.95, 0.7, 0.2)},
+	"radar": {"name": "Radar", "color": Color(0.6, 0.65, 0.7)},
+	"red_science": {"name": "Automatisierungs-Forschungspaket", "color": Color(0.85, 0.15, 0.12)},
+	"green_science": {"name": "Logistik-Forschungspaket", "color": Color(0.2, 0.75, 0.25)},
+	"blue_science": {"name": "Raumfahrt-Forschungspaket", "color": Color(0.2, 0.45, 0.95)},
+	"speed_module": {"name": "Tempo-Modul", "color": Color(0.2, 0.5, 0.9)},
+}
+
+# Rezepte: Zutaten -> Ergebnis. "where": hand, assembler, furnace
+var recipes := {
+	"iron_gear": {"in": {"iron_plate": 2}, "out": 1, "time": 0.5},
+	"copper_cable": {"in": {"copper_plate": 1}, "out": 2, "time": 0.5},
+	"circuit": {"in": {"iron_plate": 1, "copper_cable": 3}, "out": 1, "time": 0.5},
+	"belt": {"in": {"iron_gear": 1, "iron_plate": 1}, "out": 2, "time": 0.5},
+	"inserter": {"in": {"circuit": 1, "iron_gear": 1, "iron_plate": 1}, "out": 1, "time": 0.5},
+	"burner_inserter": {"in": {"iron_gear": 1, "iron_plate": 1}, "out": 1, "time": 0.5},
+	"furnace": {"in": {"stone": 5}, "out": 1, "time": 0.5},
+	"burner_drill": {"in": {"iron_gear": 3, "furnace": 1, "iron_plate": 3}, "out": 1, "time": 2.0},
+	"chest": {"in": {"iron_plate": 8}, "out": 1, "time": 0.5},
+	"pole": {"in": {"iron_plate": 1, "copper_cable": 2}, "out": 2, "time": 0.5},
+	"generator": {"in": {"iron_gear": 5, "iron_plate": 10, "furnace": 1}, "out": 1, "time": 3.0},
+	"electric_drill": {"in": {"circuit": 3, "iron_gear": 5, "iron_plate": 10}, "out": 1, "time": 2.0},
+	"assembler": {"in": {"circuit": 3, "iron_gear": 5, "iron_plate": 9}, "out": 1, "time": 0.5},
+	"solar_panel": {"in": {"steel_plate": 5, "circuit": 15, "copper_plate": 15}, "out": 1, "time": 10.0},
+	# --- Zwischenprodukte ---
+	"pipe": {"in": {"iron_plate": 1}, "out": 1, "time": 0.5},
+	"battery": {"in": {"iron_plate": 1, "copper_plate": 1, "sulfur": 1}, "out": 1, "time": 4.0},
+	"engine_unit": {"in": {"steel_plate": 1, "iron_gear": 1, "pipe": 2}, "out": 1, "time": 10.0, "hand": false},
+	"advanced_circuit": {"in": {"circuit": 2, "copper_cable": 4, "plastic_bar": 2}, "out": 1, "time": 6.0, "hand": false},
+	"processing_unit": {"in": {"advanced_circuit": 2, "circuit": 10, "battery": 1}, "out": 1, "time": 10.0, "hand": false},
+	# --- Raumschiff-Teile ---
+	"hull_plate": {"in": {"steel_plate": 2, "copper_plate": 2}, "out": 1, "time": 3.0},
+	"heat_shield": {"in": {"stone_brick": 5, "steel_plate": 1}, "out": 1, "time": 5.0},
+	"rocket_fuel": {"in": {"solid_fuel": 8, "battery": 1}, "out": 1, "time": 8.0, "hand": false},
+	"thruster": {"in": {"engine_unit": 5, "heat_shield": 3, "steel_plate": 10, "advanced_circuit": 2}, "out": 1, "time": 20.0, "hand": false},
+	"power_cell": {"in": {"battery": 5, "advanced_circuit": 2, "enriched_uranium": 1}, "out": 1, "time": 15.0, "hand": false},
+	"nav_computer": {"in": {"processing_unit": 10, "xeno_crystal": 20, "hull_plate": 5}, "out": 1, "time": 30.0, "hand": false},
+}
+
+# Rezepte von Spezialmaschinen (Flüssigkeiten: fin/fout in Einheiten)
+const MACHINE_RECIPES := {
+	"oil_processing": {"machine": "oil_refinery", "name": "Rohöl verarbeiten", "in": {}, "fin": {"crude_oil": 100}, "fout": {"petroleum": 80}, "out": 0, "time": 4.0, "icon": "petroleum"},
+	"plastic_bar": {"machine": "chemical_plant", "in": {"coal": 1}, "fin": {"petroleum": 20}, "out": 2, "time": 1.0},
+	"sulfur": {"machine": "chemical_plant", "in": {}, "fin": {"petroleum": 30, "water": 30}, "out": 2, "time": 1.0},
+	"solid_fuel": {"machine": "chemical_plant", "in": {}, "fin": {"petroleum": 20}, "out": 1, "time": 2.0},
+	"enriched_uranium": {"machine": "centrifuge", "in": {"uranium_ore": 10}, "out": 1, "time": 12.0},
+}
+
+# Von Hand schmelzen (langsamer als im Ofen, nur im Handwerk – nicht in der Montagemaschine)
+const HAND_SMELT := {
+	"iron_plate": {"in": {"iron_ore": 1}, "out": 1, "time": 2.5},
+	"copper_plate": {"in": {"copper_ore": 1}, "out": 1, "time": 2.5},
+	"stone_brick": {"in": {"stone": 2}, "out": 1, "time": 2.5},
+}
+
+# Handwerks-Kategorien (Reiter im Handwerk)
+const CRAFT_CATS := [
+	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
+	["Logistik", ["belt", "fast_belt", "splitter", "underground_belt", "burner_inserter", "inserter", "chest", "pole"]],
+	["Produktion", ["burner_drill", "electric_drill", "furnace", "assembler", "generator", "solar_panel", "lab", "radar"]],
+	["Verteidigung", ["ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
+	["Ausrüstung", ["rover", "exoskeleton", "shield_module", "night_vision", "reach_module"]],
+	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
+	["Forschung", ["red_science", "green_science", "blue_science", "speed_module"]],
+	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
+	["AURORA", ["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"]],
+]
+
+# Forschung, Module, Logistik (werden unten an recipes angehängt)
+const EXTRA_RECIPES := {
+	"lab": {"in": {"circuit": 10, "iron_gear": 10, "belt": 4}, "out": 1, "time": 2.0},
+	"fast_belt": {"in": {"iron_gear": 5, "belt": 1}, "out": 1, "time": 0.5},
+	"splitter": {"in": {"circuit": 5, "iron_plate": 5, "belt": 4}, "out": 1, "time": 1.0},
+	"underground_belt": {"in": {"iron_plate": 10, "belt": 5}, "out": 2, "time": 1.0},
+	"radar": {"in": {"iron_plate": 10, "iron_gear": 5, "circuit": 5}, "out": 1, "time": 0.5},
+	"offshore_pump": {"in": {"circuit": 2, "pipe": 1, "iron_gear": 1}, "out": 1, "time": 0.5},
+	"ammo": {"in": {"iron_plate": 4}, "out": 10, "time": 2.0},
+	"rover": {"in": {"engine_unit": 8, "iron_plate": 20, "steel_plate": 5}, "out": 1, "time": 4.0},
+	"exoskeleton": {"in": {"engine_unit": 4, "steel_plate": 10, "advanced_circuit": 5}, "out": 1, "time": 6.0},
+	"shield_module": {"in": {"battery": 5, "advanced_circuit": 5, "steel_plate": 5}, "out": 1, "time": 6.0},
+	"night_vision": {"in": {"circuit": 10, "battery": 2, "steel_plate": 2}, "out": 1, "time": 4.0},
+	"reach_module": {"in": {"circuit": 10, "iron_gear": 10, "steel_plate": 5}, "out": 1, "time": 4.0},
+	"wall": {"in": {"stone_brick": 5}, "out": 1, "time": 0.5},
+	"gun_turret": {"in": {"iron_gear": 10, "copper_plate": 10, "iron_plate": 20}, "out": 1, "time": 4.0},
+	"laser_turret": {"in": {"steel_plate": 20, "circuit": 20, "battery": 12}, "out": 1, "time": 10.0},
+	"lightning_rod": {"in": {"copper_cable": 12, "steel_plate": 4, "iron_plate": 4}, "out": 1, "time": 1.0},
+	"boiler": {"in": {"furnace": 1, "pipe": 4}, "out": 1, "time": 0.5},
+	"steam_engine": {"in": {"iron_gear": 8, "pipe": 5, "iron_plate": 10}, "out": 1, "time": 0.5},
+	"pumpjack": {"in": {"steel_plate": 5, "iron_gear": 10, "circuit": 5, "pipe": 10}, "out": 1, "time": 5.0},
+	"oil_refinery": {"in": {"steel_plate": 15, "iron_gear": 10, "circuit": 10, "pipe": 10, "stone_brick": 10}, "out": 1, "time": 8.0},
+	"chemical_plant": {"in": {"steel_plate": 5, "iron_gear": 5, "circuit": 5, "pipe": 5}, "out": 1, "time": 5.0},
+	"centrifuge": {"in": {"steel_plate": 50, "advanced_circuit": 10, "iron_gear": 50, "stone_brick": 50}, "out": 1, "time": 4.0, "hand": false},
+	"red_science": {"in": {"copper_plate": 1, "iron_gear": 1}, "out": 1, "time": 5.0},
+	"green_science": {"in": {"inserter": 1, "belt": 1}, "out": 1, "time": 6.0},
+	"blue_science": {"in": {"advanced_circuit": 2, "engine_unit": 1, "battery": 1}, "out": 2, "time": 24.0, "hand": false},
+	"speed_module": {"in": {"circuit": 5, "advanced_circuit": 5}, "out": 1, "time": 15.0, "hand": false},
+}
+
+const PACKS := ["red_science", "green_science", "blue_science"]
+
+# Von Anfang an verfügbare Rezepte
+const START_UNLOCKED := ["belt", "burner_inserter", "inserter", "burner_drill", "furnace", "chest", "pole", "generator", "lab",
+	"iron_gear", "copper_cable", "circuit", "pipe", "red_science", "offshore_pump", "boiler", "steam_engine"]
+
+# Technologien. tier = Forschungsstufe, cost = Einheiten, time = Sekunden pro Einheit (1 Labor, 100 %)
+const TECHS := {
+	# ---------- Stufe 1 ----------
+	"automation": {"name": "Automatisierung", "tier": 1, "cost": 10, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["assembler"], "desc": "Montagemaschinen stellen Gegenstände selbstständig her."},
+	"electric_mining": {"name": "Elektrischer Bergbau", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["electric_drill"], "desc": "Elektro-Bohrer mit großem 5×5-Abbaubereich."},
+	"logistics": {"name": "Logistik", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["fast_belt", "splitter", "underground_belt"], "desc": "Schnelle Förderbänder, Bandteiler und unterirdische Bänder."},
+	"military": {"name": "Verteidigung", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["ammo", "wall", "gun_turret"], "desc": "Munition, Steinmauern und Geschütztürme gegen die einheimischen Kreaturen."},
+	"weather_protection": {"name": "Wetterschutz", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["lightning_rod"], "desc": "Blitzableiter fangen Einschläge im Umkreis von 10 Feldern ab."},
+	"radar_tech": {"name": "Radar", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["radar"], "desc": "Ein Radar deckt die Karte in großem Umkreis von selbst auf."},
+	"steel_processing": {"name": "Stahlverarbeitung", "tier": 1, "cost": 30, "time": 5.0, "packs": ["red_science"], "pre": [], "unlocks": ["steel_plate"], "desc": "Öfen können Eisenplatten zu Stahl schmelzen."},
+	"research_speed_1": {"name": "Forschungstempo 1", "tier": 1, "cost": 30, "time": 15.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit aller Labore."},
+	"logistic_science": {"name": "Logistik-Forschung", "tier": 1, "cost": 40, "time": 5.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": ["green_science"], "desc": "Schaltet das grüne Logistik-Forschungspaket frei."},
+	# ---------- Stufe 2 ----------
+	"laser_tech": {"name": "Lasertürme", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["military", "batteries"], "unlocks": ["laser_turret"], "desc": "Lasertürme brauchen keine Munition, nur Strom."},
+	"vehicles": {"name": "Fahrzeuge", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["engines"], "unlocks": ["rover"], "desc": "Ein Rover bringt dich schnell zu weit entfernten Rohstoffen (B: ein-/aussteigen)."},
+	"suit_modules": {"name": "Anzugmodule", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["engines", "logistic_science"], "unlocks": ["night_vision", "reach_module"], "desc": "Module für den Raumanzug: Nachtsicht und Greifverstärker (größere Reichweite)."},
+	"suit_modules_2": {"name": "Anzugmodule 2", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["suit_modules", "space_science"], "unlocks": ["exoskeleton", "shield_module"], "desc": "Exoskelett (+35 % Tempo) und Schildgenerator gegen Kreaturen."},
+	"oil_processing_tech": {"name": "Ölverarbeitung", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["pumpjack", "oil_refinery", "chemical_plant", "oil_processing", "plastic_bar", "sulfur", "solid_fuel"], "desc": "Ölpumpe, Raffinerie und Chemiefabrik – Kunststoff, Schwefel und Festbrennstoff."},
+	"batteries": {"name": "Batterien", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["battery"], "desc": "Energiespeicher aus Eisen, Kupfer und Schwefel."},
+	"engines": {"name": "Motoren", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["engine_unit"], "desc": "Motoreinheiten für Triebwerke."},
+	"advanced_electronics": {"name": "Erweiterte Elektronik", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["advanced_circuit"], "desc": "Erweiterte Schaltkreise für komplexe Bauteile."},
+	"hull_construction": {"name": "Rumpfbau", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["hull_plate", "heat_shield"], "desc": "Rumpfplatten und Hitzeschild-Kacheln für das Schiff."},
+	"solar_energy": {"name": "Solarenergie", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["solar_panel"], "desc": "Saubere Energie – aber nur tagsüber."},
+	"inserter_speed": {"name": "Schnellere Greifarme", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science"], "unlocks": [], "bonus": {"inserter": 0.4}, "desc": "+40 % Tempo aller Greifarme."},
+	"mining_productivity": {"name": "Bergbau-Effizienz 1", "tier": 2, "cost": 75, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_mining", "logistic_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "+25 % Abbautempo aller Bohrer."},
+	"research_speed_2": {"name": "Forschungstempo 2", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["research_speed_1", "logistic_science"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit."},
+	"modules": {"name": "Tempo-Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics"], "unlocks": ["speed_module"], "desc": "Module beschleunigen Labore um je +30 % (2 Plätze)."},
+	"space_science": {"name": "Raumfahrt-Forschung", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "engines", "batteries"], "unlocks": ["blue_science"], "desc": "Schaltet das blaue Raumfahrt-Forschungspaket frei."},
+	# ---------- Stufe 3 ----------
+	"rocket_fuel_tech": {"name": "Treibstoffchemie", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["rocket_fuel"], "desc": "Treibstoffzellen für den Rückflug."},
+	"uranium_processing": {"name": "Uranverarbeitung", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["centrifuge", "enriched_uranium"], "desc": "Zentrifugen reichern Uranerz an – Uran gibt es nur weit draußen."},
+	"energy_storage": {"name": "Energiespeicher", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing"], "unlocks": ["power_cell"], "desc": "Energiezellen mit angereichertem Uran für die Bordsysteme."},
+	"processors": {"name": "Prozessoren", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["processing_unit"], "desc": "Prozessoreinheiten für den Navigationscomputer."},
+	"thrusters": {"name": "Shuttle-Triebwerke", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science", "hull_construction"], "unlocks": ["thruster"], "desc": "Neue Haupttriebwerke für die AURORA."},
+	"research_speed_3": {"name": "Forschungstempo 3", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["research_speed_2", "space_science"], "unlocks": [], "bonus": {"research": 0.3}, "desc": "+30 % Forschungsgeschwindigkeit."},
+	"mining_productivity_2": {"name": "Bergbau-Effizienz 2", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["mining_productivity", "space_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "Weitere +25 % Abbautempo."},
+	# ---------- Stufe 4 ----------
+	"navigation": {"name": "Navigationssysteme", "tier": 4, "cost": 300, "time": 30.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["processors", "thrusters", "energy_storage", "rocket_fuel_tech"], "unlocks": ["nav_computer"], "desc": "Der Navigationscomputer – braucht Xeno-Kristalle vom Rand der Karte."},
+}
+
+const TIER_NAMES := {1: "Stufe 1 – Grundlagen", 2: "Stufe 2 – Industrie", 3: "Stufe 3 – Raumfahrt", 4: "Stufe 4 – Heimreise"}
+
+# Benötigte Teile zur Reparatur des Raumschiffs (Reihenfolge = Anzeige)
+const REPAIR := [
+	["hull_plate", 50],
+	["heat_shield", 25],
+	["rocket_fuel", 20],
+	["power_cell", 10],
+	["thruster", 4],
+	["nav_computer", 1],
+]
+
+# Schmelzrezepte (Ofen wählt automatisch)
+var smelting := {
+	"iron_ore": {"in": 1, "out": "iron_plate", "time": 3.2},
+	"copper_ore": {"in": 1, "out": "copper_plate", "time": 3.2},
+	"stone": {"in": 2, "out": "stone_brick", "time": 3.2},
+	"iron_plate": {"in": 5, "out": "steel_plate", "time": 16.0},
+}
+
+# Gebäude: Größe, Strombedarf (kW), etc.
+var buildings := {
+	"belt": {"size": Vector2i(1, 1)},
+	"inserter": {"size": Vector2i(1, 1), "power": 15.0},
+	"burner_inserter": {"size": Vector2i(1, 1), "fuel_kw": 30.0},
+	"burner_drill": {"size": Vector2i(2, 2), "fuel_kw": 150.0, "speed": 0.25},
+	"electric_drill": {"size": Vector2i(3, 3), "power": 90.0, "speed": 0.5},
+	"furnace": {"size": Vector2i(2, 2), "fuel_kw": 90.0, "speed": 1.0},
+	"assembler": {"size": Vector2i(3, 3), "power": 150.0, "speed": 0.75},
+	"chest": {"size": Vector2i(1, 1)},
+	"pole": {"size": Vector2i(1, 1)},
+	"generator": {"size": Vector2i(2, 3), "supply": 900.0},
+	"solar_panel": {"size": Vector2i(3, 3), "supply": 60.0},
+	"ship": {"size": Vector2i(6, 4)},
+	"lab": {"size": Vector2i(3, 3), "power": 60.0},
+	"fast_belt": {"size": Vector2i(1, 1)},
+	"splitter": {"size": Vector2i(1, 2)},
+	"underground_belt": {"size": Vector2i(1, 1)},
+	"radar": {"size": Vector2i(2, 2), "power": 80.0},
+	"pipe": {"size": Vector2i(1, 1)},
+	"wall": {"size": Vector2i(1, 1), "hp": 350.0},
+	"gun_turret": {"size": Vector2i(2, 2), "hp": 400.0},
+	"laser_turret": {"size": Vector2i(2, 2), "hp": 500.0, "power": 20.0},
+	"lightning_rod": {"size": Vector2i(1, 1), "hp": 200.0},
+	"rover": {"size": Vector2i(2, 2), "hp": 300.0},
+	"offshore_pump": {"size": Vector2i(1, 1)},
+	"boiler": {"size": Vector2i(2, 2), "fuel_kw": 1800.0},
+	"steam_engine": {"size": Vector2i(3, 2), "supply": 900.0},
+	"pumpjack": {"size": Vector2i(3, 3), "power": 90.0},
+	"oil_refinery": {"size": Vector2i(5, 5), "power": 420.0, "speed": 1.0},
+	"chemical_plant": {"size": Vector2i(3, 3), "power": 210.0, "speed": 1.0},
+	"centrifuge": {"size": Vector2i(3, 3), "power": 350.0, "speed": 1.0},
+}
+
+# Schnellleiste: Startbelegung (die ersten HOTBAR_BASE Plätze), Plätze wachsen mit der Forschung
+const HOTBAR_BASE := 6
+const HOTBAR_MAX := 12
+const HOTBAR_PER_TECHS := 3
+const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", "inserter",
+	"lab", "pole", "generator", "electric_drill", "assembler", "fast_belt"]
+
+# Reihenfolge im Handwerksmenü
+const CRAFT_ORDER := ["belt", "fast_belt", "splitter", "underground_belt", "radar",
+	"ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
+	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
+	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "chest",
+	"pole", "generator", "solar_panel", "iron_gear", "copper_cable", "circuit", "pipe",
+	"red_science", "green_science", "blue_science", "speed_module",
+	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
+	"thruster", "power_cell", "nav_computer"]
+
+# Aus dem Wrack geborgen
+const START_INVENTORY := {"iron_plate": 24, "burner_drill": 2, "furnace": 2, "wood": 10, "ammo": 20}
+const START_INVENTORY_SURVIVAL := {"iron_plate": 8, "wood": 6, "ammo": 20}
+
+
+# Raumanzug-Module (4 Plätze)
+const SUIT_SLOTS := 4
+const SUIT_MODULES := {
+	"exoskeleton": "+35 % Lauftempo",
+	"shield_module": "Schild: fängt 60 Schaden ab, lädt sich wieder auf",
+	"night_vision": "Nachts deutlich bessere Sicht",
+	"reach_module": "+3 Felder Bau- und Abbaureichweite",
+}
+
+const ROLES := {
+	"": "Keine Rolle",
+	"builder": "Bauleiter (+2 Reichweite)",
+	"logistics": "Logistiker (+25 % Handwerkstempo)",
+	"defender": "Verteidiger (+50 % Waffenschaden)",
+	"explorer": "Entdecker (+15 % Tempo)",
+}
+
+
+func start_inventory(mode: String) -> Dictionary:
+	return (START_INVENTORY_SURVIVAL if mode == "survival" else START_INVENTORY).duplicate()
+
+# Ziele / Meilensteine
+const GOALS := [
+	{"item": "iron_ore", "count": 10, "text": "Laufe zum Eisenerz und baue 10 Erz ab (Leertaste oder Rechtsklick halten)"},
+	{"item": "iron_plate", "count": 50, "text": "Schmelze 50 Eisenplatten – Bohrer auf Erz, Ofen davor, Brennstoff rein"},
+	{"item": "copper_plate", "count": 30, "text": "Schmelze 30 Kupferplatten"},
+	{"item": "lab", "count": 1, "text": "Baue ein Labor (Schaltkreise, Zahnräder, Bänder) und stelle es auf"},
+	{"item": "power", "count": 1, "text": "Strom fürs Labor: Kohlegenerator bauen (ab Start verfügbar), mit Strommasten zum Labor verbinden"},
+	{"item": "research_automation", "count": 1, "text": "Erforsche Automatisierung: rote Pakete ins Labor, Forschung wählen [T]"},
+	{"item": "research_steel_processing", "count": 1, "text": "Erforsche Stahlverarbeitung"},
+	{"item": "green_science", "count": 20, "text": "Stelle 20 grüne Logistik-Pakete her"},
+	{"item": "hull_plate", "count": 10, "text": "Fertige 10 Rumpfplatten und bring sie zum Schiff"},
+	{"item": "blue_science", "count": 20, "text": "Produziere 20 blaue Raumfahrt-Pakete"},
+	{"item": "research_navigation", "count": 1, "text": "Erforsche die Navigationssysteme"},
+	{"item": "ship_repaired", "count": 1, "text": "Repariere die Raumfähre AURORA vollständig"},
+]
+
+
+func item_name(id: String) -> String:
+	if items.has(id):
+		return items[id]["name"]
+	return id
+
+
+func item_color(id: String) -> Color:
+	if items.has(id):
+		return items[id]["color"]
+	return Color.MAGENTA
+
+
+## Wer darf einen Rohstoff abbauen? who = "hand", "burner", "electric"
+func res_minable(rt: int, who: String) -> bool:
+	if rt == 0 or rt == RES_OIL:
+		return false
+	if rt == RES_CRYSTAL or rt == RES_URANIUM:
+		return who == "electric"
+	return true
+
+
+## Rezepte, die eine Maschine herstellen kann (Montagemaschine: alles ohne eigene Maschine)
+func machine_recipes(machine: String) -> Array:
+	var r := []
+	if machine == "assembler":
+		for id in CRAFT_ORDER:
+			if recipes.has(id) and not recipes[id].has("machine") and not HAND_SMELT.has(id):
+				r.append(id)
+		return r
+	for id in MACHINE_RECIPES:
+		if MACHINE_RECIPES[id]["machine"] == machine:
+			r.append(id)
+	return r
+
+
+func recipe_name(id: String) -> String:
+	if recipes.has(id) and recipes[id].has("name"):
+		return recipes[id]["name"]
+	return item_name(id)
+
+
+func recipe_icon(id: String) -> String:
+	if recipes.has(id) and recipes[id].has("icon"):
+		return recipes[id]["icon"]
+	return id
+
+
+func fluid_name(f: String) -> String:
+	return FLUIDS[f]["name"] if FLUIDS.has(f) else f
+
+
+func is_building(id: String) -> bool:
+	return buildings.has(id)
+
+
+func building_size(id: String, dir: int) -> Vector2i:
+	var s: Vector2i = buildings[id]["size"]
+	if dir == 1 or dir == 3:
+		return Vector2i(s.y, s.x)
+	return s
+
+
+var tech_of := {}   # Rezept -> Technologie, die es freischaltet
+
+
+func _ready() -> void:
+	for k in EXTRA_RECIPES:
+		recipes[k] = EXTRA_RECIPES[k]
+	for k in HAND_SMELT:
+		recipes[k] = HAND_SMELT[k]
+	for k in MACHINE_RECIPES:
+		var r: Dictionary = MACHINE_RECIPES[k].duplicate()
+		r["hand"] = false
+		recipes[k] = r
+	for t in TECHS:
+		for r in TECHS[t]["unlocks"]:
+			tech_of[r] = t
+
+
+## Welche Technologie schaltet dieses Rezept frei?
+func tech_for(recipe: String) -> String:
+	return tech_of.get(recipe, "")
+
+
+func is_belt(t: String) -> bool:
+	return t == "belt" or t == "fast_belt" or t == "underground_belt"
+
+
+func hand_craftable(id: String) -> bool:
+	return recipes.has(id) and recipes[id].get("hand", true)
+
+
+func repair_need(item: String) -> int:
+	for r in REPAIR:
+		if r[0] == item:
+			return r[1]
+	return 0
+
+
+func assembler_recipes() -> Array:
+	var r := []
+	for k in CRAFT_ORDER:
+		r.append(k)
+	return r

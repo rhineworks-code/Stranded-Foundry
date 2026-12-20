@@ -1,0 +1,647 @@
+extends RefCounted
+## Gefahren & Entdeckungen: Wrackteile der AURORA, Smog, Alien-Nester, Kreaturen und Wetter.
+## Der Server (bzw. das Einzelspiel) simuliert Kreaturen und löst Wetter-Ereignisse aus;
+## Clients bekommen Kreaturen per Net-Abgleich und Ereignisse als gespiegelte Aktionen.
+
+const T := 32
+const REGION := 32
+
+var world = null
+
+# ---------------- Wrackteile ----------------
+var wrecks := {}          # Vector2i (oben links, 2×2) -> {"k": Art}
+var wrecks_opened := {}   # "x,y" -> true
+var tile_owner := {}      # Kachel -> ["wreck"/"nest", Schlüssel]
+
+# ---------------- Smog & Nester ----------------
+var pollution := PackedFloat32Array()   # je Chunk
+var nests := {}           # Vector2i (oben links, 3×3) -> {"hp", "anger"}
+var nests_dead := {}      # "x,y" -> true
+var meteor_ore: Array = []  # [x, y, Art] – Erz aus Meteoriten (wird mitgespeichert)
+var evolution := 0.0
+var _pol_t := 0.0
+
+# ---------------- Kreaturen ----------------
+var creatures: Array = []   # {id, kind, pos: Vector2 (px), hp, max, target: Vector2i, cd, face, home: Vector2i, life}
+var _next_id := 1
+
+# ---------------- Wetter ----------------
+var weather := "clear"      # clear, sandstorm, storm, meteors
+var weather_t := 0.0        # verbleibende Dauer
+var weather_k := 0.0        # Stärke 0..1 (für weiches Ein-/Ausblenden)
+var _next_weather := 420.0
+var _event_t := 0.0
+
+signal player_hit(peer: int, dmg: float)
+signal fx(kind: String, pos: Vector2, extra)
+
+const WEATHER_NAMES := {"clear": "Klar", "sandstorm": "Sandsturm", "storm": "Gewitter", "meteors": "Meteoritenschauer"}
+
+const LOGS := [
+	"Logbuch AURORA, Bordzeit 03:12 – Schilde bei 14 %. Der Asteroidengürtel war nicht in den Karten. Wir gehen runter.",
+	"Ingenieur Mbeki: Haupttriebwerk 2 ist abgerissen. Ohne neue Triebwerke kommen wir hier nie wieder weg.",
+	"Notiz: Die Sonde hat Öl unter der Oberfläche gemessen – weiter draußen, wo es trockener wird.",
+	"Biologin Lindqvist: Die Nester reagieren auf Abgase. Je mehr wir verbrennen, desto unruhiger werden sie.",
+	"Funkspruch, verstümmelt: …Uran am Kartenrand… Zentrifuge… Energiezellen…",
+	"Navigation: Der Bordcomputer braucht Xeno-Kristalle als Speicher. Sie leuchten violett – unverkennbar.",
+	"Wetterstation: Gewitter hier sind heftig. Ohne Blitzableiter brennen uns die Anlagen durch.",
+	"Persönlich: Wenn das jemand findet – wir haben es versucht. Bring die AURORA nach Hause.",
+]
+
+const LOOT := [
+	{"iron_plate": 40, "copper_plate": 30},
+	{"circuit": 15, "iron_gear": 20},
+	{"steel_plate": 15, "pipe": 20},
+	{"coal": 50, "stone_brick": 30},
+	{"battery": 5, "copper_cable": 40},
+	{"ammo": 40, "wall": 10},
+]
+
+const CREATURE := {
+	"crawler": {"hp": 40.0, "speed": 2.3, "dmg": 8.0, "rate": 1.0, "size": 0.55},
+	"brute": {"hp": 220.0, "speed": 1.5, "dmg": 30.0, "rate": 1.3, "size": 1.0},
+}
+
+const EMISSION := {     # Smog je Sekunde bei Betrieb
+	"burner_drill": 0.25, "furnace": 0.12, "generator": 0.6, "boiler": 0.6, "electric_drill": 0.15,
+	"pumpjack": 0.12, "oil_refinery": 0.35, "chemical_plant": 0.2, "assembler": 0.04, "centrifuge": 0.05,
+}
+
+
+func setup() -> void:
+	wrecks = {}
+	wrecks_opened = {}
+	tile_owner = {}
+	nests = {}
+	nests_dead = {}
+	meteor_ore = []
+	pollution = PackedFloat32Array()
+	pollution.resize(world.CW * world.CW)
+	pollution.fill(0.0)
+	evolution = 0.0
+	creatures = []
+	_next_id = 1
+	weather = "clear"
+	weather_t = 0.0
+	weather_k = 0.0
+	_next_weather = 420.0
+
+
+func hostile() -> bool:
+	return world.mode() != "peaceful"
+
+
+func mode_mult() -> float:
+	return 1.8 if world.mode() == "survival" else 1.0
+
+
+static func key(p: Vector2i) -> String:
+	return "%d,%d" % [p.x, p.y]
+
+
+# ======================================================================
+# Erzeugung (deterministisch aus dem Seed, beim Erzeugen eines Chunks)
+# ======================================================================
+func gen_chunk(c: Vector2i) -> void:
+	var x0: int = c.x * world.CHUNK
+	var y0: int = c.y * world.CHUNK
+	var center := Vector2(world.W / 2.0, world.H / 2.0)
+	# Kandidaten: je 16er-Chunk höchstens ein Wrack und ein Nest
+	var hw: int = world._hash(c.x + 500, c.y + 500, 301 + world.seed_value % 911)
+	var p := Vector2i(x0 + 2 + hw % 11, y0 + 2 + (hw / 13) % 11)
+	var d := Vector2(p).distance_to(center)
+	if d > 28.0 and hw % 100 < 9:
+		_try_feature("wreck", p, Vector2i(2, 2), {"k": hw % 1000})
+	if hostile():
+		var hn: int = world._hash(c.x + 700, c.y + 700, 411 + world.seed_value % 907)
+		var pn := Vector2i(x0 + 2 + hn % 11, y0 + 2 + (hn / 17) % 11)
+		var dn := Vector2(pn).distance_to(center)
+		var min_d := 48.0 if world.mode() == "survival" else 62.0
+		var chance := 14 if world.mode() == "survival" else 9
+		chance += int(clampf((dn - min_d) / 40.0, 0.0, 3.0) * 4.0)
+		if dn > min_d and hn % 100 < chance:
+			_try_feature("nest", pn, Vector2i(3, 3), {"hp": 500.0, "anger": 0.0})
+
+
+func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> void:
+	var k := key(p)
+	if kind == "wreck" and wrecks_opened.has(k):
+		return
+	if kind == "nest" and nests_dead.has(k):
+		return
+	for y in range(p.y - 1, p.y + s.y + 1):
+		for x in range(p.x - 1, p.x + s.x + 1):
+			var t := Vector2i(x, y)
+			if world.is_water(t) or world.resource_type(t) != 0 or tile_owner.has(t):
+				return
+	for y in range(p.y, p.y + s.y):
+		for x in range(p.x, p.x + s.x):
+			var t := Vector2i(x, y)
+			if world.deco_at(t) != world.NO_DECO:
+				world.deco[y * world.W + x] = world.NO_DECO
+				var ck := Vector2i(x / world.CHUNK, y / world.CHUNK)
+				if world.deco_chunks.has(ck):
+					world.deco_chunks[ck].erase(t)
+			tile_owner[t] = [kind, p]
+	if kind == "wreck":
+		wrecks[p] = data
+	else:
+		nests[p] = data
+
+
+func feature_at(t: Vector2i) -> Array:
+	return tile_owner.get(t, [])
+
+
+func blocked_text(t: Vector2i) -> String:
+	var f := feature_at(t)
+	if f.is_empty():
+		return ""
+	return "Wrackteil im Weg – anklicken zum Durchsuchen" if f[0] == "wreck" else "Alien-Nest im Weg"
+
+
+func _free_tiles(p: Vector2i, s: Vector2i) -> void:
+	for y in range(p.y, p.y + s.y):
+		for x in range(p.x, p.x + s.x):
+			tile_owner.erase(Vector2i(x, y))
+
+
+# ======================================================================
+# Wrackteile durchsuchen (Aktion "loot")
+# ======================================================================
+func loot(p: Vector2i) -> Dictionary:
+	if not wrecks.has(p):
+		return {}
+	var w: Dictionary = wrecks[p]
+	wrecks.erase(p)
+	wrecks_opened[key(p)] = true
+	_free_tiles(p, Vector2i(2, 2))
+	var h: int = int(w["k"])
+	var inv: Dictionary = LOOT[h % LOOT.size()].duplicate()
+	var out := {"inv": inv}
+	# Bauplan: eine noch nicht erforschte Technologie der Stufe 1–2
+	if h % 3 == 0:
+		var cand := []
+		for id in Data.TECHS:
+			if int(Data.TECHS[id]["tier"]) <= 2 and not world.researched.has(id) and world.tech_available(id):
+				cand.append(id)
+		cand.sort()
+		if not cand.is_empty():
+			var tid: String = cand[h % cand.size()]
+			world._complete(tid)
+			out["tech"] = tid
+	var n: int = wrecks_opened.size()
+	out["log"] = LOGS[(n - 1) % LOGS.size()]
+	out["log_n"] = n
+	return out
+
+
+# ======================================================================
+# Simulation
+# ======================================================================
+func simulate(dt: float, authority: bool) -> void:
+	_pollution_step(dt, authority)
+	if authority:
+		_weather_step(dt)
+		_creature_step(dt)
+	else:
+		weather_k = move_toward(weather_k, 1.0 if weather != "clear" else 0.0, dt * 0.2)
+
+
+func _pollution_step(dt: float, authority: bool) -> void:
+	_pol_t += dt
+	if _pol_t < 1.0:
+		return
+	var step := _pol_t
+	_pol_t = 0.0
+	var CW: int = world.CW
+	for b in world.buildings:
+		if b.working and EMISSION.has(b.type):
+			var c: Vector2i = world.chunk_of(b.pos)
+			pollution[c.y * CW + c.x] += EMISSION[b.type] * step
+	# Ausbreitung & Abbau
+	var nxt := pollution.duplicate()
+	for ci in CW * CW:
+		var v: float = pollution[ci]
+		if v < 0.01:
+			continue
+		var cx := ci % CW
+		var cy := ci / CW
+		var spread := v * 0.025 * step
+		var n := 0
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = Vector2i(cx, cy) + d
+			if q.x < 0 or q.y < 0 or q.x >= CW or q.y >= CW or world.chunk_state[q.y * CW + q.x] == 0:
+				continue
+			nxt[q.y * CW + q.x] += spread
+			n += 1
+		var trees: int = world.deco_chunks.get(Vector2i(cx, cy), []).size()
+		var absorb := (0.012 + trees * 0.0009) * step
+		nxt[ci] = maxf(0.0, nxt[ci] - spread * n - absorb - v * 0.002 * step)
+	pollution = nxt
+	if not authority or not hostile():
+		return
+	# Evolution & Nester
+	var total := 0.0
+	for v in pollution:
+		total += v
+	evolution = minf(1.0, evolution + (0.000012 + total * 0.0000004) * step * mode_mult())
+	for p in nests:
+		var nd: Dictionary = nests[p]
+		var c: Vector2i = world.chunk_of(p)
+		var pv: float = pollution[c.y * CW + c.x]
+		if pv > 0.05:
+			nd["anger"] = float(nd["anger"]) + pv * 0.6 * step * mode_mult()
+			pollution[c.y * CW + c.x] = pv * 0.9
+		nd["hp"] = minf(500.0, float(nd["hp"]) + step * 2.0)
+		if float(nd["anger"]) > 40.0:
+			nd["anger"] = 0.0
+			_spawn_group(p)
+
+
+func _spawn_group(nest: Vector2i) -> void:
+	var target = _find_target(Vector2(nest) + Vector2(1.5, 1.5), 90.0)
+	if target == null:
+		return
+	var n := 2 + int(evolution * 8.0 * mode_mult())
+	for i in n:
+		var kind := "crawler"
+		if evolution > 0.35 and randf() < evolution * 0.6:
+			kind = "brute"
+		spawn(kind, Vector2(nest) * T + Vector2(48, 48) + Vector2(randf_range(-40, 40), randf_range(-40, 40)), target.pos, nest)
+
+
+func spawn(kind: String, pos: Vector2, target: Vector2i, home: Vector2i) -> void:
+	var c: Dictionary = CREATURE[kind]
+	var hp: float = float(c["hp"]) * (1.0 + evolution * 0.8)
+	creatures.append({"id": _next_id, "kind": kind, "pos": pos, "hp": hp, "max": hp, "target": target,
+		"cd": 0.0, "face": 0.0, "home": home, "life": 0.0, "atk": false})
+	_next_id += 1
+
+
+## Ziel: nächstes Gebäude mit Smog-Ausstoß, sonst irgendein Gebäude
+func _find_target(from_tiles: Vector2, max_d: float):
+	var best = null
+	var bd := max_d * max_d
+	for b in world.buildings:
+		if b.type == "ship":
+			continue
+		var d2: float = Vector2(b.pos).distance_squared_to(from_tiles)
+		if not EMISSION.has(b.type):
+			d2 *= 1.6
+		if d2 < bd:
+			bd = d2
+			best = b
+	return best
+
+
+func _players() -> Array:
+	var out := []
+	if Net.is_multi():
+		for id in Net.players:
+			if id == 1 and Net.mode == Net.DEDICATED:
+				continue
+			out.append([id, Net.players[id]["pos"]])
+	elif world.game_ref != null and "player_pos" in world.game_ref:
+		out.append([1, world.game_ref.player_pos])
+	return out
+
+
+func _creature_step(dt: float) -> void:
+	if creatures.is_empty():
+		return
+	var pls := _players()
+	var dead := []
+	for cr in creatures:
+		var def: Dictionary = CREATURE[cr["kind"]]
+		cr["life"] = float(cr["life"]) + dt
+		cr["cd"] = maxf(0.0, float(cr["cd"]) - dt)
+		cr["atk"] = false
+		var pos: Vector2 = cr["pos"]
+		# Spieler in der Nähe?
+		var goal := Vector2(cr["target"]) * T + Vector2(16, 16)
+		var hit_player := -1
+		for pl in pls:
+			var pp: Vector2 = pl[1]
+			var dd: float = pp.distance_to(pos)
+			if dd < 7.0 * T:
+				goal = pp
+				if dd < 1.1 * T:
+					hit_player = pl[0]
+				break
+		var tb = world.building_at(cr["target"])
+		if hit_player < 0 and (tb == null or tb.type == "ship"):
+			# Ziel weg: neues suchen oder heimkehren
+			var nt = _find_target(pos / T, 25.0)
+			if nt != null:
+				cr["target"] = nt.pos
+				goal = Vector2(nt.pos) * T + Vector2(16, 16)
+			else:
+				cr["target"] = cr["home"]
+				goal = Vector2(cr["home"]) * T + Vector2(48, 48)
+				if pos.distance_to(goal) < 2.0 * T or float(cr["life"]) > 240.0:
+					dead.append(cr)
+					continue
+		if hit_player >= 0:
+			cr["face"] = (goal - pos).angle()
+			if cr["cd"] <= 0.0:
+				cr["cd"] = def["rate"]
+				cr["atk"] = true
+				player_hit.emit(hit_player, float(def["dmg"]) * 0.5 * (1.0 + evolution * 0.5) * mode_mult())
+			continue
+		var dir := (goal - pos).normalized()
+		# Ziel erreicht? (Nachbar-Kachel eines Gebäudes)
+		var near = _building_near(pos, dir)
+		if near != null and near.type != "ship":
+			cr["face"] = dir.angle()
+			if cr["cd"] <= 0.0:
+				cr["cd"] = def["rate"]
+				cr["atk"] = true
+				damage_building(near, float(def["dmg"]) * (1.0 + evolution * 0.5))
+			continue
+		# Bewegen, Wasser umgehen
+		var sp: float = float(def["speed"]) * T * dt
+		var moved := false
+		for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]:
+			var dv := dir.rotated(a)
+			var np := pos + dv * sp
+			if not world.is_water(Vector2i(floori(np.x / T), floori(np.y / T))):
+				cr["pos"] = np
+				cr["face"] = lerp_angle(float(cr["face"]), dv.angle(), minf(1.0, dt * 8.0))
+				moved = true
+				break
+		if not moved:
+			cr["life"] = float(cr["life"]) + dt * 5.0
+	for cr in dead:
+		creatures.erase(cr)
+
+
+## Gebäude direkt vor der Kreatur (blockiert den Weg oder ist das Ziel)
+func _building_near(pos: Vector2, dir: Vector2):
+	var ahead := pos + dir * T * 0.6
+	var t := Vector2i(floori(ahead.x / T), floori(ahead.y / T))
+	var b = world.building_at(t)
+	if b != null:
+		return b
+	return null
+
+
+func damage_building(b, dmg: float) -> void:
+	if b.max_hp() <= 0.0:
+		return
+	b.hp -= dmg / b.armor()
+	b.hit_t = 3.0
+	if b.hp <= 0.0:
+		Net.server_event("destroy", [b.pos.x, b.pos.y])
+
+
+func hit_creature(id: int, dmg: float) -> bool:
+	for cr in creatures:
+		if int(cr["id"]) == id:
+			cr["hp"] = float(cr["hp"]) - dmg
+			if float(cr["hp"]) <= 0.0:
+				creatures.erase(cr)
+				fx.emit("creature_die", cr["pos"], cr["kind"])
+			return true
+	return false
+
+
+func hit_nest(p: Vector2i, dmg: float) -> void:
+	if not nests.has(p):
+		return
+	var nd: Dictionary = nests[p]
+	nd["hp"] = float(nd["hp"]) - dmg
+	nd["anger"] = float(nd["anger"]) + dmg * 0.05
+	if float(nd["hp"]) <= 0.0:
+		Net.server_event("nest_dead", [p.x, p.y])
+
+
+func kill_nest(p: Vector2i) -> void:
+	if not nests.has(p):
+		return
+	nests.erase(p)
+	nests_dead[key(p)] = true
+	_free_tiles(p, Vector2i(3, 3))
+	evolution = minf(1.0, evolution + 0.004)
+	fx.emit("nest_die", Vector2(p) * T + Vector2(48, 48), null)
+
+
+## Nächste Kreatur oder nächstes Nest in Reichweite (für Geschütze & Spieler)
+func nearest_enemy(from: Vector2, range_px: float, with_nests := true) -> Dictionary:
+	var best := {}
+	var bd := range_px * range_px
+	for cr in creatures:
+		var d2: float = (cr["pos"] as Vector2).distance_squared_to(from)
+		if d2 < bd:
+			bd = d2
+			best = {"kind": "creature", "id": cr["id"], "pos": cr["pos"]}
+	if best.is_empty() and with_nests:
+		for p in nests:
+			var np := Vector2(p) * T + Vector2(48, 48)
+			var d2 := np.distance_squared_to(from)
+			if d2 < bd:
+				bd = d2
+				best = {"kind": "nest", "id": p, "pos": np}
+	return best
+
+
+## Schaden an einem Gegner (nur auf dem Server bzw. im Einzelspiel wirksam)
+func damage_enemy(e: Dictionary, dmg: float) -> void:
+	if Net.is_client() or e.is_empty():
+		return
+	if e["kind"] == "creature":
+		hit_creature(int(e["id"]), dmg)
+	else:
+		hit_nest(e["id"], dmg)
+
+
+# ======================================================================
+# Wetter
+# ======================================================================
+func _weather_step(dt: float) -> void:
+	weather_k = move_toward(weather_k, 1.0 if weather != "clear" else 0.0, dt * 0.2)
+	if weather == "clear":
+		_next_weather -= dt
+		if _next_weather <= 0.0:
+			var r := randf()
+			var w := "sandstorm"
+			if r > 0.66:
+				w = "meteors"
+			elif r > 0.33:
+				w = "storm"
+			Net.server_event("weather", [w, randf_range(70.0, 130.0)])
+		return
+	weather_t -= dt
+	if weather_t <= 0.0:
+		Net.server_event("weather", ["clear", 0.0])
+		return
+	if weather_k < 0.5:
+		return
+	_event_t -= dt
+	if _event_t > 0.0:
+		return
+	var pls := _players()
+	if pls.is_empty():
+		return
+	var pp: Vector2 = pls[randi() % pls.size()][1]
+	match weather:
+		"storm":
+			_event_t = randf_range(5.0, 10.0) / mode_mult()
+			# Blitz schlägt bevorzugt in Gebäude ein
+			var cand := []
+			for b in world.buildings:
+				if b.type != "ship" and b.center_px().distance_to(pp) < 30.0 * T:
+					cand.append(b)
+			var at := pp + Vector2(randf_range(-20, 20), randf_range(-20, 20)) * T
+			if not cand.is_empty() and randf() < 0.75:
+				at = cand[randi() % cand.size()].center_px()
+			Net.server_event("strike", [int(at.x), int(at.y)])
+		"meteors":
+			_event_t = randf_range(4.0, 9.0) / mode_mult()
+			var at2 := pp + Vector2(randf_range(-22, 22), randf_range(-16, 16)) * T
+			var t := Vector2i(floori(at2.x / T), floori(at2.y / T))
+			if world.is_water(t) or not world.is_charted(t):
+				return
+			var kind := Data.RES_CRYSTAL if randf() < 0.18 else Data.RES_IRON
+			Net.server_event("meteor", [t.x, t.y, kind])
+
+
+func set_weather(w: String, dur: float) -> void:
+	weather = w
+	weather_t = dur
+	_event_t = 6.0
+	if w == "clear":
+		_next_weather = randf_range(360.0, 720.0) / mode_mult()
+
+
+## Faktor für Solarmodule
+func solar_factor() -> float:
+	if weather == "sandstorm":
+		return lerpf(1.0, 0.3, weather_k)
+	if weather == "storm":
+		return lerpf(1.0, 0.6, weather_k)
+	return 1.0
+
+
+func lightning(at: Vector2) -> Dictionary:
+	# Blitzableiter in der Nähe fängt den Einschlag
+	var rod = null
+	var bd := INF
+	for b in world.buildings:
+		if b.type == "lightning_rod":
+			var d: float = b.center_px().distance_to(at)
+			if d < 10.0 * T and d < bd:
+				bd = d
+				rod = b
+	if rod != null:
+		return {"pos": rod.center_px() + Vector2(0, 0), "rod": true}
+	var t := Vector2i(floori(at.x / T), floori(at.y / T))
+	var b2 = world.building_at(t)
+	if b2 != null and b2.type != "ship" and hostile():
+		b2.stun = 25.0
+		if world.mode() == "survival":
+			b2.hp -= 120.0
+			if b2.hp <= 0.0 and not Net.is_client():
+				Net.server_event("destroy", [b2.pos.x, b2.pos.y])
+	return {"pos": at, "rod": false, "hit": b2 != null}
+
+
+func meteor(t: Vector2i, kind: int) -> void:
+	# kleiner Krater mit Erz; Gebäude im Umkreis werden beschädigt
+	for y in range(t.y - 1, t.y + 2):
+		for x in range(t.x - 1, t.x + 2):
+			var q := Vector2i(x, y)
+			if not world.in_bounds(q) or world.is_water(q):
+				continue
+			var b = world.building_at(q)
+			if b != null and b.type != "ship" and hostile():
+				b.hp -= 90.0 * mode_mult()
+				b.hit_t = 3.0
+				if b.hp <= 0.0 and not Net.is_client():
+					Net.server_event("destroy", [b.pos.x, b.pos.y])
+			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
+				var i: int = y * world.W + x
+				world.res_type[i] = kind
+				world.res_amount[i] = maxi(world.res_amount[i], 260 if kind == Data.RES_CRYSTAL else 400)
+				meteor_ore.append([x, y, kind])
+				world.remove_deco(q)
+				world._update_map_pixel(x, y)
+				world.ore_changed.emit(q)
+	world.map_dirty = true
+
+
+# ======================================================================
+# Speichern / Abgleich
+# ======================================================================
+func to_dict() -> Dictionary:
+	var nl := []
+	for p in nests:
+		nl.append([p.x, p.y, nests[p]["hp"], nests[p]["anger"]])
+	var cl := []
+	for cr in creatures:
+		cl.append([cr["kind"], cr["pos"].x, cr["pos"].y, cr["hp"], cr["target"].x, cr["target"].y, cr["home"].x, cr["home"].y])
+	return {"opened": wrecks_opened.keys(), "dead": nests_dead.keys(), "nests": nl, "evo": evolution,
+		"pol": Marshalls.raw_to_base64(pollution.to_byte_array()), "cr": cl,
+		"weather": weather, "weather_t": weather_t, "next_weather": _next_weather, "mo": meteor_ore}
+
+
+## Vor dem Erzeugen der Chunks: welche Wracks/Nester gibt es nicht mehr
+func from_dict_pre(d: Dictionary) -> void:
+	setup()
+	for k in d.get("opened", []):
+		wrecks_opened[str(k)] = true
+	for k in d.get("dead", []):
+		nests_dead[str(k)] = true
+
+
+func from_dict_post(d: Dictionary) -> void:
+	for e in d.get("nests", []):
+		var p := Vector2i(int(e[0]), int(e[1]))
+		if nests.has(p):
+			nests[p]["hp"] = float(e[2])
+			nests[p]["anger"] = float(e[3])
+	evolution = float(d.get("evo", 0.0))
+	meteor_ore = []
+	for e in d.get("mo", []):
+		var t := Vector2i(int(e[0]), int(e[1]))
+		if world.in_bounds(t):
+			world.res_type[t.y * world.W + t.x] = int(e[2])
+			world._update_map_pixel(t.x, t.y)
+			meteor_ore.append([t.x, t.y, int(e[2])])
+	var pb := Marshalls.base64_to_raw(str(d.get("pol", "")))
+	if pb.size() == pollution.size() * 4:
+		pollution = pb.to_float32_array()
+	creatures = []
+	for e in d.get("cr", []):
+		spawn(str(e[0]), Vector2(float(e[1]), float(e[2])), Vector2i(int(e[4]), int(e[5])), Vector2i(int(e[6]), int(e[7])))
+		creatures[-1]["hp"] = float(e[3])
+	weather = str(d.get("weather", "clear"))
+	weather_t = float(d.get("weather_t", 0.0))
+	weather_k = 1.0 if weather != "clear" else 0.0
+	_next_weather = float(d.get("next_weather", 420.0))
+
+
+## Kompakter Kreaturen-Abgleich (Server -> Clients, 10 Hz)
+func pack_creatures() -> Array:
+	var out := []
+	for cr in creatures:
+		out.append([cr["id"], 0 if cr["kind"] == "crawler" else 1, cr["pos"], cr["face"], float(cr["hp"]) / float(cr["max"]), cr["atk"]])
+	return out
+
+
+func unpack_creatures(a: Array) -> void:
+	var by := {}
+	for cr in creatures:
+		by[int(cr["id"])] = cr
+	var out := []
+	for e in a:
+		var id := int(e[0])
+		var cr: Dictionary = by.get(id, {"id": id, "kind": "crawler" if int(e[1]) == 0 else "brute", "hp": 1.0, "max": 1.0,
+			"target": Vector2i.ZERO, "home": Vector2i.ZERO, "cd": 0.0, "life": 0.0})
+		cr["pos"] = e[2]
+		cr["face"] = e[3]
+		cr["hp"] = float(e[4])
+		cr["max"] = 1.0
+		cr["atk"] = e[5]
+		out.append(cr)
+	creatures = out

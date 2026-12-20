@@ -1,0 +1,992 @@
+extends Node3D
+## 3D-Darstellung der Spielwelt. Die Simulation (world.gd) bleibt 2D-Logik in Pixeln (32 px = 1 Kachel);
+## hier wird alles als 3D-Szene gezeigt (1 Einheit = 1 Kachel, x → X, y → Z).
+
+const M := preload("res://scripts/view3d/mat.gd")
+const Models := preload("res://scripts/view3d/models.gd")
+const Nature := preload("res://scripts/view3d/nature.gd")
+const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
+const BeltShader := preload("res://scripts/view3d/belt3d.gdshader")
+const ItemShader := preload("res://scripts/view3d/item3d.gdshader")
+const CloudShader := preload("res://scripts/view3d/clouds.gdshader")
+const HazardView := preload("res://scripts/view3d/hazard_view.gd")
+const T := 32.0
+const CHUNK := 16
+
+var main = null
+var world = null
+var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
+
+# Kamera
+var cam: Camera3D
+var target := Vector3.ZERO
+var yaw := 0.0
+var yaw_target := 0.0          # Kartendrehung in 90°-Schritten (N-W-S-O)
+var tilt := 45.0
+var tilt_target := 45.0
+var dist := 30.0
+const FOV := 40.0
+
+var sun: DirectionalLight3D
+var env: Environment
+var terrain: MeshInstance3D
+var terrain_mat: ShaderMaterial
+
+var bnodes := {}               # Gebäude -> Teile-Dictionary
+var deco_inst := {}            # Kachelindex -> [MultiMesh, Index]
+var ore_inst := {}             # Kachelindex -> [[MultiMesh, Index], ...]
+var vchunks := {}              # Chunk -> {"nodes", "tiles"} (Bäume, Felsen, Erz)
+var cchunks := {}              # Chunk -> [Nodes] (Bodenbewuchs)
+var ore_meshes := {}           # Vector2i(Erzart, Variante) -> Mesh
+var cover_meshes := []
+var clouds: MeshInstance3D
+var cloud_mat: ShaderMaterial
+var _stream_t := 0.0
+var tree_meshes := []
+var belt_mm := {}              # "belt_straight" ... -> MultiMeshInstance3D
+var belt_version := -1
+var item_mm: MultiMesh
+var item_mat: ShaderMaterial
+var atlas_index := {}
+var wires: MeshInstance3D
+var wires_mesh: ImmediateMesh
+var wires_sig := ""
+var player_p: Dictionary
+
+# Overlay-Pools
+var ov_rects: Array = []
+var ov_lines: Array = []
+var ov_rings: Array = []
+var ov_ri := 0
+var ov_li := 0
+var ov_gi := 0
+var ghost_cache := {}
+var ghost_type := ""
+var ov_ghost_used := false
+var ghost_tint_ok: StandardMaterial3D
+var ghost_tint_bad: StandardMaterial3D
+
+
+func setup(p_main) -> void:
+	main = p_main
+	world = main.world
+	# Umgebung
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.55, 0.68, 0.8)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.6, 0.7)
+	env.ambient_light_energy = 0.35
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.85
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.6, 0.7, 0.8)
+	env.fog_density = 0.0018
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.5
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.5
+	sun.light_energy = 1.2
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.fov = FOV
+	cam.near = 0.3
+	cam.far = 600.0
+	add_child(cam)
+	cam.make_current()
+	# Gelände
+	terrain = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(world.W, world.H)
+	terrain.mesh = pm
+	terrain.position = Vector3(world.W * 0.5, 0, world.H * 0.5)
+	terrain_mat = ShaderMaterial.new()
+	terrain_mat.shader = TerrainShader
+	for k in [["grass_a", "grass_a"], ["grass_b", "grass_b"], ["dirt_tex", "dirt"], ["sand_tex", "sand"],
+			["gravel_tex", "gravel"], ["grass_a_n", "grass_a_n"], ["grass_b_n", "grass_b_n"], ["dirt_n", "dirt_n"],
+			["sand_n", "sand_n"], ["gravel_n", "gravel_n"],
+			["water_tex", "water_detail"], ["macro", "macro"], ["ore_atlas", "ore_atlas"]]:
+		terrain_mat.set_shader_parameter(k[0], Gfx.terrain(k[1]))
+	terrain_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
+	terrain.material_override = terrain_mat
+	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(terrain)
+	# Wolkendecke über unerforschtem Gebiet
+	clouds = MeshInstance3D.new()
+	var cpm := PlaneMesh.new()
+	cpm.size = Vector2(world.W, world.H)
+	clouds.mesh = cpm
+	clouds.position = Vector3(world.W * 0.5, 3.1, world.H * 0.5)
+	cloud_mat = ShaderMaterial.new()
+	cloud_mat.shader = CloudShader
+	cloud_mat.set_shader_parameter("noise", Gfx.terrain("macro"))
+	cloud_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
+	clouds.material_override = cloud_mat
+	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(clouds)
+	tree_meshes = [Nature.tree(0), Nature.tree(1), Nature.tree(2), Nature.pine(), Nature.rock(0), Nature.rock(1)]
+	cover_meshes = [Nature.tuft(false), Nature.tuft(true), Nature.pebble(0), Nature.pebble(1)]
+	_setup_belts()
+	_setup_items()
+	wires_mesh = ImmediateMesh.new()
+	wires = MeshInstance3D.new()
+	wires.mesh = wires_mesh
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color(0.25, 0.15, 0.08)
+	wm.roughness = 0.6
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wires.material_override = wm
+	add_child(wires)
+	player_p = Models.player()
+	add_child(player_p["root"])
+	ghost_tint_ok = _tint_mat(Color(0.3, 1.0, 0.4, 0.35))
+	ghost_tint_bad = _tint_mat(Color(1.0, 0.25, 0.2, 0.45))
+	world.deco_removed.connect(_on_deco_removed)
+	world.ore_depleted.connect(_on_ore_depleted)
+	world.ore_changed.connect(_on_ore_changed)
+	hv = HazardView.new()
+	add_child(hv)
+	hv.setup(self, world)
+	world.tiles_changed.connect(_on_tiles_changed)
+
+
+func _tint_mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = false
+	return m
+
+
+# ======================================================================
+# Welt (neu) aufbauen
+# ======================================================================
+func _on_ore_changed(t: Vector2i) -> void:
+	var c := Vector2i(t.x / CHUNK, t.y / CHUNK)
+	if vchunks.has(c):
+		_free_vchunk(c)
+
+
+func fx_shot(from_px: Vector2, to_px: Vector2, laser: bool) -> void:
+	hv.shot(from_px, to_px, laser)
+
+
+func fx_hurt() -> void:
+	hv.fx_hurt()
+
+
+func on_new_world() -> void:
+	if hv != null:
+		hv.clear_all()
+	terrain_mat.set_shader_parameter("map_tex", world.map_tex)
+	terrain_mat.set_shader_parameter("water_mask", world.water_tex)
+	terrain_mat.set_shader_parameter("ground_tex", world.ground_tex)
+	terrain_mat.set_shader_parameter("fog_tex", world.fog_tex)
+	cloud_mat.set_shader_parameter("fog_tex", world.fog_tex)
+	for k in bnodes:
+		bnodes[k]["root"].queue_free()
+	bnodes = {}
+	belt_version = -1
+	wires_sig = ""
+	for c in vchunks.keys():
+		_free_vchunk(c)
+	for c in cchunks.keys():
+		_free_cchunk(c)
+	deco_inst = {}
+	ore_inst = {}
+	_stream_t = 0.0
+	_update_camera(0.0)
+	_stream_chunks(100000)
+
+
+func _h(x: int, y: int, k: int) -> float:
+	return float(world._hash(x, y, k) % 10000) / 10000.0
+
+
+# ======================================================================
+# Chunk-Streaming: Bäume, Felsen, Erz und Bodenbewuchs nur rund um die Kamera
+# ======================================================================
+func _stream_chunks(budget: int) -> void:
+	var ctr := Vector2(target.x, target.z) / CHUNK
+	var rad: float = clampf(dist * 1.7 + 26.0, 40.0, 150.0) / CHUNK
+	var crad: float = minf(rad, 4.3)
+	var cand := []
+	var r := int(ceil(rad)) + 1
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := Vector2i(int(ctr.x) + dx, int(ctr.y) + dy)
+			if not world.chunk_charted(c):
+				continue
+			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr)
+			if d <= rad and not vchunks.has(c):
+				cand.append([d, c, 0])
+			if d <= crad and not cchunks.has(c):
+				cand.append([d + 0.3, c, 1])
+	cand.sort_custom(func(a, b): return a[0] < b[0])
+	for e in cand:
+		if budget <= 0:
+			break
+		if e[2] == 0:
+			_build_vchunk(e[1])
+		else:
+			_build_cchunk(e[1])
+		budget -= 1
+	for c in vchunks.keys():
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > rad + 2.0:
+			_free_vchunk(c)
+	for c in cchunks.keys():
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > crad + 1.5:
+			_free_cchunk(c)
+
+
+func _mm(mesh: Mesh, n: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = n
+	return mm
+
+
+func _mmi(mm: MultiMesh, vis: float, shadows: bool) -> MultiMeshInstance3D:
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.visibility_range_end = vis
+	if not shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Color(0.1, 0.1, 0.11), 4: Color(0.7, 0.64, 0.54),
+	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9)}
+
+
+func _build_vchunk(c: Vector2i) -> void:
+	var e := {"nodes": [], "tiles": []}
+	vchunks[c] = e
+	var W: int = world.W
+	# Bäume & Felsen
+	var by_v := {}
+	for t in world.deco_chunks.get(c, []):
+		var v: int = world.deco[t.y * W + t.x]
+		if v == world.NO_DECO:
+			continue
+		if not by_v.has(v):
+			by_v[v] = []
+		by_v[v].append(t)
+	for v in by_v:
+		var tiles: Array = by_v[v]
+		var mm := _mm(tree_meshes[v], tiles.size())
+		for i in tiles.size():
+			var t: Vector2i = tiles[i]
+			var s := 0.8 + _h(t.x, t.y, 9) * 0.55
+			if v >= 4:
+				s = 0.8 + _h(t.x, t.y, 9) * 0.6
+			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(s, s * (0.9 + _h(t.x, t.y, 4) * 0.25), s))
+			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
+			mm.set_instance_transform(i, Transform3D(basis, pos))
+			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
+			mm.set_instance_color(i, Color(cv, cv, cv * 0.95))
+			var k: int = t.y * W + t.x
+			deco_inst[k] = [mm, i]
+			e["tiles"].append(k)
+		e["nodes"].append(_mmi(mm, 160.0, true))
+	# Erzvorkommen
+	var by_k := {}
+	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
+			var ti: int = y * W + x
+			var rt: int = world.res_type[ti]
+			if rt == 0 or world.res_amount[ti] <= 0:
+				continue
+			var amt := clampf(float(world.res_amount[ti]) / 1600.0, 0.2, 1.25)
+			for k in (1 if rt == Data.RES_OIL else 3):
+				var key := Vector2i(rt, world._hash(x, y, 80 + k) % 2)
+				var s: float
+				var pos: Vector3
+				if k == 0:
+					s = (0.8 + _h(x, y, 30) * 0.45) * (0.5 + amt * 0.5)
+					pos = Vector3(x + 0.5 + (_h(x, y, 50) - 0.5) * 0.4, 0.0, y + 0.5 + (_h(x, y, 60) - 0.5) * 0.4)
+				else:
+					s = (0.32 + _h(x, y, 30 + k) * 0.3) * (0.6 + amt * 0.4)
+					pos = Vector3(x + 0.05 + _h(x, y, 50 + k) * 0.9, 0.0, y + 0.05 + _h(x, y, 60 + k) * 0.9)
+				var tilt := Basis(Vector3(_h(x, y, 90 + k) - 0.5, 0, _h(x, y, 95 + k) - 0.5).normalized() if k > 0 else Vector3.UP, 0.15 if k > 0 else 0.0)
+				var basis := (tilt * Basis(Vector3.UP, _h(x, y, 40 + k) * TAU)).scaled(Vector3(s, s * (0.85 + _h(x, y, 70 + k) * 0.35), s))
+				var cv := 0.85 + _h(x, y, 75 + k) * 0.3
+				if not by_k.has(key):
+					by_k[key] = []
+				by_k[key].append([Transform3D(basis, pos), Color(cv, cv, cv), ti])
+	for key in by_k:
+		if not ore_meshes.has(key):
+			ore_meshes[key] = Nature.oil_seep(key.y) if key.x == Data.RES_OIL else Nature.ore_deposit(key.x, key.y)
+		var list: Array = by_k[key]
+		var mm := _mm(ore_meshes[key], list.size())
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
+			var ti: int = list[i][2]
+			if not ore_inst.has(ti):
+				ore_inst[ti] = []
+				e["tiles"].append(ti)
+			ore_inst[ti].append([mm, i])
+		e["nodes"].append(_mmi(mm, 140.0, true))
+
+
+func _free_vchunk(c: Vector2i) -> void:
+	var e: Dictionary = vchunks[c]
+	for n in e["nodes"]:
+		n.queue_free()
+	for k in e["tiles"]:
+		deco_inst.erase(k)
+		ore_inst.erase(k)
+	vchunks.erase(c)
+
+
+func _build_cchunk(c: Vector2i) -> void:
+	var lists := [[], [], [], []]   # Gras, Blumen, Kiesel klein, Kiesel groß
+	var W: int = world.W
+	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
+			var ti: int = y * W + x
+			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)):
+				continue
+			var g: Vector4 = world.ground_at(x, y)
+			var shore: float = smoothstep(0.2, 0.3, world._wn.get_noise_2d(x, y))
+			if x < 2 or y < 2:
+				shore = 1.0
+			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0
+			var open_g := (1.0 - g.y) * (1.0 - g.z) * (1.0 - g.w) * (1.0 - shore)
+			var ng := 0 if ore else int(open_g * 4.0 + _h(x, y, 200))
+			for k in ng:
+				var px := x + _h(x, y, 210 + k)
+				var pz := y + _h(x, y, 220 + k)
+				var s := 0.65 + _h(x, y, 230 + k) * 0.7
+				var basis := Basis(Vector3.UP, _h(x, y, 240 + k) * TAU).scaled(Vector3(s, s * (0.8 + _h(x, y, 250 + k) * 0.5), s))
+				var cv := 0.8 + _h(x, y, 260 + k) * 0.35
+				var col := Color(0.68, 0.8, 0.52).lerp(Color(1.25, 1.05, 0.55), g.x).lerp(Color(1.0, 0.95, 0.65), g.y * 0.6)
+				col = Color(col.r * cv, col.g * cv, col.b * cv)
+				var fl := g.x < 0.4 and _h(x, y, 270 + k) < 0.05
+				lists[1 if fl else 0].append([Transform3D(basis, Vector3(px, 0, pz)), col])
+			var np := int(g.w * 5.0 + g.y * 1.3 + g.z * 0.7 + shore * 0.8 + (2.5 if ore else 0.0) + _h(x, y, 300))
+			for k in np:
+				var px := x + _h(x, y, 310 + k)
+				var pz := y + _h(x, y, 320 + k)
+				var big := _h(x, y, 330 + k) < 0.18
+				var s := 0.6 + _h(x, y, 340 + k) * 0.8
+				var basis := Basis(Vector3.UP, _h(x, y, 350 + k) * TAU).scaled(Vector3(s, s * 0.8, s))
+				var cv := 0.55 + _h(x, y, 360 + k) * 0.45
+				var col := Color(cv, cv * 0.96, cv * 0.9)
+				if ore:
+					var oc: Color = ORE_COL[world.res_type[ti]]
+					col = col.lerp(oc, 0.45)
+				lists[3 if big else 2].append([Transform3D(basis, Vector3(px, 0.01, pz)), col])
+	var nodes := []
+	for li in 4:
+		var list: Array = lists[li]
+		if list.is_empty():
+			continue
+		var mm := _mm(cover_meshes[li], list.size())
+		for i in list.size():
+			mm.set_instance_transform(i, list[i][0])
+			mm.set_instance_color(i, list[i][1])
+		nodes.append(_mmi(mm, 70.0 if li < 2 else 90.0, li == 3))
+	cchunks[c] = nodes
+
+
+func _free_cchunk(c: Vector2i) -> void:
+	for n in cchunks[c]:
+		n.queue_free()
+	cchunks.erase(c)
+
+
+func _on_tiles_changed(r: Rect2i) -> void:
+	for y in range(r.position.y / CHUNK, (r.end.y - 1) / CHUNK + 1):
+		for x in range(r.position.x / CHUNK, (r.end.x - 1) / CHUNK + 1):
+			var c := Vector2i(x, y)
+			if cchunks.has(c):
+				_free_cchunk(c)
+
+
+func _on_deco_removed(t: Vector2i) -> void:
+	var k: int = t.y * world.W + t.x
+	if deco_inst.has(k):
+		var e: Array = deco_inst[k]
+		e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
+		deco_inst.erase(k)
+
+
+func _on_ore_depleted(t: Vector2i) -> void:
+	var k: int = t.y * world.W + t.x
+	if ore_inst.has(k):
+		for e in ore_inst[k]:
+			e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
+		ore_inst.erase(k)
+
+
+# ======================================================================
+# Förderbänder & Gegenstände
+# ======================================================================
+func _belt_mesh(sheet: Texture2D, speed: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bx := BoxMesh.new()
+	bx.size = Vector3(1.0, 0.08, 0.98)
+	st.append_from(bx, 0, Transform3D(Basis(), Vector3(0, 0.04, 0)))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, M.metal(Color(0.2, 0.2, 0.21)))
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(1, 1)
+	st2.append_from(pl, 0, Transform3D(Basis(), Vector3(0, 0.083, 0)))
+	st2.commit(mesh)
+	var sm := ShaderMaterial.new()
+	sm.shader = BeltShader
+	sm.set_shader_parameter("sheet", sheet)
+	sm.set_shader_parameter("speed", speed)
+	mesh.surface_set_material(1, sm)
+	return mesh
+
+
+func _setup_belts() -> void:
+	for bt in ["belt", "fast_belt"]:
+		var spd := 2.0 if bt == "belt" else 4.0
+		for kind in ["straight", "curve"]:
+			var key: String = bt + "_" + kind
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = _belt_mesh(Gfx.b[key], spd)
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			belt_mm[key] = mi
+
+
+func _rebuild_belts() -> void:
+	var lists := {}
+	for k in belt_mm:
+		lists[k] = []
+	for b in world.buildings:
+		if Data.is_belt(b.type) and lists.has(b.type + "_straight"):
+			lists[b.type + ("_straight" if b.curve == 0 else "_curve")].append(b)
+	for k in lists:
+		var mm: MultiMesh = belt_mm[k].multimesh
+		var arr: Array = lists[k]
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			var b = arr[i]
+			var basis := Basis(Vector3.UP, -b.dir * PI * 0.5)
+			if b.curve == -1:
+				basis = basis * Basis.from_scale(Vector3(1, 1, -1))
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(b.pos.x + 0.5, 0, b.pos.y + 0.5)))
+
+
+func _setup_items() -> void:
+	# Icon-Atlas aus allen Gegenstands-Icons
+	var ids := []
+	for id in Data.items:
+		if Gfx.icon(id) != null:
+			ids.append(id)
+	var cols := 8
+	var rows := int(ceil(ids.size() / float(cols)))
+	var atlas := Image.create_empty(cols * 64, rows * 64, false, Image.FORMAT_RGBA8)
+	for i in ids.size():
+		var img: Image = Gfx.icon(ids[i]).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGBA8)
+		if img.get_width() != 64:
+			img.resize(64, 64)
+		atlas.blit_rect(img, Rect2i(0, 0, 64, 64), Vector2i((i % cols) * 64, (i / cols) * 64))
+		atlas_index[ids[i]] = i
+	atlas.generate_mipmaps()
+	item_mat = ShaderMaterial.new()
+	item_mat.shader = ItemShader
+	item_mat.set_shader_parameter("atlas", ImageTexture.create_from_image(atlas))
+	item_mat.set_shader_parameter("cols", float(cols))
+	item_mm = MultiMesh.new()
+	item_mm.transform_format = MultiMesh.TRANSFORM_3D
+	item_mm.use_custom_data = true
+	var q := QuadMesh.new()
+	q.size = Vector2(0.34, 0.34)
+	q.material = item_mat
+	item_mm.mesh = q
+	item_mm.instance_count = 256
+	item_mm.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = item_mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _update_items(center: Vector2, radius: float) -> void:
+	var n := 0
+	var r2 := radius * radius
+	var cap := item_mm.instance_count
+	for b in world.buildings:
+		if not Data.is_belt(b.type) or b.items.is_empty():
+			continue
+		if Vector2(b.pos).distance_squared_to(center) > r2:
+			continue
+		for it in b.items:
+			if n >= cap:
+				cap *= 2
+				var old := item_mm.visible_instance_count
+				item_mm.instance_count = cap
+				item_mm.visible_instance_count = old
+			var p: Vector2 = b.item_pos(float(it["p"])) / T
+			item_mm.set_instance_transform(n, Transform3D(Basis(), Vector3(p.x, 0.26, p.y)))
+			item_mm.set_instance_custom_data(n, Color(atlas_index.get(it["item"], 0), 0, 0, 0))
+			n += 1
+	item_mm.visible_instance_count = n
+
+
+# ======================================================================
+# Stromleitungen
+# ======================================================================
+func _rebuild_wires() -> void:
+	var links: Array = world.power.links
+	var sig := str(links.size())
+	for l in links:
+		sig += ",%d" % (l[0].get_instance_id() + l[1].get_instance_id())
+	if sig == wires_sig:
+		return
+	wires_sig = sig
+	wires_mesh.clear_surfaces()
+	if links.is_empty():
+		return
+	wires_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for l in links:
+		for side in [-0.36, 0.36]:
+			var a := Vector3(l[0].pos.x + 0.5 + side, 2.33, l[0].pos.y + 0.5)
+			var b := Vector3(l[1].pos.x + 0.5 + side, 2.33, l[1].pos.y + 0.5)
+			var sag := a.distance_to(b) * 0.06
+			var prev := a
+			for i in range(1, 13):
+				var t := i / 12.0
+				var p := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+				_ribbon(prev, p, 0.022)
+				prev = p
+	wires_mesh.surface_end()
+
+
+func _ribbon(a: Vector3, b: Vector3, w: float) -> void:
+	var d := (b - a).normalized()
+	var side := d.cross(Vector3.UP).normalized() * w
+	var up := Vector3(0, w, 0)
+	for o in [side, up]:
+		wires_mesh.surface_add_vertex(a - o)
+		wires_mesh.surface_add_vertex(a + o)
+		wires_mesh.surface_add_vertex(b + o)
+		wires_mesh.surface_add_vertex(a - o)
+		wires_mesh.surface_add_vertex(b + o)
+		wires_mesh.surface_add_vertex(b - o)
+
+
+# ======================================================================
+# Laufende Aktualisierung
+# ======================================================================
+func update(dt: float) -> void:
+	_update_camera(dt)
+	var night: float = 1.0 - world.daylight()
+	_update_light(night)
+	hv.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
+	if main.has_method("has_module") and main.has_module("night_vision") and night > 0.05:
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.55, 0.85, 0.6), night * 0.7)
+		env.ambient_light_energy += night * 1.1
+	cloud_mat.set_shader_parameter("light", lerpf(1.0, 0.15, night))
+	_stream_t -= dt
+	if _stream_t <= 0.0:
+		_stream_t = 0.08
+		_stream_chunks(5)
+	# Gebäude synchronisieren
+	var seen := {}
+	for b in world.buildings:
+		if Data.is_belt(b.type) and b.type != "underground_belt":
+			continue
+		var id: int = b.get_instance_id()
+		seen[id] = true
+		if not bnodes.has(id):
+			var p := Models.build(b.type, b)
+			var root: Node3D = p["root"]
+			var c: Vector2 = b.center_px() / T
+			root.position = Vector3(c.x, 0, c.y)
+			root.rotation.y = -b.dir * PI * 0.5
+			p["base"] = root.position
+			p["b"] = b
+			add_child(root)
+			bnodes[id] = p
+	for id in bnodes.keys():
+		if not seen.has(id):
+			bnodes[id]["root"].queue_free()
+			bnodes.erase(id)
+	var center := Vector2(target.x, target.z)
+	var vr := dist * 2.2 + 30.0
+	for id in bnodes:
+		var p: Dictionary = bnodes[id]
+		var b = p["b"]
+		if b.type == "ship" and not b.launching:
+			p["root"].position = p["base"]
+		if b.type == "ship" or Vector2(b.pos).distance_to(center) < vr:
+			Models.update(p, b, dt, night)
+			if b.type == "gun_turret" or b.type == "laser_turret":
+				if int(p.get("shots", 0)) != b.shots:
+					p["shots"] = b.shots
+					if not b.target.is_empty():
+						var dirv: Vector2 = Vector2.from_angle(b.aim)
+						hv.shot(b.center_px() + dirv * 26.0, b.target["pos"], b.laser, 1.05)
+						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
+	if world.belt_version != belt_version:
+		belt_version = world.belt_version
+		_rebuild_belts()
+	_update_items(center, vr)
+	item_mat.set_shader_parameter("light", lerpf(1.0, 0.45, night))
+	_rebuild_wires()
+	# Spielfigur
+	var pr: Node3D = player_p["root"]
+	var pv: Vector2 = main.player_vis()
+	pr.position = Vector3(pv.x / T, 0, pv.y / T)
+	pr.rotation.y = -main.facing
+	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
+	_update_rover_vis(player_p, main.riding, pr, dt, night)
+	_update_remote_players(dt, night)
+	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis(), main.is_mining, main.mining_anim, night)
+
+
+# ======================================================================
+# Mitspieler
+# ======================================================================
+var remote := {}     # Peer-ID -> Modell-Dictionary
+
+
+func _update_remote_players(dt: float, night: float) -> void:
+	var me: int = Net.my_id()
+	for id in remote.keys():
+		if not Net.players.has(id) or id == me or not Net.is_multi():
+			remote[id]["root"].queue_free()
+			remote.erase(id)
+	if not Net.is_multi():
+		return
+	for id in Net.players:
+		if id == me:
+			continue
+		var pl: Dictionary = Net.players[id]
+		if not remote.has(id):
+			var p := Models.player()
+			add_child(p["root"])
+			var col: Color = pl["color"]
+			var band := StandardMaterial3D.new()
+			band.albedo_color = col
+			band.emission_enabled = true
+			band.emission = col
+			band.emission_energy_multiplier = 0.6
+			var torso: Node3D = p.get("chest", p["root"])
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.26
+			ring.outer_radius = 0.3
+			var mi := MeshInstance3D.new()
+			mi.mesh = ring
+			mi.material_override = band
+			mi.position = Vector3(0, 0.24, 0)
+			mi.scale = Vector3(0.9, 1.0, 1.2)
+			torso.add_child(mi)
+			var lb := Label3D.new()
+			lb.text = pl["name"]
+			lb.font_size = 40
+			lb.outline_size = 10
+			lb.pixel_size = 0.006
+			lb.modulate = col.lightened(0.3)
+			lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lb.no_depth_test = true
+			lb.position = Vector3(0, 2.25, 0)
+			p["root"].add_child(lb)
+			p["label"] = lb
+			p["vis_pos"] = pl["pos"]
+			remote[id] = p
+		var rp: Dictionary = remote[id]
+		rp["label"].text = pl["name"]
+		var target: Vector2 = pl["pos"]
+		var vp: Vector2 = rp["vis_pos"]
+		if vp.distance_to(target) > T * 8.0:
+			vp = target
+		vp = vp.lerp(target, minf(1.0, dt * 12.0))
+		rp["vis_pos"] = vp
+		var root: Node3D = rp["root"]
+		root.position = Vector3(vp.x / T, 0, vp.y / T)
+		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
+		rp["walk_vis"] = float(rp.get("walk_vis", 0.0)) + (dt * 11.0 if pl["moving"] else 0.0)
+		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * 6.0 if pl["mining"] else 0.0)
+		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
+		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"], pl["mining"], rp["mine_vis"], night)
+
+
+## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
+func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, night: float) -> void:
+	if riding and not p.has("rover"):
+		var rv := Models.build("rover")
+		if rv.has("status"):
+			rv["status"].queue_free()
+		add_child(rv["root"])
+		p["rover"] = rv
+		p["rover_last"] = root.position
+	if not p.has("rover"):
+		return
+	var rv: Dictionary = p["rover"]
+	rv["root"].visible = riding and root.visible
+	if not riding:
+		return
+	var spd: float = root.position.distance_to(p["rover_last"]) / maxf(dt, 0.001)
+	p["rover_last"] = root.position
+	rv["root"].position = root.position
+	rv["root"].rotation.y = lerp_angle(rv["root"].rotation.y, root.rotation.y, minf(1.0, dt * 10.0))
+	root.rotation.y = rv["root"].rotation.y
+	root.position += Vector3(0, 0.5, 0) + Vector3(-0.08, 0, 0).rotated(Vector3.UP, root.rotation.y)
+	Models.update_rover(rv, spd, dt, night, world.time)
+
+
+func _update_light(night: float) -> void:
+	var day: float = 1.0 - night
+	var ph: float = fmod(world.time, world.DAY_LENGTH) / world.DAY_LENGTH
+	# Sonne wandert, nachts schwaches bläuliches Mondlicht
+	var elev := lerpf(0.35, 0.85, day)
+	sun.rotation = Vector3(-elev, ph * TAU * 0.5 + 0.6, 0)
+	sun.light_energy = lerpf(0.12, 0.95, day)
+	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
+	env.ambient_light_color = Color(0.2, 0.25, 0.42).lerp(Color(0.6, 0.65, 0.72), day)
+	env.ambient_light_energy = lerpf(0.3, 0.38, day)
+	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
+	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.45, 0.55, 0.65), day)
+
+
+func _update_camera(dt: float) -> void:
+	tilt = lerpf(tilt, tilt_target, minf(1.0, dt * 8.0))
+	yaw = lerp_angle(yaw, yaw_target, minf(1.0, dt * 7.0))
+	var th := deg_to_rad(tilt)
+	var off := Vector3(sin(yaw) * sin(th), cos(th), cos(yaw) * sin(th)) * dist
+	cam.position = target + off
+	cam.look_at(target, Vector3(-sin(yaw), 0, -cos(yaw)) if tilt < 1.0 else Vector3.UP)
+	# Sichtbereich für die Minikarte
+	var vs := get_viewport().get_visible_rect().size
+	var mn := Vector2(INF, INF)
+	var mx := Vector2(-INF, -INF)
+	for c in [Vector2.ZERO, Vector2(vs.x, 0), Vector2(0, vs.y), vs]:
+		var p := ground_hit(c)
+		mn = mn.min(p)
+		mx = mx.max(p)
+	world.view_rect = Rect2(mn * T, (mx - mn) * T)
+
+
+## Bildschirm -> Bodenpunkt (in Kacheln)
+func ground_hit(screen: Vector2) -> Vector2:
+	var ro := cam.project_ray_origin(screen)
+	var rn := cam.project_ray_normal(screen)
+	if rn.y > -1e-4:
+		rn.y = -1e-4
+	var t := -ro.y / rn.y
+	t = minf(t, 400.0)
+	var p := ro + rn * t
+	return Vector2(p.x, p.z)
+
+
+func mouse_world() -> Vector2:
+	return ground_hit(get_viewport().get_mouse_position()) * T
+
+
+func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:
+	return cam.unproject_position(Vector3(world_px.x / T, h, world_px.y / T))
+
+
+## Karte um 90° weiterdrehen: step +1 = N → W → S → O, -1 rückwärts
+func rotate_view(step: int) -> void:
+	var q := PI * 0.5
+	yaw_target = wrapf(roundf(yaw_target / q) * q + step * q, 0.0, TAU)
+
+
+## Welche Himmelsrichtung gerade oben ist
+func heading() -> String:
+	var i := posmod(int(roundf(wrapf(yaw_target, 0.0, TAU) / (PI * 0.5))), 4)
+	return ["N", "W", "S", "O"][i]
+
+
+## Eingaberichtung relativ zur Kameradrehung
+func rotate_input(mv: Vector2) -> Vector2:
+	var fwd := Vector2(-sin(yaw), -cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	return right * mv.x + fwd * (-mv.y)
+
+
+# ======================================================================
+# Overlay (Vorschau, Markierungen)
+# ======================================================================
+func overlay_begin() -> void:
+	ov_ri = 0
+	ov_li = 0
+	ov_gi = 0
+	ov_ghost_used = false
+
+
+func overlay_end() -> void:
+	for i in range(ov_ri, ov_rects.size()):
+		ov_rects[i].visible = false
+	for i in range(ov_li, ov_lines.size()):
+		ov_lines[i].visible = false
+	for i in range(ov_gi, ov_rings.size()):
+		ov_rings[i].visible = false
+	if not ov_ghost_used and ghost_type != "":
+		ghost_cache[ghost_type]["root"].visible = false
+		ghost_type = ""
+
+
+func _unshaded(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## Gefülltes Rechteck auf dem Boden (Pixelkoordinaten)
+func ov_rect(r: Rect2, col: Color, h := 0.03) -> void:
+	if ov_ri >= ov_rects.size():
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE
+		mi.mesh = pm
+		mi.material_override = _unshaded(col)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		ov_rects.append(mi)
+	var m: MeshInstance3D = ov_rects[ov_ri]
+	ov_ri += 1
+	m.visible = true
+	m.material_override.albedo_color = col
+	var c := r.get_center() / T
+	m.position = Vector3(c.x, h, c.y)
+	m.scale = Vector3(r.size.x / T, 1, r.size.y / T)
+
+
+## Markierung: nur die vier Ecken als L-Winkel (immer sichtbar, auch über Felsen)
+func ov_frame(r: Rect2, col: Color, w := 0.07, h := 0.06) -> void:
+	var a := r.position / T
+	var b := r.end / T
+	var ln := clampf(minf(b.x - a.x, b.y - a.y) * 0.28, 0.12, 0.6)
+	h = maxf(h, 0.06)
+	for c in [[a.x, a.y, 1.0, 1.0], [b.x, a.y, -1.0, 1.0], [a.x, b.y, 1.0, -1.0], [b.x, b.y, -1.0, -1.0]]:
+		var o := Vector3(c[0], h, c[1])
+		_bar(o, o + Vector3(c[2] * ln, 0, 0), col, w)
+		_bar(o, o + Vector3(0, 0, c[3] * ln), col, w)
+
+
+## Richtungspfeil (immer sichtbar), z. B. für Förderbänder beim Platzieren
+func ov_arrow(center_px: Vector2, dir: Vector2, len_tiles: float, col: Color, h := 0.12) -> void:
+	var c := Vector3(center_px.x / T, h, center_px.y / T)
+	var d := Vector3(dir.x, 0, dir.y).normalized()
+	var tail := c - d * len_tiles * 0.5
+	var tip := c + d * len_tiles * 0.5
+	var head := len_tiles * 0.42
+	var w := clampf(len_tiles * 0.16, 0.07, 0.2)
+	_bar(tail, tip, col, w)
+	_bar(tip, tip - d.rotated(Vector3.UP, 0.7) * head, col, w)
+	_bar(tip, tip - d.rotated(Vector3.UP, -0.7) * head, col, w)
+
+
+func _bar(a: Vector3, b: Vector3, col: Color, w: float) -> void:
+	if ov_li >= ov_lines.size():
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE
+		mi.mesh = bm
+		var lm := _unshaded(col)
+		lm.no_depth_test = true
+		lm.render_priority = 10
+		mi.material_override = lm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		ov_lines.append(mi)
+	var m: MeshInstance3D = ov_lines[ov_li]
+	ov_li += 1
+	m.visible = true
+	m.material_override.albedo_color = col
+	var d := b - a
+	m.position = (a + b) * 0.5
+	m.basis = Basis(Vector3.UP, atan2(-d.z, d.x)).scaled(Vector3(maxf(d.length() + w, w), w * 0.6, w))
+
+
+func ov_ring(center_px: Vector2, radius_px: float, col: Color) -> void:
+	if ov_gi >= ov_rings.size():
+		var mi := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(2, 2)
+		mi.mesh = pm
+		var m := _unshaded(col)
+		m.albedo_texture = M.tex("res://assets/fx/ring.png")
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		ov_rings.append(mi)
+	var mi: MeshInstance3D = ov_rings[ov_gi]
+	ov_gi += 1
+	mi.visible = true
+	mi.material_override.albedo_color = col
+	var c := center_px / T
+	var r := radius_px / T * (128.0 / 120.0)
+	mi.position = Vector3(c.x, 0.06, c.y)
+	mi.scale = Vector3(r, 1, r)
+
+
+func _apply_ghost(n: Node, tint: Material) -> void:
+	if n is GeometryInstance3D:
+		n.transparency = 0.35
+		n.material_overlay = tint
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if n is CPUParticles3D:
+		n.emitting = false
+	for ch in n.get_children():
+		_apply_ghost(ch, tint)
+
+
+func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
+	ov_ghost_used = true
+	if ghost_type != type and ghost_type != "":
+		ghost_cache[ghost_type]["root"].visible = false
+	if Data.is_belt(type):
+		type = "_belt_" + type
+	if not ghost_cache.has(type):
+		var p: Dictionary
+		if type.begins_with("_belt_"):
+			var root := Node3D.new()
+			var mi := MeshInstance3D.new()
+			mi.mesh = _belt_mesh(Gfx.b[type.substr(6) + "_straight"], 0.0)
+			root.add_child(mi)
+			p = {"root": root}
+		else:
+			p = Models.build(type)
+			if p.has("status"):
+				p["status"].queue_free()
+				p.erase("status")
+		add_child(p["root"])
+		ghost_cache[type] = p
+	ghost_type = type
+	var p: Dictionary = ghost_cache[type]
+	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
+	var c := r.get_center() / T
+	p["root"].position = Vector3(c.x, 0.01, c.y)
+	p["root"].rotation.y = -dir * PI * 0.5
+	p["root"].visible = true

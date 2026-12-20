@@ -1,0 +1,9 @@
+.godot/
+.git/
+.github/
+builds/
+tools/
+server-data/
+Claude outputs/
+*.zip
+**/__pycache__/
