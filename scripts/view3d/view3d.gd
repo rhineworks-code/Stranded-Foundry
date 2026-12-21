@@ -160,6 +160,7 @@ func setup(p_main) -> void:
 	add_child(hv)
 	hv.setup(self, world)
 	world.tiles_changed.connect(_on_tiles_changed)
+	world.surveyed_area.connect(_on_surveyed)
 
 
 func _tint_mat(c: Color) -> StandardMaterial3D:
@@ -314,7 +315,7 @@ func _build_vchunk(c: Vector2i) -> void:
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var ti: int = y * W + x
 			var rt: int = world.res_type[ti]
-			if rt == 0 or world.res_amount[ti] <= 0:
+			if rt == 0 or world.res_amount[ti] <= 0 or world.surveyed[ti] == 0:
 				continue
 			var amt := clampf(float(world.res_amount[ti]) / 1600.0, 0.2, 1.25)
 			for k in (1 if rt == Data.RES_OIL else 3):
@@ -371,7 +372,7 @@ func _build_cchunk(c: Vector2i) -> void:
 			var shore: float = smoothstep(0.2, 0.3, world._wn.get_noise_2d(x, y))
 			if x < 2 or y < 2:
 				shore = 1.0
-			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0
+			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
 			var open_g := (1.0 - g.y) * (1.0 - g.z) * (1.0 - g.w) * (1.0 - shore)
 			var ng := 0 if ore or _veg == 0.0 else int(open_g * 4.0 * _veg + _h(x, y, 200))
 			for k in ng:
@@ -462,6 +463,17 @@ func _free_cchunk(c: Vector2i) -> void:
 	for n in cchunks[c]:
 		n.queue_free()
 	cchunks.erase(c)
+
+
+## Sonar hat Erz aufgedeckt: Erzbrocken und Bodenbewuchs dort neu aufbauen
+func _on_surveyed(r: Rect2i) -> void:
+	for y in range(r.position.y / CHUNK, (r.end.y - 1) / CHUNK + 1):
+		for x in range(r.position.x / CHUNK, (r.end.x - 1) / CHUNK + 1):
+			var c := Vector2i(x, y)
+			if vchunks.has(c):
+				_free_vchunk(c)
+			if cchunks.has(c):
+				_free_cchunk(c)
 
 
 func _on_tiles_changed(r: Rect2i) -> void:

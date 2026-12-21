@@ -14,6 +14,15 @@ Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/
 
 *(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
+## Bodenschätze & Sonar-Roboter
+Erze, Öl, Uran und Alien-Kristall liegen verborgen unter der Erde. Nur rund um die Absturzstelle hat der Bordscanner
+der AURORA schon gesucht. An Bord ist ein **Sonar-Roboter**: AURORA anklicken → „Umgebung erkunden“ (oder **J**).
+Er fliegt den Umkreis der AURORA ab, sendet Sonar-Pings und deckt dabei Bodenschätze dauerhaft auf – erst danach
+kann man sie abbauen oder Bohrer daraufstellen.
+Weitere Roboter: Forschung **Geologie** → „Sonar-Roboter“ bauen und im AURORA-Fenster einsetzen.
+**Tiefensonar** → „Sonar-Roboter Mk2“: doppelt so schnell, größerer Suchradius, doppelte Reichweite.
+Spielstände von vor dem Sonar behalten ihre sichtbaren Bodenschätze.
+
 ## Grafik & Leistung
 Einstellungen → **Grafik**: Voreinstellungen Niedrig / Mittel / Hoch / Ultra (beim ersten Start automatisch nach Grafikkarte gewählt),
 Render-Auflösung (50–100 %, mit FSR-Hochskalierung), Schatten, Kantenglättung, Gras & Pflanzen, Sichtweite, SSAO, Glow, Wolken
@@ -70,7 +79,7 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken ·
 K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
 ## Inhalt

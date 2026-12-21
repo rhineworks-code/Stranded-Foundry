@@ -920,6 +920,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Net.send_ping(Vector2(hover_tile * T) + Vector2(16, 16))
 			KEY_L:
 				ui.toggle_tasks()
+			KEY_J:
+				survey_command()
 			KEY_V:
 				view.tilt_target = 45.0 if view.tilt_target < 20.0 else 0.0
 			KEY_HOME:
@@ -940,6 +942,16 @@ func _unhandled_input(event: InputEvent) -> void:
 					var idx := (k - KEY_1) if k != KEY_0 else 9
 					if idx < world.hotbar_size() and world.hotbar[idx] != "":
 						select_item(world.hotbar[idx])
+
+
+## Sonar-Roboter losschicken bzw. zurückrufen (Taste J oder AURORA-Fenster)
+func survey_command() -> void:
+	var sv = world.sv
+	if sv.busy() < sv.bots.size():
+		Net.request("bots_go", [])
+		Sfx.play("ui_click")
+	else:
+		Net.request("bots_recall", [])
 
 
 func select_item(id: String) -> void:

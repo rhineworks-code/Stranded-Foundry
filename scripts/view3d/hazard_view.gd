@@ -12,6 +12,7 @@ var wreck_nodes := {}
 var marker_nodes := {}    # "x,y" -> Node3D
 var nest_nodes := {}
 var cr_nodes := {}        # id -> {model..., "vis": Vector3}
+var bot_nodes := {}       # Sonar-Roboter: id -> {root, body, light, vis}
 var fx: Array = []        # [{node, life, max, kind, ...}]
 var rain: CPUParticles3D
 var dust: CPUParticles3D
@@ -54,6 +55,9 @@ func clear_all() -> void:
 	for k in marker_nodes:
 		marker_nodes[k].queue_free()
 	marker_nodes.clear()
+	for k in bot_nodes:
+		bot_nodes[k]["root"].queue_free()
+	bot_nodes.clear()
 
 
 func _mk_weather_particles(col: Color, dir: Vector3, speed: float, n: int, sz: Vector2) -> CPUParticles3D:
@@ -130,6 +134,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		if not seen.has(id):
 			cr_nodes[id]["root"].queue_free()
 			cr_nodes.erase(id)
+	_update_bots(dt, center, vr)
 	_update_markers()
 	_update_fx(dt)
 	_update_weather(dt, night, center)
@@ -138,6 +143,89 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 	if view.main != null and "player_hp" in view.main:
 		low = clampf(0.6 - view.main.player_hp / 100.0, 0.0, 1.0) * 0.15
 	hurt_rect.color.a = maxf(hurt_a, low)
+
+
+# ---------------------------------------------------------------- Sonar-Roboter
+func _bot_model(mk2: bool) -> Dictionary:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	body.position = Vector3(0, 1.1, 0)
+	root.add_child(body)
+	var hull := M.metal(Color(0.85, 0.86, 0.88) if not mk2 else Color(0.25, 0.3, 0.36), 0.45, 0.5)
+	var accent := M.paint(Color(1.0, 0.62, 0.15) if not mk2 else Color(0.2, 0.75, 1.0))
+	var s := 0.85 if not mk2 else 1.0
+	M.sphere(body, 0.32 * s, hull, Vector3.ZERO)
+	M.cyl(body, 0.36 * s, 0.36 * s, 0.08, accent, Vector3(0, 0, 0), Vector3.ZERO, 16)
+	# Rotoren / Schwebedüsen
+	for a in 4:
+		var ang := a * PI * 0.5 + PI * 0.25
+		var off := Vector3(cos(ang), 0, sin(ang)) * 0.42 * s
+		M.cyl(body, 0.03, 0.03, 0.32 * s, M.metal(Color(0.3, 0.31, 0.33)), off * 0.5, Vector3(0, 0, PI * 0.5).rotated(Vector3.UP, ang), 6)
+		M.cyl(body, 0.12 * s, 0.12 * s, 0.05, M.metal(Color(0.2, 0.2, 0.22)), off, Vector3.ZERO, 12)
+		var glow := M.cyl(body, 0.08 * s, 0.05 * s, 0.03, M.emissive(Color(0.4, 0.8, 1.0), 2.5), off + Vector3(0, -0.04, 0), Vector3.ZERO, 10)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Sonar-Schüssel unten, Antenne oben
+	var dish := M.cyl(body, 0.05, 0.2 * s, 0.12, M.metal(Color(0.6, 0.62, 0.66), 0.7, 0.3), Vector3(0, -0.34 * s, 0), Vector3.ZERO, 14)
+	dish.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	M.cyl(body, 0.012, 0.012, 0.35, M.metal(Color(0.3, 0.3, 0.3)), Vector3(0, 0.45 * s, 0), Vector3.ZERO, 5)
+	var lm := M.emissive_unique(Color(1.0, 0.25, 0.15), 4.0)
+	M.sphere(body, 0.045, lm, Vector3(0, 0.64 * s, 0))
+	return {"root": root, "body": body, "lamp": lm}
+
+
+func _update_bots(dt: float, center: Vector2, vr: float) -> void:
+	var seen := {}
+	for b in world.sv.bots:
+		var id: int = int(b["id"])
+		seen[id] = true
+		var pos: Vector2 = b["pos"]
+		var tp := Vector3(pos.x / T, 0, pos.y / T)
+		if not bot_nodes.has(id):
+			var m := _bot_model(b["kind"] == "mk2")
+			m["vis"] = tp
+			add_child(m["root"])
+			bot_nodes[id] = m
+		var n: Dictionary = bot_nodes[id]
+		var prev: Vector3 = n["vis"]
+		var nv: Vector3 = prev.lerp(tp, minf(1.0, dt * 4.0))
+		if prev.distance_to(tp) > 30.0:
+			nv = tp
+		var vel := (nv - prev) / maxf(dt, 0.001)
+		n["vis"] = nv
+		var root: Node3D = n["root"]
+		root.position = nv
+		if vel.length() > 0.3:
+			root.rotation.y = lerp_angle(root.rotation.y, atan2(-vel.z, vel.x) - PI * 0.5, minf(1.0, dt * 6.0))
+		var body: Node3D = n["body"]
+		var scanning: bool = b["state"] == "scan"
+		body.position.y = 1.1 + sin(_t * 2.6 + id) * 0.08 + (0.0 if b["state"] != "idle" else -0.35)
+		body.rotation.z = clampf(vel.length() * 0.04, 0.0, 0.3)
+		n["lamp"].emission_energy_multiplier = (6.0 if int(_t * (6.0 if scanning else 1.5)) % 2 == 0 else 0.4)
+		root.visible = Vector2(nv.x, nv.z).distance_to(center) < vr + 20.0
+	for id in bot_nodes.keys():
+		if not seen.has(id):
+			bot_nodes[id]["root"].queue_free()
+			bot_nodes.erase(id)
+
+
+## Sonar-Welle: Ring breitet sich über dem Boden bis zum Suchradius aus
+func _sonar(pos: Vector2, r: float) -> void:
+	var n := Node3D.new()
+	n.position = _v3(pos, 0.12)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.96
+	tm.outer_radius = 1.0
+	tm.rings = 48
+	var mi := MeshInstance3D.new()
+	mi.mesh = tm
+	var mat := M.emissive_unique(Color(0.35, 0.85, 1.0), 3.0)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mi)
+	add_child(n)
+	fx.append({"node": n, "life": 1.6, "max": 1.6, "kind": "sonar", "ring": mi, "mat": mat, "r": r})
+	Sfx.play_at("research_done", pos, 0.35, 0.05)
 
 
 func _update_markers() -> void:
@@ -325,6 +413,8 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 			var l := M.light(self, p3 + Vector3(0, 1.2, 0), Color(1.0, 0.55, 0.2), 8.0 * big)
 			fx.append({"node": l, "life": 0.6, "max": 0.6, "kind": "light", "e": 5.0})
 			Sfx.play_at("blast", pos, 1.0, 0.1)
+		"sonar":
+			_sonar(pos, float(extra))
 		"creature_die":
 			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(0.6, 0.9, 0.3), 14, 0.25, 3.0), "life": 0.8, "kind": "burst"})
 			Sfx.play_at("creature_die", pos, 0.8, 0.15)
@@ -396,6 +486,12 @@ func _update_fx(dt: float) -> void:
 		match e["kind"]:
 			"light":
 				(n as OmniLight3D).light_energy = float(e["e"]) * maxf(0.0, float(e["life"]) / float(e["max"]))
+			"sonar":
+				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
+				var rr: float = maxf(0.2, float(e["r"]) * (1.0 - pow(1.0 - f, 2.0)))
+				e["ring"].scale = Vector3(rr, 1.0, rr)
+				e["mat"].albedo_color.a = 1.0 - f
+				e["mat"].emission_energy_multiplier = 3.0 * (1.0 - f)
 			"ping":
 				var ph: float = fmod(float(e["life"]), 1.0)
 				e["ring"].scale = Vector3.ONE * (0.4 + (1.0 - ph) * 1.6)

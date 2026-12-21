@@ -73,6 +73,11 @@ var settings_panel: PanelContainer
 var ship_bar: ProgressBar
 var ship_label: Label
 var bw_launch: Button
+var bw_sonar: VBoxContainer
+var bw_sonar_lbl: Label
+var bw_sonar_go: Button
+var bw_sonar_add: HBoxContainer
+var bw_sonar_sig := ""
 var research_win
 var res_label: Label
 var res_bar: ProgressBar
@@ -1154,6 +1159,26 @@ func _build_building_window() -> void:
 	bw_launch.custom_minimum_size = Vector2(0, 46)
 	bw_launch.pressed.connect(func(): main.request_launch())
 	v.add_child(bw_launch)
+	# Sonar-Roboter (nur im Fenster der AURORA)
+	bw_sonar = VBoxContainer.new()
+	bw_sonar.add_theme_constant_override("separation", 6)
+	var st := Label.new()
+	st.text = "SONAR-ROBOTER"
+	st.theme_type_variation = "Title"
+	st.add_theme_font_size_override("font_size", 14)
+	bw_sonar.add_child(st)
+	bw_sonar_lbl = Label.new()
+	bw_sonar_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bw_sonar_lbl.add_theme_font_size_override("font_size", 13)
+	bw_sonar.add_child(bw_sonar_lbl)
+	bw_sonar_go = Button.new()
+	bw_sonar_go.focus_mode = Control.FOCUS_NONE
+	bw_sonar_go.custom_minimum_size = Vector2(0, 38)
+	bw_sonar_go.pressed.connect(func(): main.survey_command())
+	bw_sonar.add_child(bw_sonar_go)
+	bw_sonar_add = HBoxContainer.new()
+	bw_sonar.add_child(bw_sonar_add)
+	v.add_child(bw_sonar)
 	bwin.anchor_left = 1.0
 	bwin.anchor_right = 1.0
 	bwin.offset_left = -620
@@ -1477,6 +1502,39 @@ func _update_chat(delta: float) -> void:
 		e[0].modulate.a = clampf(e[1], 0.0, 1.0) if not chat_open() else 1.0
 
 
+func _update_sonar_box() -> void:
+	var sv = main.world.sv
+	var mk1: int = sv.count("mk1")
+	var mk2: int = sv.count("mk2")
+	var out: int = sv.busy()
+	var t := "%d Roboter an Bord" % (mk1 + mk2)
+	if mk2 > 0:
+		t += " (davon %d Mk2)" % mk2
+	t += " · %s" % ("%d unterwegs" % out if out > 0 else "alle bereit")
+	t += "\nSucht im Umkreis von %d Feldern um die AURORA nach Bodenschätzen. Gefundenes bleibt auf der Karte." % int(sv.KINDS["mk2" if mk2 > 0 else "mk1"]["range"])
+	bw_sonar_lbl.text = t
+	var idle: int = sv.bots.size() - out
+	bw_sonar_go.text = ("Umgebung erkunden  [J]" if idle > 0 else "Alle zurückrufen  [J]")
+	# Knöpfe zum Einsetzen gebauter Roboter
+	var sig := "%d,%d" % [main.world.inv_count("survey_bot"), main.world.inv_count("survey_bot_mk2")]
+	if sig == bw_sonar_sig:
+		return
+	bw_sonar_sig = sig
+	for c in bw_sonar_add.get_children():
+		c.queue_free()
+	for it in ["survey_bot", "survey_bot_mk2"]:
+		var n: int = main.world.inv_count(it)
+		if n <= 0:
+			continue
+		var b := Button.new()
+		b.text = "+ %s einsetzen (%d)" % [Data.item_name(it), n]
+		b.icon = Gfx.icon(it)
+		b.expand_icon = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func(): Net.request("bot_add", [it]); Sfx.play("deliver"))
+		bw_sonar_add.add_child(b)
+
+
 func _status(b) -> Array:
 	if b.type == "ship":
 		if b.is_repaired():
@@ -1564,6 +1622,9 @@ func _refresh_building() -> void:
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = not open_b.outputs().is_empty()
 	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired()
+	bw_sonar.visible = open_b.type == "ship"
+	if bw_sonar.visible:
+		_update_sonar_box()
 
 
 # ======================================================================
@@ -1624,7 +1685,7 @@ STEUERUNG
    Leertaste halten  nächstes Erz / nächsten Baum abbauen
    F halten  Gegenstände vom Förderband aufheben
    Q / E  Karte um 90° drehen (N – W – S – O)
-   B  Rover ein-/aussteigen   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
+   B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
    V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
    F5 Speichern   ·   F9 Laden

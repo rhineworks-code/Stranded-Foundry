@@ -625,7 +625,8 @@ func _send_snapshots() -> void:
 	var glob := {"time": world.time, "researched": world.researched.keys(), "units": world.research_units,
 		"current": world.current_research, "goals": world.goals_done, "produced": world.produced,
 		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
-		"pol": world.hz.pollution.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE)}
+		"pol": world.hz.pollution.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE),
+		"bots": world.sv.pack()}
 	if game != null and game.ship != null:
 		glob["ship"] = game.ship.save_state()
 	for id in players:
@@ -679,6 +680,8 @@ func _apply_global(g: Dictionary) -> void:
 	world.produced = g["produced"]
 	if g.has("ship") and game != null and game.ship != null:
 		game.ship.load_state(g["ship"])
+	if g.has("bots"):
+		world.sv.unpack(g["bots"])
 	if g.has("weather"):
 		if world.hz.weather != g["weather"][0]:
 			world.hz.set_weather(g["weather"][0], g["weather"][1])

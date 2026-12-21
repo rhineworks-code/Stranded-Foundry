@@ -31,6 +31,8 @@ const HELP := [
 	["tp <x> <y> | tp ship", "Teleportieren (Kachel-Koordinaten)"],
 	["pos", "Eigene Position anzeigen"],
 	["reveal [radius]", "Karte aufdecken (Radius in Chunks, Standard 12)"],
+	["survey [radius|all]", "Bodenschätze aufdecken (Radius in Feldern, Standard 40; all = ganze bekannte Karte)"],
+	["bots [go|home|add mk1|add mk2]", "Sonar-Roboter anzeigen, losschicken, zurückrufen, hinzufügen"],
 	["music [next|list|stop|play <nr>]", "Musik: aktuellen Titel zeigen, weiter, Liste, stoppen, Titel wählen"],
 	["set <einstellung> <wert>", "Einstellung ändern (siehe „settings“)"],
 	["settings", "Alle Einstellungen mit aktuellem Wert"],
@@ -42,7 +44,7 @@ const HELP := [
 ]
 
 const CHEATS := ["give", "take", "clearinv", "research", "unlock", "aurora", "time", "weather", "evolution",
-	"killall", "god", "heal", "speed", "timescale", "tp", "reveal"]
+	"killall", "god", "heal", "speed", "timescale", "tp", "reveal", "survey"]
 
 
 func _ready() -> void:
@@ -559,6 +561,53 @@ func _cmd_music(args: Array) -> void:
 		_print("Gerade läuft keine Musik.")
 	else:
 		_print("♪ %s – %s  (%d:%02d / %d:%02d)  ·  Lautstärke %d %%" % [c["title"], c["artist"], int(c["pos"]) / 60, int(c["pos"]) % 60, int(c["len"]) / 60, int(c["len"]) % 60, int(Settings.vol_music * 100)])
+
+
+func _cmd_survey(args: Array) -> void:
+	var w = _w()
+	if args.size() > 0 and str(args[0]).to_lower() == "all":
+		var n := 0
+		for i in w.surveyed.size():
+			if w.surveyed[i] == 0:
+				w.surveyed[i] = 1
+				n += 1
+		for ci in w.CW * w.CW:
+			if w.chunk_state[ci] != 0:
+				var c := Vector2i(ci % w.CW, ci / w.CW)
+				w._write_chunk_pixels(c)
+		w.map_dirty = true
+		w.surveyed_area.emit(Rect2i(0, 0, w.W, w.H))
+		_ok("Alle Bodenschätze der bekannten Karte aufgedeckt.")
+		return
+	var r := _num(args[0] if args.size() > 0 else null, 40.0)
+	var found: Dictionary = w.survey_circle(main.player_pos / Data.TILE, r)
+	var tot := 0
+	for k in found:
+		tot += int(found[k])
+	_ok("Umkreis %d Felder erkundet – %d neue Erzfelder." % [int(r), tot])
+
+
+func _cmd_bots(args: Array) -> void:
+	var sv = _w().sv
+	var a: String = str(args[0]).to_lower() if args.size() > 0 else ""
+	match a:
+		"go", "los":
+			main.survey_command()
+		"home", "zurück", "zurueck":
+			Net.request("bots_recall", [])
+		"add":
+			if Net.is_client():
+				_err("Nur der Host kann Roboter hinzufügen.")
+				return
+			var k: String = str(args[1]).to_lower() if args.size() > 1 else "mk1"
+			if not sv.KINDS.has(k):
+				_err("Benutzung: bots add mk1|mk2")
+				return
+			sv.add_bot(k)
+			_ok(sv.KINDS[k]["name"] + " hinzugefügt.")
+	for b in sv.bots:
+		var st := {"idle": "bereit an der AURORA", "travel": "fliegt", "scan": "scannt", "home": "kehrt zurück"}
+		_print("#%d %s – %s (%d, %d)" % [b["id"], sv.KINDS[b["kind"]]["name"], st.get(b["state"], b["state"]), int(b["pos"].x / Data.TILE), int(b["pos"].y / Data.TILE)])
 
 
 func _cmd_seed(_args: Array) -> void:

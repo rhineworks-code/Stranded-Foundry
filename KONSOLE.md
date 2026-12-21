@@ -53,6 +53,11 @@ items kabel
 | `weather <clear\|sandstorm\|storm\|meteors> [sek]` | Wetter für die angegebene Zeit setzen (Standard 120 s) |
 | `evolution [0–1]` | Stärke der Kreaturen anzeigen oder setzen |
 | `killall` | Alle Kreaturen entfernen |
+| `survey [radius]` | Bodenschätze rund um dich aufdecken (Radius in Feldern, Standard 40) |
+| `survey all` | Alle Bodenschätze der bereits erzeugten Karte aufdecken |
+| `bots` | Sonar-Roboter mit Status anzeigen |
+| `bots go` / `bots home` | Roboter losschicken / zurückrufen (wie Taste J) |
+| `bots add mk1` / `bots add mk2` | Roboter hinzufügen |
 | `reveal [radius]` | Karte rund um dich aufdecken (Radius in Chunks, Standard 12) |
 | `timescale [faktor]` | Spielgeschwindigkeit, 0.1 bis 10 (1 = normal). Wird beim Verlassen des Spiels zurückgesetzt. |
 | `seed` | Welt-Seed anzeigen |

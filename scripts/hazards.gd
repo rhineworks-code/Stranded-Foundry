@@ -132,7 +132,7 @@ func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> v
 	for y in range(p.y - 1, p.y + s.y + 1):
 		for x in range(p.x - 1, p.x + s.x + 1):
 			var t := Vector2i(x, y)
-			if world.is_water(t) or world.resource_type(t) != 0 or tile_owner.has(t):
+			if world.is_water(t) or world.raw_resource_type(t) != 0 or tile_owner.has(t):
 				return
 	for y in range(p.y, p.y + s.y):
 		for x in range(p.x, p.x + s.x):
@@ -562,6 +562,7 @@ func meteor(t: Vector2i, kind: int) -> void:
 			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
 				var i: int = y * world.W + x
 				world.res_type[i] = kind
+				world.surveyed[i] = 1      # Einschlag gesehen – Erz liegt offen
 				world.res_amount[i] = maxi(world.res_amount[i], 260 if kind == Data.RES_CRYSTAL else 400)
 				meteor_ore.append([x, y, kind])
 				world.remove_deco(q)
@@ -606,6 +607,7 @@ func from_dict_post(d: Dictionary) -> void:
 		var t := Vector2i(int(e[0]), int(e[1]))
 		if world.in_bounds(t):
 			world.res_type[t.y * world.W + t.x] = int(e[2])
+			world.surveyed[t.y * world.W + t.x] = 1
 			world._update_map_pixel(t.x, t.y)
 			meteor_ore.append([t.x, t.y, int(e[2])])
 	var pb := Marshalls.base64_to_raw(str(d.get("pol", "")))

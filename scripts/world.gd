@@ -61,6 +61,7 @@ signal chunk_generated(c: Vector2i)
 signal chunk_revealed(c: Vector2i)
 signal tiles_changed(r: Rect2i)
 signal ore_changed(t: Vector2i)
+signal surveyed_area(r: Rect2i)       # Sonar hat Bodenschätze in diesem Bereich aufgedeckt
 
 var belt_version := 0
 
@@ -119,6 +120,9 @@ var fog_img: Image
 var fog_tex: ImageTexture
 var tex_dirty := false
 var gmask := PackedByteArray()          # je Kachel 4 Byte Bodenanteile
+var surveyed := PackedByteArray()       # je Kachel 1 = per Sonar erkundet (Bodenschätze sichtbar)
+const START_SURVEY_R := 26.0            # Bordscanner der AURORA: Umkreis der Absturzstelle
+var sv = null                           # Sonar-Roboter (survey.gd)
 var chunk_state := PackedByteArray()    # 0 = nicht erzeugt, 1 = erzeugt (verdeckt), 2 = aufgedeckt
 var fog := PackedFloat32Array()
 var _fading := []
@@ -151,6 +155,8 @@ func _ready() -> void:
 	hz = HazardScript.new()
 	hz.world = self
 	hz.setup()
+	sv = preload("res://scripts/survey.gd").new()
+	sv.world = self
 
 
 # ================= Kartengenerierung (chunkweise, unendlich wachsend bis W x H) =================
@@ -167,6 +173,8 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	deco.fill(NO_DECO)
 	gmask.resize(n * 4)
 	gmask.fill(0)
+	surveyed.resize(n)
+	surveyed.fill(0)
 	deco_chunks = {}
 	default_hotbar()
 	chunk_state.resize(CW * CW)
@@ -204,6 +212,10 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	water_tex = ImageTexture.create_from_image(water_img)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	fog_tex = ImageTexture.create_from_image(fog_img)
+	survey_circle(center, START_SURVEY_R, false)
+	map_tex.update(map_img)
+	if sv != null:
+		sv.reset(center * float(T))
 
 
 var _keep_hz := false
@@ -437,7 +449,7 @@ func _rebuild_deco_chunks() -> void:
 
 func _update_map_pixel(x: int, y: int) -> void:
 	var i := y * W + x
-	var t := res_type[i] if res_amount[i] > 0 else 0
+	var t := res_type[i] if res_amount[i] > 0 and surveyed[i] == 1 else 0
 	var lvl := clampf(float(res_amount[i]) / 1600.0, 0.0, 1.0)
 	map_img.set_pixel(x, y, Color(t / 255.0, lvl, 0, 1))
 
@@ -560,11 +572,55 @@ func is_water(t: Vector2i) -> bool:
 	return not in_bounds(t) or water[t.y * W + t.x] == 1
 
 
+## Sichtbarer (per Sonar entdeckter) Rohstoff – alles, was Spieler und Maschinen nutzen
 func resource_type(t: Vector2i) -> int:
 	if not in_bounds(t):
 		return 0
 	var i := t.y * W + t.x
+	return res_type[i] if res_amount[i] > 0 and surveyed[i] == 1 else 0
+
+
+## Rohstoff unabhängig davon, ob er schon entdeckt wurde
+func raw_resource_type(t: Vector2i) -> int:
+	if not in_bounds(t):
+		return 0
+	var i := t.y * W + t.x
 	return res_type[i] if res_amount[i] > 0 else 0
+
+
+func is_surveyed(t: Vector2i) -> bool:
+	return in_bounds(t) and surveyed[t.y * W + t.x] == 1
+
+
+## Bodenschätze im Kreis aufdecken (Sonar). Gibt neu entdeckte Felder je Rohstoff zurück.
+func survey_circle(c_tiles: Vector2, r: float, notify := true) -> Dictionary:
+	var found := {}
+	var x0 := maxi(0, int(floor(c_tiles.x - r)))
+	var x1 := mini(W - 1, int(ceil(c_tiles.x + r)))
+	var y0 := maxi(0, int(floor(c_tiles.y - r)))
+	var y1 := mini(H - 1, int(ceil(c_tiles.y + r)))
+	var r2 := r * r
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var dx := x + 0.5 - c_tiles.x
+			var dy := y + 0.5 - c_tiles.y
+			if dx * dx + dy * dy > r2:
+				continue
+			var i := y * W + x
+			if surveyed[i] == 1:
+				continue
+			# nur erzeugte Chunks (sonst sind die Bodenschätze noch nicht bekannt)
+			if chunk_state[(y / CHUNK) * CW + (x / CHUNK)] == 0:
+				continue
+			surveyed[i] = 1
+			if res_type[i] != 0 and res_amount[i] > 0:
+				found[res_type[i]] = found.get(res_type[i], 0) + 1
+				_update_map_pixel(x, y)
+	if not found.is_empty():
+		map_dirty = true
+		if notify:
+			surveyed_area.emit(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+	return found
 
 
 func resource_amount(t: Vector2i) -> int:
@@ -956,6 +1012,8 @@ func simulate(dt: float) -> void:
 func _process(delta: float) -> void:
 	if fog_img != null:
 		_update_fog(delta)
+	if sv != null and map_img != null:
+		sv.tick(delta)
 	if map_dirty or tex_dirty:
 		map_dirty = false
 		map_tex.update(map_img)
@@ -1110,6 +1168,8 @@ func to_dict() -> Dictionary:
 		"suit": suit,
 		"markers": markers,
 		"tasks": tasks,
+		"surveyed": Marshalls.raw_to_base64(surveyed.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"bots": sv.to_array(),
 	}
 
 
@@ -1152,6 +1212,13 @@ func from_dict(d: Dictionary) -> bool:
 	_keep_hz = true
 	generate(int(d["seed"]), false)
 	time = float(d.get("time", 0.0))
+	if d.has("surveyed"):
+		var sb := Marshalls.base64_to_raw(str(d["surveyed"])).decompress(W * H, FileAccess.COMPRESSION_DEFLATE)
+		if sb.size() == W * H:
+			surveyed = sb
+	else:
+		surveyed.fill(1)     # Spielstand von vor dem Sonar: alles bleibt sichtbar
+	sv.from_array(d.get("bots", []))
 	var cs := Marshalls.base64_to_raw(str(d["chunks"]))
 	var amts := Marshalls.base64_to_raw(str(d["amounts"])).to_int32_array()
 	var dd := Marshalls.base64_to_raw(str(d["deco"]))

@@ -132,6 +132,27 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 		"nest_dead":
 			world.hz.kill_nest(Vector2i(p[0], p[1]))
 			return {}
+		"survey":
+			world.sv.ping(Vector2(float(p[0]), float(p[1])), float(p[2]), int(p[3]))
+			return {}
+		"bots_go":
+			var n: int = world.sv.send_all()
+			if n > 0:
+				world.message.emit("%d Sonar-Roboter %s los" % [n, "fliegt" if n == 1 else "fliegen"])
+				world.on_produced("survey_start", 1)
+			return {}
+		"bots_recall":
+			world.sv.recall_all()
+			world.message.emit("Sonar-Roboter kehren zur AURORA zurück")
+			return {}
+		"bot_add":
+			var it := str(p[0])
+			for k in world.sv.KINDS:
+				if world.sv.KINDS[k]["item"] == it:
+					world.sv.add_bot(k)
+					world.message.emit(world.sv.KINDS[k]["name"] + " an Bord der AURORA")
+					return {}
+			return {"inv": {it: 1}}
 		"weather":
 			world.hz.set_weather(str(p[0]), float(p[1]))
 			world.message.emit("Wetter: " + world.hz.WEATHER_NAMES.get(str(p[0]), "") + ("" if p[0] != "clear" else " – es klart auf"))
@@ -160,4 +181,6 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return {p[2]: -int(p[3])}
 		"shoot":
 			return {"ammo": -1}
+		"bot_add":
+			return {str(p[0]): -1}
 	return {}
