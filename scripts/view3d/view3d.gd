@@ -531,7 +531,7 @@ func _on_ore_depleted(t: Vector2i) -> void:
 # ======================================================================
 # Förderbänder & Gegenstände
 # ======================================================================
-func _belt_mesh(sheet: Texture2D, speed: float) -> ArrayMesh:
+func _belt_mesh(sheet: Texture2D, speed: float, curve := false, rail_tint := Color(1, 1, 1)) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bx := BoxMesh.new()
@@ -550,6 +550,26 @@ func _belt_mesh(sheet: Texture2D, speed: float) -> ArrayMesh:
 	sm.set_shader_parameter("sheet", sheet)
 	sm.set_shader_parameter("speed", speed)
 	mesh.surface_set_material(1, sm)
+	# erhöhte Seitenschienen (Stil 2100)
+	var st3 := SurfaceTool.new()
+	st3.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rb := BoxMesh.new()
+	if not curve:
+		rb.size = Vector3(1.0, 0.07, 0.15)
+		for z in [-0.42, 0.42]:
+			st3.append_from(rb, 0, Transform3D(Basis(), Vector3(0, 0.118, z * 0.966)))
+	else:
+		# Viertelkreise um die Ecke (+0.5, +0.5) – passend zum Kurven-Sprite
+		var n := 8
+		for rr in [0.11, 0.89]:
+			for i in n:
+				var a0 := PI + (i + 0.5) * (PI * 0.5) / n
+				var seg: float = rr * (PI * 0.5) / n * 1.08
+				rb.size = Vector3(seg, 0.07, 0.15)
+				var pos: Vector3 = Vector3(0.5 + cos(a0) * rr, 0.118, 0.5 + sin(a0) * rr)
+				st3.append_from(rb, 0, Transform3D(Basis(Vector3.UP, -a0 - PI * 0.5), pos))
+	st3.commit(mesh)
+	mesh.surface_set_material(2, M.hazard_tint(rail_tint))
 	return mesh
 
 
@@ -560,7 +580,7 @@ func _setup_belts() -> void:
 			var key: String = bt + "_" + kind
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _belt_mesh(Gfx.b[key], spd)
+			mm.mesh = _belt_mesh(Gfx.b[key], spd, kind == "curve", Color(1, 1, 1) if bt == "belt" else Color(1.0, 0.3, 0.25))
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1232,7 +1252,7 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 		if type.begins_with("_belt_"):
 			var root := Node3D.new()
 			var mi := MeshInstance3D.new()
-			mi.mesh = _belt_mesh(Gfx.b[type.substr(6) + "_straight"], 0.0)
+			mi.mesh = _belt_mesh(Gfx.b[type.substr(6) + "_straight"], 0.0, false, Color(1, 1, 1) if type.substr(6) == "belt" else Color(1.0, 0.3, 0.25))
 			root.add_child(mi)
 			p = {"root": root}
 		else:

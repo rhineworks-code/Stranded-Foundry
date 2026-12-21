@@ -12,12 +12,12 @@ void fragment() {
 	if (c.a < 0.4) {
 		discard;
 	}
-	// Stil 2100: dunkles Magnetschwebeband, Markierungen leuchten cyan
-	float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-	float marker = clamp((c.r + c.g - 2.0 * c.b) * 2.0 - 0.6, 0.0, 1.0);
-	vec3 base = vec3(lum) * vec3(0.55, 0.6, 0.68) * 0.85;
-	ALBEDO = mix(base, vec3(0.05, 0.25, 0.35), marker);
-	EMISSION = vec3(0.3, 0.88, 1.0) * marker * 1.6;
-	ROUGHNESS = 0.4;
-	METALLIC = 0.5;
+	// Stil 2100: Chevrons leuchten leicht (helle, gesättigte Pixel)
+	float mx = max(c.r, max(c.g, c.b));
+	float mn = min(c.r, min(c.g, c.b));
+	float marker = smoothstep(0.82, 0.92, mx) * smoothstep(0.35, 0.55, mx - mn);
+	ALBEDO = c.rgb;
+	EMISSION = c.rgb * marker * 1.4;
+	ROUGHNESS = 0.5;
+	METALLIC = 0.3;
 }

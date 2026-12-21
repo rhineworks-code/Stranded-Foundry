@@ -48,6 +48,22 @@ static func realistic(col: Color) -> Color:
 	return Color(c.r * 0.92, c.g * 0.92, c.b * 0.92, col.a)
 
 
+## Warnstreifen, eingefärbt (Gelb bzw. Rot für schnelle Bänder)
+static func hazard_tint(t: Color) -> StandardMaterial3D:
+	var key := "hz_" + t.to_html()
+	if not _cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex("res://assets/tex3d/hazard.png")
+		m.albedo_color = Color(0.8 * t.r, 0.75 * t.g, 0.7 * t.b)
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(1.8, 1.8, 1.8)
+		m.roughness = 0.55
+		m.metallic = 0.25
+		_cache[key] = m
+	return _cache[key]
+
+
 static func concrete() -> StandardMaterial3D:
 	if not _cache.has("concrete"):
 		var m := StandardMaterial3D.new()
@@ -64,8 +80,20 @@ static func concrete() -> StandardMaterial3D:
 	return _cache["concrete"]
 
 
+## Lackierte Fläche in genau dieser Farbe (keine Gussmetall-Umfärbung)
 static func paint(col: Color, rough := 0.6) -> StandardMaterial3D:
-	return metal(col, 0.15, rough)
+	var key := "paint_%s_%.2f" % [col.to_html(), rough]
+	if not _cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.albedo_texture = tex("res://assets/tex3d/scifi_panel.png")
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(0.9, 0.9, 0.9)
+		m.metallic = 0.15
+		m.roughness = rough
+		_cache[key] = m
+	return _cache[key]
 
 
 static func textured(path: String, col := Color.WHITE, scale := 1.0, rough := 0.9) -> StandardMaterial3D:

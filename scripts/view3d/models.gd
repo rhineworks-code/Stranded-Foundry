@@ -4,6 +4,7 @@ extends RefCounted
 
 const M := preload("res://scripts/view3d/mat.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
+const PK := preload("res://scripts/view3d/pack3.gd")
 ## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
 const SCIFI := ["chest", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "generator", "solar_panel"]
 
@@ -19,20 +20,11 @@ const WHITE := Color(0.88, 0.89, 0.9)
 static func build(type: String, b = null) -> Dictionary:
 	var root := Node3D.new()
 	var p := {"root": root}
-	if type in SCIFI:
-		match type:
-			"chest": SF.chest(root, p)
-			"burner_drill": SF.burner_drill(root, p)
-			"electric_drill": SF.electric_drill(root, p)
-			"furnace": SF.furnace(root, p)
-			"assembler": SF.assembler(root, p)
-			"lab": SF.lab(root, p)
-			"generator": SF.generator(root, p)
-			"solar_panel": SF.solar(root, p)
-		if type != "chest":
-			p["status"] = M.status_sprite(root, 2.7)
-		else:
-			p["status"] = M.status_sprite(root, 1.2)
+	if PK.TYPES.has(type):
+		PK.build(type, root, p)
+		if not type in ["pole", "wall", "lightning_rod"]:
+			var hs := {"chest": 1.1, "offshore_pump": 1.3, "oil_refinery": 4.2, "radar": 2.4}
+			p["status"] = M.status_sprite(root, hs.get(type, 2.7))
 		return p
 	match type:
 		"chest": _chest(root, p)
@@ -494,16 +486,16 @@ static func _pole(r: Node3D, p: Dictionary) -> void:
 
 
 static func _inserter(r: Node3D, p: Dictionary, burner := false) -> void:
-	var body_col := Color(0.42, 0.36, 0.3) if burner else YELLOW
-	var paint := M.metal(body_col, 0.35, 0.5) if burner else M.paint(YELLOW)
+	var body_col := Color(0.78, 0.2, 0.16) if burner else Color(0.9, 0.66, 0.16)
+	var paint := M.paint(body_col, 0.45)
 	var dark := M.metal(DARK)
 	var steel := M.metal(STEEL)
-	# Sockelplatte mit Schrauben
-	M.box(r, Vector3(0.78, 0.06, 0.78), M.metal(Color(0.26, 0.26, 0.28)), Vector3(0, 0.03, 0))
-	for x in [-0.32, 0.32]:
-		for z in [-0.32, 0.32]:
-			M.cyl(r, 0.035, 0.035, 0.03, steel, Vector3(x, 0.075, z), Vector3.ZERO, 8)
-	M.cyl(r, 0.28, 0.32, 0.12, dark, Vector3(0, 0.12, 0))
+	# Zahnrad-Sockel im Stil des 2100-Packs
+	M.cyl(r, 0.3, 0.34, 0.08, paint, Vector3(0, 0.04, 0), Vector3.ZERO, 20)
+	for k in 8:
+		var a := k * TAU / 8
+		M.box(r, Vector3(0.12, 0.07, 0.1), dark, Vector3(cos(a) * 0.36, 0.035, sin(a) * 0.36), Vector3(0, -a, 0))
+	M.cyl(r, 0.25, 0.29, 0.1, dark, Vector3(0, 0.12, 0))
 	if burner:
 		# kleine Brennkammer mit Glut und Schornstein
 		M.box(r, Vector3(0.22, 0.2, 0.3), M.metal(Color(0.2, 0.19, 0.18)), Vector3(0, 0.16, 0.3))
