@@ -1,7 +1,7 @@
 extends "res://scripts/buildings/building.gd"
 ## Labor: verbraucht Forschungspakete und erforscht die gewählte Technologie.
 
-const PACK_MAX := 10
+const PACK_MAX := 200
 const MODULE_SLOTS := 2
 const MODULE_BONUS := 0.3
 

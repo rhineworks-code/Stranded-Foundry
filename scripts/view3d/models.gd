@@ -878,6 +878,18 @@ const SH_BLACK := Color(0.07, 0.07, 0.08)
 const SH_GREY := Color(0.55, 0.55, 0.56)
 
 
+static func _gold() -> StandardMaterial3D:
+	if not _gold_mat:
+		_gold_mat = StandardMaterial3D.new()
+		_gold_mat.albedo_color = Color(0.8, 0.6, 0.32)
+		_gold_mat.metallic = 0.9
+		_gold_mat.roughness = 0.28
+	return _gold_mat
+
+
+static var _gold_mat: StandardMaterial3D = null
+
+
 static func _sh_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = M.tex("res://assets/tex3d/shuttle_tiles.png")
@@ -994,7 +1006,11 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	var win := M.glass(Color(0.04, 0.05, 0.07), 0.95)
 	win.roughness = 0.05
 	win.metallic = 0.6
+	win.emission_enabled = true
+	win.emission = Color(0.9, 0.6, 0.3)
+	win.emission_energy_multiplier = 0.12
 	for z in [-0.24, -0.08, 0.08, 0.24]:
+		M.box(body, Vector3(0.23, 0.02, 0.155), _gold(), Vector3(1.82, 0.465 - absf(z) * 0.12, z), Vector3(absf(z) * 0.4 * signf(z), 0, -0.42))
 		M.box(body, Vector3(0.2, 0.025, 0.13), win, Vector3(1.82, 0.47 - absf(z) * 0.12, z), Vector3(absf(z) * 0.4 * signf(z), 0, -0.42))
 	for z in [-1, 1]:
 		M.box(body, Vector3(0.18, 0.1, 0.02), win, Vector3(1.6, 0.36, z * 0.41), Vector3(0, z * 0.12, 0))
@@ -1027,6 +1043,7 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 			var ln := a.distance_to(b)
 			var ang := atan2((b.y - a.y) * side, b.x - a.x)
 			M.box(wing, Vector3(ln, 0.075, 0.09), dark, Vector3(mid.x, 0.0, mid.y * side - side * 0.03), Vector3(0, -ang, 0))
+			M.box(wing, Vector3(ln, 0.078, 0.018), _gold(), Vector3(mid.x, 0.0, mid.y * side - side * 0.085), Vector3(0, -ang, 0))
 		# Höhenruder
 		M.box(wing, Vector3(0.22, 0.072, 1.2), grey, Vector3(-1.84, 0.0, side * 0.72))
 		M.box(wing, Vector3(0.012, 0.075, 1.2), dark, Vector3(-1.72, 0.0, side * 0.72))
@@ -1056,24 +1073,29 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 			lb.position = Vector3(-0.95, 0.037, 0.62)
 			lb.rotation = Vector3(-PI * 0.5, PI * 0.5, 0)
 			wing.add_child(lb)
-	# Schriftzug an den Rumpfseiten
+	# Schriftzug an den Rumpfseiten: goldener Schwung + AURORA (neues Design)
+	var dm := StandardMaterial3D.new()
+	dm.albedo_texture = M.tex("res://assets/tex3d/aurora_side.png")
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.metallic = 0.8
+	dm.roughness = 0.3
 	for side in [-1, 1]:
-		var lb := Label3D.new()
-		lb.text = "AURORA"
-		lb.font_size = 64
-		lb.outline_size = 0
-		lb.pixel_size = 0.0026
-		lb.modulate = Color(0.06, 0.06, 0.08)
-		lb.shaded = true
-		lb.double_sided = false
-		lb.position = Vector3(1.0, 0.16, side * 0.458)
-		lb.rotation = Vector3(0, 0.0 if side > 0 else PI, 0)
-		body.add_child(lb)
-		var nr := lb.duplicate()
-		nr.text = "AX-07"
-		nr.pixel_size = 0.0016
-		nr.position = Vector3(-2.0, 0.1, side * 0.445)
-		body.add_child(nr)
+		var q := QuadMesh.new()
+		q.size = Vector2(1.5, 0.375)
+		var dq := M.add(body, q, dm, Vector3(0.45, 0.1, side * 0.462), Vector3(0, 0.0 if side > 0 else PI, 0), false)
+		dq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var gold := _gold()
+	# goldene Scharnierplättchen entlang der Ladebucht
+	for side in [-1, 1]:
+		for k in 11:
+			M.box(body, Vector3(0.05, 0.025, 0.012), gold, Vector3(-1.75 + k * 0.27, 0.33 - k * 0.006, side * 0.452))
+	# goldener Ring hinter dem Cockpit
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.96
+	ring.outer_radius = 1.0
+	ring.rings = 40
+	var rg := M.add(body, ring, gold, Vector3(1.32, 0.04, 0), Vector3(0, 0, PI * 0.5), false)
+	rg.scale = Vector3(0.46, 1.0, 0.535)
 	# --- Seitenleitwerk ---
 	var fin := PackedVector2Array([Vector2(-1.45, 0.38), Vector2(-2.3, 1.52), Vector2(-2.62, 1.52), Vector2(-2.52, 0.38)])
 	var fm := M.add(body, _plate(fin, 0.07, SH_WHITE, SH_WHITE, true), hull)
@@ -1083,18 +1105,25 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	M.box(body, Vector3(fa.distance_to(fb), 0.035, 0.072), dark, Vector3((fa.x + fb.x) * 0.5, (fa.y + fb.y) * 0.5, 0),
 		Vector3(0, 0, atan2(fb.y - fa.y, fb.x - fa.x)))
 	M.box(body, Vector3(0.012, 1.0, 0.075), dark, Vector3(-2.4, 0.95, 0), Vector3(0, 0, -0.12))
+	M.box(body, Vector3(0.34, 0.03, 0.076), _gold(), Vector3(-2.46, 1.52, 0))
 	# --- OMS-Triebwerksgondeln ---
 	for side in [-1, 1]:
 		var pod := [[-2.58, 0.13, 0.14, 0.05, 0.0], [-2.4, 0.15, 0.17, 0.06, 0.0], [-1.7, 0.15, 0.16, 0.06, 0.0], [-1.3, 0.08, 0.06, 0.04, -0.02], [-1.15, 0.02, 0.01, 0.01, -0.03]]
 		var pm := M.add(body, _loft(pod, 99.0, 20, false), hull, Vector3(0, 0.32, side * 0.26))
 		pm.material_override = hull
 		M.cyl(body, 0.07, 0.04, 0.16, dark, Vector3(-2.66, 0.36, side * 0.26), Vector3(0, 0, PI * 0.5), 14)
+		M.box(body, Vector3(0.03, 0.012, 0.3), _gold(), Vector3(-1.8, 0.47, side * 0.26))
 	# --- Haupttriebwerke ---
 	var bell := M.metal(Color(0.32, 0.31, 0.3), 0.75, 0.35)
 	var exh := []
 	for e in [Vector3(-2.74, 0.16, 0), Vector3(-2.74, -0.1, -0.19), Vector3(-2.74, -0.1, 0.19)]:
 		M.cyl(body, 0.15, 0.07, 0.38, bell, e, Vector3(0, 0, PI * 0.5), 20)
-		M.cyl(body, 0.12, 0.12, 0.02, M.metal(Color(0.05, 0.05, 0.05), 0.2, 0.8), e + Vector3(-0.18, 0, 0), Vector3(0, 0, PI * 0.5), 16)
+		M.cyl(body, 0.12, 0.12, 0.02, M.emissive(Color(0.5, 0.35, 1.0), 0.7), e + Vector3(-0.18, 0, 0), Vector3(0, 0, PI * 0.5), 16)
+		var er := TorusMesh.new()
+		er.inner_radius = 0.12
+		er.outer_radius = 0.15
+		M.add(body, er, M.emissive(Color(0.55, 0.4, 1.0), 1.2), e + Vector3(-0.19, 0, 0), Vector3(0, 0, PI * 0.5), false)
+		M.add(body, er, _gold(), e + Vector3(0.17, 0, 0), Vector3(0, 0, PI * 0.5), false).scale = Vector3(0.6, 0.7, 0.6)
 		exh.append(M.particles(body, e + Vector3(-0.3, 0, 0), "exhaust"))
 	# Rumpfklappe
 	M.box(body, Vector3(0.34, 0.06, 0.68), dark, Vector3(-2.68, -0.3, 0))
