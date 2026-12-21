@@ -934,10 +934,11 @@ func set_fp(on: bool) -> void:
 		fp_pitch = -0.12
 	else:
 		yaw_target = roundf(yaw / (PI * 0.5)) * PI * 0.5
-		_shadow_only_state.clear()
 		_set_shadow_only(player_p["root"], false)
 		if player_p.has("rover"):
 			_set_shadow_only(player_p["rover"]["root"], false)
+		if vm != null:
+			vm.visible = false
 
 
 func fp_look(rel: Vector2) -> void:
@@ -945,6 +946,55 @@ func fp_look(rel: Vector2) -> void:
 	yaw = wrapf(yaw - rel.x * sens, 0.0, TAU)
 	yaw_target = yaw
 	fp_pitch = clampf(fp_pitch - rel.y * sens * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.3)
+
+
+# ---------------------------------------------------------------- Hand mit Spitzhacke (Ego-Ansicht)
+var vm: Node3D = null
+var vm_pivot: Node3D
+var vm_show := 0.0
+
+
+func _build_viewmodel() -> void:
+	vm = Node3D.new()
+	cam.add_child(vm)
+	vm_pivot = Node3D.new()
+	vm_pivot.position = Vector3(0.2, -0.19, -0.36)
+	vm.scale = Vector3.ONE * 0.72
+	vm.add_child(vm_pivot)
+	var suit := Models._suit_mat()
+	var glove := Models._hard_mat(Color(0.22, 0.22, 0.23), 0.6)
+	var wood := M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.85, 0.7), 4.0)
+	var steel := M.metal(Color(0.55, 0.57, 0.6), 0.8, 0.3)
+	# Ärmel und Handschuh
+	var sl := M.cyl(vm_pivot, 0.05, 0.065, 0.42, suit, Vector3(0.05, -0.05, 0.2), Vector3(-1.25, 0, 0.15), 12)
+	sl.rotation = Vector3(PI * 0.5 - 0.25, 0.0, 0.12)
+	M.cyl(vm_pivot, 0.068, 0.068, 0.06, Models._hard_mat(Color(0.95, 0.45, 0.08), 0.5), Vector3(0.03, -0.03, 0.02), Vector3(PI * 0.5 - 0.25, 0, 0.12), 12)
+	M.sphere(vm_pivot, 0.045, glove, Vector3(0, 0, -0.02), Vector3(0.9, 0.8, 1.3))
+	M.box(vm_pivot, Vector3(0.05, 0.035, 0.07), glove, Vector3(-0.025, 0.01, -0.02))
+	# Spitzhacke: Stiel nach vorn, Kopf senkrecht
+	M.cyl(vm_pivot, 0.016, 0.019, 0.62, wood, Vector3(0, 0, -0.27), Vector3(PI * 0.5, 0, 0), 8)
+	M.box(vm_pivot, Vector3(0.035, 0.32, 0.045), steel, Vector3(0, 0.0, -0.56))
+	M.cyl(vm_pivot, 0.0, 0.022, 0.1, steel, Vector3(0, -0.2, -0.56), Vector3(PI, 0, 0), 6)
+	M.cyl(vm_pivot, 0.0, 0.022, 0.08, steel, Vector3(0, 0.19, -0.56), Vector3.ZERO, 6)
+	for c in vm.find_children("*", "GeometryInstance3D", true, false):
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vm.visible = false
+
+
+func _update_viewmodel(dt: float) -> void:
+	if vm == null:
+		_build_viewmodel()
+	var mining: bool = main.is_mining and not main.riding
+	vm_show = move_toward(vm_show, 1.0 if mining else 0.0, dt * 5.0)
+	vm.visible = vm_show > 0.01
+	if not vm.visible:
+		return
+	var lift := (sin(main.mining_anim * 1.6) + 1.0) * 0.5
+	# ausholen (hoch) und zuschlagen (runter); beim Ein-/Ausblenden von unten herein
+	vm_pivot.rotation = Vector3(-0.55 + lift * 1.3, 0.32 - lift * 0.12, -0.15 + lift * 0.2)
+	vm.position = Vector3(0, -0.35 * (1.0 - vm_show), 0)
+	# kleiner Ruck beim Aufschlag
+	cam.position.y += -0.012 * pow(1.0 - lift, 6.0)
 
 
 func _update_fp_camera(_dt: float) -> void:
@@ -957,6 +1007,7 @@ func _update_fp_camera(_dt: float) -> void:
 		bob = abs(sin(fp_bob * 0.75)) * 0.025
 	cam.position = Vector3(pv.x, eye + bob, pv.y)
 	cam.rotation = Vector3(fp_pitch, yaw, 0.0)
+	_update_viewmodel(_dt)
 	world.view_rect = Rect2((pv - Vector2(48, 48)) * T, Vector2(96, 96) * T)
 
 
