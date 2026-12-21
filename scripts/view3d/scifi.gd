@@ -48,6 +48,7 @@ static func hazard() -> StandardMaterial3D:
 	if not _c.has("hz"):
 		var m := StandardMaterial3D.new()
 		m.albedo_texture = M.tex("res://assets/tex3d/hazard.png")
+		m.albedo_color = Color(0.75, 0.72, 0.68)
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_scale = Vector3(1.6, 1.6, 1.6)
@@ -85,7 +86,7 @@ static func screen() -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission_texture = M.tex("res://assets/tex3d/holo_screen.png")
 		m.emission = Color(1, 1, 1)
-		m.emission_energy_multiplier = 1.6
+		m.emission_energy_multiplier = 0.8
 		m.roughness = 0.15
 		_c["scr"] = m
 	return _c["scr"]
@@ -170,11 +171,11 @@ static func display(p: Node3D, pos: Vector3, rot_y: float, w := 0.4, h := 0.26, 
 
 
 static func led(p: Node3D, pos: Vector3, col := ORANGE, s := 0.035) -> void:
-	M.box(p, Vector3(s, s, s), glow(col, 4.0), pos)
+	M.box(p, Vector3(s, s, s), glow(col, 2.0), pos)
 
 
 static func led_strip(p: Node3D, a: Vector3, b: Vector3, col := CYAN, th := 0.025) -> void:
-	var mi := pipe(p, a, b, th, glow(col, 3.0), false)
+	var mi := pipe(p, a, b, th, glow(col, 1.4), false)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
