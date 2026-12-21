@@ -200,6 +200,51 @@ func blocks_input() -> bool:
 	return story_panel.visible or victory_panel.visible or settings_panel.visible or chat_open() or task_input_active()
 
 
+var crosshair: Control = null
+
+
+func set_crosshair(on: bool) -> void:
+	if crosshair == null:
+		if not on:
+			return
+		crosshair = Control.new()
+		crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crosshair.set_anchors_preset(Control.PRESET_FULL_RECT)
+		crosshair.draw.connect(func():
+			var c: Vector2 = crosshair.size * 0.5
+			var col := Color(1, 1, 1, 0.85)
+			var sh := Color(0, 0, 0, 0.5)
+			for o in [Vector2(1, 1)]:
+				crosshair.draw_line(c + o + Vector2(-9, 0), c + o + Vector2(-3, 0), sh, 2.0)
+				crosshair.draw_line(c + o + Vector2(3, 0), c + o + Vector2(9, 0), sh, 2.0)
+				crosshair.draw_line(c + o + Vector2(0, -9), c + o + Vector2(0, -3), sh, 2.0)
+				crosshair.draw_line(c + o + Vector2(0, 3), c + o + Vector2(0, 9), sh, 2.0)
+			crosshair.draw_line(c + Vector2(-9, 0), c + Vector2(-3, 0), col, 2.0)
+			crosshair.draw_line(c + Vector2(3, 0), c + Vector2(9, 0), col, 2.0)
+			crosshair.draw_line(c + Vector2(0, -9), c + Vector2(0, -3), col, 2.0)
+			crosshair.draw_line(c + Vector2(0, 3), c + Vector2(0, 9), col, 2.0)
+			crosshair.draw_circle(c, 1.5, col))
+		root.add_child(crosshair)
+		root.move_child(crosshair, 0)
+	crosshair.visible = on
+	crosshair.queue_redraw()
+
+
+## Braucht der Spieler gerade den Mauszeiger (Fenster, Menü, Eingabe)?
+func pointer_needed() -> bool:
+	if blocks_input():
+		return true
+	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible:
+		return true
+	if menu_panel.visible or victory_panel.visible:
+		return true
+	if task_win != null and task_win.visible:
+		return true
+	if wreck_panel != null and wreck_panel.visible:
+		return true
+	return false
+
+
 func reach_hint() -> void:
 	if reach_cool <= 0.0:
 		reach_cool = 1.5
@@ -1687,7 +1732,8 @@ STEUERUNG
    Q / E  Karte um 90° drehen (N – W – S – O)
    B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
-   V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
+   V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
+   Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
    F5 Speichern   ·   F9 Laden
 
 ERSTE SCHRITTE
@@ -2015,4 +2061,7 @@ func _update_tip() -> void:
 	tip_panel.visible = txt != ""
 	tip_label.text = txt
 	tip_panel.size = Vector2.ZERO
-	tip_panel.position = root.get_viewport().get_mouse_position() / Settings.ui_factor() + Vector2(20, 18)
+	var mpos: Vector2 = root.get_viewport().get_mouse_position()
+	if crosshair != null and crosshair.visible:
+		mpos = root.get_viewport().get_visible_rect().size * 0.5
+	tip_panel.position = mpos / Settings.ui_factor() + Vector2(20, 18)

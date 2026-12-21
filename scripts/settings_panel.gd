@@ -199,6 +199,8 @@ func _build_game() -> void:
 	_check(v, "Tag-/Nacht-Wechsel", Settings.day_night, func(on): Settings.day_night = on)
 	_check(v, "Kamera am Bildschirmrand verschieben", Settings.edge_scroll, func(on): Settings.edge_scroll = on)
 	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)
+	_slider(v, "Maus-Empfindlichkeit (Ego-Ansicht)", 0.3, 3.0, 0.1, Settings.mouse_sens, func(x): Settings.mouse_sens = x, "%.1f ×", 1.0)
+	_check(v, "Maus-Y invertieren (Ego-Ansicht)", Settings.invert_y, func(on): Settings.invert_y = on)
 	_hint(v, "Spielkonsole: Taste ^ (links neben der 1) – alle Befehle in KONSOLE.md")
 
 

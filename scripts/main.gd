@@ -43,8 +43,8 @@ var mine_progress := 0.0
 var craft_queue: Array = []
 var paused := false
 var hover_tile := Vector2i.ZERO
-var zoom_target := 1.3
-var zoom := 1.3
+var zoom_target := 1.7
+var zoom := 1.7
 var view_center := Vector2.ZERO
 const MAX_TILT := 62.0
 const MIN_TILT := 0.0
@@ -128,7 +128,7 @@ func _start_from_net() -> void:
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
 	view_center = player_pos
-	zoom_target = 1.3
+	zoom_target = 1.7
 	zoom = zoom_target
 	view.yaw = 0.0
 	view.yaw_target = 0.0
@@ -279,7 +279,7 @@ func new_game() -> void:
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
 	view_center = player_pos
-	zoom_target = 1.3
+	zoom_target = 1.7
 	zoom = zoom_target
 	view.yaw = 0.0
 	view.yaw_target = 0.0
@@ -804,7 +804,8 @@ func _process(delta: float) -> void:
 	view.target = Vector3(view_center.x / T, 0.4, view_center.y / T)
 	if outro and ship != null:
 		view.target = ship.model_pos()
-	view.dist = 39.0 / zoom
+	view.dist = 39.0 / zoom if not view.fp else 30.0
+	_update_fp_mouse()
 	view.update(delta)
 	_overlay()
 	var mp: Vector2 = mouse_world()
@@ -825,6 +826,11 @@ func _input(event: InputEvent) -> void:
 				mine_progress = 0.0
 			MOUSE_BUTTON_MIDDLE:
 				mmb = false
+	if event is InputEventMouseMotion and view.fp and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		view.fp_look(event.relative)
+		if moving == false:
+			facing = Vector2(-sin(view.yaw), -cos(view.yaw)).angle()
+		return
 	if event is InputEventMouseMotion and mmb:
 		view.tilt_target = clampf(view.tilt_target - event.relative.y * 0.25, MIN_TILT, MAX_TILT)
 		view.yaw -= event.relative.x * 0.006
@@ -841,10 +847,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_viewport().gui_get_hovered_control() != null:
 			return
 		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP when view.fp:
+				_cycle_hotbar(-1)
+			MOUSE_BUTTON_WHEEL_DOWN when view.fp:
+				_cycle_hotbar(1)
 			MOUSE_BUTTON_WHEEL_UP:
-				zoom_target = clampf(zoom_target * (1.0 + 0.15 * Settings.zoom_speed), 0.35, 3.0)
+				zoom_target = clampf(zoom_target * (1.0 + 0.15 * Settings.zoom_speed), 0.35, 4.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				zoom_target = clampf(zoom_target / (1.0 + 0.15 * Settings.zoom_speed), 0.35, 3.0)
+				zoom_target = clampf(zoom_target / (1.0 + 0.15 * Settings.zoom_speed), 0.35, 4.0)
 			MOUSE_BUTTON_MIDDLE:
 				mmb = true
 			MOUSE_BUTTON_LEFT:
@@ -885,12 +895,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if paused or outro:
 			return
 		match k:
-			KEY_Q:
+			KEY_Q when not view.fp:
 				view.rotate_view(-1)
 				Sfx.play("rotate", 0.6)
-			KEY_E:
+			KEY_E when not view.fp:
 				view.rotate_view(1)
 				Sfx.play("rotate", 0.6)
+			KEY_Q, KEY_E:
+				pass
 			KEY_R:
 				rot = (rot + (3 if event.shift_pressed else 1)) % 4
 				Sfx.play("rotate")
@@ -923,7 +935,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_J:
 				survey_command()
 			KEY_V:
-				view.tilt_target = 45.0 if view.tilt_target < 20.0 else 0.0
+				if event.shift_pressed and not view.fp:
+					view.tilt_target = 45.0 if view.tilt_target < 20.0 else 0.0
+				else:
+					toggle_first_person()
 			KEY_HOME:
 				view.yaw_target = 0.0
 			KEY_X:
@@ -942,6 +957,39 @@ func _unhandled_input(event: InputEvent) -> void:
 					var idx := (k - KEY_1) if k != KEY_0 else 9
 					if idx < world.hotbar_size() and world.hotbar[idx] != "":
 						select_item(world.hotbar[idx])
+
+
+## Ego-Ansicht ein/aus (Taste V)
+func toggle_first_person() -> void:
+	view.set_fp(not view.fp)
+	if view.fp:
+		ui.toast("Ego-Ansicht – Maus schaut · Linksklick bauen/öffnen · Rechtsklick abbauen · V zurück", Color(0.8, 0.9, 1.0))
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	ui.set_crosshair(view.fp)
+
+
+func _update_fp_mouse() -> void:
+	if not view.fp:
+		return
+	var want_cursor: bool = paused or outro or ui.pointer_needed()
+	var mode := Input.MOUSE_MODE_VISIBLE if want_cursor else Input.MOUSE_MODE_CAPTURED
+	if Input.mouse_mode != mode:
+		Input.mouse_mode = mode
+	ui.set_crosshair(not want_cursor)
+
+
+func _cycle_hotbar(step: int) -> void:
+	var n: int = world.hotbar_size()
+	var cur := -1
+	for i in n:
+		if world.hotbar[i] != "" and world.hotbar[i] == selected:
+			cur = i
+	for k in n:
+		cur = posmod(cur + step, n)
+		if world.hotbar[cur] != "" and Data.is_building(world.hotbar[cur]):
+			select_item(world.hotbar[cur])
+			return
 
 
 ## Sonar-Roboter losschicken bzw. zurückrufen (Taste J oder AURORA-Fenster)
@@ -1193,7 +1241,7 @@ func end_outro() -> void:
 	outro = false
 	ship.launching = false
 	ship.launch_t = 0.0
-	zoom_target = 1.3
+	zoom_target = 1.7
 	ui.toast("Das Schiff wartet startklar – du kannst weiterbauen.", Color(0.7, 1, 0.7))
 
 

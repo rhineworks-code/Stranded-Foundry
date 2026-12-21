@@ -47,9 +47,47 @@ static func build(type: String, b = null) -> Dictionary:
 		"rover": _rover(root, p)
 		_:
 			M.box(root, Vector3(0.9, 0.3, 0.9), M.paint(Color.MAGENTA))
+	var k: float = VSCALE.get(type, 1.0)
+	if k != 1.0:
+		var body := Node3D.new()
+		for c in root.get_children():
+			root.remove_child(c)
+			body.add_child(c)
+		body.scale = Vector3(1.0, k, 1.0)
+		root.add_child(body)
+		p["body"] = body
+	if FOUNDATION.has(type) and Data.buildings.has(type):
+		_foundation(root, Data.buildings[type]["size"])
 	if not type in ["ship", "pole", "underground_belt", "splitter", "pipe", "wall"]:
-		p["status"] = M.status_sprite(root, 1.6)
+		p["status"] = M.status_sprite(root, 1.6 * k + 0.2)
 	return p
+
+
+## Höhen-Streckung je Gebäude (Maßstab 1 Kachel ≈ 2 m: Maschinen 3–5 m hoch)
+const VSCALE := {
+	"burner_drill": 1.35, "electric_drill": 1.4, "furnace": 1.45, "assembler": 1.6, "lab": 1.5,
+	"generator": 1.25, "radar": 1.35, "pumpjack": 1.2, "oil_refinery": 1.45, "chemical_plant": 1.5,
+	"centrifuge": 1.5, "gun_turret": 1.25, "laser_turret": 1.25, "wall": 1.5, "chest": 1.1,
+}
+## Gebäude mit Betonfundament
+const FOUNDATION := ["burner_drill", "electric_drill", "furnace", "assembler", "lab", "generator", "radar",
+	"boiler", "steam_engine", "oil_refinery", "chemical_plant", "centrifuge", "gun_turret", "laser_turret",
+	"solar_panel", "pumpjack"]
+
+
+static func _foundation(r: Node3D, size: Vector2i) -> void:
+	var sx := size.x - 0.06
+	var sz := size.y - 0.06
+	var slab := M.box(r, Vector3(sx, 0.09, sz), M.concrete(), Vector3(0, 0.03, 0))
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# abgeschrägte Kante
+	var edge := M.box(r, Vector3(sx + 0.06, 0.04, sz + 0.06), M.concrete(), Vector3(0, 0.0, 0))
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ankerbolzen an den Ecken
+	var bolt := M.metal(Color(0.35, 0.34, 0.32), 0.8, 0.4)
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			M.cyl(r, 0.025, 0.03, 0.05, bolt, Vector3(cx * (sx * 0.5 - 0.1), 0.095, cz * (sz * 0.5 - 0.1)), Vector3.ZERO, 6)
 
 
 # ======================================================================
@@ -184,31 +222,62 @@ static func _out_port(r: Node3D, size: int, edge: float, h := 0.3) -> void:
 
 
 static func _burner_drill(r: Node3D, p: Dictionary) -> void:
-	M.box(r, Vector3(1.84, 0.36, 1.84), M.metal(RUST, 0.4, 0.6), Vector3(0, 0.18, 0))
-	M.top(r, Gfx.b["burner_drill"], Vector2(2, 2), 0.362)
-	# Feuerbox oben (hinten)
-	M.box(r, Vector3(1.0, 0.45, 0.5), M.metal(Color(0.26, 0.24, 0.23)), Vector3(0, 0.55, -0.6))
+	var iron := M.metal(Color(0.24, 0.23, 0.22), 0.75, 0.5)
+	var rust := M.metal(RUST, 0.45, 0.7)
+	var steel := M.metal(STEEL, 0.8, 0.35)
+	# Grundrahmen aus Stahlträgern
+	for z in [-0.75, 0.75]:
+		M.box(r, Vector3(1.86, 0.16, 0.14), rust, Vector3(0, 0.08, z))
+		M.box(r, Vector3(1.86, 0.03, 0.26), rust, Vector3(0, 0.16, z))
+	for x in [-0.8, 0.0, 0.8]:
+		M.box(r, Vector3(0.12, 0.12, 1.4), rust, Vector3(x, 0.1, 0))
+	M.box(r, Vector3(1.7, 0.04, 1.2), M.metal(Color(0.35, 0.35, 0.36), 0.7, 0.4), Vector3(0, 0.18, 0.12))
+	# Feuerkessel (hinten): stehender Zylinder mit Bändern, Feuertür, Schornstein
+	var boiler := Vector3(0.35, 0, -0.55)
+	M.cyl(r, 0.34, 0.36, 0.8, iron, boiler + Vector3(0, 0.6, 0), Vector3.ZERO, 16)
+	for y in [0.3, 0.6, 0.92]:
+		M.cyl(r, 0.37, 0.37, 0.04, rust, boiler + Vector3(0, y, 0), Vector3.ZERO, 16)
+	M.cyl(r, 0.37, 0.3, 0.14, iron, boiler + Vector3(0, 1.07, 0), Vector3.ZERO, 16)
 	var win := M.emissive_unique(Color(1.0, 0.45, 0.1), 0.0)
-	M.box(r, Vector3(0.7, 0.16, 0.02), win, Vector3(0, 0.55, -0.34))
+	M.box(r, Vector3(0.24, 0.2, 0.06), M.metal(Color(0.1, 0.1, 0.1)), boiler + Vector3(0, 0.45, 0.34))
+	M.box(r, Vector3(0.16, 0.08, 0.02), win, boiler + Vector3(0, 0.48, 0.375))
 	p["glow_mat"] = win
-	M.cyl(r, 0.1, 0.12, 0.9, M.metal(DARK), Vector3(0.62, 0.8, -0.6))
-	p["smoke"] = M.particles(r, Vector3(0.62, 1.3, -0.6), "smoke")
-	# Bohrturm
+	M.cyl(r, 0.07, 0.08, 0.9, iron, boiler + Vector3(0.12, 1.55, 0), Vector3.ZERO, 10)
+	M.cyl(r, 0.11, 0.08, 0.08, iron, boiler + Vector3(0.12, 2.02, 0), Vector3.ZERO, 10)
+	p["smoke"] = M.particles(r, boiler + Vector3(0.12, 2.1, 0), "smoke")
+	# Getriebe + Schwungrad
+	M.box(r, Vector3(0.36, 0.3, 0.3), iron, Vector3(-0.35, 0.35, -0.55))
+	M.cyl(r, 0.28, 0.28, 0.06, steel, Vector3(-0.35, 0.45, -0.75), Vector3(PI * 0.5, 0, 0), 18)
+	M.cyl(r, 0.05, 0.05, 0.4, steel, Vector3(-0.35, 0.45, -0.6), Vector3(PI * 0.5, 0, 0), 8)
+	# Bohrturm: vier schräge Beine mit Kreuzstreben, Kronenblock
 	var tower := Node3D.new()
-	tower.position = Vector3(0, 0.36, 0.22)
+	tower.position = Vector3(0, 0.18, 0.35)
 	r.add_child(tower)
-	for x in [-0.45, 0.45]:
-		M.box(tower, Vector3(0.08, 1.0, 0.08), M.metal(DARK), Vector3(x, 0.5, 0))
-	M.box(tower, Vector3(1.0, 0.1, 0.12), M.metal(DARK), Vector3(0, 1.0, 0))
+	var leg_h := 1.5
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			var a := Vector3(cx * 0.42, 0, cz * 0.32)
+			var t := Vector3(cx * 0.12, leg_h, cz * 0.1)
+			_beam(tower, a, t, 0.06, iron)
+	for lv in [0.45, 0.95]:
+		var w := lerpf(0.84, 0.24, lv / leg_h)
+		var d := lerpf(0.64, 0.2, lv / leg_h)
+		M.box(tower, Vector3(w, 0.04, 0.04), iron, Vector3(0, lv, d * 0.5))
+		M.box(tower, Vector3(w, 0.04, 0.04), iron, Vector3(0, lv, -d * 0.5))
+		M.box(tower, Vector3(0.04, 0.04, d), iron, Vector3(w * 0.5, lv, 0))
+		M.box(tower, Vector3(0.04, 0.04, d), iron, Vector3(-w * 0.5, lv, 0))
+	M.box(tower, Vector3(0.36, 0.1, 0.3), M.paint(YELLOW.darkened(0.2)), Vector3(0, leg_h + 0.04, 0))
+	M.cyl(tower, 0.1, 0.1, 0.05, steel, Vector3(0, leg_h + 0.12, 0), Vector3(PI * 0.5, 0, 0), 12)
+	# Bohrgestänge (dreht sich)
 	var bit := Node3D.new()
-	bit.position = Vector3(0, 0.0, 0)
 	tower.add_child(bit)
-	M.cyl(bit, 0.06, 0.06, 1.0, M.metal(STEEL), Vector3(0, 0.5, 0))
+	M.cyl(bit, 0.045, 0.045, leg_h, steel, Vector3(0, leg_h * 0.5, 0), Vector3.ZERO, 8)
+	M.cyl(bit, 0.12, 0.12, 0.1, M.metal(DARK), Vector3(0, 0.55, 0), Vector3.ZERO, 6)
 	for k in 3:
-		M.box(bit, Vector3(0.5, 0.05, 0.08), M.metal(STEEL), Vector3(0, 0.15 + k * 0.08, 0), Vector3(0, k * 1.0, 0))
+		M.box(bit, Vector3(0.36, 0.04, 0.06), steel, Vector3(0, 0.08 + k * 0.06, 0), Vector3(0, k * 1.05, 0))
 	p["spin"] = bit
 	_out_port(r, 2, 0.86, 0.36)
-	p["light"] = M.light(r, Vector3(0, 0.7, -0.2), Color(1.0, 0.5, 0.15), 3.0)
+	p["light"] = M.light(r, Vector3(0.35, 0.6, -0.1), Color(1.0, 0.5, 0.15), 3.0)
 
 
 static func _electric_drill(r: Node3D, p: Dictionary) -> void:
@@ -234,23 +303,75 @@ static func _electric_drill(r: Node3D, p: Dictionary) -> void:
 	M.sphere(r, 0.08, lamp, Vector3(1.15, 1.55, 1.15))
 	p["lamp"] = lamp
 	_out_port(r, 3, 1.36, 0.3)
+	_cabinet(r, Vector3(-1.42, 0, 0.55), -PI * 0.5, p)
 
 
 static func _furnace(r: Node3D, p: Dictionary) -> void:
-	var stone := M.textured("res://assets/tex3d/stone_wall.png", Color(1, 1, 1), 1.6)
-	M.cyl(r, 0.72, 0.92, 1.1, stone, Vector3(0, 0.55, 0), Vector3.ZERO, 12)
-	M.cyl(r, 0.78, 0.78, 0.12, stone, Vector3(0, 1.12, 0), Vector3.ZERO, 12)
-	M.cyl(r, 0.48, 0.48, 0.04, M.paint(Color(0.05, 0.04, 0.03)), Vector3(0, 1.17, 0))
+	# Gemauerter Schmelzofen: Natursteinkörper, Stahlbänder, Eckwinkel, Schornstein, gusseiserne Tür
+	var stone := M.masonry()
+	var iron := M.metal(Color(0.2, 0.19, 0.18), 0.75, 0.5)
+	var body := M.cyl(r, 0.66, 0.86, 1.05, stone, Vector3(0, 0.525, 0), Vector3(0, PI * 0.25, 0), 4)
+	body.scale = Vector3(1.0, 1.0, 1.0)
+	# Stahlbänder
+	for y in [0.18, 0.62, 1.0]:
+		var w := lerpf(0.86, 0.66, y / 1.05) * 1.414 + 0.03
+		M.box(r, Vector3(w, 0.06, w), iron, Vector3(0, y, 0))
+	# Eckwinkel
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			var bar := M.box(r, Vector3(0.07, 1.08, 0.07), iron, Vector3(cx * 0.53, 0.53, cz * 0.53))
+			bar.rotation = Vector3(-cz * 0.135, 0, cx * 0.135)
+	# Abdeckplatte mit Gichtöffnung
+	M.box(r, Vector3(0.98, 0.08, 0.98), iron, Vector3(0, 1.08, 0))
+	M.cyl(r, 0.26, 0.28, 0.06, M.paint(Color(0.04, 0.035, 0.03)), Vector3(0, 1.13, 0), Vector3.ZERO, 14)
 	var fire := M.emissive_unique(Color(1.0, 0.45, 0.1), 0.0)
-	M.cyl(r, 0.4, 0.4, 0.02, fire, Vector3(0, 1.16, 0))
-	# Ofentür (Süden = +Z)
-	M.box(r, Vector3(0.5, 0.45, 0.2), M.paint(Color(0.06, 0.05, 0.04)), Vector3(0, 0.3, 0.78))
-	M.box(r, Vector3(0.4, 0.32, 0.02), fire, Vector3(0, 0.3, 0.89))
+	M.cyl(r, 0.22, 0.22, 0.02, fire, Vector3(0, 1.15, 0), Vector3.ZERO, 14)
+	# Schornstein hinten links
+	var chim := Vector3(-0.32, 0, -0.32)
+	M.cyl(r, 0.13, 0.15, 1.0, stone, chim + Vector3(0, 1.55, 0), Vector3.ZERO, 8)
+	M.cyl(r, 0.17, 0.17, 0.08, iron, chim + Vector3(0, 2.07, 0), Vector3.ZERO, 10)
+	# Tür (Süden = +Z): Rahmen, Türblatt mit Sichtfenster, Scharniere, Griff
+	M.box(r, Vector3(0.6, 0.55, 0.08), iron, Vector3(0, 0.36, 0.76))
+	M.box(r, Vector3(0.48, 0.44, 0.04), M.metal(Color(0.12, 0.11, 0.1), 0.8, 0.55), Vector3(0, 0.36, 0.81))
+	M.box(r, Vector3(0.3, 0.1, 0.02), fire, Vector3(0, 0.42, 0.835))
+	for y in [0.22, 0.5]:
+		M.box(r, Vector3(0.06, 0.05, 0.06), iron, Vector3(-0.26, y, 0.83))
+	M.box(r, Vector3(0.12, 0.03, 0.04), M.metal(STEEL, 0.8, 0.3), Vector3(0.17, 0.3, 0.85))
+	# Ascheklappe
+	M.box(r, Vector3(0.4, 0.1, 0.05), iron, Vector3(0, 0.08, 0.82))
 	p["glow_mat"] = fire
-	p["fire"] = M.particles(r, Vector3(0, 1.2, 0), "fire")
-	p["smoke"] = M.particles(r, Vector3(0, 1.5, 0), "smoke")
-	p["light"] = M.light(r, Vector3(0, 1.6, 0.6), Color(1.0, 0.5, 0.15), 5.0)
+	p["fire"] = M.particles(r, chim + Vector3(0, 2.1, 0), "fire")
+	p["smoke"] = M.particles(r, chim + Vector3(0, 2.2, 0), "smoke")
+	p["light"] = M.light(r, Vector3(0, 0.6, 1.2), Color(1.0, 0.5, 0.15), 4.0)
 	_out_port(r, 2, 0.78, 0.34)
+
+
+## Träger von a nach b (quadratischer Querschnitt)
+static func _beam(r: Node3D, a: Vector3, b: Vector3, th: float, mat: Material) -> MeshInstance3D:
+	var mi := M.box(r, Vector3(th, a.distance_to(b), th), mat, (a + b) * 0.5)
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	mi.basis = Basis(x, y, x.cross(y).normalized())
+	return mi
+
+
+## Schaltschrank mit Display und Kabelkanal (Detail für Maschinen)
+static func _cabinet(r: Node3D, pos: Vector3, rot_y: float, p: Dictionary) -> void:
+	var cab := Node3D.new()
+	cab.position = pos
+	cab.rotation.y = rot_y
+	r.add_child(cab)
+	var body := M.metal(Color(0.62, 0.63, 0.6), 0.3, 0.5)
+	M.box(cab, Vector3(0.36, 0.55, 0.16), body, Vector3(0, 0.3, 0))
+	M.box(cab, Vector3(0.38, 0.03, 0.2), M.metal(DARK), Vector3(0, 0.59, 0))
+	var scr := M.emissive_unique(Color(0.35, 0.85, 0.55), 0.0)
+	M.box(cab, Vector3(0.18, 0.1, 0.01), scr, Vector3(0, 0.42, 0.085))
+	for i in 3:
+		M.cyl(cab, 0.015, 0.015, 0.02, M.emissive([Color(0.9, 0.2, 0.15), Color(0.95, 0.75, 0.2), Color(0.3, 0.9, 0.3)][i], 1.5), Vector3(-0.08 + i * 0.08, 0.26, 0.085), Vector3(PI * 0.5, 0, 0), 6)
+	M.box(cab, Vector3(0.05, 0.05, 0.4), M.metal(DARK), Vector3(0.12, 0.05, -0.25))
+	if not p.has("screens"):
+		p["screens"] = []
+	p["screens"].append(scr)
 
 
 static func _assembler(r: Node3D, p: Dictionary) -> void:
@@ -279,6 +400,11 @@ static func _assembler(r: Node3D, p: Dictionary) -> void:
 	var lamp := M.emissive_unique(Color(0.3, 1.0, 0.4), 0.0)
 	M.sphere(r, 0.09, lamp, Vector3(1.18, 1.15, -1.18))
 	p["lamp"] = lamp
+	_cabinet(r, Vector3(-1.42, 0, 0.6), -PI * 0.5, p)
+	# Rohr- und Kabelführung an der Rückseite
+	var pipe := M.metal(PIPE_COL, 0.7, 0.35)
+	M.cyl(r, 0.06, 0.06, 2.2, pipe, Vector3(0, 0.75, -1.42), Vector3(0, 0, PI * 0.5), 10)
+	M.cyl(r, 0.04, 0.04, 2.2, M.paint(Color(0.55, 0.15, 0.1)), Vector3(0, 0.6, -1.42), Vector3(0, 0, PI * 0.5), 8)
 
 
 static func _lab(r: Node3D, p: Dictionary) -> void:
@@ -300,6 +426,7 @@ static func _lab(r: Node3D, p: Dictionary) -> void:
 	p["glow_mat"] = glow
 	M.sphere(r, 0.98, M.glass(Color(0.45, 0.75, 1.0), 0.28), Vector3(0, 0.55, 0), Vector3.ONE, true)
 	p["light"] = M.light(r, Vector3(0, 1.4, 0), Color(0.4, 0.75, 1.0), 4.0)
+	_cabinet(r, Vector3(-1.42, 0, 0.8), -PI * 0.5, p)
 
 
 static func _generator(r: Node3D, p: Dictionary) -> void:
@@ -1393,6 +1520,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				st.texture = M.tex("res://assets/fx/warn_fuel.png")
 				show = true
 		st.visible = show and blink
+	if p.has("screens"):
+		for scr in p["screens"]:
+			scr.emission_energy_multiplier = 1.8 if b.working else 0.5
 	match b.type:
 		"burner_drill", "electric_drill":
 			if b.working:

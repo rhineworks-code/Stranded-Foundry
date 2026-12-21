@@ -65,6 +65,10 @@ void fragment() {
 	col = mix(col, grav, w_grav);
 	nm = mix(nm, n_g, w_grav);
 	col *= 0.9 + 0.2 * mac2.r;
+	// natürlichere Grüntöne: weniger Neon, etwas olivfarben
+	float grassy = (1.0 - w_dirt) * (1.0 - w_sand) * (1.0 - w_grav);
+	float lum = dot(col, vec3(0.3, 0.59, 0.11));
+	col = mix(col, mix(vec3(lum), col, 0.72) * vec3(0.98, 0.95, 0.82), grassy);
 
 	// Erzfelder: mineralische Verfärbung + Brocken-Atlas (3D-Brocken stehen darauf)
 	vec4 mp = texture(map_tex, UV);

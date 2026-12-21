@@ -148,6 +148,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 # ---------------------------------------------------------------- Sonar-Roboter
 func _bot_model(mk2: bool) -> Dictionary:
 	var root := Node3D.new()
+	root.scale = Vector3.ONE * 0.6
 	var body := Node3D.new()
 	body.position = Vector3(0, 1.1, 0)
 	root.add_child(body)

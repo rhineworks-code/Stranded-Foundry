@@ -47,70 +47,149 @@ static func foliage_mat(path: String, tint: Color) -> ShaderMaterial:
 	return m
 
 
-## Laubbaum: Stamm + mehrere verbeulte Kronen-Kugeln
+const CardShader := preload("res://scripts/view3d/foliage_card.gdshader")
+static var card_mats: Array = []
+
+
+static func card_mat(path: String, tint: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = CardShader
+	m.set_shader_parameter("leaf_tex", M.tex(path))
+	m.set_shader_parameter("tint", tint)
+	card_mats.append(m)
+	return m
+
+
+## Eine Laub-Karte (Quad) mit nach außen zeigender Normale und Verschattung
+static func _card(st: SurfaceTool, c: Vector3, basis: Basis, w: float, h: float, nrm: Vector3, ao: float, x0 := -0.5) -> void:
+	var cs := [Vector3(x0 * w, -h * 0.5, 0), Vector3((x0 + 1.0) * w, -h * 0.5, 0), Vector3((x0 + 1.0) * w, h * 0.5, 0), Vector3(x0 * w, h * 0.5, 0)]
+	var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		st.set_color(Color(ao, ao, ao))
+		st.set_normal(nrm)
+		st.set_uv(uv[i])
+		st.add_vertex(c + basis * cs[i])
+
+
+## Ast/Stammstück von a nach b (verjüngt)
+static func _limb_mesh(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, seg := 7) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = r1
+	cm.bottom_radius = r0
+	cm.height = a.distance_to(b)
+	cm.radial_segments = seg
+	cm.rings = 1
+	cm.cap_top = false
+	cm.cap_bottom = false
+	var y := (b - a).normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	var z := x.cross(y).normalized()
+	st.append_from(cm, 0, Transform3D(Basis(x, y, z), (a + b) * 0.5))
+
+
+static func _rand_basis(rng: RandomNumberGenerator) -> Basis:
+	return Basis(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized(), rng.randf() * TAU)
+
+
+## Laubbaum (realistisch): Stamm mit Ästen, Krone aus vielen Laub-Karten.
+## Maßstab: 1 Einheit ≈ 2 m → 3,6–4,8 Einheiten ≈ 7–10 m
 static func tree(variant: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + variant
-	var leaves := SurfaceTool.new()
-	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blobs := 5 + variant
-	for i in blobs:
-		var a := rng.randf() * TAU
-		var d := rng.randf_range(0.0, 0.32)
-		var r := rng.randf_range(0.32, 0.48)
-		var pos := Vector3(cos(a) * d, 1.35 + rng.randf_range(-0.15, 0.3), sin(a) * d)
-		var b := _blob(r, 12, 7, 0.35, i * 3.7 + variant, 0.85)
-		leaves.append_from(b, 0, Transform3D(Basis(), pos))
-	leaves.generate_normals()
-	var mesh := leaves.commit()
-	var tints := [Color(0.62, 0.8, 0.55), Color(0.8, 0.82, 0.5), Color(0.9, 0.75, 0.45)]
-	mesh.surface_set_material(0, foliage_mat("res://assets/tex3d/leaves_a.png" if variant != 2 else "res://assets/tex3d/leaves_b.png", tints[variant % 3]))
+	var H: float = [4.2, 3.6, 4.8][variant % 3]
+	var th := H * 0.5
+	var cy := H * 0.66
+	var rx := H * (0.27 if variant != 2 else 0.22)
+	var ry := H * 0.3
 	var trunk := SurfaceTool.new()
 	trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.06
-	cm.bottom_radius = 0.11
-	cm.height = 1.3
-	cm.radial_segments = 8
-	cm.rings = 1
-	trunk.append_from(cm, 0, Transform3D(Basis(), Vector3(0, 0.65, 0)))
-	var br := CylinderMesh.new()
-	br.top_radius = 0.02
-	br.bottom_radius = 0.045
-	br.height = 0.6
-	br.radial_segments = 6
-	trunk.append_from(br, 0, Transform3D(Basis(Vector3(0, 0, 1), 0.7), Vector3(0.15, 1.05, 0)))
-	trunk.append_from(br, 0, Transform3D(Basis(Vector3(1, 0, 0), -0.6), Vector3(0, 1.0, 0.13)))
+	# Stamm leicht gebogen, Wurzelanlauf
+	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+	var p0 := Vector3.ZERO
+	var r := 0.12 + variant * 0.01
+	for i in 4:
+		var p1 := Vector3(0, th * (i + 1) / 4.0 + (0.4 if i == 3 else 0.0), 0) + lean * (i + 1) * 0.25
+		_limb_mesh(trunk, p0, p1, r, r * 0.82, 9)
+		p0 = p1
+		r *= 0.82
+	var flare := CylinderMesh.new()
+	flare.top_radius = 0.12
+	flare.bottom_radius = 0.24
+	flare.height = 0.3
+	flare.radial_segments = 9
+	flare.rings = 1
+	trunk.append_from(flare, 0, Transform3D(Basis(), Vector3(0, 0.15, 0)))
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var center := Vector3(lean.x, cy, lean.z)
+	var spots: Array = []
+	var nb := 6 + variant
+	for i in nb:
+		var a := i * TAU / nb + rng.randf_range(-0.3, 0.3)
+		var y0 := th * rng.randf_range(0.65, 1.05)
+		var base := Vector3(0, y0, 0) + lean * (y0 / th)
+		var dir := Vector3(cos(a), rng.randf_range(0.55, 1.0), sin(a)).normalized()
+		var L := rng.randf_range(0.9, 1.4) * H / 4.2
+		var tip := base + dir * L
+		_limb_mesh(trunk, base, tip, 0.055, 0.015, 6)
+		for k in 4:
+			spots.append(base.lerp(tip, 0.45 + k * 0.2) + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.1, 0.25), rng.randf_range(-0.2, 0.2)))
+	for i in 22 + variant * 4:
+		var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
+		if v.length() > 1.0:
+			v = v.normalized() * rng.randf_range(0.4, 1.0)
+		spots.append(center + Vector3(v.x * rx, v.y * ry, v.z * rx))
+	for sp in spots:
+		var rel: Vector3 = sp - center
+		var outw := clampf(Vector3(rel.x / rx, rel.y / ry, rel.z / rx).length(), 0.0, 1.0)
+		var nrm := (rel.normalized() + Vector3(0, 0.35, 0)).normalized()
+		var ao := clampf(0.42 + outw * 0.4 + (rel.y / ry) * 0.18, 0.3, 1.05)
+		for k in 3:
+			var sz := rng.randf_range(0.85, 1.25) * H / 4.2
+			_card(leaves, sp, _rand_basis(rng), sz, sz, nrm, ao)
+	trunk.generate_normals()
+	var mesh := leaves.commit()
+	var tints := [Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.85), Color(0.95, 1.0, 0.95)]
+	mesh.surface_set_material(0, card_mat("res://assets/tex3d/leafcard_b.png" if variant == 1 else "res://assets/tex3d/leafcard_a.png", tints[variant % 3]))
 	trunk.commit(mesh)
-	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.9, 0.85), 3.0))
+	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.75, 0.7, 0.66), 2.0))
 	return mesh
 
 
-## Nadelbaum: gestapelte, leicht verbeulte Kegel
+## Nadelbaum (Fichte): Stamm und Astquirle aus Nadel-Karten, ≈ 11 m
 static func pine() -> ArrayMesh:
-	var leaves := SurfaceTool.new()
-	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 5:
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = 0.62 - i * 0.1
-		cm.height = 0.75
-		cm.radial_segments = 10
-		cm.rings = 2
-		leaves.append_from(cm, 0, Transform3D(Basis(Vector3.UP, i * 0.5), Vector3(0, 0.75 + i * 0.38, 0)))
-	leaves.generate_normals()
-	var mesh := leaves.commit()
-	mesh.surface_set_material(0, foliage_mat("res://assets/tex3d/needles.png", Color(0.85, 1.0, 0.85)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var H := 5.6
 	var trunk := SurfaceTool.new()
 	trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cm2 := CylinderMesh.new()
-	cm2.top_radius = 0.05
-	cm2.bottom_radius = 0.1
-	cm2.height = 0.8
-	cm2.radial_segments = 8
-	trunk.append_from(cm2, 0, Transform3D(Basis(), Vector3(0, 0.4, 0)))
+	_limb_mesh(trunk, Vector3.ZERO, Vector3(0, H * 0.5, 0), 0.13, 0.08, 8)
+	_limb_mesh(trunk, Vector3(0, H * 0.5, 0), Vector3(0, H, 0), 0.08, 0.015, 8)
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var levels := 11
+	for l in levels:
+		var f := float(l) / (levels - 1)
+		var y := lerpf(0.9, H - 0.25, f)
+		var R := lerpf(1.55, 0.22, f)
+		var n := 7 if f < 0.7 else 5
+		var off := rng.randf() * TAU
+		for i in n:
+			var a := off + i * TAU / n + rng.randf_range(-0.2, 0.2)
+			var dir := Vector3(cos(a), -0.18 - f * 0.1, sin(a)).normalized()
+			var side := Vector3.UP.cross(dir).normalized()
+			var up := dir.cross(side).normalized()
+			var ao := clampf(0.45 + f * 0.45 + rng.randf_range(-0.05, 0.05), 0.3, 1.0)
+			var nrm := (dir + Vector3(0, 0.6, 0)).normalized()
+			var L := R * rng.randf_range(0.85, 1.1)
+			# zwei gekreuzte Karten pro Ast
+			_card(leaves, Vector3(0, y, 0), Basis(dir, up, side), L, 0.6 * (0.7 + R * 0.25), nrm, ao, 0.0)
+			_card(leaves, Vector3(0, y, 0), Basis(dir, side, -up), L, 0.45 * (0.7 + R * 0.25), nrm, ao * 0.95, 0.0)
+	trunk.generate_normals()
+	var mesh := leaves.commit()
+	mesh.surface_set_material(0, card_mat("res://assets/tex3d/needlecard.png", Color(1.0, 1.05, 1.0)))
 	trunk.commit(mesh)
-	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.9, 0.85, 0.8), 3.0))
+	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.62, 0.55, 0.5), 2.0))
 	return mesh
 
 
@@ -143,9 +222,9 @@ static func ore_chunk() -> ArrayMesh:
 # Erzvorkommen in 3D: Wirtsgestein + eingewachsene Erzbrocken/Kristalle
 # ======================================================================
 const ORE_STYLE := {
-	1: {"rock": Color(0.44, 0.40, 0.37), "a": [Color(0.62, 0.67, 0.74), 0.6, 0.3], "b": [Color(0.42, 0.22, 0.13), 0.0, 0.85], "na": 8, "nb": 4},
-	2: {"rock": Color(0.46, 0.40, 0.35), "a": [Color(0.92, 0.5, 0.26), 0.6, 0.3], "b": [Color(0.22, 0.5, 0.4), 0.0, 0.55], "na": 8, "nb": 3},
-	3: {"rock": Color(0.30, 0.28, 0.26), "a": [Color(0.09, 0.09, 0.1), 0.25, 0.12], "b": [Color(0.2, 0.19, 0.18), 0.0, 0.7], "na": 11, "nb": 4},
+	1: {"rock": Color(0.40, 0.37, 0.34), "a": [Color(0.36, 0.39, 0.44), 0.55, 0.55], "b": [Color(0.42, 0.22, 0.13), 0.0, 0.85], "na": 8, "nb": 4},
+	2: {"rock": Color(0.42, 0.37, 0.33), "a": [Color(0.66, 0.38, 0.22), 0.55, 0.45], "b": [Color(0.2, 0.42, 0.35), 0.0, 0.7], "na": 8, "nb": 3},
+	3: {"rock": Color(0.30, 0.28, 0.26), "a": [Color(0.08, 0.08, 0.085), 0.1, 0.55], "b": [Color(0.2, 0.19, 0.18), 0.0, 0.8], "na": 11, "nb": 4},
 	4: {"rock": Color(0.70, 0.64, 0.54), "a": [Color(0.66, 0.63, 0.58), 0.0, 0.85], "b": [Color(0.52, 0.47, 0.40), 0.0, 0.9], "na": 4, "nb": 4},
 	6: {"rock": Color(0.36, 0.38, 0.33), "a": [Color(0.4, 0.95, 0.3), 0.1, 0.3, 1.6], "b": [Color(0.25, 0.32, 0.2), 0.0, 0.7], "na": 9, "nb": 4},
 	7: {"rock": Color(0.32, 0.29, 0.36), "a": [Color(0.72, 0.38, 1.0), 0.1, 0.1, 2.2], "b": [Color(0.45, 0.75, 1.0), 0.1, 0.1, 1.4], "na": 7, "nb": 3, "crystal": true},

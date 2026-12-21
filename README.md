@@ -50,7 +50,14 @@ Die Versionsnummer steht im Hauptmenü unten links.
 Die Spielwelt wird komplett in 3D gezeigt (`scripts/view3d/`): Gelände-Shader, prozedurale Bäume/Felsen/Erzbrocken
 (MultiMesh), 3D-Modelle aller Gebäude, Spielfigur und Raumschiff, Sonnenlicht mit Schatten, Tag/Nacht mit
 Lichtquellen, Rauch- und Feuerpartikel. Kamera: mittlere Maustaste ziehen = neigen/drehen, Mausrad = Zoom,
-V = Draufsicht/Schräg, Pos1 = nach Norden ausrichten. Die Spiellogik (world.gd, buildings/) arbeitet weiter in 2D-Pixeln.
+Umschalt+V = Draufsicht/Schräg, Pos1 = nach Norden ausrichten. Die Spiellogik (world.gd, buildings/) arbeitet weiter in 2D-Pixeln.
+
+**Maßstab:** 1 Feld ≈ 2 m. Die Spielfigur ist ≈ 1,85 m groß, Laubbäume 7–10 m, Fichten ≈ 11 m, Maschinen 3–5 m.
+
+**Ego-Ansicht (First Person): Taste V.** Maus schaut, WASD läuft, Fadenkreuz in der Bildmitte:
+Linksklick baut bzw. öffnet Gebäude, Rechtsklick (halten) baut ab, Mausrad wählt Gebäude aus der Schnellleiste,
+R dreht. Sobald ein Fenster offen ist, erscheint der Mauszeiger wieder. Empfindlichkeit und Y-Invertierung unter
+Einstellungen → Spiel.
 
 ## Story
 Dein Frachter wird von einem Asteroidenhagel getroffen und muss auf einem fremden Planeten notlanden.

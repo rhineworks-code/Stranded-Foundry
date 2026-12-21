@@ -26,6 +26,13 @@ var tilt := 45.0
 var tilt_target := 45.0
 var dist := 30.0
 const FOV := 40.0
+const FP_FOV := 72.0
+const PLAYER_SCALE := 0.5      # Maßstab: 1 Kachel ≈ 2 m, Figur ≈ 1,85 m
+const EYE_H := 0.86
+var fp := false                # Ego-Ansicht
+var fp_pitch := -0.15
+var fp_bob := 0.0
+var sky_mat: ProceduralSkyMaterial
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -72,13 +79,30 @@ func setup(p_main) -> void:
 	world = main.world
 	# Umgebung
 	env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.68, 0.8)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.32, 0.47, 0.68)
+	sky_mat.sky_horizon_color = Color(0.68, 0.74, 0.78)
+	sky_mat.ground_bottom_color = Color(0.18, 0.17, 0.15)
+	sky_mat.ground_horizon_color = Color(0.6, 0.64, 0.66)
+	sky_mat.sky_curve = 0.12
+	sky_mat.sun_angle_max = 18.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	env.sky = sky
+	env.background_mode = Environment.BG_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.75
 	env.ambient_light_color = Color(0.55, 0.6, 0.7)
-	env.ambient_light_energy = 0.35
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.85
+	env.ambient_light_energy = 0.6
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
+	# leicht entsättigt, etwas mehr Kontrast: weniger „Spielzeug-Look“
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.82
+	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
@@ -86,6 +110,8 @@ func setup(p_main) -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.6, 0.7, 0.8)
 	env.fog_density = 0.0018
+	env.fog_aerial_perspective = 0.35
+	env.fog_sky_affect = 0.25
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.5
@@ -98,6 +124,7 @@ func setup(p_main) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
 	sun.light_energy = 1.2
+	sun.light_angular_distance = 0.6
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.fov = FOV
@@ -128,7 +155,7 @@ func setup(p_main) -> void:
 	var cpm := PlaneMesh.new()
 	cpm.size = Vector2(world.W, world.H)
 	clouds.mesh = cpm
-	clouds.position = Vector3(world.W * 0.5, 3.1, world.H * 0.5)
+	clouds.position = Vector3(world.W * 0.5, 6.5, world.H * 0.5)
 	cloud_mat = ShaderMaterial.new()
 	cloud_mat.shader = CloudShader
 	cloud_mat.set_shader_parameter("noise", Gfx.terrain("macro"))
@@ -150,6 +177,7 @@ func setup(p_main) -> void:
 	wires.material_override = wm
 	add_child(wires)
 	player_p = Models.player()
+	player_p["root"].scale = Vector3.ONE * PLAYER_SCALE
 	add_child(player_p["root"])
 	ghost_tint_ok = _tint_mat(Color(0.3, 1.0, 0.4, 0.35))
 	ghost_tint_bad = _tint_mat(Color(1.0, 0.25, 0.2, 0.45))
@@ -323,10 +351,10 @@ func _build_vchunk(c: Vector2i) -> void:
 				var s: float
 				var pos: Vector3
 				if k == 0:
-					s = (0.8 + _h(x, y, 30) * 0.45) * (0.5 + amt * 0.5)
+					s = (0.8 + _h(x, y, 30) * 0.45) * (0.5 + amt * 0.5) * 0.75
 					pos = Vector3(x + 0.5 + (_h(x, y, 50) - 0.5) * 0.4, 0.0, y + 0.5 + (_h(x, y, 60) - 0.5) * 0.4)
 				else:
-					s = (0.32 + _h(x, y, 30 + k) * 0.3) * (0.6 + amt * 0.4)
+					s = (0.32 + _h(x, y, 30 + k) * 0.3) * (0.6 + amt * 0.4) * 0.7
 					pos = Vector3(x + 0.05 + _h(x, y, 50 + k) * 0.9, 0.0, y + 0.05 + _h(x, y, 60 + k) * 0.9)
 				var tilt := Basis(Vector3(_h(x, y, 90 + k) - 0.5, 0, _h(x, y, 95 + k) - 0.5).normalized() if k > 0 else Vector3.UP, 0.15 if k > 0 else 0.0)
 				var basis := (tilt * Basis(Vector3.UP, _h(x, y, 40 + k) * TAU)).scaled(Vector3(s, s * (0.85 + _h(x, y, 70 + k) * 0.35), s))
@@ -374,14 +402,14 @@ func _build_cchunk(c: Vector2i) -> void:
 				shore = 1.0
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
 			var open_g := (1.0 - g.y) * (1.0 - g.z) * (1.0 - g.w) * (1.0 - shore)
-			var ng := 0 if ore or _veg == 0.0 else int(open_g * 4.0 * _veg + _h(x, y, 200))
+			var ng := 0 if ore or _veg == 0.0 else int(open_g * 6.0 * _veg + _h(x, y, 200))
 			for k in ng:
 				var px := x + _h(x, y, 210 + k)
 				var pz := y + _h(x, y, 220 + k)
-				var s := 0.65 + _h(x, y, 230 + k) * 0.7
+				var s := (0.65 + _h(x, y, 230 + k) * 0.7) * 0.55
 				var basis := Basis(Vector3.UP, _h(x, y, 240 + k) * TAU).scaled(Vector3(s, s * (0.8 + _h(x, y, 250 + k) * 0.5), s))
 				var cv := 0.8 + _h(x, y, 260 + k) * 0.35
-				var col := Color(0.68, 0.8, 0.52).lerp(Color(1.25, 1.05, 0.55), g.x).lerp(Color(1.0, 0.95, 0.65), g.y * 0.6)
+				var col := Color(0.56, 0.62, 0.42).lerp(Color(1.05, 0.9, 0.5), g.x).lerp(Color(0.85, 0.8, 0.58), g.y * 0.6)
 				col = Color(col.r * cv, col.g * cv, col.b * cv)
 				var fl := g.x < 0.4 and _h(x, y, 270 + k) < 0.05
 				lists[1 if fl else 0].append([Transform3D(basis, Vector3(px, 0, pz)), col])
@@ -390,7 +418,7 @@ func _build_cchunk(c: Vector2i) -> void:
 				var px := x + _h(x, y, 310 + k)
 				var pz := y + _h(x, y, 320 + k)
 				var big := _h(x, y, 330 + k) < 0.18
-				var s := 0.6 + _h(x, y, 340 + k) * 0.8
+				var s := (0.6 + _h(x, y, 340 + k) * 0.8) * 0.6
 				var basis := Basis(Vector3.UP, _h(x, y, 350 + k) * TAU).scaled(Vector3(s, s * 0.8, s))
 				var cv := 0.55 + _h(x, y, 360 + k) * 0.45
 				var col := Color(cv, cv * 0.96, cv * 0.9)
@@ -674,6 +702,10 @@ func update(dt: float) -> void:
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.55, 0.85, 0.6), night * 0.7)
 		env.ambient_light_energy += night * 1.1
 	cloud_mat.set_shader_parameter("light", lerpf(1.0, 0.15, night))
+	var pv3: Vector2 = main.player_vis() / T
+	for fm in Nature.card_mats:
+		fm.set_shader_parameter("player_pos", Vector3(pv3.x, 0.0, pv3.y))
+		fm.set_shader_parameter("fade_r", 0.0 if fp else 2.6)
 	_stream_t -= dt
 	if _stream_t <= 0.0:
 		_stream_t = 0.08
@@ -729,7 +761,28 @@ func update(dt: float) -> void:
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
-	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis(), main.is_mining, main.mining_anim, night)
+	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis() * 1.5, main.is_mining, main.mining_anim, night)
+	if main.moving and not main.riding:
+		fp_bob += dt * 11.0
+	_set_shadow_only(pr, fp)
+	if player_p.has("rover"):
+		_set_shadow_only(player_p["rover"]["root"], fp)
+	clouds.visible = not fp
+
+
+var _shadow_only_state := {}
+
+
+## In der Ego-Sicht: eigene Figur unsichtbar, wirft aber weiter Schatten
+func _set_shadow_only(n: Node, on: bool) -> void:
+	var id := n.get_instance_id()
+	if _shadow_only_state.get(id, false) == on:
+		return
+	_shadow_only_state[id] = on
+	for c in n.find_children("*", "GeometryInstance3D", true, false):
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c in n.find_children("*", "Label3D", true, false):
+		c.visible = not on
 
 
 # ======================================================================
@@ -752,6 +805,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 		var pl: Dictionary = Net.players[id]
 		if not remote.has(id):
 			var p := Models.player()
+			p["root"].scale = Vector3.ONE * PLAYER_SCALE
 			add_child(p["root"])
 			var col: Color = pl["color"]
 			var band := StandardMaterial3D.new()
@@ -777,7 +831,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 			lb.modulate = col.lightened(0.3)
 			lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			lb.no_depth_test = true
-			lb.position = Vector3(0, 2.25, 0)
+			lb.position = Vector3(0, 2.4, 0)
 			p["root"].add_child(lb)
 			p["label"] = lb
 			p["vis_pos"] = pl["pos"]
@@ -796,7 +850,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 		rp["walk_vis"] = float(rp.get("walk_vis", 0.0)) + (dt * 11.0 if pl["moving"] else 0.0)
 		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * 6.0 if pl["mining"] else 0.0)
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
-		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"], pl["mining"], rp["mine_vis"], night)
+		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"] * 1.5, pl["mining"], rp["mine_vis"], night)
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
@@ -805,6 +859,7 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 		var rv := Models.build("rover")
 		if rv.has("status"):
 			rv["status"].queue_free()
+		rv["root"].scale = Vector3.ONE * 0.62
 		add_child(rv["root"])
 		p["rover"] = rv
 		p["rover_last"] = root.position
@@ -819,7 +874,7 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 	rv["root"].position = root.position
 	rv["root"].rotation.y = lerp_angle(rv["root"].rotation.y, root.rotation.y, minf(1.0, dt * 10.0))
 	root.rotation.y = rv["root"].rotation.y
-	root.position += Vector3(0, 0.5, 0) + Vector3(-0.08, 0, 0).rotated(Vector3.UP, root.rotation.y)
+	root.position += Vector3(0, 0.31, 0) + Vector3(-0.05, 0, 0).rotated(Vector3.UP, root.rotation.y)
 	Models.update_rover(rv, spd, dt, night, world.time)
 
 
@@ -832,12 +887,28 @@ func _update_light(night: float) -> void:
 	sun.light_energy = lerpf(0.12, 0.95, day)
 	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
 	env.ambient_light_color = Color(0.2, 0.25, 0.42).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(0.3, 0.38, day)
+	env.ambient_light_energy = lerpf(0.35, 0.6, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
-	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.45, 0.55, 0.65), day)
+	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
+	sky_mat.sky_top_color = Color(0.01, 0.015, 0.04).lerp(Color(0.3, 0.46, 0.68), day)
+	sky_mat.sky_horizon_color = Color(0.05, 0.06, 0.1).lerp(Color(0.7, 0.74, 0.76), day)
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.1)
+	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03).lerp(Color(0.2, 0.19, 0.16), day)
+	sky_mat.sky_energy_multiplier = lerpf(0.25, 1.0, day)
+	if fp:
+		env.fog_density = 0.0075
+		env.fog_aerial_perspective = 0.6
+	else:
+		env.fog_density = 0.0018
+		env.fog_aerial_perspective = 0.35
 
 
 func _update_camera(dt: float) -> void:
+	if fp:
+		_update_fp_camera(dt)
+		return
+	cam.fov = FOV
+	cam.near = 0.3
 	tilt = lerpf(tilt, tilt_target, minf(1.0, dt * 8.0))
 	yaw = lerp_angle(yaw, yaw_target, minf(1.0, dt * 7.0))
 	var th := deg_to_rad(tilt)
@@ -855,6 +926,76 @@ func _update_camera(dt: float) -> void:
 	world.view_rect = Rect2(mn * T, (mx - mn) * T)
 
 
+# ---------------------------------------------------------------- Ego-Ansicht
+func set_fp(on: bool) -> void:
+	fp = on
+	if on:
+		yaw_target = yaw
+		fp_pitch = -0.12
+	else:
+		yaw_target = roundf(yaw / (PI * 0.5)) * PI * 0.5
+		_shadow_only_state.clear()
+		_set_shadow_only(player_p["root"], false)
+		if player_p.has("rover"):
+			_set_shadow_only(player_p["rover"]["root"], false)
+
+
+func fp_look(rel: Vector2) -> void:
+	var sens: float = 0.0025 * Settings.mouse_sens
+	yaw = wrapf(yaw - rel.x * sens, 0.0, TAU)
+	yaw_target = yaw
+	fp_pitch = clampf(fp_pitch - rel.y * sens * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.3)
+
+
+func _update_fp_camera(_dt: float) -> void:
+	cam.fov = FP_FOV
+	cam.near = 0.04
+	var pv: Vector2 = main.player_vis() / T
+	var eye := EYE_H + (0.3 if main.riding else 0.0)
+	var bob := 0.0
+	if main.moving and not main.riding:
+		bob = abs(sin(fp_bob * 0.75)) * 0.025
+	cam.position = Vector3(pv.x, eye + bob, pv.y)
+	cam.rotation = Vector3(fp_pitch, yaw, 0.0)
+	world.view_rect = Rect2((pv - Vector2(48, 48)) * T, Vector2(96, 96) * T)
+
+
+## Fadenkreuz-Ziel in der Ego-Sicht: Strahl gegen Gebäude, Bäume, Felsen und Boden
+func fp_hit() -> Vector2:
+	var vs := get_viewport().get_visible_rect().size
+	var ro := cam.project_ray_origin(vs * 0.5)
+	var rn := cam.project_ray_normal(vs * 0.5)
+	var t := 0.0
+	while t < 40.0:
+		var p := ro + rn * t
+		if p.y <= 0.0:
+			break
+		var tile := Vector2i(floori(p.x), floori(p.z))
+		var b = world.building_at(tile)
+		if b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
+			return Vector2(p.x, p.z)
+		if world.in_bounds(tile) and world.deco_at(tile) != world.NO_DECO:
+			var dv: int = world.deco_at(tile)
+			var dc := Vector2(tile) + Vector2(0.5, 0.5)
+			if Vector2(p.x, p.z).distance_to(dc) < (0.45 if dv >= 4 else 0.3) and p.y < (0.8 if dv >= 4 else 6.0):
+				return Vector2(p.x, p.z)
+		t += 0.08
+	if rn.y > -1e-4:
+		return Vector2(ro.x, ro.z) + Vector2(rn.x, rn.z).normalized() * 30.0
+	t = -ro.y / rn.y
+	var g := ro + rn * minf(t, 60.0)
+	return Vector2(g.x, g.z)
+
+
+func _bheight(type: String) -> float:
+	match type:
+		"pole", "inserter", "burner_inserter", "fast_inserter", "long_inserter", "pipe", "wall", "solar_panel":
+			return 1.0
+		"ship":
+			return 3.0
+	return 2.5
+
+
 ## Bildschirm -> Bodenpunkt (in Kacheln)
 func ground_hit(screen: Vector2) -> Vector2:
 	var ro := cam.project_ray_origin(screen)
@@ -868,6 +1009,8 @@ func ground_hit(screen: Vector2) -> Vector2:
 
 
 func mouse_world() -> Vector2:
+	if fp:
+		return fp_hit() * T
 	return ground_hit(get_viewport().get_mouse_position()) * T
 
 

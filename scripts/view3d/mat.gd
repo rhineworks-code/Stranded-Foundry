@@ -14,14 +14,44 @@ static func metal(col: Color, metallic := 0.55, rough := 0.45) -> StandardMateri
 	var key := "metal_%s_%f_%f" % [col.to_html(), metallic, rough]
 	if not _cache.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.albedo_texture = tex("res://assets/tex3d/metal.png")
+		m.albedo_color = realistic(col)
+		m.albedo_texture = tex("res://assets/tex3d/paint_metal.png")
+		m.normal_enabled = true
+		m.normal_texture = tex("res://assets/tex3d/paint_metal_n.png")
+		m.normal_scale = 0.7
+		m.roughness_texture = tex("res://assets/tex3d/paint_metal_r.png")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 		m.uv1_triplanar = true
-		m.uv1_scale = Vector3(0.6, 0.6, 0.6)
+		m.uv1_world_triplanar = true
+		m.uv1_triplanar_sharpness = 4.0
+		m.uv1_scale = Vector3(0.9, 0.9, 0.9)
 		m.metallic = metallic
-		m.roughness = rough
+		m.roughness = clampf(rough + 0.45, 0.0, 1.0)
 		_cache[key] = m
 	return _cache[key]
+
+
+## Farben etwas entsättigen und abdunkeln: Industrie-Lack statt Spielzeugfarben
+static func realistic(col: Color) -> Color:
+	var l := col.r * 0.3 + col.g * 0.59 + col.b * 0.11
+	var c := col.lerp(Color(l, l, l, col.a), 0.28)
+	return Color(c.r * 0.92, c.g * 0.92, c.b * 0.92, col.a)
+
+
+static func concrete() -> StandardMaterial3D:
+	if not _cache.has("concrete"):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex("res://assets/tex3d/concrete.png")
+		m.albedo_color = Color(0.78, 0.77, 0.75)
+		m.normal_enabled = true
+		m.normal_texture = tex("res://assets/tex3d/concrete_n.png")
+		m.normal_scale = 0.8
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+		m.roughness = 0.92
+		_cache["concrete"] = m
+	return _cache["concrete"]
 
 
 static func paint(col: Color, rough := 0.6) -> StandardMaterial3D:
@@ -155,11 +185,27 @@ static func capsule(parent: Node3D, r: float, h: float, mat: Material, pos := Ve
 	return add(parent, m, mat, pos, rot)
 
 
-## Sprite als Deckfläche (Größe in Kacheln)
-static func top(parent: Node3D, t: Texture2D, size: Vector2, y: float, pos := Vector2.ZERO) -> MeshInstance3D:
-	var m := PlaneMesh.new()
-	m.size = size
-	return add(parent, m, sprite_top(t), Vector3(pos.x, y, pos.y), Vector3.ZERO, false)
+## Deckplatte (früher Sprite): Riffelblech
+static func top(parent: Node3D, _t: Texture2D, size: Vector2, y: float, pos := Vector2.ZERO) -> MeshInstance3D:
+	var m := BoxMesh.new()
+	m.size = Vector3(size.x * 0.9, 0.02, size.y * 0.9)
+	return add(parent, m, metal(Color(0.42, 0.43, 0.45), 0.7, 0.35), Vector3(pos.x, y, pos.y), Vector3.ZERO, false)
+
+
+static func masonry() -> StandardMaterial3D:
+	if not _cache.has("masonry"):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex("res://assets/tex3d/masonry.png")
+		m.albedo_color = Color(0.72, 0.68, 0.64)
+		m.normal_enabled = true
+		m.normal_texture = tex("res://assets/tex3d/masonry_n.png")
+		m.normal_scale = 1.2
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(0.55, 0.55, 0.55)
+		m.roughness = 0.95
+		_cache["masonry"] = m
+	return _cache["masonry"]
 
 
 static func particles(parent: Node3D, pos: Vector3, kind: String) -> CPUParticles3D:
