@@ -14,12 +14,12 @@ static func metal(col: Color, metallic := 0.55, rough := 0.45) -> StandardMateri
 	var key := "metal_%s_%f_%f" % [col.to_html(), metallic, rough]
 	if not _cache.has(key):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = realistic(col)
-		m.albedo_texture = tex("res://assets/tex3d/paint_metal.png")
+		m.albedo_color = gunmetal(col)
+		m.albedo_texture = tex("res://assets/tex3d/scifi_panel.png")
 		m.normal_enabled = true
-		m.normal_texture = tex("res://assets/tex3d/paint_metal_n.png")
+		m.normal_texture = tex("res://assets/tex3d/scifi_panel_n.png")
 		m.normal_scale = 0.7
-		m.roughness_texture = tex("res://assets/tex3d/paint_metal_r.png")
+		m.roughness_texture = tex("res://assets/tex3d/scifi_panel_r.png")
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
@@ -29,6 +29,16 @@ static func metal(col: Color, metallic := 0.55, rough := 0.45) -> StandardMateri
 		m.roughness = clampf(rough + 0.45, 0.0, 1.0)
 		_cache[key] = m
 	return _cache[key]
+
+
+## Stil „Fabrik 2100“: Metallfarben Richtung Gussmetall; kräftiges Gelb/Orange bleibt als Akzent
+static func gunmetal(col: Color) -> Color:
+	var l := col.r * 0.3 + col.g * 0.59 + col.b * 0.11
+	var warm := col.r > 0.6 and col.g > 0.35 and col.b < 0.3
+	if warm:
+		return Color(0.85, 0.62, 0.16, col.a)
+	var g := lerpf(0.22, 0.6, clampf(l * 1.1, 0.0, 1.0))
+	return Color(g * 0.95, g, g * 1.08, col.a)
 
 
 ## Farben etwas entsättigen und abdunkeln: Industrie-Lack statt Spielzeugfarben

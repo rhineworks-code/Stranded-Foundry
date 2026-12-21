@@ -12,7 +12,12 @@ void fragment() {
 	if (c.a < 0.4) {
 		discard;
 	}
-	ALBEDO = c.rgb;
-	ROUGHNESS = 0.55;
-	METALLIC = 0.2;
+	// Stil 2100: dunkles Magnetschwebeband, Markierungen leuchten cyan
+	float lum = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+	float marker = clamp((c.r + c.g - 2.0 * c.b) * 2.0 - 0.6, 0.0, 1.0);
+	vec3 base = vec3(lum) * vec3(0.55, 0.6, 0.68) * 0.85;
+	ALBEDO = mix(base, vec3(0.05, 0.25, 0.35), marker);
+	EMISSION = vec3(0.3, 0.88, 1.0) * marker * 1.6;
+	ROUGHNESS = 0.4;
+	METALLIC = 0.5;
 }

@@ -3,6 +3,9 @@ extends RefCounted
 ## Kanonische Ausrichtung: Vorderseite zeigt nach +X. Ursprung = Mitte der Grundfläche.
 
 const M := preload("res://scripts/view3d/mat.gd")
+const SF := preload("res://scripts/view3d/scifi.gd")
+## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
+const SCIFI := ["chest", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "generator", "solar_panel"]
 
 const DARK := Color(0.18, 0.18, 0.19)
 const STEEL := Color(0.55, 0.56, 0.58)
@@ -16,6 +19,21 @@ const WHITE := Color(0.88, 0.89, 0.9)
 static func build(type: String, b = null) -> Dictionary:
 	var root := Node3D.new()
 	var p := {"root": root}
+	if type in SCIFI:
+		match type:
+			"chest": SF.chest(root, p)
+			"burner_drill": SF.burner_drill(root, p)
+			"electric_drill": SF.electric_drill(root, p)
+			"furnace": SF.furnace(root, p)
+			"assembler": SF.assembler(root, p)
+			"lab": SF.lab(root, p)
+			"generator": SF.generator(root, p)
+			"solar_panel": SF.solar(root, p)
+		if type != "chest":
+			p["status"] = M.status_sprite(root, 2.7)
+		else:
+			p["status"] = M.status_sprite(root, 1.2)
+		return p
 	match type:
 		"chest": _chest(root, p)
 		"burner_drill": _burner_drill(root, p)

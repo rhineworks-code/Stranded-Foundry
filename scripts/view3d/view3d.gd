@@ -884,10 +884,10 @@ func _update_light(night: float) -> void:
 	# Sonne wandert, nachts schwaches bläuliches Mondlicht
 	var elev := lerpf(0.35, 0.85, day)
 	sun.rotation = Vector3(-elev, ph * TAU * 0.5 + 0.6, 0)
-	sun.light_energy = lerpf(0.12, 0.95, day)
+	sun.light_energy = lerpf(0.3, 0.95, day)
 	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
-	env.ambient_light_color = Color(0.2, 0.25, 0.42).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(0.35, 0.6, day)
+	env.ambient_light_color = Color(0.24, 0.3, 0.5).lerp(Color(0.6, 0.65, 0.72), day)
+	env.ambient_light_energy = lerpf(1.0, 0.6, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
 	sky_mat.sky_top_color = Color(0.01, 0.015, 0.04).lerp(Color(0.3, 0.46, 0.68), day)
@@ -895,6 +895,8 @@ func _update_light(night: float) -> void:
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.1)
 	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03).lerp(Color(0.2, 0.19, 0.16), day)
 	sky_mat.sky_energy_multiplier = lerpf(0.25, 1.0, day)
+	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel
+	env.ambient_light_sky_contribution = lerpf(0.0, 0.75, day)
 	if fp:
 		env.fog_density = 0.0075
 		env.fog_aerial_perspective = 0.6
