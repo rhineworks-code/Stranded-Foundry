@@ -168,7 +168,7 @@ static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool
 			var g: Dictionary = p["gun_" + gk]
 			g["root"].visible = wpn == gk and not mining
 			g["flash"].visible = g["root"].visible and kick > 0.55
-	p["lamp"].light_energy = night * 2.5
+	p["lamp"].light_energy = night * 4.0
 	if moving:
 		for side in [-1, 1]:
 			var ph: float = w + (0.0 if side < 0 else PI)

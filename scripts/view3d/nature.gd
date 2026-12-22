@@ -225,12 +225,12 @@ static func ore_chunk() -> ArrayMesh:
 const OreRockShader := preload("res://scripts/view3d/orerock.gdshader")
 ## host/vein wie im Geländeshader (ore_look), damit Brocken und Boden dasselbe Gestein sind
 const ORE_STYLE := {
-	1: {"host": Vector3(0.86, 0.60, 0.44), "vein": Vector3(0.20, 0.22, 0.26), "metal": 0.55, "rough": 0.42, "rich": 0.86},
-	2: {"host": Vector3(0.90, 0.70, 0.54), "vein": Vector3(0.70, 0.27, 0.10), "metal": 0.5, "rough": 0.42, "rich": 0.84, "patina": Vector3(0.10, 0.32, 0.25)},
-	3: {"host": Vector3(0.15, 0.145, 0.15), "vein": Vector3(0.012, 0.012, 0.014), "metal": 0.0, "rough": 0.22, "rich": 0.75, "hrough": 0.42},
-	4: {"host": Vector3(1.75, 1.62, 1.40), "vein": Vector3(0.60, 0.56, 0.48), "metal": 0.0, "rough": 0.75, "rich": 0.35},
-	6: {"host": Vector3(0.62, 0.70, 0.50), "vein": Vector3(0.20, 0.62, 0.08), "metal": 0.0, "rough": 0.35, "rich": 0.55, "glow": 0.5, "crystal": [Color(0.4, 0.95, 0.3), 0.1, 0.3, 1.6]},
-	7: {"host": Vector3(0.62, 0.55, 0.76), "vein": Vector3(0.42, 0.18, 0.78), "metal": 0.0, "rough": 0.16, "rich": 0.5, "glow": 0.35, "crystal": [Color(0.72, 0.38, 1.0), 0.1, 0.1, 2.2]},
+	1: {"host": Vector3(0.68, 0.88, 1.20), "vein": Vector3(0.40, 0.52, 0.70), "metal": 0.25, "rough": 0.36, "rich": 0.95},
+	2: {"host": Vector3(1.90, 0.82, 0.40), "vein": Vector3(0.95, 0.34, 0.09), "metal": 0.2, "rough": 0.38, "rich": 0.95, "patina": Vector3(0.12, 0.40, 0.31)},
+	3: {"host": Vector3(0.15, 0.15, 0.16), "vein": Vector3(0.010, 0.010, 0.012), "metal": 0.0, "rough": 0.16, "rich": 0.8, "hrough": 0.32},
+	4: {"host": Vector3(2.20, 2.00, 1.64), "vein": Vector3(0.78, 0.72, 0.58), "metal": 0.0, "rough": 0.75, "rich": 0.45},
+	6: {"host": Vector3(0.72, 1.25, 0.46), "vein": Vector3(0.24, 0.74, 0.08), "metal": 0.0, "rough": 0.35, "rich": 0.55, "glow": 0.5, "crystal": [Color(0.4, 0.95, 0.3), 0.1, 0.3, 1.6]},
+	7: {"host": Vector3(0.95, 0.64, 1.35), "vein": Vector3(0.48, 0.19, 0.86), "metal": 0.0, "rough": 0.16, "rich": 0.5, "glow": 0.35, "crystal": [Color(0.72, 0.38, 1.0), 0.1, 0.1, 2.2]},
 }
 
 
@@ -318,7 +318,7 @@ static func ore_rock_mat(kind: int) -> ShaderMaterial:
 	m.set_shader_parameter("host_rough", sty.get("hrough", 0.0))
 	m.set_shader_parameter("glow", sty.get("glow", 0.0))
 	m.set_shader_parameter("patina", sty.get("patina", Vector3.ZERO))
-	m.set_shader_parameter("patina_amount", 1.0 if sty.has("patina") else 0.0)
+	m.set_shader_parameter("patina_amount", 0.55 if sty.has("patina") else 0.0)
 	return m
 
 

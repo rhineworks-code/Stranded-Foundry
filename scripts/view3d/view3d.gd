@@ -317,8 +317,8 @@ const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Colo
 
 
 ## Farbe der Bruchstücke rund um die Vorkommen (rostig, kupfrig, schwarz ...)
-const ORE_PEB := {1: Color(0.62, 0.36, 0.24), 2: Color(0.85, 0.44, 0.22), 3: Color(0.07, 0.07, 0.08), 4: Color(1.0, 0.94, 0.80),
-	5: Color(0.10, 0.09, 0.09), 6: Color(0.42, 0.62, 0.28), 7: Color(0.58, 0.40, 0.85)}
+const ORE_PEB := {1: Color(0.60, 0.74, 0.95), 2: Color(1.15, 0.52, 0.24), 3: Color(0.10, 0.10, 0.11), 4: Color(1.25, 1.14, 0.92),
+	5: Color(0.10, 0.09, 0.09), 6: Color(0.48, 0.90, 0.30), 7: Color(0.70, 0.44, 1.05)}
 
 
 func _build_vchunk(c: Vector2i) -> void:
@@ -371,12 +371,12 @@ func _build_vchunk(c: Vector2i) -> void:
 					s = (0.8 + _h(x, y, 30) * 0.45) * (0.5 + amt * 0.5) * 0.75
 					pos = Vector3(x + 0.5, 0.0, y + 0.5)
 				elif k == 0:
-					s = (0.30 + pow(_h(x, y, 30), 2.2) * 1.05) * (0.5 + amt * 0.5) * 0.85
+					s = (0.62 + pow(_h(x, y, 30), 1.8) * 0.78) * (0.55 + amt * 0.45)
 					pos = Vector3(hp.x, -0.05 * s, hp.y)
 				else:
 					var dir := _h(x, y, 50 + k) * TAU
 					var dd := 0.18 + _h(x, y, 60 + k) * 0.42
-					s = (0.18 + pow(_h(x, y, 30 + k), 1.6) * 0.50) * (0.6 + amt * 0.4) * 0.8
+					s = (0.26 + pow(_h(x, y, 30 + k), 1.5) * 0.50) * (0.6 + amt * 0.4)
 					pos = Vector3(hp.x + cos(dir) * dd, -0.03 * s, hp.y + sin(dir) * dd)
 				var tilt := Basis(Vector3(_h(x, y, 90 + k) - 0.5, 0, _h(x, y, 95 + k) - 0.5).normalized() if k > 0 else Vector3.UP, 0.15 if k > 0 else 0.0)
 				var basis := (tilt * Basis(Vector3.UP, _h(x, y, 40 + k) * TAU)).scaled(Vector3(s, s * (0.85 + _h(x, y, 70 + k) * 0.35), s))
@@ -387,6 +387,7 @@ func _build_vchunk(c: Vector2i) -> void:
 	for key in by_k:
 		if not ore_meshes.has(key):
 			ore_meshes[key] = Nature.oil_seep(key.y) if key.x == Data.RES_OIL else Nature.ore_deposit(key.x, key.y % 2, key.y >= 2)
+			_ore_glow(ore_meshes[key])
 		var list: Array = by_k[key]
 		var mm := _mm(ore_meshes[key], list.size())
 		for i in list.size():
@@ -475,7 +476,7 @@ func _build_cchunk(c: Vector2i) -> void:
 				var cv := 0.62 + _h(x, y, 360 + k) * 0.5
 				var col := Color(cv, cv * 0.97, cv * 0.92)
 				if ore:
-					col = col.lerp(ORE_PEB[world.res_type[ti]], 0.35 + _h(x, y, 365 + k) * 0.5)
+					col = col.lerp(ORE_PEB[world.res_type[ti]], 0.65 + _h(x, y, 365 + k) * 0.35)
 				elif g.z > 0.4 or shore > 0.4:
 					col = col.lerp(Color(0.95, 0.86, 0.70), 0.4)
 				_put(lists, PEB0 + v, Vector3(x + p.x, -0.006 * sz, y + p.y), _h(x, y, 350 + k) * TAU, Vector3(sz, sz * (0.75 + _h(x, y, 355 + k) * 0.4), sz), col)
@@ -928,25 +929,39 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 	Models.update_rover(rv, spd, dt, night, world.time)
 
 
+var _ore_night := -1.0
+
+## schwaches Eigenlicht der Erzbrocken in der Nacht
+func _ore_glow(m: Mesh) -> void:
+	var mt := m.surface_get_material(0) as ShaderMaterial
+	if mt != null:
+		mt.set_shader_parameter("night", maxf(_ore_night, 0.0))
+
+
 func _update_light(night: float) -> void:
 	var day: float = 1.0 - night
 	var ph: float = fmod(world.time, world.DAY_LENGTH) / world.DAY_LENGTH
 	# Sonne wandert, nachts schwaches bläuliches Mondlicht
 	var elev := lerpf(0.35, 0.85, day)
 	sun.rotation = Vector3(-elev, ph * TAU * 0.5 + 0.6, 0)
-	sun.light_energy = lerpf(0.3, 0.95, day)
-	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
-	env.ambient_light_color = Color(0.24, 0.3, 0.5).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(1.0, 0.8, day)
+	sun.light_energy = lerpf(0.62, 0.95, day)
+	sun.light_color = Color(0.66, 0.76, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
+	env.ambient_light_color = Color(0.46, 0.54, 0.72).lerp(Color(0.6, 0.65, 0.72), day)
+	env.ambient_light_energy = lerpf(1.35, 0.95, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
-	sky_mat.sky_top_color = Color(0.01, 0.015, 0.04).lerp(Color(0.3, 0.46, 0.68), day)
-	sky_mat.sky_horizon_color = Color(0.05, 0.06, 0.1).lerp(Color(0.7, 0.74, 0.76), day)
+	sky_mat.sky_top_color = Color(0.05, 0.075, 0.16).lerp(Color(0.3, 0.46, 0.68), day)
+	sky_mat.sky_horizon_color = Color(0.17, 0.21, 0.33).lerp(Color(0.7, 0.74, 0.76), day)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.1)
 	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03).lerp(Color(0.2, 0.19, 0.16), day)
-	sky_mat.sky_energy_multiplier = lerpf(0.25, 1.0, day)
+	sky_mat.sky_energy_multiplier = lerpf(0.6, 1.0, day)
 	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel
 	env.ambient_light_sky_contribution = lerpf(0.0, 0.75, day)
+	if absf(night - _ore_night) > 0.01:
+		_ore_night = night
+		terrain_mat.set_shader_parameter("night", night)
+		for m in ore_meshes.values():
+			_ore_glow(m)
 	if fp:
 		env.fog_density = 0.0075
 		env.fog_aerial_perspective = 0.6

@@ -14,6 +14,7 @@ uniform sampler2DArray ground_n : repeat_enable, filter_linear_mipmap_anisotropi
 uniform sampler2D water_n : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro : repeat_enable, filter_linear;
 uniform vec2 map_size = vec2(768.0, 768.0);
+uniform float night = 0.0;         // Erz hebt sich nachts mit schwachem Eigenlicht ab
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
 const float SCALE = 0.32;          // 1 / Kachelbreite der Texturen
@@ -54,13 +55,13 @@ float over(inout vec4 a, inout vec4 n, vec4 b, vec4 m, float w) {
 
 // Gesteinston, Aderfarbe, (Metall, Rauheit, Leuchten) je Erzart
 void ore_look(float k, out vec3 host, out vec3 vein, out vec3 mrl) {
-	host = vec3(0.86, 0.60, 0.44); vein = vec3(0.17, 0.19, 0.22); mrl = vec3(0.35, 0.54, 0.0);                    // Eisen: rostiges Gestein, blaugrauer Glanz
-	if (k > 1.5) { host = vec3(0.92, 0.70, 0.52); vein = vec3(0.62, 0.23, 0.09); mrl = vec3(0.45, 0.45, 0.0); }    // Kupfer
-	if (k > 2.5) { host = vec3(0.30, 0.29, 0.29); vein = vec3(0.012, 0.012, 0.014); mrl = vec3(0.0, 0.26, 0.0); }  // Kohle
-	if (k > 3.5) { host = vec3(1.55, 1.45, 1.25); vein = vec3(0.58, 0.54, 0.45); mrl = vec3(0.0, 0.7, 0.0); }      // Stein
+	host = vec3(0.66, 0.84, 1.12); vein = vec3(0.36, 0.47, 0.64); mrl = vec3(0.15, 0.42, 0.0);                    // Eisen: stahlblaues Gestein
+	if (k > 1.5) { host = vec3(1.75, 0.80, 0.40); vein = vec3(0.86, 0.31, 0.08); mrl = vec3(0.12, 0.45, 0.0); }    // Kupfer: kräftig orange
+	if (k > 2.5) { host = vec3(0.17, 0.17, 0.18); vein = vec3(0.010, 0.010, 0.012); mrl = vec3(0.0, 0.20, 0.0); }  // Kohle: schwarz, glänzend
+	if (k > 3.5) { host = vec3(2.10, 1.92, 1.58); vein = vec3(0.74, 0.68, 0.55); mrl = vec3(0.0, 0.7, 0.0); }      // Stein: hell, sandfarben
 	if (k > 4.5) { host = vec3(0.26, 0.22, 0.20); vein = vec3(0.006, 0.005, 0.007); mrl = vec3(0.0, 0.08, 0.0); }  // Öl
-	if (k > 5.5) { host = vec3(0.62, 0.72, 0.50); vein = vec3(0.22, 0.60, 0.08); mrl = vec3(0.0, 0.4, 0.35); }     // Uran
-	if (k > 6.5) { host = vec3(0.66, 0.58, 0.80); vein = vec3(0.42, 0.18, 0.78); mrl = vec3(0.0, 0.14, 0.3); }     // Kristall
+	if (k > 5.5) { host = vec3(0.70, 1.20, 0.45); vein = vec3(0.24, 0.72, 0.08); mrl = vec3(0.0, 0.4, 0.35); }     // Uran: grün
+	if (k > 6.5) { host = vec3(0.92, 0.62, 1.30); vein = vec3(0.46, 0.18, 0.84); mrl = vec3(0.0, 0.14, 0.3); }     // Kristall: violett
 }
 
 void fragment() {
@@ -160,13 +161,13 @@ void fragment() {
 		m.a = 1.0;
 		// Flecken innerhalb des Feldes: mal mehr, mal weniger Ader; Verwitterung in der Fläche
 		float rich = smoothstep(0.25, 0.7, macf.b * 0.6 + mac2.r * 0.4);
-		vm = smoothstep(0.62 - rich * 0.42, 0.86 - rich * 0.36, v + b.a * 0.22) * smoothstep(0.25, 0.8, ore);
-		vec3 host = b.rgb * mix(vec3(1.0), o_host, 0.55 + 0.45 * macf.g) * mix(0.72, 1.14, mac2.b);
+		vm = smoothstep(0.50 - rich * 0.38, 0.72 - rich * 0.34, v + b.a * 0.22) * smoothstep(0.25, 0.8, ore);
+		vec3 host = b.rgb * mix(vec3(1.0), o_host, 0.86 + 0.14 * macf.g) * mix(0.88, 1.14, mac2.b);
 		vec3 dust = o_vein * 0.6 + host * 0.4;
 		host = mix(host, dust * (0.5 + b.a), smoothstep(0.30, 0.05, b.a) * 0.45 * (1.0 - o_oil));   // Abrieb sammelt sich in den Fugen
 		vec3 vcol = o_vein * (0.55 + 0.75 * b.a);
-		float pat = o_cu * smoothstep(0.42, 0.62, macf.r) ;                    // Grünspan am Kupfer
-		vcol = mix(vcol, vec3(0.09, 0.30, 0.23) * (0.6 + b.a), pat * 0.85);
+		float pat = o_cu * smoothstep(0.52, 0.70, macf.r);                    // Grünspan am Kupfer
+		vcol = mix(vcol, vec3(0.09, 0.30, 0.23) * (0.6 + b.a), pat * 0.55);
 		b.rgb = mix(host, vcol, vm);
 		m.b = mix(m.b, mix(o_mrl.y, 0.8, pat), vm);
 		// Öl: schwarze, spiegelnde Lachen in den Senken
@@ -224,7 +225,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = mix(spec, 0.5, max(vm * ot, wet));
 	METALLIC = metal * fv;
-	EMISSION = OUT(o_vein * glow * fv);
+	EMISSION = OUT((o_vein * glow + mix(a.rgb, vec3(0.05, 0.06, 0.08), 0.12) * ot * night * 0.16) * fv);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL_MAP = vec3(nm, 1.0);

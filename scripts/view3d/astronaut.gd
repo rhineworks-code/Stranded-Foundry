@@ -316,8 +316,8 @@ static func build() -> Dictionary:
 	var lamp_light := SpotLight3D.new()
 	lamp_light.position = Vector3(0.12, 0.08, 0)
 	lamp_light.rotation = Vector3(0, -PI * 0.5, -0.35)
-	lamp_light.spot_range = 7.0
-	lamp_light.spot_angle = 32.0
+	lamp_light.spot_range = 12.0
+	lamp_light.spot_angle = 42.0
 	lamp_light.light_energy = 0.0
 	lamp_light.light_color = Color(1.0, 0.95, 0.85)
 	helmet.add_child(lamp_light)

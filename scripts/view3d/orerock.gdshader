@@ -13,6 +13,7 @@ uniform float vein_rough = 0.45;
 uniform float glow = 0.0;
 uniform float richness = 0.5;
 uniform float host_rough = 0.0;      // > 0: feste Rauheit (glänzende Kohle)
+uniform float night = 0.0;
 uniform float scale = 0.62;
 
 varying vec3 p;
@@ -42,7 +43,7 @@ void fragment() {
 	if (w.y > 0.05) { a += lin(texture(ground_a, vec3(uv, 5.0))) * w.y; vec4 t = texture(ground_n, vec3(uv, 5.0)); m += t * w.y; bump += vec3(t.r - 0.5, 0.0, 0.5 - t.g) * w.y; }
 	uv = (p.xy + seed.xz) * scale;
 	if (w.z > 0.05) { a += lin(texture(ground_a, vec3(uv, 5.0))) * w.z; vec4 t = texture(ground_n, vec3(uv, 5.0)); m += t * w.z; bump += vec3(t.r - 0.5, t.g - 0.5, 0.0) * w.z; }
-	float vm = smoothstep(0.62 - richness * 0.45, 0.88 - richness * 0.36, m.a + a.a * 0.2);
+	float vm = smoothstep(0.55 - richness * 0.45, 0.78 - richness * 0.36, m.a + a.a * 0.2);
 	vec3 col = a.rgb * host * 1.12;
 	vec3 vc = vein * (0.6 + 0.8 * a.a);
 	float pt = patina_amount * smoothstep(0.45, 0.70, fract(m.a * 2.7 + a.a));
@@ -55,7 +56,7 @@ void fragment() {
 	METALLIC = metal * vm * (1.0 - pt);
 	ROUGHNESS = mix(host_rough > 0.0 ? host_rough : m.b, vein_rough, vm);
 	SPECULAR = 0.45;
-	EMISSION = OUT(vein * glow * vm);
+	EMISSION = OUT(vein * glow * vm + col * night * 0.13);
 	AO = mix(1.0, 0.5, foot);
 	AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(n0 + bump * 1.5), 0.0)).xyz);
