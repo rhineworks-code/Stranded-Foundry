@@ -2,6 +2,7 @@ extends RefCounted
 ## Prozedurale 3D-Meshes für Bäume, Felsen und Erzbrocken.
 
 const M := preload("res://scripts/view3d/mat.gd")
+const G := preload("res://scripts/view3d/meshgen.gd")
 const FoliageShader := preload("res://scripts/view3d/foliage.gdshader")
 
 
@@ -109,16 +110,16 @@ static func tree(variant: int) -> ArrayMesh:
 	var r := 0.12 + variant * 0.01
 	for i in 4:
 		var p1 := Vector3(0, th * (i + 1) / 4.0 + (0.4 if i == 3 else 0.0), 0) + lean * (i + 1) * 0.25
-		_limb_mesh(trunk, p0, p1, r, r * 0.82, 9)
 		p0 = p1
 		r *= 0.82
-	var flare := CylinderMesh.new()
-	flare.top_radius = 0.12
-	flare.bottom_radius = 0.24
-	flare.height = 0.3
-	flare.radial_segments = 9
-	flare.rings = 1
-	trunk.append_from(flare, 0, Transform3D(Basis(), Vector3(0, 0.15, 0)))
+	var tq: Array = G.smooth([Vector3.ZERO, Vector3(0, 0.22, 0) + lean * 0.1, Vector3(0, th * 0.4, 0) + lean * 0.7, Vector3(0, th * 0.8, 0) + lean * 0.6, p0], [2.0, 1.25, 1.0, 0.82, 0.45], 3)
+	trunk.append_from(G.sweep(tq[0], 0.125 + variant * 0.01, 12, tq[1]), 0, Transform3D())
+	for i in 5:
+		# Wurzelanläufe
+		var ra := i * TAU / 5 + rng.randf() * 0.6
+		var rd := Vector3(cos(ra), 0, sin(ra))
+		var rq: Array = G.smooth([rd * 0.05 + Vector3(0, 0.3, 0), rd * 0.17 + Vector3(0, 0.1, 0), rd * 0.42 + Vector3(0, -0.03, 0)], [1.0, 0.9, 0.3], 3)
+		trunk.append_from(G.sweep(rq[0], 0.07, 7, rq[1]), 0, Transform3D())
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var center := Vector3(lean.x, cy, lean.z)
@@ -131,10 +132,11 @@ static func tree(variant: int) -> ArrayMesh:
 		var dir := Vector3(cos(a), rng.randf_range(0.55, 1.0), sin(a)).normalized()
 		var L := rng.randf_range(0.9, 1.4) * H / 4.2
 		var tip := base + dir * L
-		_limb_mesh(trunk, base, tip, 0.055, 0.015, 6)
+		var lq: Array = G.smooth([base, base.lerp(tip, 0.5) + Vector3(0, -0.09, 0), tip], [1.0, 0.65, 0.25], 3)
+		trunk.append_from(G.sweep(lq[0], 0.055, 7, lq[1]), 0, Transform3D())
 		for k in 4:
 			spots.append(base.lerp(tip, 0.45 + k * 0.2) + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.1, 0.25), rng.randf_range(-0.2, 0.2)))
-	for i in 22 + variant * 4:
+	for i in 34 + variant * 5:
 		var v := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))
 		if v.length() > 1.0:
 			v = v.normalized() * rng.randf_range(0.4, 1.0)
@@ -147,9 +149,8 @@ static func tree(variant: int) -> ArrayMesh:
 		for k in 3:
 			var sz := rng.randf_range(0.85, 1.25) * H / 4.2
 			_card(leaves, sp, _rand_basis(rng), sz, sz, nrm, ao)
-	trunk.generate_normals()
 	var mesh := leaves.commit()
-	var tints := [Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.85), Color(0.95, 1.0, 0.95)]
+	var tints := [Color(1.2, 1.2, 1.15), Color(1.3, 1.2, 1.0), Color(1.12, 1.2, 1.1)]
 	mesh.surface_set_material(0, card_mat("res://assets/tex3d/leafcard_b.png" if variant == 1 else "res://assets/tex3d/leafcard_a.png", tints[variant % 3]))
 	trunk.commit(mesh)
 	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.75, 0.7, 0.66), 2.0))
@@ -163,31 +164,30 @@ static func pine() -> ArrayMesh:
 	var H := 5.6
 	var trunk := SurfaceTool.new()
 	trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_limb_mesh(trunk, Vector3.ZERO, Vector3(0, H * 0.5, 0), 0.13, 0.08, 8)
-	_limb_mesh(trunk, Vector3(0, H * 0.5, 0), Vector3(0, H, 0), 0.08, 0.015, 8)
+	var tq: Array = G.smooth([Vector3.ZERO, Vector3(0, 0.25, 0), Vector3(0, H * 0.5, 0), Vector3(0, H, 0)], [1.7, 1.1, 0.7, 0.1], 3)
+	trunk.append_from(G.sweep(tq[0], 0.125, 10, tq[1]), 0, Transform3D())
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var levels := 11
+	var levels := 17
 	for l in levels:
 		var f := float(l) / (levels - 1)
 		var y := lerpf(0.9, H - 0.25, f)
 		var R := lerpf(1.55, 0.22, f)
-		var n := 7 if f < 0.7 else 5
+		var n := 9 if f < 0.6 else 6
 		var off := rng.randf() * TAU
 		for i in n:
 			var a := off + i * TAU / n + rng.randf_range(-0.2, 0.2)
 			var dir := Vector3(cos(a), -0.18 - f * 0.1, sin(a)).normalized()
 			var side := Vector3.UP.cross(dir).normalized()
 			var up := dir.cross(side).normalized()
-			var ao := clampf(0.45 + f * 0.45 + rng.randf_range(-0.05, 0.05), 0.3, 1.0)
+			var ao := clampf(0.62 + f * 0.38 + rng.randf_range(-0.05, 0.05), 0.3, 1.0)
 			var nrm := (dir + Vector3(0, 0.6, 0)).normalized()
-			var L := R * rng.randf_range(0.85, 1.1)
+			var L := R * rng.randf_range(0.8, 1.15) * (1.0 if l % 2 == 0 else 0.86)
 			# zwei gekreuzte Karten pro Ast
 			_card(leaves, Vector3(0, y, 0), Basis(dir, up, side), L, 0.6 * (0.7 + R * 0.25), nrm, ao, 0.0)
 			_card(leaves, Vector3(0, y, 0), Basis(dir, side, -up), L, 0.45 * (0.7 + R * 0.25), nrm, ao * 0.95, 0.0)
-	trunk.generate_normals()
 	var mesh := leaves.commit()
-	mesh.surface_set_material(0, card_mat("res://assets/tex3d/needlecard.png", Color(1.0, 1.05, 1.0)))
+	mesh.surface_set_material(0, card_mat("res://assets/tex3d/needlecard.png", Color(1.7, 1.75, 1.6)))
 	trunk.commit(mesh)
 	mesh.surface_set_material(1, M.textured("res://assets/tex3d/bark.png", Color(0.62, 0.55, 0.5), 2.0))
 	return mesh
@@ -196,11 +196,11 @@ static func pine() -> ArrayMesh:
 static func rock(variant: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(_blob(0.45, 10, 6, 0.45, 20.0 + variant * 7.0, 0.55), 0, Transform3D(Basis(), Vector3(0, 0.12, 0)))
-	st.append_from(_blob(0.25, 8, 5, 0.4, 31.0 + variant, 0.6), 0, Transform3D(Basis(), Vector3(0.35, 0.05, 0.2)))
-	st.generate_normals()
+	st.append_from(G.blob(Vector3(0.47, 0.32, 0.42), 9, 0.42, 0.75, 20 + variant * 7, 0.42), 0, Transform3D(Basis(), Vector3(-0.03, 0.12, 0)))
+	st.append_from(G.blob(Vector3(0.24, 0.18, 0.22), 5, 0.42, 0.8, 31 + variant, 0.4), 0, Transform3D(Basis(), Vector3(0.36, 0.05, 0.2)))
+	st.append_from(G.blob(Vector3(0.12, 0.09, 0.13), 3, 0.42, 0.8, 47 + variant, 0.4), 0, Transform3D(Basis(), Vector3(-0.3, 0.03, 0.36)))
 	var mesh := st.commit()
-	mesh.surface_set_material(0, M.textured("res://assets/tex3d/rock.png", Color(0.85, 0.83, 0.8), 1.5))
+	mesh.surface_set_material(0, M.stone(Color(0.9, 0.88, 0.85) if variant == 0 else Color(0.78, 0.76, 0.76), 1.1))
 	return mesh
 
 
@@ -222,8 +222,8 @@ static func ore_chunk() -> ArrayMesh:
 # Erzvorkommen in 3D: Wirtsgestein + eingewachsene Erzbrocken/Kristalle
 # ======================================================================
 const ORE_STYLE := {
-	1: {"rock": Color(0.40, 0.37, 0.34), "a": [Color(0.36, 0.39, 0.44), 0.55, 0.55], "b": [Color(0.42, 0.22, 0.13), 0.0, 0.85], "na": 8, "nb": 4},
-	2: {"rock": Color(0.42, 0.37, 0.33), "a": [Color(0.66, 0.38, 0.22), 0.55, 0.45], "b": [Color(0.2, 0.42, 0.35), 0.0, 0.7], "na": 8, "nb": 3},
+	1: {"rock": Color(0.40, 0.37, 0.34), "a": [Color(0.62, 0.7, 0.82), 0.45, 0.5], "b": [Color(0.42, 0.22, 0.13), 0.0, 0.85], "na": 8, "nb": 4},
+	2: {"rock": Color(0.42, 0.37, 0.33), "a": [Color(0.98, 0.52, 0.26), 0.45, 0.42], "b": [Color(0.2, 0.42, 0.35), 0.0, 0.7], "na": 8, "nb": 3},
 	3: {"rock": Color(0.30, 0.28, 0.26), "a": [Color(0.08, 0.08, 0.085), 0.1, 0.55], "b": [Color(0.2, 0.19, 0.18), 0.0, 0.8], "na": 11, "nb": 4},
 	4: {"rock": Color(0.70, 0.64, 0.54), "a": [Color(0.66, 0.63, 0.58), 0.0, 0.85], "b": [Color(0.52, 0.47, 0.40), 0.0, 0.9], "na": 4, "nb": 4},
 	6: {"rock": Color(0.36, 0.38, 0.33), "a": [Color(0.4, 0.95, 0.3), 0.1, 0.3, 1.6], "b": [Color(0.25, 0.32, 0.2), 0.0, 0.7], "na": 9, "nb": 4},
@@ -237,10 +237,10 @@ static func oil_seep(variant: int) -> ArrayMesh:
 	rng.seed = 555 + variant
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 20
+	var n := 36
 	var rad := []
 	for i in n:
-		rad.append(0.38 + rng.randf_range(-0.08, 0.1))
+		rad.append(0.39 + sin(i * TAU / n * 3.0 + variant) * 0.05 + sin(i * TAU / n * 5.0 + variant * 2.0) * 0.03)
 	for i in n:
 		var a0 := i * TAU / n
 		var a1 := (i + 1) * TAU / n
@@ -263,57 +263,45 @@ static func oil_seep(variant: int) -> ArrayMesh:
 	for i in 7:
 		var a := rng.randf() * TAU
 		var d: float = 0.42
-		rim.append_from(_blob(rng.randf_range(0.05, 0.09), 6, 4, 0.5, 70.0 + i, 0.6), 0,
+		rim.append_from(G.blob(Vector3(1, 0.65, 0.9) * rng.randf_range(0.06, 0.1), 4, 0.4, 0.9, 70 + i, 0.35), 0,
 			Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(cos(a) * d, 0.02, sin(a) * d)))
-	rim.generate_normals()
 	rim.commit(mesh)
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.16, 0.14, 0.13)
-	rm.roughness = 0.9
+	var rm := M.stone(Color(0.3, 0.27, 0.25), 3.0)
 	mesh.surface_set_material(1, rm)
 	return mesh
 
 
 ## Facettierter (flach schattierter) Brocken
 static func _shard(radius: float, seed_off: float, stretch: Vector3) -> ArrayMesh:
-	var b := _blob(radius, 6, 4, 0.55, seed_off, 1.0)
-	var st := SurfaceTool.new()
-	st.create_from(b, 0)
-	st.deindex()
-	var arr := st.commit_to_arrays()
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	for i in verts.size():
-		verts[i] *= stretch
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = null
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var st2 := SurfaceTool.new()
-	st2.create_from(am, 0)
-	st2.generate_normals()
-	return st2.commit()
+	return G.blob(stretch * radius, 2, 0.35, 1.0, int(seed_off * 10.0), 0.3)
 
 
 static func _ore_mat(c: Color, metal: float, rough: float, glow := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	if glow > 0.0:
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = glow
-	m.albedo_color = c
+	var m: StandardMaterial3D = M.stone(c, 2.6).duplicate()
 	m.metallic = metal
 	m.roughness = rough
-	m.vertex_color_use_as_albedo = true
+	m.normal_scale = 0.8
 	if metal > 0.5:
 		m.metallic_specular = 0.8
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = M.vivid(c)
+		m.emission_energy_multiplier = glow * 0.35
+		m.normal_enabled = rough >= 0.2
 	if rough < 0.2:
+		# Kristall: klar, glänzend, von innen leuchtend
+		m.albedo_texture = null
+		m.albedo_color = c
 		m.clearcoat_enabled = true
-		m.clearcoat_roughness = 0.1
+		m.clearcoat_roughness = 0.05
 		m.metallic_specular = 0.9
+		m.rim_enabled = true
+		m.rim = 0.8
 	return m
 
 
-static func ore_deposit(kind: int, variant: int) -> ArrayMesh:
+## small = sparsames Mesh für die vielen Nebenbrocken
+static func ore_deposit(kind: int, variant: int, small := false) -> ArrayMesh:
 	var sty: Dictionary = ORE_STYLE[kind]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = kind * 31 + variant * 7
@@ -321,30 +309,25 @@ static func ore_deposit(kind: int, variant: int) -> ArrayMesh:
 	rock.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var big := 0.30 if kind != 3 else 0.2
 	var host: Array = []    # Positionen/Radien der Felsen für die Erzbrocken
-	var nr := 1 + variant
+	var nr := 1 if small else 1 + variant
 	if kind == 4:
-		nr = 2 + variant
+		nr = 1 if small else 2 + variant
 	for i in nr:
 		var r := big * (1.0 if i == 0 else rng.randf_range(0.45, 0.7))
 		var p := Vector3.ZERO if i == 0 else Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
 		var sq := 0.62 if kind != 4 else 0.75
 		p.y = r * sq * 0.45
-		rock.append_from(_blob(r, 11, 7, 0.42, kind * 5.0 + variant * 3.0 + i * 1.7, sq), 0, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p))
+		rock.append_from(G.blob(Vector3(r, r * sq, r * 0.95) * 1.05, (4 if small else 6) if i == 0 else 4, 0.4, 0.85, kind * 5 + variant * 3 + i * 17, 0.38), 0, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p))
 		host.append([p, r, sq])
-	rock.generate_normals()
 	var mesh := rock.commit()
-	var rm := StandardMaterial3D.new()
-	rm.albedo_texture = M.tex("res://assets/tex3d/rock.png")
-	rm.uv1_triplanar = true
-	rm.uv1_scale = Vector3(2.5, 2.5, 2.5)
-	rm.albedo_color = sty["rock"]
-	rm.vertex_color_use_as_albedo = true
-	rm.roughness = 0.85
+	var rm := M.stone((sty["rock"] as Color) * 1.35, 1.8)
 	mesh.surface_set_material(0, rm)
 	for part in ["a", "b"]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var n: int = sty["n" + part]
+		if small:
+			n = 4 if part == "a" else 1
 		for i in n:
 			var h: Array = host[rng.randi() % host.size()]
 			var hp: Vector3 = h[0]
@@ -366,8 +349,11 @@ static func ore_deposit(kind: int, variant: int) -> ArrayMesh:
 			var yv := dirv.normalized()
 			var xv := yv.cross(Vector3(0.3, 0.1, 0.9).normalized()).normalized()
 			var basis := Basis(xv, yv, xv.cross(yv))
-			st.append_from(_shard(sz, i * 2.3 + kind, stretch), 0, Transform3D(basis, pos))
-		if kind == 3 and part == "a":
+			if sty.get("crystal", false):
+				st.append_from(G.crystal(sz * 0.62, sz * stretch.y * 1.35, i * 7 + kind + variant), 0, Transform3D(basis, pos - yv * 0.03))
+			else:
+				st.append_from(_shard(sz, i * 2.3 + kind, stretch), 0, Transform3D(basis, pos))
+		if kind == 3 and part == "a" and not small:
 			# lose Kohlestücke am Boden
 			for i in 6:
 				var a2 := rng.randf() * TAU
@@ -410,12 +396,7 @@ static func tuft(flowers: bool) -> ArrayMesh:
 
 
 static func pebble(variant: int) -> ArrayMesh:
-	var mesh := _blob(0.07 + variant * 0.035, 7, 4, 0.5, 60.0 + variant * 4.0, 0.55)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = M.tex("res://assets/tex3d/rock.png")
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(4, 4, 4)
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.9
-	mesh.surface_set_material(0, m)
+	var r := 0.07 + variant * 0.035
+	var mesh := G.blob(Vector3(r, r * 0.55, r * 0.85), 3, 0.35, 0.9, 60 + variant * 4, 0.2)
+	mesh.surface_set_material(0, M.stone(Color(0.85, 0.82, 0.78), 3.0))
 	return mesh

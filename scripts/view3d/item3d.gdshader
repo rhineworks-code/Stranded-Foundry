@@ -1,24 +1,26 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded;
-// Gegenstände auf Bändern: Icon aus einem Atlas, zur Kamera gedreht. INSTANCE_CUSTOM.r = Atlas-Zelle.
+// Gegenstände in 3D: Farbe je Eckpunkt. COLOR.a steuert das Material:
+// 0.0 = Symbol-Aufdruck, 0.25 = leuchtend, 0.5 = matt, 0.75 = Lack/Glas, 1.0 = Metall
 
-uniform sampler2D atlas : source_color, filter_linear_mipmap;
-uniform float cols = 8.0;
-uniform float light = 1.0;
-varying float cell;
-
-void vertex() {
-	cell = INSTANCE_CUSTOM.r;
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
-}
+uniform sampler2D icon : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 
 void fragment() {
-	float c = floor(cell + 0.5);
-	vec2 cuv = (vec2(mod(c, cols), floor(c / cols)) + UV) / cols;
-	vec4 t = texture(atlas, cuv);
-	if (t.a < 0.45) {
-		discard;
+	float k = COLOR.a;
+	vec3 c = COLOR.rgb;
+	ROUGHNESS = 0.8;
+	if (k < 0.12) {
+		vec4 t = texture(icon, UV);
+		c = mix(c, t.rgb, t.a);
+		ROUGHNESS = 0.55;
+	} else if (k < 0.37) {
+		EMISSION = c * 1.1;
+		ROUGHNESS = 0.2;
+	} else if (k > 0.87) {
+		METALLIC = 0.6;
+		ROUGHNESS = 0.42;
+	} else if (k > 0.62) {
+		ROUGHNESS = 0.18;
+		SPECULAR = 0.7;
 	}
-	ALBEDO = t.rgb * light;
+	ALBEDO = c;
 }

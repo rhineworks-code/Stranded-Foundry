@@ -31,7 +31,7 @@ static func steel() -> StandardMaterial3D:
 
 
 static func glow(c: Color, e := 3.0) -> StandardMaterial3D:
-	return M.emissive(c, e * 0.3)
+	return M.emissive(c, clampf(e, 1.6, 3.0))
 
 
 static func fluid(c: Color) -> StandardMaterial3D:
@@ -86,31 +86,22 @@ static func cy(p: Node3D, r1: float, r2: float, h: float, m: Material, pos: Vect
 	return M.cyl(p, r1, r2, h, m, pos, rot, seg)
 
 
-static func tor(p: Node3D, ri: float, ro: float, m: Material, pos: Vector3, rot := Vector3.ZERO, rings := 32) -> MeshInstance3D:
-	var t := TorusMesh.new()
-	t.inner_radius = ri
-	t.outer_radius = ro
-	t.rings = rings
-	t.ring_segments = 10
-	return M.add(p, t, m, pos, rot)
+static func tor(p: Node3D, ri: float, ro: float, m: Material, pos: Vector3, rot := Vector3.ZERO, _rings := 32) -> MeshInstance3D:
+	return M.ring(p, (ri + ro) * 0.5, (ro - ri) * 0.5, m, pos, rot)
 
 
 static func beam(p: Node3D, a: Vector3, b: Vector3, th: float, m: Material) -> MeshInstance3D:
-	var mi := M.box(p, Vector3(th, a.distance_to(b), th), m, (a + b) * 0.5)
-	var y := (b - a).normalized()
-	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
-	mi.basis = Basis(x, y, x.cross(y).normalized())
-	return mi
+	# Streben sind runde Stahlrohre
+	return SF.pipe(p, a, b, th * 0.5, m, false)
 
 
 static func pipe(p: Node3D, pts: Array, r: float, m: Material, flange := true) -> void:
-	for i in pts.size() - 1:
-		SF.pipe(p, pts[i], pts[i + 1], r, m, false)
-	for i in pts.size():
-		M.sphere(p, r * 1.02, m, pts[i])
-	if flange:
-		for i in [0, pts.size() - 1]:
-			M.sphere(p, r * 1.3, dk(), pts[i], Vector3(1, 0.6, 1))
+	M.tube(p, pts, r, m)
+	if flange and r > 0.03:
+		for e in [[pts[0], pts[1]], [pts[-1], pts[-2]]]:
+			var d: Vector3 = (e[1] - e[0]).normalized()
+			SF.pipe(p, e[0], e[0] + d * r * 0.55, r * 1.5, dk(), false)
+			SF.pipe(p, e[0] + d * r * 0.7, e[0] + d * r * 1.0, r * 1.25, steel(), false)
 
 
 ## Glasrohrstück mit leuchtender Flüssigkeit zwischen a und b
@@ -121,23 +112,16 @@ static func glass_pipe(p: Node3D, a: Vector3, b: Vector3, r: float, c := CYAN) -
 		var f := SF.pipe(p, e - (b - a).normalized() * 0.05, e + (b - a).normalized() * 0.05, r * 1.25, dk(), false)
 
 
-static func plate(p: Node3D, sx: float, sz: float, h := 0.16, teeth := true) -> void:
-	cb(p, Vector3(sx, h, sz), dk(), Vector3(0, h * 0.5, 0), 0.06)
-	cb(p, Vector3(sx - 0.12, 0.03, sz - 0.12), hull(), Vector3(0, h + 0.005, 0), 0.02)
-	# kurze Warnstreifen an den Kanten
-	M.box(p, Vector3(sx * 0.22, 0.012, 0.05), SF.hazard(), Vector3(-sx * 0.22, h + 0.025, sz * 0.5 - 0.1))
-	M.box(p, Vector3(0.05, 0.012, sz * 0.22), SF.hazard(), Vector3(sx * 0.5 - 0.1, h + 0.025, sz * 0.22))
-	# Bodenplatten-Fugen
-	for k in range(1, 4):
-		M.box(p, Vector3(sx - 0.2, 0.004, 0.012), M.paint(Color(0.2, 0.2, 0.22)), Vector3(0, h + 0.022, -sz * 0.5 + sz * k / 4.0))
-		M.box(p, Vector3(0.012, 0.004, sz - 0.2), M.paint(Color(0.2, 0.2, 0.22)), Vector3(-sx * 0.5 + sx * k / 4.0, h + 0.022, 0))
-	if teeth:
-		var n := int(sx * 2.2)
-		for i in n:
-			var t := -sx * 0.5 + (i + 0.5) * sx / n
-			for side in [-1, 1]:
-				cb(p, Vector3(0.1, h * 0.7, 0.05), dk(), Vector3(t, h * 0.35, side * (sz * 0.5 + 0.02)), 0.01)
-				cb(p, Vector3(0.05, h * 0.7, 0.1), dk(), Vector3(side * (sx * 0.5 + 0.02), h * 0.35, t * sz / sx), 0.01)
+static func plate(p: Node3D, sx: float, sz: float, h := 0.16, _teeth := true) -> void:
+	M.slab(p, Vector3(sx, h, sz), dk(), Vector3(0, h * 0.5, 0), 0.18, 0.035)
+	M.slab(p, Vector3(sx - 0.16, 0.03, sz - 0.16), M.deck(), Vector3(0, h + 0.004, 0), 0.13, 0.01)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			var c := Vector3(x * (sx * 0.5 - 0.14), h + 0.022, z * (sz * 0.5 - 0.14))
+			M.cyl(p, 0.05, 0.05, 0.012, dk(), c)
+			M.cyl(p, 0.024, 0.028, 0.036, M.chrome(), c + Vector3(0, 0.015, 0))
+	for z in [-1, 1]:
+		M.slab(p, Vector3(sx * 0.26, 0.008, 0.055), SF.hazard(), Vector3(0, h + 0.022, z * (sz * 0.5 - 0.12)), 0.02, 0.003)
 
 
 ## Fachwerk-Turm (4 Pfosten, Kreuzstreben)
@@ -243,10 +227,7 @@ static func stairs(p: Node3D, pos: Vector3, rot_y: float, n := 4, w := 0.3) -> v
 ## Glastank mit Flüssigkeit (Kappen, Bänder, Leitungsstutzen)
 static func tank(p: Node3D, pos: Vector3, r: float, h: float, c: Color, base := true) -> void:
 	if base:
-		cb(p, Vector3(r * 2.4, 0.22, r * 2.4), dk(), pos + Vector3(0, 0.11, 0), 0.05)
-		for a in 4:
-			var ang := a * TAU / 4 + PI * 0.25
-			cb(p, Vector3(0.12, 0.3, 0.12), dk(), pos + Vector3(cos(ang) * r * 1.05, 0.15, sin(ang) * r * 1.05), 0.02)
+		M.turned(p, "tkb%.2f" % r, [[0.0, 0.0], [r * 1.35, 0.0], [r * 1.35, 0.05], [r * 1.22, 0.12], [r * 1.12, 0.22], [0.0, 0.22]], dk(), pos)
 	var y0 := pos.y + (0.22 if base else 0.0)
 	cy(p, r * 1.08, r * 1.1, 0.16, hull(), Vector3(pos.x, y0 + 0.08, pos.z), Vector3.ZERO, 20)
 	cy(p, r * 0.88, r * 0.88, h - 0.32, fluid(c), Vector3(pos.x, y0 + h * 0.5, pos.z), Vector3.ZERO, 20)
@@ -260,7 +241,7 @@ static func tank(p: Node3D, pos: Vector3, r: float, h: float, c: Color, base := 
 
 ## grauer Druckbehälter (Säule)
 static func column(p: Node3D, pos: Vector3, r: float, h: float, accent := CYAN) -> void:
-	cb(p, Vector3(r * 2.4, 0.22, r * 2.4), dk(), pos + Vector3(0, 0.11, 0), 0.05)
+	M.turned(p, "tkb%.2f" % r, [[0.0, 0.0], [r * 1.35, 0.0], [r * 1.35, 0.05], [r * 1.22, 0.12], [r * 1.12, 0.22], [0.0, 0.22]], dk(), pos)
 	cy(p, r, r, h, hull(), pos + Vector3(0, 0.22 + h * 0.5, 0), Vector3.ZERO, 20)
 	M.sphere(p, r, hull(), pos + Vector3(0, 0.22 + h, 0), Vector3(1, 0.6, 1))
 	for y in [0.35, h - 0.1]:

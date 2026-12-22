@@ -18,21 +18,7 @@ static var _c := {}
 static func hull(col := GUN) -> StandardMaterial3D:
 	var k := "hull" + col.to_html()
 	if not _c.has(k):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.albedo_texture = M.tex("res://assets/tex3d/scifi_panel.png")
-		m.normal_enabled = true
-		m.normal_texture = M.tex("res://assets/tex3d/scifi_panel_n.png")
-		m.normal_scale = 0.9
-		m.roughness_texture = M.tex("res://assets/tex3d/scifi_panel_r.png")
-		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-		m.metallic = 0.3
-		m.roughness = 1.0
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_triplanar_sharpness = 6.0
-		m.uv1_scale = Vector3(0.7, 0.7, 0.7)
-		_c[k] = m
+		_c[k] = M.steel_base(Color(col.r * 1.05, col.g * 1.05, col.b * 1.05), 0.35, 0.42)
 	return _c[k]
 
 
@@ -85,8 +71,8 @@ static func screen() -> StandardMaterial3D:
 		m.albedo_color = Color(0, 0, 0)
 		m.emission_enabled = true
 		m.emission_texture = M.tex("res://assets/tex3d/holo_screen.png")
-		m.emission = Color(1, 1, 1)
-		m.emission_energy_multiplier = 0.8
+		m.emission = Color(0, 0, 0)
+		m.emission_energy_multiplier = 1.3
 		m.roughness = 0.15
 		_c["scr"] = m
 	return _c["scr"]
@@ -112,51 +98,18 @@ static func _off(m: StandardMaterial3D) -> StandardMaterial3D:
 # ------------------------------------------------------------------ Grundformen
 ## Box mit abgeschrägten Kanten (Mesh wird pro Größe zwischengespeichert)
 static func cbox(p: Node3D, size: Vector3, mat: Material, pos := Vector3.ZERO, r := 0.05, rot := Vector3.ZERO) -> MeshInstance3D:
-	r = minf(r, minf(size.x, minf(size.y, size.z)) * 0.45)
-	var key := "cb%.3f_%.3f_%.3f_%.3f" % [size.x, size.y, size.z, r]
-	if not _c.has(key):
-		var b := BoxMesh.new()
-		b.size = size
-		b.subdivide_width = 6
-		b.subdivide_height = 6
-		b.subdivide_depth = 6
-		var am := ArrayMesh.new()
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.get_mesh_arrays())
-		var mdt := MeshDataTool.new()
-		mdt.create_from_surface(am, 0)
-		var inner := size * 0.5 - Vector3(r, r, r)
-		for i in mdt.get_vertex_count():
-			var v := mdt.get_vertex(i)
-			var c := v.clamp(-inner, inner)
-			var d := v - c
-			# Fase statt Rundung: auf die Ebene |x|+|y|+|z| projizieren
-			if d.length() > 1e-5:
-				var n := d.normalized()
-				var l1 := absf(n.x) + absf(n.y) + absf(n.z)
-				mdt.set_vertex(i, c + n * (r / l1) * 1.25)
-				mdt.set_vertex_normal(i, n)
-		var out := ArrayMesh.new()
-		mdt.commit_to_surface(out)
-		_c[key] = out
-	return M.add(p, _c[key], mat, pos, rot)
+	return M.rbox(p, size, mat, pos, minf(r * 1.15, minf(size.x, minf(size.y, size.z)) * 0.42), rot)
 
 
 static func pipe(p: Node3D, a: Vector3, b: Vector3, r: float, mat: Material, flanges := true) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = a.distance_to(b)
-	c.radial_segments = 10
-	c.rings = 1
-	var mi := M.add(p, c, mat, (a + b) * 0.5)
 	var y := (b - a).normalized()
 	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
-	mi.basis = Basis(x, y, x.cross(y).normalized())
+	var bs := Basis(x, y, x.cross(y).normalized())
+	var mi := M.cyl(p, r, r, a.distance_to(b), mat, (a + b) * 0.5)
+	mi.basis = bs
 	if flanges:
 		for e in [a, b]:
-			var f := M.cyl(p, r * 1.45, r * 1.45, r * 0.8, dark(), e, Vector3.ZERO, 10)
-			f.basis = mi.basis
-			f.position = e
+			M.cyl(p, r * 1.45, r * 1.45, r * 0.8, dark(), e).basis = bs
 	return mi
 
 
@@ -182,6 +135,7 @@ static func led_strip(p: Node3D, a: Vector3, b: Vector3, col := CYAN, th := 0.02
 ## Lüfter von oben (dreht sich nicht – reicht optisch)
 static func fan(p: Node3D, pos: Vector3, r := 0.22) -> void:
 	M.cyl(p, r + 0.04, r + 0.05, 0.08, dark(), pos, Vector3.ZERO, 16)
+	M.ring(p, r + 0.02, 0.018, steel(), pos + Vector3(0, 0.05, 0))
 	M.cyl(p, r, r, 0.02, M.paint(Color(0.03, 0.03, 0.035)), pos + Vector3(0, 0.035, 0), Vector3.ZERO, 16)
 	for k in 6:
 		var bl := M.box(p, Vector3(r * 0.9, 0.012, 0.07), steel(), pos + Vector3(0, 0.05, 0), Vector3(0.35, k * TAU / 6, 0))

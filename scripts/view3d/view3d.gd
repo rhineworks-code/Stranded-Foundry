@@ -6,8 +6,9 @@ const M := preload("res://scripts/view3d/mat.gd")
 const Models := preload("res://scripts/view3d/models.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
-const BeltShader := preload("res://scripts/view3d/belt3d.gdshader")
-const ItemShader := preload("res://scripts/view3d/item3d.gdshader")
+const P4 := preload("res://scripts/view3d/pack4.gd")
+const Items3D := preload("res://scripts/view3d/items3d.gd")
+const Bake := preload("res://scripts/view3d/bake.gd")
 const CloudShader := preload("res://scripts/view3d/clouds.gdshader")
 const HazardView := preload("res://scripts/view3d/hazard_view.gd")
 const T := 32.0
@@ -52,9 +53,7 @@ var _stream_t := 0.0
 var tree_meshes := []
 var belt_mm := {}              # "belt_straight" ... -> MultiMeshInstance3D
 var belt_version := -1
-var item_mm: MultiMesh
-var item_mat: ShaderMaterial
-var atlas_index := {}
+var item_mms := {}             # Gegenstand -> MultiMesh
 var wires: MeshInstance3D
 var wires_mesh: ImmediateMesh
 var wires_sig := ""
@@ -74,7 +73,14 @@ var ghost_tint_ok: StandardMaterial3D
 var ghost_tint_bad: StandardMaterial3D
 
 
+## Modell-Vorlagen gehören zu keiner Szene und müssen selbst freigegeben werden
+func _exit_tree() -> void:
+	Bake.clear()
+
+
 func setup(p_main) -> void:
+	# Detailstufe der Modelle: „Niedrig“ spart Dreiecke bei Rundungen
+	M.G.detail = 0.5 if Settings.quality == 0 else 1.0
 	main = p_main
 	world = main.world
 	# Umgebung
@@ -124,7 +130,8 @@ func setup(p_main) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.5
 	sun.light_energy = 1.2
-	sun.light_angular_distance = 0.6
+	sun.light_angular_distance = 0.0     # weiches PCF statt körniger Halbschatten
+	sun.light_specular = 0.45
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.fov = FOV
@@ -166,7 +173,6 @@ func setup(p_main) -> void:
 	tree_meshes = [Nature.tree(0), Nature.tree(1), Nature.tree(2), Nature.pine(), Nature.rock(0), Nature.rock(1)]
 	cover_meshes = [Nature.tuft(false), Nature.tuft(true), Nature.pebble(0), Nature.pebble(1)]
 	_setup_belts()
-	_setup_items()
 	wires_mesh = ImmediateMesh.new()
 	wires = MeshInstance3D.new()
 	wires.mesh = wires_mesh
@@ -347,7 +353,8 @@ func _build_vchunk(c: Vector2i) -> void:
 				continue
 			var amt := clampf(float(world.res_amount[ti]) / 1600.0, 0.2, 1.25)
 			for k in (1 if rt == Data.RES_OIL else 3):
-				var key := Vector2i(rt, world._hash(x, y, 80 + k) % 2)
+				# Variante 0/1 = Hauptbrocken, 2/3 = kleine Nebenbrocken
+				var key := Vector2i(rt, world._hash(x, y, 80 + k) % 2 + (2 if k > 0 else 0))
 				var s: float
 				var pos: Vector3
 				if k == 0:
@@ -364,7 +371,7 @@ func _build_vchunk(c: Vector2i) -> void:
 				by_k[key].append([Transform3D(basis, pos), Color(cv, cv, cv), ti])
 	for key in by_k:
 		if not ore_meshes.has(key):
-			ore_meshes[key] = Nature.oil_seep(key.y) if key.x == Data.RES_OIL else Nature.ore_deposit(key.x, key.y)
+			ore_meshes[key] = Nature.oil_seep(key.y) if key.x == Data.RES_OIL else Nature.ore_deposit(key.x, key.y % 2, key.y >= 2)
 		var list: Array = by_k[key]
 		var mm := _mm(ore_meshes[key], list.size())
 		for i in list.size():
@@ -375,7 +382,7 @@ func _build_vchunk(c: Vector2i) -> void:
 				ore_inst[ti] = []
 				e["tiles"].append(ti)
 			ore_inst[ti].append([mm, i])
-		e["nodes"].append(_mmi(mm, 140.0, true))
+		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
 
 
 func _free_vchunk(c: Vector2i) -> void:
@@ -551,56 +558,13 @@ func _on_ore_depleted(t: Vector2i) -> void:
 # ======================================================================
 # Förderbänder & Gegenstände
 # ======================================================================
-func _belt_mesh(sheet: Texture2D, speed: float, curve := false, rail_tint := Color(1, 1, 1)) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bx := BoxMesh.new()
-	bx.size = Vector3(1.0, 0.08, 0.98)
-	st.append_from(bx, 0, Transform3D(Basis(), Vector3(0, 0.04, 0)))
-	var mesh := st.commit()
-	mesh.surface_set_material(0, M.metal(Color(0.2, 0.2, 0.21)))
-	var st2 := SurfaceTool.new()
-	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var pl := PlaneMesh.new()
-	pl.size = Vector2(1, 1)
-	st2.append_from(pl, 0, Transform3D(Basis(), Vector3(0, 0.083, 0)))
-	st2.commit(mesh)
-	var sm := ShaderMaterial.new()
-	sm.shader = BeltShader
-	sm.set_shader_parameter("sheet", sheet)
-	sm.set_shader_parameter("speed", speed)
-	mesh.surface_set_material(1, sm)
-	# erhöhte Seitenschienen (Stil 2100)
-	var st3 := SurfaceTool.new()
-	st3.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rb := BoxMesh.new()
-	if not curve:
-		rb.size = Vector3(1.0, 0.07, 0.15)
-		for z in [-0.42, 0.42]:
-			st3.append_from(rb, 0, Transform3D(Basis(), Vector3(0, 0.118, z * 0.966)))
-	else:
-		# Viertelkreise um die Ecke (+0.5, +0.5) – passend zum Kurven-Sprite
-		var n := 8
-		for rr in [0.11, 0.89]:
-			for i in n:
-				var a0 := PI + (i + 0.5) * (PI * 0.5) / n
-				var seg: float = rr * (PI * 0.5) / n * 1.08
-				rb.size = Vector3(seg, 0.07, 0.15)
-				var pos: Vector3 = Vector3(0.5 + cos(a0) * rr, 0.118, 0.5 + sin(a0) * rr)
-				st3.append_from(rb, 0, Transform3D(Basis(Vector3.UP, -a0 - PI * 0.5), pos))
-	st3.commit(mesh)
-	mesh.surface_set_material(2, M.hazard_tint(rail_tint))
-	return mesh
-
-
 func _setup_belts() -> void:
 	for bt in ["belt", "fast_belt"]:
-		var spd := 2.0 if bt == "belt" else 4.0
 		for kind in ["straight", "curve"]:
 			var key: String = bt + "_" + kind
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _belt_mesh(Gfx.b[key], spd, kind == "curve", Color(1, 1, 1) if bt == "belt" else Color(1.0, 0.3, 0.25))
+			mm.mesh = P4.belt_mesh(bt == "fast_belt", kind == "curve")
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -627,65 +591,52 @@ func _rebuild_belts() -> void:
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(b.pos.x + 0.5, 0, b.pos.y + 0.5)))
 
 
-func _setup_items() -> void:
-	# Icon-Atlas aus allen Gegenstands-Icons
-	var ids := []
-	for id in Data.items:
-		if Gfx.icon(id) != null:
-			ids.append(id)
-	var cols := 8
-	var rows := int(ceil(ids.size() / float(cols)))
-	var atlas := Image.create_empty(cols * 64, rows * 64, false, Image.FORMAT_RGBA8)
-	for i in ids.size():
-		var img: Image = Gfx.icon(ids[i]).get_image()
-		if img.is_compressed():
-			img.decompress()
-		img.clear_mipmaps()
-		img.convert(Image.FORMAT_RGBA8)
-		if img.get_width() != 64:
-			img.resize(64, 64)
-		atlas.blit_rect(img, Rect2i(0, 0, 64, 64), Vector2i((i % cols) * 64, (i / cols) * 64))
-		atlas_index[ids[i]] = i
-	atlas.generate_mipmaps()
-	item_mat = ShaderMaterial.new()
-	item_mat.shader = ItemShader
-	item_mat.set_shader_parameter("atlas", ImageTexture.create_from_image(atlas))
-	item_mat.set_shader_parameter("cols", float(cols))
-	item_mm = MultiMesh.new()
-	item_mm.transform_format = MultiMesh.TRANSFORM_3D
-	item_mm.use_custom_data = true
-	var q := QuadMesh.new()
-	q.size = Vector2(0.34, 0.34)
-	q.material = item_mat
-	item_mm.mesh = q
-	item_mm.instance_count = 256
-	item_mm.visible_instance_count = 0
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = item_mm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+## Je Gegenstandsart ein MultiMesh mit echtem 3D-Modell (wird erst bei Bedarf angelegt)
+func _item_mm(id: String) -> MultiMesh:
+	if not item_mms.has(id):
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Items3D.mesh(id)
+		mm.instance_count = 64
+		mm.visible_instance_count = 0
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.shadows >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		item_mms[id] = mm
+	return item_mms[id]
 
 
 func _update_items(center: Vector2, radius: float) -> void:
-	var n := 0
+	var lists := {}
 	var r2 := radius * radius
-	var cap := item_mm.instance_count
 	for b in world.buildings:
 		if not Data.is_belt(b.type) or b.items.is_empty():
 			continue
 		if Vector2(b.pos).distance_squared_to(center) > r2:
 			continue
+		var ang: float = -b.dir * PI * 0.5
 		for it in b.items:
-			if n >= cap:
-				cap *= 2
-				var old := item_mm.visible_instance_count
-				item_mm.instance_count = cap
-				item_mm.visible_instance_count = old
+			var id: String = it["item"]
+			if not lists.has(id):
+				lists[id] = []
 			var p: Vector2 = b.item_pos(float(it["p"])) / T
-			item_mm.set_instance_transform(n, Transform3D(Basis(), Vector3(p.x, 0.26, p.y)))
-			item_mm.set_instance_custom_data(n, Color(atlas_index.get(it["item"], 0), 0, 0, 0))
-			n += 1
-	item_mm.visible_instance_count = n
+			var a := ang
+			if b.curve != 0:
+				# in der Kurve mitdrehen
+				a += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
+			lists[id].append(Transform3D(Basis(Vector3.UP, a), Vector3(p.x, 0.12, p.y)))
+	for id in lists:
+		var mm := _item_mm(id)
+		var arr: Array = lists[id]
+		if arr.size() > mm.instance_count:
+			mm.instance_count = maxi(arr.size(), mm.instance_count * 2)
+		for i in arr.size():
+			mm.set_instance_transform(i, arr[i])
+		mm.visible_instance_count = arr.size()
+	for id in item_mms:
+		if not lists.has(id):
+			item_mms[id].visible_instance_count = 0
 
 
 # ======================================================================
@@ -791,7 +742,6 @@ func update(dt: float) -> void:
 		belt_version = world.belt_version
 		_rebuild_belts()
 	_update_items(center, vr)
-	item_mat.set_shader_parameter("light", lerpf(1.0, 0.45, night))
 	_rebuild_wires()
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
@@ -1283,7 +1233,7 @@ func _bar(a: Vector3, b: Vector3, col: Color, w: float) -> void:
 	m.material_override.albedo_color = col
 	var d := b - a
 	m.position = (a + b) * 0.5
-	m.basis = Basis(Vector3.UP, atan2(-d.z, d.x)).scaled(Vector3(maxf(d.length() + w, w), w * 0.6, w))
+	m.basis = Basis(Vector3.UP, atan2(-d.z, d.x)).scaled_local(Vector3(maxf(d.length() + w * 0.55, w), w * 0.2, w * 0.55))
 
 
 func ov_ring(center_px: Vector2, radius_px: float, col: Color) -> void:
@@ -1330,7 +1280,7 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 		if type.begins_with("_belt_"):
 			var root := Node3D.new()
 			var mi := MeshInstance3D.new()
-			mi.mesh = _belt_mesh(Gfx.b[type.substr(6) + "_straight"], 0.0, false, Color(1, 1, 1) if type.substr(6) == "belt" else Color(1.0, 0.3, 0.25))
+			mi.mesh = P4.belt_mesh(type.substr(6) == "fast_belt", false, false)
 			root.add_child(mi)
 			p = {"root": root}
 		else:
