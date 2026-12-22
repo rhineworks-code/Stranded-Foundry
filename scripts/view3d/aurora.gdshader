@@ -132,7 +132,7 @@ void fragment() {
 	float t = n.y - thr;
 	float aw = max(fwidth(t), 0.002);
 	float black = smoothstep(aw, -aw, t);
-	float chine = -0.222 + 0.072 * smoothstep(0.98, 0.55, P.x);
+	float chine = -0.222 + 0.072 * smoothstep(0.98, 0.55, P.x) - 0.10 * smoothstep(0.50, 0.16, P.x);
 	black = max(black, smoothstep(px, -px, P.y - chine) * step(0.15, P.x) * step(P.x, 1.75));
 	black *= 1.0 - smoothstep(0.55, 0.62, P.y);
 	float ew = max(fwidth(EDGE.x), 0.0015);
