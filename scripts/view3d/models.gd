@@ -410,11 +410,13 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 	if p.has("status"):
 		var st: Sprite3D = p["status"]
 		var show := false
+		st.pixel_size = 0.009
 		if b.stun > 0.0 or (b.max_hp() > 0.0 and b.hp < b.max_hp() * 0.5):
 			st.texture = M.tex("res://assets/fx/warn_damage.png")
 			show = true
 		elif b.type == "gun_turret" and b.ammo <= 0:
 			st.texture = M.tex("res://assets/icons/ammo.png")
+			st.pixel_size = 0.0045     # Symbole sind 128 px groß, Warnzeichen 64 px
 			show = true
 		elif b.is_consumer() and b.wants_power() and b.power_sat < 0.05:
 			st.texture = M.tex("res://assets/fx/warn_power.png")

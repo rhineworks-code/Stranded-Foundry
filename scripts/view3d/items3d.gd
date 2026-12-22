@@ -166,7 +166,21 @@ static func _make(b: B, id: String) -> void:
 		"iron_plate": _plate(b, Color(0.76, 0.8, 0.85))
 		"copper_plate": _plate(b, Color(0.93, 0.5, 0.27))
 		"steel_plate": _plate(b, Color(0.48, 0.53, 0.61))
-		"hull_plate": _plate(b, Color(0.88, 0.89, 0.92))
+		"hull_plate":
+			# gewölbtes weißes Rumpfsegment der AURORA mit Goldstreifen und Nieten
+			var hp := func(y: float, r0: float) -> Mesh:
+				return G.cached("i_hp%.3f" % r0, func():
+					var rg := []
+					for i in 15:
+						var a := lerpf(-0.62, 0.62, i / 14.0)
+						rg.append([Vector3(sin(a) * r0, cos(a) * r0 - r0 * 0.815 + y, 0), Vector3(sin(a), cos(a), 0) * 0.014, Vector3(0, 0, 0.115), 5.0])
+					return G.loft(rg, 28))
+			b.put(hp.call(0.0, 0.24), Color(0.93, 0.93, 0.92), GLOSS, Vector3(0, 0.03, 0))
+			b.put(hp.call(0.0, 0.243), Color(0.95, 0.66, 0.22), METAL, Vector3(0, 0.032, 0.05), Vector3.ZERO, Vector3(1, 1, 0.1))
+			for i in 5:
+				var a := lerpf(-0.5, 0.5, i / 4.0)
+				for z in [-0.09, 0.09]:
+					b.put(_cyl(0.008, 0.008, 0.01), Color(0.5, 0.52, 0.56), METAL, Vector3(sin(a) * 0.254, cos(a) * 0.254 - 0.1956 + 0.03, z), Vector3(0, 0, -a))
 		"stone_brick":
 			for q in [Vector3(-0.065, 0.045, 0), Vector3(0.065, 0.045, 0), Vector3(0, 0.12, 0)]:
 				b.put(_rbox(0.12, 0.07, 0.2, 0.012), Color(0.66, 0.38, 0.28), MATT, q)
@@ -224,6 +238,77 @@ static func _make(b: B, id: String) -> void:
 			b.put(G.cached("i_thr", func(): return G.turned([[0.0, 0.0], [0.095, 0.0], [0.085, 0.05], [0.055, 0.1], [0.04, 0.13], [0.065, 0.15], [0.065, 0.21], [0.0, 0.21]], 24)), Color(0.5, 0.5, 0.54), METAL)
 			b.put(_cyl(0.078, 0.078, 0.012), Color(0.5, 0.35, 1.0), GLOW, Vector3(0, 0.0, 0))
 			b.put(_tor(0.066, 0.01), Color(0.95, 0.65, 0.2), METAL, Vector3(0, 0.18, 0))
+		"nav_computer":
+			b.put(_slab(0.27, 0.09, 0.2, 0.03, 0.018), Color(0.3, 0.32, 0.35), GLOSS, Vector3(0, 0.05, 0))
+			b.put(_slab(0.26, 0.17, 0.03, 0.012, 0.01), dk, GLOSS, Vector3(0, 0.17, -0.06), Vector3(-0.3, 0, 0))
+			b.put(_rbox(0.22, 0.13, 0.01, 0.003), Color(0.05, 0.4, 0.2), GLOW, Vector3(0, 0.173, -0.043), Vector3(-0.3, 0, 0))
+			for q in [[-0.07, 0.03], [-0.035, 0.055], [0.0, 0.04], [0.035, 0.08], [0.07, 0.065]]:
+				b.put(_rbox(0.018, q[1], 0.012, 0.002), Color(0.4, 1.0, 0.6), GLOW, Vector3(q[0], 0.125 + q[1] * 0.5, -0.029 - (0.125 + q[1] * 0.5 - 0.173) * 0.31), Vector3(-0.3, 0, 0))
+			for i in 8:
+				b.put(_rbox(0.03, 0.014, 0.026, 0.004), Color(0.75, 0.77, 0.8) if i != 5 else Color(1.0, 0.5, 0.1), GLOSS, Vector3(-0.075 + (i % 4) * 0.05, 0.1, 0.02 + (i / 4) * 0.042))
+		"exoskeleton":
+			var yl := Color(0.95, 0.62, 0.1)
+			b.put(_tor(0.075, 0.018), dk, METAL, Vector3(0, 0.3, 0), Vector3.ZERO, Vector3(1.15, 1.6, 0.8))
+			for q in [-1.0, 1.0]:
+				b.put(G.cached("i_exo%d" % q, func(): return G.sweep(G.smooth([Vector3(0.088 * q, 0.3, 0), Vector3(0.1 * q, 0.22, 0.02), Vector3(0.092 * q, 0.16, 0.035)], [], 4)[0], 0.016, 10)), yl, GLOSS)
+				b.put(G.cached("i_exu%d" % q, func(): return G.sweep(G.smooth([Vector3(0.092 * q, 0.16, 0.035), Vector3(0.095 * q, 0.09, 0.0), Vector3(0.085 * q, 0.03, -0.005)], [], 4)[0], 0.014, 10)), st, METAL)
+				for y in [Vector3(0.088 * q, 0.3, 0), Vector3(0.092 * q, 0.16, 0.035), Vector3(0.085 * q, 0.035, -0.005)]:
+					b.put(_cyl(0.026, 0.026, 0.034), dk, METAL, y, Vector3(0, 0, PI * 0.5))
+					b.put(_cyl(0.013, 0.013, 0.04), Color(0.2, 0.75, 1.0), GLOW, y, Vector3(0, 0, PI * 0.5))
+				b.put(_slab(0.065, 0.024, 0.13, 0.025, 0.009), dk, GLOSS, Vector3(0.08 * q, 0.014, 0.02))
+				b.put(_tor(0.042, 0.009), dk, MATT, Vector3(0.05 * q, 0.22, 0.02))
+			b.put(_slab(0.1, 0.09, 0.05, 0.015, 0.012), yl, GLOSS, Vector3(0, 0.31, -0.075))
+		"shield_module":
+			b.put(G.cached("i_shb", func(): return G.turned([[0.0, 0.0], [0.125, 0.0], [0.13, 0.012], [0.12, 0.04], [0.09, 0.06], [0.0, 0.065]], 32)), Color(0.4, 0.42, 0.46), METAL)
+			b.put(_tor(0.105, 0.009), Color(0.2, 0.6, 1.0), GLOW, Vector3(0, 0.052, 0))
+			b.put(G.cached("i_shd", func(): return G.blob(Vector3.ONE * 0.062, 6, 0.0, 1.0, 1)), Color(0.25, 0.6, 1.0), GLOW, Vector3(0, 0.15, 0))
+			for i in 3:
+				var a := i * TAU / 3 + 0.5
+				var d := Vector3(cos(a), 0, sin(a))
+				b.put(G.cached("i_shp%d" % i, func(): return G.sweep(G.smooth([d * 0.1 + Vector3(0, 0.04, 0), d * 0.112 + Vector3(0, 0.14, 0), d * 0.06 + Vector3(0, 0.235, 0)], [1.3, 1.0, 0.5], 5)[0], 0.013, 10, G.smooth([Vector3.ZERO, Vector3.ONE, Vector3.ZERO], [1.3, 1.0, 0.5], 5)[1])), st, METAL)
+		"night_vision":
+			for q in [-1.0, 1.0]:
+				b.put(_cyl(0.052, 0.046, 0.12), Color(0.2, 0.22, 0.21), GLOSS, Vector3(0.062 * q, 0.12, 0.05), Vector3(PI * 0.5, 0, 0))
+				b.put(_tor(0.049, 0.009), st, METAL, Vector3(0.062 * q, 0.12, 0.11), Vector3(PI * 0.5, 0, 0))
+				b.put(_cyl(0.041, 0.041, 0.012), Color(0.2, 1.0, 0.35), GLOW, Vector3(0.062 * q, 0.12, 0.112), Vector3(PI * 0.5, 0, 0))
+			b.put(_slab(0.2, 0.075, 0.06, 0.02, 0.018), dk, GLOSS, Vector3(0, 0.125, -0.02))
+			b.put(_rbox(0.04, 0.05, 0.03, 0.01), Color(0.95, 0.62, 0.1), GLOSS, Vector3(0, 0.18, 0.0))
+			var sp := []
+			for i in 13:
+				var a := PI * i / 12.0
+				sp.append(Vector3(cos(a) * 0.11, 0.125, -0.03 - sin(a) * 0.13))
+			b.put(G.cached("i_nvs", func(): return G.sweep(sp, 0.012, 8)), Color(0.12, 0.12, 0.13), MATT)
+		"reach_module":
+			b.put(_cyl(0.055, 0.065, 0.11), Color(0.95, 0.66, 0.12), GLOSS, Vector3(0, 0.06, 0))
+			b.put(_tor(0.064, 0.012), dk, METAL, Vector3(0, 0.02, 0))
+			b.put(_tor(0.056, 0.007), Color(0.2, 0.75, 1.0), GLOW, Vector3(0, 0.1, 0))
+			b.put(_cyl(0.045, 0.05, 0.045), dk, METAL, Vector3(0, 0.135, 0))
+			for i in 3:
+				var a := i * TAU / 3 + 0.4
+				var d := Vector3(cos(a), 0, sin(a))
+				var fq: Array = G.smooth([d * 0.03 + Vector3(0, 0.14, 0), d * 0.1 + Vector3(0, 0.2, 0), d * 0.095 + Vector3(0, 0.27, 0), d * 0.035 + Vector3(0, 0.32, 0)], [1.2, 1.1, 0.9, 0.4], 5)
+				b.put(G.cached("i_rm%d" % i, func(): return G.sweep(fq[0], 0.018, 10, fq[1])), st, METAL)
+				b.put(_cyl(0.022, 0.022, 0.034), dk, METAL, d * 0.1 + Vector3(0, 0.2, 0), Vector3(PI * 0.5, -a, 0))
+		"speed_module":
+			b.put(_slab(0.24, 0.045, 0.24, 0.03, 0.012), Color(0.13, 0.32, 0.75), GLOSS, Vector3(0, 0.03, 0))
+			b.put(_slab(0.18, 0.02, 0.18, 0.022, 0.006), dk, GLOSS, Vector3(0, 0.058, 0))
+			for i in 2:
+				var ch := [Vector3(-0.045 + i * 0.055, 0.07, -0.05), Vector3(0.0 + i * 0.055, 0.07, 0), Vector3(-0.045 + i * 0.055, 0.07, 0.05)]
+				b.put(G.cached("i_sm%d" % i, func(): return G.sweep(ch, 0.012, 8)), Color(0.3, 0.75, 1.0), GLOW)
+			for i in 5:
+				for q in [-1.0, 1.0]:
+					b.put(_rbox(0.022, 0.014, 0.035, 0.004), Color(0.95, 0.7, 0.25), METAL, Vector3(-0.08 + i * 0.04, 0.022, q * 0.13))
+		"water", "crude_oil", "petroleum":
+			var fc: Color = {"water": Color(0.12, 0.5, 1.0), "crude_oil": Color(0.05, 0.04, 0.05), "petroleum": Color(0.72, 0.28, 0.8)}[id]
+			var dp := []
+			for i in 25:
+				var t := i / 24.0
+				var a := PI * t
+				dp.append([0.1 * sin(a) * pow(cos(t * PI * 0.5) if t > 0.5 else 0.7071, 0.9) * 1.45, 0.1 - cos(a) * 0.1 + pow(t, 3.0) * 0.1])
+			b.put(G.cached("i_drop", func(): return G.turned(dp, 36)), fc, GLOSS)
+		"steam":
+			for q in [[Vector3(-0.075, 0.07, 0), 0.065], [Vector3(0.075, 0.065, 0.01), 0.06], [Vector3(0.0, 0.08, 0.03), 0.075], [Vector3(-0.025, 0.145, -0.01), 0.075], [Vector3(0.055, 0.13, -0.01), 0.055]]:
+				b.put(G.cached("i_st%.3f" % q[1], func(): return G.blob(Vector3.ONE * float(q[1]), 8, 0.12, 0.8, 3)), Color(0.9, 0.93, 0.97), MATT, q[0])
 		"red_science": _flask(b, Color(0.95, 0.08, 0.05))
 		"green_science": _flask(b, Color(0.1, 0.8, 0.15))
 		"blue_science": _flask(b, Color(0.08, 0.35, 1.0))

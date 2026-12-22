@@ -118,7 +118,7 @@ static func lampe(p: Node3D, pos: Vector3, d: Dictionary) -> void:
 	d["lamp"] = l
 
 
-static func icon(p: Node3D, y: float, d: Dictionary, px := 0.012) -> void:
+static func icon(p: Node3D, y: float, d: Dictionary, px := 0.006) -> void:
 	var i := Sprite3D.new()
 	i.pixel_size = px
 	i.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1169,7 +1169,7 @@ static func refinery(r: Node3D, p: Dictionary) -> void:
 	SF.fan(r, Vector3(-1.75, 1.07, -1.75), 0.2)
 	console(r, Vector3(-0.35, g, 2.0), 0.0, 1.1)
 	p["light"] = M.light(r, Vector3(1.6, 3.8, -1.6), ORANGE, 5.0)
-	icon(r, 4.4, p, 0.014)
+	icon(r, 4.4, p, 0.007)
 	lampe(r, Vector3(-1.4, 1.08, -1.5), p)
 	for k in [-1.0, 1.0]:
 		flange(r, Vector3(2.38, 0.4, k * 2.0), true)
