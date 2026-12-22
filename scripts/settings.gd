@@ -41,6 +41,7 @@ var show_intro := true
 var day_night := true
 var show_fps := false
 var edge_scroll := false
+var auto_update := true         # Windows: neue Versionen automatisch laden
 var zoom_speed := 1.0
 var mouse_sens := 1.0         # Ego-Ansicht
 var invert_y := false
@@ -130,6 +131,8 @@ func load_settings() -> void:
 	zoom_speed = cf.get_value("game", "zoom_speed", zoom_speed)
 	mouse_sens = cf.get_value("game", "mouse_sens", mouse_sens)
 	invert_y = cf.get_value("game", "invert_y", invert_y)
+	edge_scroll = cf.get_value("game", "edge_scroll", edge_scroll)
+	auto_update = cf.get_value("game", "auto_update", auto_update)
 	new_opts = cf.get_value("game", "new_opts", new_opts)
 	new_opts["seed"] = 0
 	mp_name = cf.get_value("multiplayer", "name", mp_name)
@@ -166,6 +169,8 @@ func save_settings() -> void:
 	cf.set_value("game", "zoom_speed", zoom_speed)
 	cf.set_value("game", "mouse_sens", mouse_sens)
 	cf.set_value("game", "invert_y", invert_y)
+	cf.set_value("game", "edge_scroll", edge_scroll)
+	cf.set_value("game", "auto_update", auto_update)
 	cf.set_value("game", "new_opts", new_opts)
 	cf.set_value("multiplayer", "name", mp_name)
 	cf.set_value("multiplayer", "ip", mp_ip)

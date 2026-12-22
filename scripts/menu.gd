@@ -70,6 +70,7 @@ func _ready() -> void:
 	ver.anchor_bottom = 1.0
 	ver.offset_top = -30
 	add_child(ver)
+	_build_update_box()
 
 	settings_panel = SettingsPanel.new()
 	settings_panel.visible = false
@@ -557,3 +558,75 @@ func _draw_ship() -> void:
 		ship_layer.draw_texture_rect(Gfx.glow, Rect2(Vector2(-s.x * 0.5 - fl * 1.6, y * 0.78 - 9), Vector2(fl * 1.9, 18)), false, Color(0.5, 0.75, 1.0, 0.85))
 	ship_layer.draw_texture_rect(Gfx.story["ship"], Rect2(-s * 0.5, s), false)
 	ship_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# ---------------------------------------------------------------- Update-Anzeige (Windows)
+var upd_box: PanelContainer
+var upd_label: Label
+var upd_bar: ProgressBar
+var upd_btn: Button
+
+
+func _build_update_box() -> void:
+	if Updater.state == Updater.DISABLED or Updater.state == Updater.FINISHING:
+		return
+	upd_box = PanelContainer.new()
+	upd_box.anchor_left = 1.0
+	upd_box.anchor_right = 1.0
+	upd_box.anchor_top = 1.0
+	upd_box.anchor_bottom = 1.0
+	upd_box.offset_left = -470
+	upd_box.offset_right = -20
+	upd_box.offset_top = -20
+	upd_box.offset_bottom = -20
+	upd_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	upd_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(upd_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	upd_box.add_child(v)
+	upd_label = Label.new()
+	upd_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upd_label.custom_minimum_size = Vector2(420, 0)
+	v.add_child(upd_label)
+	upd_bar = ProgressBar.new()
+	upd_bar.max_value = 1.0
+	upd_bar.show_percentage = false
+	upd_bar.custom_minimum_size = Vector2(0, 8)
+	v.add_child(upd_bar)
+	upd_btn = Button.new()
+	upd_btn.pressed.connect(_update_pressed)
+	v.add_child(upd_btn)
+	Updater.changed.connect(_update_refresh)
+	_update_refresh()
+	Updater.check()
+
+
+func _update_refresh() -> void:
+	if upd_box == null or not is_instance_valid(upd_box):
+		return
+	var s: int = Updater.state
+	upd_box.visible = s in [Updater.AVAILABLE, Updater.DOWNLOADING, Updater.INSTALLING, Updater.READY, Updater.ERROR]
+	upd_label.text = Updater.status_text
+	upd_bar.visible = s == Updater.DOWNLOADING or s == Updater.INSTALLING
+	upd_bar.value = Updater.progress if s == Updater.DOWNLOADING else 1.0
+	upd_btn.visible = s in [Updater.AVAILABLE, Updater.READY, Updater.ERROR]
+	match s:
+		Updater.AVAILABLE:
+			upd_btn.text = "Jetzt herunterladen"
+		Updater.READY:
+			upd_btn.text = "Neu starten und aktualisieren"
+		Updater.ERROR:
+			upd_btn.text = "Erneut versuchen"
+
+
+func _update_pressed() -> void:
+	match Updater.state:
+		Updater.AVAILABLE:
+			Updater.download()
+		Updater.READY:
+			Settings.save_settings()
+			Updater.restart_now()
+		Updater.ERROR:
+			Updater.state = Updater.IDLE
+			Updater.check()

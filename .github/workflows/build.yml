@@ -1,5 +1,6 @@
 # Baut bei jedem Push auf main:
-#   1. das Spiel für Windows (StrandedFoundry-Windows.zip) -> Release "latest"
+#   1. das Spiel für Windows (StrandedFoundry-Setup.exe, StrandedFoundry-Windows.zip, version.json) -> Release "latest"
+#      version.json nutzt das Spiel für die Selbst-Aktualisierung (scripts/updater.gd)
 #   2. das Server-Image -> ghcr.io/<owner>/stranded-foundry-server:latest
 # Bei einem Tag v* (z. B. v0.5) zusätzlich ein eigenes Release mit dieser Versionsnummer.
 name: Build
@@ -22,6 +23,7 @@ concurrency:
 env:
   GODOT_VERSION: "4.8-stable"
   GAME_ZIP: StrandedFoundry-Windows.zip
+  GAME_SETUP: StrandedFoundry-Setup.exe
 
 jobs:
   version:
@@ -84,6 +86,8 @@ jobs:
           Version: ${{ needs.version.outputs.label }}
 
           Starten: StrandedFoundry.exe doppelklicken (keine Installation nötig).
+          Oder den Installer StrandedFoundry-Setup.exe nutzen (Startmenü, Desktop-Verknüpfung).
+          Neue Versionen lädt das Spiel im Hauptmenü automatisch herunter.
           Windows-SmartScreen meldet evtl. "Unbekannter Herausgeber" -> "Weitere Informationen" -> "Trotzdem ausführen".
 
           Mehrspieler: Hauptmenü -> Mehrspieler -> Server-Adresse eintragen -> Beitreten.
@@ -93,10 +97,37 @@ jobs:
           sed -i 's/^          //' LIESMICH.txt
           zip -9 "../../$GAME_ZIP" StrandedFoundry.exe LIESMICH.txt
 
+      - name: Installer bauen (NSIS)
+        run: |
+          set -e
+          sudo apt-get install -y -q nsis >/dev/null
+          makensis -V2 -DVERSION="${{ needs.version.outputs.name }}" -DSRC="$PWD/builds/windows" -DOUT="$PWD/$GAME_SETUP" installer/setup.nsi
+          test -s "$GAME_SETUP"
+
+      - name: version.json für die Selbst-Aktualisierung
+        env:
+          LABEL: ${{ needs.version.outputs.label }}
+          NAME: ${{ needs.version.outputs.name }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          z = os.environ["GAME_ZIP"]
+          json.dump({
+              "build": os.environ["NAME"],
+              "label": os.environ["LABEL"],
+              "url": "https://github.com/%s/releases/download/latest/%s" % (os.environ["GITHUB_REPOSITORY"], z),
+              "size": os.path.getsize(z),
+              "sha256": hashlib.sha256(open(z, "rb").read()).hexdigest(),
+          }, open("version.json", "w"), ensure_ascii=False, indent=1)
+          PY
+          cat version.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: StrandedFoundry-Windows
-          path: ${{ env.GAME_ZIP }}
+          path: |
+            ${{ env.GAME_ZIP }}
+            ${{ env.GAME_SETUP }}
 
       - name: Release "latest" aktualisieren
         if: github.ref == 'refs/heads/main'
@@ -107,20 +138,24 @@ jobs:
           git tag -f latest && git push -f origin latest
           NOTES="Automatischer Build von main – ${{ needs.version.outputs.label }}
 
-          Download: **$GAME_ZIP** entpacken und StrandedFoundry.exe starten.
-          Fester Link: https://github.com/${{ github.repository }}/releases/download/latest/$GAME_ZIP"
+          Installer: **$GAME_SETUP** (Startmenü + Desktop, aktualisiert sich selbst)
+          Ohne Installation: **$GAME_ZIP** entpacken und StrandedFoundry.exe starten.
+          Feste Links: https://github.com/${{ github.repository }}/releases/download/latest/$GAME_SETUP
+          https://github.com/${{ github.repository }}/releases/download/latest/$GAME_ZIP"
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest "$GAME_ZIP" --clobber
+            # erst die Pakete, zuletzt version.json – so zeigt die Versionsinfo nie auf ein fehlendes Paket
+            gh release upload latest "$GAME_ZIP" "$GAME_SETUP" --clobber
+            gh release upload latest version.json --clobber
             gh release edit latest --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           else
-            gh release create latest "$GAME_ZIP" --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
+            gh release create latest "$GAME_ZIP" "$GAME_SETUP" version.json --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           fi
 
       - name: Release für Tag
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" --title "Stranded Foundry $GITHUB_REF_NAME" --generate-notes --latest=false
+        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" "$GAME_SETUP" --title "Stranded Foundry $GITHUB_REF_NAME" --generate-notes --latest=false
 
   server:
     needs: version

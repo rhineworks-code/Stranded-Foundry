@@ -6,8 +6,16 @@ Ein Fabrik-Abenteuer auf einem fremden Planeten – ein Fabrikbau-Spiel nach dem
 Alle Grafiken liegen in `assets/` und werden vom Python-Skript `tools/generate_assets.py` erzeugt.
 
 ## Spielen (Windows)
-**[⬇ StrandedFoundry-Windows.zip herunterladen](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Windows.zip)**
-– entpacken, `StrandedFoundry.exe` starten. Keine Installation nötig.
+**[⬇ Installer: StrandedFoundry-Setup.exe](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Setup.exe)** – installiert ohne Adminrechte
+nach `%LOCALAPPDATA%\Programs\Stranded Foundry`, mit Startmenü- und Desktop-Verknüpfung (deinstallierbar über „Apps“).
+
+Ohne Installation: [StrandedFoundry-Windows.zip](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Windows.zip)
+entpacken und `StrandedFoundry.exe` starten.
+
+**Automatische Updates:** Im Hauptmenü prüft das Spiel, ob es eine neue Version gibt, lädt sie im Hintergrund
+(Prüfsumme wird kontrolliert) und spielt sie beim nächsten Start bzw. über „Neu starten und aktualisieren“ ein.
+Spielstände und Einstellungen bleiben erhalten. Abschaltbar unter Einstellungen → Spiel.
+
 Meldet Windows „Der Computer wurde durch Windows geschützt“ (SmartScreen): **Weitere Informationen → Trotzdem ausführen**.
 Die exe ist (noch) nicht mit einem Code-Signing-Zertifikat signiert.
 Alle Versionen: [Releases](https://github.com/rhineworks-code/stranded-foundry/releases)
