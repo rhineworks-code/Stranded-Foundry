@@ -33,7 +33,7 @@ MAP = {
  "pumpjack": "production_power_mining_furnaces/pumpjack", "chemical_plant": "production_power_mining_furnaces/chemical_plant",
  "oil_refinery": "hero_buildings/hero_oil_refinery", "centrifuge": "hero_buildings/hero_centrifuge",
  "lab": "hero_buildings/hero_research_lab", "radar": "hero_buildings/hero_radar_station",
- "ammo": "combat_weapons_ammo/firearm_magazine", "wall": "combat_defenses_capsules/stone_wall",
+ "ammo": "combat_weapons_ammo/firearm_magazine", "pistol": "combat_weapons_ammo/pistol", "machine_gun": "combat_weapons_ammo/submachine_gun", "wall": "combat_defenses_capsules/stone_wall",
  "gun_turret": "combat_defenses_capsules/gun_turret", "laser_turret": "combat_defenses_capsules/laser_turret",
  "rover": "logistics_rails_vehicles_drones/car", "exoskeleton": "combat_armors_equipment/exoskeleton_equipment",
  "shield_module": "combat_armors_equipment/energy_shield_equipment", "night_vision": "combat_armors_equipment/night_vision_equipment",

@@ -778,6 +778,13 @@ static func player() -> Dictionary:
 	M.cyl(pick, 0.0, 0.025, 0.1, M.metal(Color(0.6, 0.62, 0.65), 0.8, 0.3), Vector3(0.56, 0.22, 0), Vector3(0, 0, -0.1), 6)
 	pick.visible = false
 	p["pick"] = pick
+	# Handwaffen in der rechten Hand (Lauf entlang -Y der Hand, Oberseite +X)
+	for gk in ["pistol", "machine_gun"]:
+		var g := gun(gk)
+		g["root"].transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, -0.05, 0.0))
+		g["root"].visible = false
+		p["hand_1"].add_child(g["root"])
+		p["gun_" + gk] = g
 
 	# ---------- Hals & Helm ----------
 	var neck := TorusMesh.new()
@@ -824,12 +831,17 @@ static func player() -> Dictionary:
 	return p
 
 
-static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool, mine: float, night := 0.0) -> void:
+static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool, mine: float, night := 0.0, wpn := "", kick := 0.0) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var w := walk * 0.85
 	var pel: Node3D = p["pelvis"]
 	var torso: Node3D = p["torso"]
 	p["pick"].visible = mining
+	for gk in ["pistol", "machine_gun"]:
+		if p.has("gun_" + gk):
+			var g: Dictionary = p["gun_" + gk]
+			g["root"].visible = wpn == gk and not mining
+			g["flash"].visible = g["root"].visible and kick > 0.55
 	p["lamp"].light_energy = night * 2.5
 	if moving:
 		for side in [-1, 1]:
@@ -868,6 +880,31 @@ static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool
 			p["hip_%d" % side].rotation = Vector3(side * -0.08, 0, 0.12 * (1.0 if side < 0 else -1.0))
 			p["knee_%d" % side].rotation = Vector3(0, 0, -0.25)
 		p["pick"].rotation = Vector3(0, 0, -0.3 - lift * 0.6)
+	elif wpn != "":
+		# Anschlag: beide Arme nach vorn, Waffe auf Schulterhöhe; Rückstoß
+		var mg := wpn == "machine_gun"
+		torso.rotation = Vector3(0, -0.12 if mg else 0.0, -0.04)
+		var conv := 0.0
+		for side in [-1, 1]:
+			var fwd: float = 1.44 - kick * 0.14
+			var elb := 0.1
+			var yaw_a: float = side * 0.36
+			if mg and side > 0:
+				fwd = 1.2 - kick * 0.1
+				elb = 0.52
+				yaw_a = 0.14
+			elif mg:
+				fwd = 1.22 - kick * 0.1
+				elb = 0.3
+				yaw_a = -0.55
+			if side > 0:
+				conv = yaw_a
+			p["sh_%d" % side].rotation = Vector3(0, yaw_a, fwd)
+			p["el_%d" % side].rotation = Vector3(0, 0, elb)
+		var g2: Dictionary = p["gun_" + wpn]
+		# Waffe wieder geradeaus richten (Arm ist nach innen gedreht)
+		g2["root"].basis = Basis(Vector3(1, 0, 0), -conv) * Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
+		g2["root"].position = Vector3(0.0, -0.05 + kick * 0.03, 0.0)
 
 
 # ======================================================================
@@ -876,6 +913,67 @@ static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool
 const SH_WHITE := Color(0.93, 0.93, 0.92)
 const SH_BLACK := Color(0.07, 0.07, 0.08)
 const SH_GREY := Color(0.55, 0.55, 0.56)
+
+
+## Handwaffe: Griff im Ursprung, Lauf nach -Z, Oberseite +Y; {"root", "flash"}
+static func gun(kind: String) -> Dictionary:
+	var r := Node3D.new()
+	var body := M.metal(Color(0.16, 0.17, 0.19), 0.75, 0.38)
+	var dark := M.metal(Color(0.07, 0.07, 0.08), 0.5, 0.55)
+	var grip := M.paint(Color(0.12, 0.12, 0.13), 0.85)
+	var gold := _gold()
+	var glow := M.emissive(Color(0.35, 0.85, 1.0), 0.9)
+	var muzzle_z := -0.17
+	var muzzle_y := 0.075
+	if kind == "pistol":
+		M.box(r, Vector3(0.032, 0.042, 0.21), body, Vector3(0, 0.075, -0.06))
+		M.box(r, Vector3(0.028, 0.03, 0.17), dark, Vector3(0, 0.04, -0.045))
+		M.box(r, Vector3(0.028, 0.11, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
+		M.box(r, Vector3(0.012, 0.03, 0.04), dark, Vector3(0, 0.012, -0.03))
+		M.box(r, Vector3(0.034, 0.008, 0.13), gold, Vector3(0, 0.098, -0.05))
+		for z in [0.0, 0.015, 0.03]:
+			M.box(r, Vector3(0.034, 0.03, 0.005), dark, Vector3(0, 0.075, z))
+		M.cyl(r, 0.011, 0.011, 0.02, dark, Vector3(0, 0.075, -0.17), Vector3(PI * 0.5, 0, 0), 10)
+		M.box(r, Vector3(0.01, 0.01, 0.012), glow, Vector3(0, 0.1, 0.035))
+		M.box(r, Vector3(0.034, 0.006, 0.02), glow, Vector3(0, 0.06, -0.13))
+	else:
+		muzzle_z = -0.66
+		muzzle_y = 0.08
+		M.box(r, Vector3(0.05, 0.085, 0.36), body, Vector3(0, 0.07, -0.1))
+		M.box(r, Vector3(0.052, 0.012, 0.3), gold, Vector3(0, 0.1, -0.1))
+		M.box(r, Vector3(0.03, 0.02, 0.3), dark, Vector3(0, 0.122, -0.1))
+		M.box(r, Vector3(0.026, 0.04, 0.05), dark, Vector3(0, 0.15, -0.02))
+		M.box(r, Vector3(0.02, 0.022, 0.006), glow, Vector3(0, 0.155, 0.006))
+		M.cyl(r, 0.03, 0.03, 0.26, body, Vector3(0, 0.08, -0.41), Vector3(PI * 0.5, 0, 0), 14)
+		for i in 4:
+			M.cyl(r, 0.033, 0.033, 0.018, dark, Vector3(0, 0.08, -0.32 - i * 0.06), Vector3(PI * 0.5, 0, 0), 14)
+		M.cyl(r, 0.013, 0.013, 0.1, dark, Vector3(0, 0.08, -0.59), Vector3(PI * 0.5, 0, 0), 10)
+		M.box(r, Vector3(0.036, 0.036, 0.05), dark, Vector3(0, 0.08, -0.64))
+		M.box(r, Vector3(0.042, 0.075, 0.22), body, Vector3(0, 0.045, 0.17))
+		M.box(r, Vector3(0.046, 0.1, 0.025), grip, Vector3(0, 0.04, 0.29))
+		M.box(r, Vector3(0.03, 0.105, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
+		M.box(r, Vector3(0.032, 0.14, 0.06), dark, Vector3(0, -0.02, -0.15), Vector3(0.22, 0, 0))
+		M.box(r, Vector3(0.034, 0.03, 0.03), M.emissive(Color(1.0, 0.6, 0.15), 1.6), Vector3(0, 0.03, -0.235))
+		M.box(r, Vector3(0.028, 0.08, 0.035), grip, Vector3(0, 0.0, -0.33))
+		M.box(r, Vector3(0.052, 0.008, 0.08), glow, Vector3(0, 0.05, -0.06))
+	# Mündungsfeuer
+	var fl := Node3D.new()
+	fl.position = Vector3(0, muzzle_y, muzzle_z - 0.03)
+	r.add_child(fl)
+	var fm := M.emissive(Color(1.0, 0.75, 0.3), 6.0)
+	M.sphere(fl, 0.035 if kind == "pistol" else 0.05, fm, Vector3.ZERO, Vector3(1, 1, 2.2))
+	M.box(fl, Vector3(0.12, 0.012, 0.012), fm, Vector3.ZERO, Vector3(0, 0, 0.5))
+	M.box(fl, Vector3(0.12, 0.012, 0.012), fm, Vector3.ZERO, Vector3(0, 0, -0.5))
+	var ol := OmniLight3D.new()
+	ol.light_color = Color(1.0, 0.7, 0.35)
+	ol.light_energy = 2.0
+	ol.omni_range = 2.0
+	ol.shadow_enabled = false
+	fl.add_child(ol)
+	fl.visible = false
+	for c in r.find_children("*", "GeometryInstance3D", true, false):
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"root": r, "flash": fl}
 
 
 static func _gold() -> StandardMaterial3D:

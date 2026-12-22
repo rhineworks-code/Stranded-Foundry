@@ -778,7 +778,7 @@ func _hotbar_drag(i: int) -> Variant:
 
 ## Ziehbare Gegenstände (Inventar / Handwerk): nur Gebäude
 func item_drag(id: String, src: Control) -> Variant:
-	if not Data.is_building(id) or id == "ship":
+	if (not Data.is_building(id) and not Data.WEAPONS.has(id)) or id == "ship":
 		return null
 	_drag_preview(id, src)
 	return {"hb_item": id, "from": -1}
@@ -843,7 +843,7 @@ func _refresh_hotbar() -> void:
 		var c: int = w.inv_count(id) if id != "" and open else 0
 		e["cnt"].text = _fmt(c) if c > 0 else ""
 		e["lk"].visible = open and id != "" and c == 0 and not w.is_unlocked(id)
-		b.set_pressed_no_signal(open and id != "" and main.selected == id)
+		b.set_pressed_no_signal(open and id != "" and (main.selected == id or main.weapon == id))
 		if not open:
 			b.modulate = Color(0.4, 0.4, 0.42, 0.7)
 		elif id == "":
@@ -1730,6 +1730,7 @@ STEUERUNG
    Leertaste halten  nächstes Erz / nächsten Baum abbauen
    F halten  Gegenstände vom Förderband aufheben
    Q / E  Karte um 90° drehen (N – W – S – O)
+   U  Handwaffe ziehen/wechseln (Pistole → Maschinengewehr → weg) – dann Linksklick (halten) feuert zur Maus
    B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
    V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
@@ -1988,6 +1989,10 @@ func _refresh_inventory(force: bool) -> void:
 			if Data.is_building(k):
 				b.pressed.connect(func(): main.select_item(k))
 				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
+			elif Data.WEAPONS.has(k):
+				b.pressed.connect(func(): main.draw_weapon(k))
+				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
+				b.tooltip_text += "\nKlick: ziehen/wegstecken (Taste U) · Linksklick halten feuert"
 			elif Data.SUIT_MODULES.has(k):
 				b.pressed.connect(func(): main.equip(k); refresh(true))
 				b.tooltip_text += "\n" + Data.SUIT_MODULES[k] + "\nKlick: anlegen"

@@ -210,6 +210,10 @@ const SHOT_RANGE := 9.0
 var player_hp := MAX_HP
 var _hurt_t := 99.0
 var _shot_cd := 0.0
+var weapon := ""          # gezogene Handwaffe ("" = keine, "pistol", "machine_gun")
+var weapon_kick := 0.0    # Rückstoß 0..1 für die Animation
+var _wpn_cd := 0.0
+var _ammo_hint_t := 0.0
 
 
 func hurt(dmg: float) -> void:
@@ -235,6 +239,16 @@ func _combat(delta: float) -> void:
 	_hurt_t += delta
 	if _hurt_t > 6.0 and player_hp < MAX_HP:
 		player_hp = minf(MAX_HP, player_hp + delta * 6.0)
+	_wpn_cd -= delta
+	_ammo_hint_t -= delta
+	weapon_kick = maxf(0.0, weapon_kick - delta * 9.0)
+	if weapon != "" and world.inv_count(weapon) <= 0:
+		weapon = ""
+	if weapon != "":
+		# Mit gezogener Waffe zielt der Spieler selbst (Linksklick halten)
+		if lmb and selected == "" and not riding and not ui.blocks_input():
+			_fire_weapon()
+		return
 	_shot_cd -= delta
 	if _shot_cd > 0.0 or world.inv_count("ammo") <= 0:
 		return
@@ -859,7 +873,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				mmb = true
 			MOUSE_BUTTON_LEFT:
 				lmb = true
-				if selected != "":
+				if weapon != "" and selected == "":
+					pass
+				elif selected != "":
 					last_place = Vector2i(-9999, -9999)
 					_place_drag(_ghost_pos())
 				else:
@@ -926,6 +942,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.toggle_stats()
 			KEY_B:
 				toggle_rover()
+			KEY_U:
+				cycle_weapon()
 			KEY_K:
 				_toggle_marker(hover_tile)
 			KEY_N:
@@ -957,6 +975,108 @@ func _unhandled_input(event: InputEvent) -> void:
 					var idx := (k - KEY_1) if k != KEY_0 else 9
 					if idx < world.hotbar_size() and world.hotbar[idx] != "":
 						select_item(world.hotbar[idx])
+
+
+## Handwaffe ziehen / wegstecken
+func draw_weapon(id: String) -> void:
+	if id == "" or weapon == id:
+		if weapon != "":
+			ui.toast("%s weggesteckt" % Data.item_name(weapon), Color(0.8, 0.9, 1.0))
+		weapon = ""
+		return
+	if world.inv_count(id) <= 0:
+		ui.toast("Keine %s im Inventar – im Handwerk [Tab] herstellen" % Data.item_name(id), Color(1, 0.7, 0.4))
+		return
+	weapon = id
+	selected = ""
+	_wpn_cd = 0.25
+	Sfx.play("pickup", 0.7, 0.05)
+	ui.toast("%s gezogen – Linksklick (halten) feuert · U wechselt/steckt weg · Munition: %d" % [Data.item_name(id), world.inv_count("ammo")], Color(1.0, 0.85, 0.5))
+
+
+## U: keine Waffe → Pistole → Maschinengewehr → keine
+func cycle_weapon() -> void:
+	var order := ["", "pistol", "machine_gun"]
+	var i := order.find(weapon)
+	for k in range(1, order.size() + 1):
+		var id: String = order[(i + k) % order.size()]
+		if id == "" or world.inv_count(id) > 0:
+			if id == "":
+				draw_weapon("")
+			else:
+				draw_weapon(id)
+			return
+
+
+func _fire_weapon() -> void:
+	if _wpn_cd > 0.0:
+		return
+	var w: Dictionary = Data.WEAPONS[weapon]
+	if world.inv_count("ammo") <= 0:
+		_wpn_cd = 0.35
+		Sfx.play("error", 0.5, 0.05)
+		if _ammo_hint_t <= 0.0:
+			_ammo_hint_t = 3.0
+			ui.toast("Keine Munition – im Handwerk [Tab] herstellen", Color(1, 0.6, 0.4))
+		return
+	_wpn_cd = float(w["cd"])
+	var rng: float = float(w["range"]) * T
+	var muzzle := player_pos
+	var aim: Vector2 = mouse_world()
+	var dir: Vector2
+	if view.fp:
+		dir = Vector2(-sin(view.yaw), -cos(view.yaw))
+	else:
+		dir = aim - muzzle
+		if dir.length() < 4.0:
+			dir = Vector2.from_angle(facing)
+		dir = dir.normalized()
+		# Zielhilfe: Kreatur direkt unter dem Mauszeiger anvisieren
+		var near: Dictionary = world.hz.nearest_enemy(aim, T * 1.3, false)
+		if not near.is_empty() and (near["pos"] as Vector2).distance_to(muzzle) <= rng:
+			dir = ((near["pos"] as Vector2) - muzzle).normalized()
+	dir = dir.rotated(randf_range(-1.0, 1.0) * float(w["spread"]))
+	facing = dir.angle()
+	var hit := _ray_enemy(muzzle, dir, rng)
+	var end: Vector2 = muzzle + dir * rng
+	if not hit.is_empty():
+		end = hit["pos"]
+		var dmg: float = float(w["dmg"]) * damage_mult()
+		if hit["kind"] == "creature":
+			Net.request("shoot", ["c", int(hit["id"]), dmg])
+		else:
+			Net.request("shoot", ["n", hit["id"].x, hit["id"].y, dmg])
+	else:
+		if not view.fp and aim.distance_to(muzzle) < rng:
+			end = muzzle + dir * maxf(aim.distance_to(muzzle), T * 2.0)
+		Net.request("shoot", ["x"])
+	weapon_kick = 1.0
+	view.fx_shot(muzzle + dir * T * 0.6, end, false, 0.6 if view.fp else 0.66)
+	Sfx.play("shot", 0.55 if weapon == "pistol" else 0.45, 0.12)
+
+
+## Erster Gegner entlang der Schusslinie (Kreaturen ~0,9 Felder, Nester ~1,7 Felder Radius)
+func _ray_enemy(from: Vector2, dir: Vector2, rng: float) -> Dictionary:
+	var best := {}
+	var bt := rng
+	for cr in world.hz.creatures:
+		var rel: Vector2 = (cr["pos"] as Vector2) - from
+		var t := rel.dot(dir)
+		if t < 0.0 or t > bt:
+			continue
+		if (rel - dir * t).length() <= T * 0.9:
+			bt = t
+			best = {"kind": "creature", "id": cr["id"], "pos": cr["pos"]}
+	for p in world.hz.nests:
+		var np := Vector2(p) * T + Vector2(48, 48)
+		var rel2 := np - from
+		var t2 := rel2.dot(dir)
+		if t2 < 0.0 or t2 > bt:
+			continue
+		if (rel2 - dir * t2).length() <= T * 1.7:
+			bt = t2
+			best = {"kind": "nest", "id": p, "pos": from + dir * maxf(0.0, t2 - T)}
+	return best
 
 
 ## Ego-Ansicht ein/aus (Taste V)
@@ -1003,6 +1123,9 @@ func survey_command() -> void:
 
 
 func select_item(id: String) -> void:
+	if Data.WEAPONS.has(id):
+		draw_weapon(id)
+		return
 	if not Data.is_building(id) or id == "ship":
 		return
 	if selected == id:

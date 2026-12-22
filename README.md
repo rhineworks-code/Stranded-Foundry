@@ -8,6 +8,8 @@ Alle Grafiken liegen in `assets/` und werden vom Python-Skript `tools/generate_a
 ## Spielen (Windows)
 **[⬇ StrandedFoundry-Windows.zip herunterladen](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Windows.zip)**
 – entpacken, `StrandedFoundry.exe` starten. Keine Installation nötig.
+Meldet Windows „Der Computer wurde durch Windows geschützt“ (SmartScreen): **Weitere Informationen → Trotzdem ausführen**.
+Die exe ist (noch) nicht mit einem Code-Signing-Zertifikat signiert.
 Alle Versionen: [Releases](https://github.com/rhineworks-code/stranded-foundry/releases)
 
 Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/stranded-foundry-server:latest`.
@@ -87,6 +89,7 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
 Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken ·
+U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
 ## Inhalt
@@ -107,7 +110,7 @@ K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
 - Wetter: Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
-- Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Waffe mit Munition
+- Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
 - Raumanzug-Module (Exoskelett, Schild, Nachtsicht, Greifverstärker) und ein Rover
 - Mehrspieler: Kartenmarkierungen, Ping, Rollen, gemeinsame Aufgabenliste
 

@@ -210,8 +210,8 @@ func _on_ore_changed(t: Vector2i) -> void:
 		_free_vchunk(c)
 
 
-func fx_shot(from_px: Vector2, to_px: Vector2, laser: bool) -> void:
-	hv.shot(from_px, to_px, laser)
+func fx_shot(from_px: Vector2, to_px: Vector2, laser: bool, y0 := 0.9) -> void:
+	hv.shot(from_px, to_px, laser, y0)
 
 
 func fx_hurt() -> void:
@@ -781,7 +781,7 @@ func update(dt: float) -> void:
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
-	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis() * 1.5, main.is_mining, main.mining_anim, night)
+	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis() * 1.5, main.is_mining, main.mining_anim, night, "" if main.riding else main.weapon, main.weapon_kick)
 	if main.moving and not main.riding:
 		fp_bob += dt * 11.0
 	_set_shadow_only(pr, fp)
@@ -870,7 +870,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 		rp["walk_vis"] = float(rp.get("walk_vis", 0.0)) + (dt * 11.0 if pl["moving"] else 0.0)
 		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * 6.0 if pl["mining"] else 0.0)
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
-		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"] * 1.5, pl["mining"], rp["mine_vis"], night)
+		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"] * 1.5, pl["mining"], rp["mine_vis"], night, "" if pl.get("riding", false) else str(pl.get("weapon", "")))
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
@@ -961,6 +961,8 @@ func set_fp(on: bool) -> void:
 			_set_shadow_only(player_p["rover"]["root"], false)
 		if vm != null:
 			vm.visible = false
+		for e in vm_guns.values():
+			e["holder"].visible = false
 
 
 func fp_look(rel: Vector2) -> void:
@@ -1003,7 +1005,56 @@ func _build_viewmodel() -> void:
 	vm.visible = false
 
 
+# ---------------------------------------------------------------- Handwaffe (Ego-Ansicht)
+var vm_guns := {}
+var vm_gun_show := 0.0
+var vm_gun_kind := ""
+
+
+func _update_gun_viewmodel(dt: float) -> void:
+	if vm_guns.is_empty():
+		for gk in ["pistol", "machine_gun"]:
+			var holder := Node3D.new()
+			cam.add_child(holder)
+			holder.scale = Vector3.ONE * 0.3
+			var g := Models.gun(gk)
+			holder.add_child(g["root"])
+			# Ärmel und Handschuh am Griff
+			var suit := Models._suit_mat()
+			var glove := Models._hard_mat(Color(0.22, 0.22, 0.23), 0.6)
+			M.cyl(holder, 0.045, 0.06, 0.4, suit, Vector3(0.02, -0.1, 0.24), Vector3(PI * 0.5 - 0.35, 0, 0), 12)
+			M.cyl(holder, 0.062, 0.062, 0.05, Models._hard_mat(Color(0.95, 0.45, 0.08), 0.5), Vector3(0.012, -0.07, 0.08), Vector3(PI * 0.5 - 0.35, 0, 0), 12)
+			M.sphere(holder, 0.042, glove, Vector3(0, -0.02, 0.03), Vector3(0.9, 1.1, 1.1))
+			if gk == "machine_gun":
+				M.sphere(holder, 0.04, glove, Vector3(-0.005, -0.03, -0.33), Vector3(0.9, 1.0, 1.1))
+				M.cyl(holder, 0.045, 0.055, 0.45, suit, Vector3(-0.13, -0.12, -0.18), Vector3(PI * 0.5 - 0.25, -0.6, 0), 12)
+			for c in holder.find_children("*", "GeometryInstance3D", true, false):
+				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.visible = false
+			vm_guns[gk] = {"holder": holder, "g": g}
+	var want: String = "" if (main.riding or main.is_mining or not fp) else main.weapon
+	if want != vm_gun_kind:
+		vm_gun_show = move_toward(vm_gun_show, 0.0, dt * 7.0)
+		if vm_gun_show <= 0.0:
+			vm_gun_kind = want
+	else:
+		vm_gun_show = move_toward(vm_gun_show, 1.0 if want != "" else 0.0, dt * 6.0)
+	for gk in vm_guns:
+		var e: Dictionary = vm_guns[gk]
+		var h: Node3D = e["holder"]
+		h.visible = fp and gk == vm_gun_kind and vm_gun_show > 0.01
+		if not h.visible:
+			continue
+		var kick: float = main.weapon_kick
+		var sway := sin(fp_bob * 0.5) * 0.006 if main.moving else 0.0
+		var base := Vector3(0.07, -0.07, -0.2) if gk == "pistol" else Vector3(0.062, -0.068, -0.17)
+		h.position = base + Vector3(sway, -0.14 * (1.0 - vm_gun_show) + absf(sway) * 0.5, kick * 0.016)
+		h.rotation = Vector3(kick * 0.09, 0.03, 0)
+		e["g"]["flash"].visible = kick > 0.55
+
+
 func _update_viewmodel(dt: float) -> void:
+	_update_gun_viewmodel(dt)
 	if vm == null:
 		_build_viewmodel()
 	var mining: bool = main.is_mining and not main.riding

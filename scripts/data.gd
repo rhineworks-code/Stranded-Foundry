@@ -86,6 +86,8 @@ var items := {
 	"chemical_plant": {"name": "Chemiefabrik", "color": Color(0.4, 0.6, 0.5)},
 	"centrifuge": {"name": "Zentrifuge", "color": Color(0.5, 0.7, 0.45)},
 	"ammo": {"name": "Munition", "color": Color(0.85, 0.65, 0.2)},
+	"pistol": {"name": "Pistole", "color": Color(0.45, 0.47, 0.5)},
+	"machine_gun": {"name": "Maschinengewehr", "color": Color(0.35, 0.37, 0.4)},
 	"wall": {"name": "Steinmauer", "color": Color(0.6, 0.58, 0.55)},
 	"gun_turret": {"name": "Geschützturm", "color": Color(0.7, 0.55, 0.25)},
 	"laser_turret": {"name": "Laserturm", "color": Color(0.85, 0.2, 0.2)},
@@ -164,7 +166,7 @@ const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "splitter", "underground_belt", "burner_inserter", "inserter", "chest", "pole"]],
 	["Produktion", ["burner_drill", "electric_drill", "furnace", "assembler", "generator", "solar_panel", "lab", "radar"]],
-	["Verteidigung", ["ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
+	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
 	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science", "speed_module"]],
@@ -183,6 +185,8 @@ const EXTRA_RECIPES := {
 	"survey_bot_mk2": {"in": {"steel_plate": 8, "engine_unit": 2, "circuit": 15}, "out": 1, "time": 6.0},
 	"offshore_pump": {"in": {"circuit": 2, "pipe": 1, "iron_gear": 1}, "out": 1, "time": 0.5},
 	"ammo": {"in": {"iron_plate": 4}, "out": 10, "time": 2.0},
+	"pistol": {"in": {"iron_plate": 5, "copper_plate": 5}, "out": 1, "time": 3.0},
+	"machine_gun": {"in": {"iron_gear": 10, "copper_plate": 5, "iron_plate": 10}, "out": 1, "time": 6.0},
 	"rover": {"in": {"engine_unit": 8, "iron_plate": 20, "steel_plate": 5}, "out": 1, "time": 4.0},
 	"exoskeleton": {"in": {"engine_unit": 4, "steel_plate": 10, "advanced_circuit": 5}, "out": 1, "time": 6.0},
 	"shield_module": {"in": {"battery": 5, "advanced_circuit": 5, "steel_plate": 5}, "out": 1, "time": 6.0},
@@ -216,7 +220,7 @@ const TECHS := {
 	"automation": {"name": "Automatisierung", "tier": 1, "cost": 10, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["assembler"], "desc": "Montagemaschinen stellen Gegenstände selbstständig her."},
 	"electric_mining": {"name": "Elektrischer Bergbau", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["electric_drill"], "desc": "Elektro-Bohrer mit großem 5×5-Abbaubereich."},
 	"logistics": {"name": "Logistik", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["fast_belt", "splitter", "underground_belt"], "desc": "Schnelle Förderbänder, Bandteiler und unterirdische Bänder."},
-	"military": {"name": "Verteidigung", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["ammo", "wall", "gun_turret"], "desc": "Munition, Steinmauern und Geschütztürme gegen die einheimischen Kreaturen."},
+	"military": {"name": "Verteidigung", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["ammo", "machine_gun", "wall", "gun_turret"], "desc": "Munition, Maschinengewehr, Steinmauern und Geschütztürme gegen die einheimischen Kreaturen."},
 	"weather_protection": {"name": "Wetterschutz", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["lightning_rod"], "desc": "Blitzableiter fangen Einschläge im Umkreis von 10 Feldern ab."},
 	"geology": {"name": "Geologie", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["survey_bot"], "desc": "Baue weitere Sonar-Roboter. Mehr Roboter erkunden den Umkreis der AURORA schneller nach Bodenschätzen."},
 	"deep_sonar": {"name": "Tiefensonar", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["geology", "engines"], "unlocks": ["survey_bot_mk2"], "desc": "Sonar-Roboter Mk2: doppelt so schnell, größerer Suchradius und doppelte Reichweite um die AURORA."},
@@ -315,7 +319,7 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "splitter", "underground_belt", "radar",
-	"ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
+	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "chest",
 	"pole", "generator", "solar_panel", "iron_gear", "copper_cable", "circuit", "pipe",
@@ -324,8 +328,15 @@ const CRAFT_ORDER := ["belt", "fast_belt", "splitter", "underground_belt", "rada
 	"thruster", "power_cell", "nav_computer"]
 
 # Aus dem Wrack geborgen
-const START_INVENTORY := {"iron_plate": 24, "burner_drill": 2, "furnace": 2, "wood": 10, "ammo": 20}
-const START_INVENTORY_SURVIVAL := {"iron_plate": 8, "wood": 6, "ammo": 20}
+const START_INVENTORY := {"iron_plate": 24, "burner_drill": 2, "furnace": 2, "wood": 10, "ammo": 20, "pistol": 1}
+const START_INVENTORY_SURVIVAL := {"iron_plate": 8, "wood": 6, "ammo": 20, "pistol": 1}
+
+
+# Handwaffen: Schaden je Schuss, Schussabstand (s), Reichweite (Felder), Streuung (rad)
+const WEAPONS := {
+	"pistol": {"dmg": 11.0, "cd": 0.38, "range": 12.0, "spread": 0.02},
+	"machine_gun": {"dmg": 7.0, "cd": 0.09, "range": 14.0, "spread": 0.06},
+}
 
 
 # Raumanzug-Module (4 Plätze)

@@ -432,7 +432,7 @@ func _client_tick(delta: float) -> void:
 	_state_t -= delta
 	if _state_t <= 0.0 and game != null:
 		_state_t = STATE_INTERVAL
-		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding)
+		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding, game.weapon)
 	_pdata_t -= delta
 	if _pdata_t <= 0.0:
 		_pdata_t = 5.0
@@ -453,6 +453,7 @@ func _server_tick(delta: float) -> void:
 		me["mining"] = game.is_mining
 		me["mine"] = game.mining_anim
 		me["riding"] = game.riding
+		me["weapon"] = game.weapon
 	for id in players:
 		if id != 1 or mode == DEDICATED:
 			world.update_exploration(players[id]["pos"] / world.T, delta)
@@ -464,7 +465,7 @@ func _server_tick(delta: float) -> void:
 		var d := {}
 		for id in players:
 			var p: Dictionary = players[id]
-			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false)]
+			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false), p.get("weapon", "")]
 		rpc("_pstates", d)
 		rpc("_cstates", world.hz.pack_creatures())
 	_snap_t -= delta
@@ -474,7 +475,7 @@ func _server_tick(delta: float) -> void:
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false) -> void:
+func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false, weapon := "") -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not players.has(id):
 		return
@@ -486,6 +487,7 @@ func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: boo
 	p["mining"] = mining
 	p["mine"] = mine
 	p["riding"] = riding
+	p["weapon"] = weapon
 
 
 @rpc("any_peer", "reliable")
@@ -564,6 +566,7 @@ func _pstates(d: Dictionary) -> void:
 		p["mining"] = v[4]
 		p["mine"] = v[5]
 		p["riding"] = v[6] if v.size() > 6 else false
+		p["weapon"] = v[7] if v.size() > 7 else ""
 
 
 @rpc("authority", "unreliable_ordered")

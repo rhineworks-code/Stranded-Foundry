@@ -115,7 +115,9 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 		"loot":
 			return world.hz.loot(Vector2i(p[0], p[1]))
 		"shoot":
-			if p[0] == "c":
+			if p[0] == "x":
+				pass  # Fehlschuss: nur Munition verbraucht
+			elif p[0] == "c":
 				world.hz.damage_enemy({"kind": "creature", "id": int(p[1])}, float(p[2]))
 			else:
 				world.hz.damage_enemy({"kind": "nest", "id": Vector2i(int(p[1]), int(p[2]))}, float(p[3]))
