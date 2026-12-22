@@ -9,6 +9,8 @@ const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
+const GroundA := preload("res://assets/terrain/ground_a.res")
+const GroundN := preload("res://assets/terrain/ground_n.res")
 const CloudShader := preload("res://scripts/view3d/clouds.gdshader")
 const HazardView := preload("res://scripts/view3d/hazard_view.gd")
 const T := 32.0
@@ -148,11 +150,10 @@ func setup(p_main) -> void:
 	terrain.position = Vector3(world.W * 0.5, 0, world.H * 0.5)
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = TerrainShader
-	for k in [["grass_a", "grass_a"], ["grass_b", "grass_b"], ["dirt_tex", "dirt"], ["sand_tex", "sand"],
-			["gravel_tex", "gravel"], ["grass_a_n", "grass_a_n"], ["grass_b_n", "grass_b_n"], ["dirt_n", "dirt_n"],
-			["sand_n", "sand_n"], ["gravel_n", "gravel_n"],
-			["water_tex", "water_detail"], ["macro", "macro"], ["ore_atlas", "ore_atlas"]]:
-		terrain_mat.set_shader_parameter(k[0], Gfx.terrain(k[1]))
+	terrain_mat.set_shader_parameter("ground_a", GroundA)
+	terrain_mat.set_shader_parameter("ground_n", GroundN)
+	terrain_mat.set_shader_parameter("water_n", Gfx.terrain("water_n"))
+	terrain_mat.set_shader_parameter("macro", Gfx.terrain("macro"))
 	terrain_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
 	terrain.material_override = terrain_mat
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -171,7 +172,9 @@ func setup(p_main) -> void:
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clouds)
 	tree_meshes = [Nature.tree(0), Nature.tree(1), Nature.tree(2), Nature.pine(), Nature.rock(0), Nature.rock(1)]
-	cover_meshes = [Nature.tuft(false), Nature.tuft(true), Nature.pebble(0), Nature.pebble(1)]
+	cover_meshes = [Nature.turf(0, false), Nature.turf(1, false), Nature.turf(0, true), Nature.turf(1, true),
+		Nature.herb(0), Nature.herb(1), Nature.herb(2), Nature.herb(3), Nature.herb(4),
+		Nature.pebble(0), Nature.pebble(1), Nature.pebble(2), Nature.pebble(3)]
 	_setup_belts()
 	wires_mesh = ImmediateMesh.new()
 	wires = MeshInstance3D.new()
@@ -313,6 +316,11 @@ const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Colo
 	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9)}
 
 
+## Farbe der Bruchstücke rund um die Vorkommen (rostig, kupfrig, schwarz ...)
+const ORE_PEB := {1: Color(0.62, 0.36, 0.24), 2: Color(0.85, 0.44, 0.22), 3: Color(0.07, 0.07, 0.08), 4: Color(1.0, 0.94, 0.80),
+	5: Color(0.10, 0.09, 0.09), 6: Color(0.42, 0.62, 0.28), 7: Color(0.58, 0.40, 0.85)}
+
+
 func _build_vchunk(c: Vector2i) -> void:
 	var e := {"nodes": [], "tiles": []}
 	vchunks[c] = e
@@ -357,12 +365,19 @@ func _build_vchunk(c: Vector2i) -> void:
 				var key := Vector2i(rt, world._hash(x, y, 80 + k) % 2 + (2 if k > 0 else 0))
 				var s: float
 				var pos: Vector3
-				if k == 0:
+				# Hauptbrocken stark unterschiedlich groß, Nebenbrocken lehnen sich daran an
+				var hp := Vector2(x + 0.5 + (_h(x, y, 50) - 0.5) * 0.8, y + 0.5 + (_h(x, y, 60) - 0.5) * 0.8)
+				if rt == Data.RES_OIL:
 					s = (0.8 + _h(x, y, 30) * 0.45) * (0.5 + amt * 0.5) * 0.75
-					pos = Vector3(x + 0.5 + (_h(x, y, 50) - 0.5) * 0.4, 0.0, y + 0.5 + (_h(x, y, 60) - 0.5) * 0.4)
+					pos = Vector3(x + 0.5, 0.0, y + 0.5)
+				elif k == 0:
+					s = (0.30 + pow(_h(x, y, 30), 2.2) * 1.05) * (0.5 + amt * 0.5) * 0.85
+					pos = Vector3(hp.x, -0.05 * s, hp.y)
 				else:
-					s = (0.32 + _h(x, y, 30 + k) * 0.3) * (0.6 + amt * 0.4) * 0.7
-					pos = Vector3(x + 0.05 + _h(x, y, 50 + k) * 0.9, 0.0, y + 0.05 + _h(x, y, 60 + k) * 0.9)
+					var dir := _h(x, y, 50 + k) * TAU
+					var dd := 0.18 + _h(x, y, 60 + k) * 0.42
+					s = (0.18 + pow(_h(x, y, 30 + k), 1.6) * 0.50) * (0.6 + amt * 0.4) * 0.8
+					pos = Vector3(hp.x + cos(dir) * dd, -0.03 * s, hp.y + sin(dir) * dd)
 				var tilt := Basis(Vector3(_h(x, y, 90 + k) - 0.5, 0, _h(x, y, 95 + k) - 0.5).normalized() if k > 0 else Vector3.UP, 0.15 if k > 0 else 0.0)
 				var basis := (tilt * Basis(Vector3.UP, _h(x, y, 40 + k) * TAU)).scaled(Vector3(s, s * (0.85 + _h(x, y, 70 + k) * 0.35), s))
 				var cv := 0.85 + _h(x, y, 75 + k) * 0.3
@@ -395,8 +410,12 @@ func _free_vchunk(c: Vector2i) -> void:
 	vchunks.erase(c)
 
 
+const HERB0 := 4
+const PEB0 := 9
+
 func _build_cchunk(c: Vector2i) -> void:
-	var lists := [[], [], [], []]   # Gras, Blumen, Kiesel klein, Kiesel groß
+	var turf := [PackedFloat32Array(), PackedFloat32Array()]
+	var lists := {}                 # Mesh-Nummer -> [[Transform, Farbe], ...]
 	var W: int = world.W
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -408,42 +427,83 @@ func _build_cchunk(c: Vector2i) -> void:
 			if x < 2 or y < 2:
 				shore = 1.0
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
-			var open_g := (1.0 - g.y) * (1.0 - g.z) * (1.0 - g.w) * (1.0 - shore)
-			var ng := 0 if ore or _veg == 0.0 else int(open_g * 6.0 * _veg + _h(x, y, 200))
-			for k in ng:
-				var px := x + _h(x, y, 210 + k)
-				var pz := y + _h(x, y, 220 + k)
-				var s := (0.65 + _h(x, y, 230 + k) * 0.7) * 0.55
-				var basis := Basis(Vector3.UP, _h(x, y, 240 + k) * TAU).scaled(Vector3(s, s * (0.8 + _h(x, y, 250 + k) * 0.5), s))
-				var cv := 0.8 + _h(x, y, 260 + k) * 0.35
-				var col := Color(0.56, 0.62, 0.42).lerp(Color(1.05, 0.9, 0.5), g.x).lerp(Color(0.85, 0.8, 0.58), g.y * 0.6)
-				col = Color(col.r * cv, col.g * cv, col.b * cv)
-				var fl := g.x < 0.4 and _h(x, y, 270 + k) < 0.05
-				lists[1 if fl else 0].append([Transform3D(basis, Vector3(px, 0, pz)), col])
-			var np := int((g.w * 5.0 + g.y * 1.3 + g.z * 0.7 + shore * 0.8 + (2.5 if ore else 0.0)) * minf(1.0, _veg + 0.35) + _h(x, y, 300))
+			var open_g := (1.0 - g.y * 0.92) * (1.0 - g.z * 0.96) * (1.0 - g.w * 0.94) * (1.0 - shore * 0.9)
+			if ore:
+				open_g *= 0.10
+			var patchy: float = clampf(0.62 + world._wn.get_noise_2d(x * 3.1 + 400.0, y * 3.1) * 1.5, 0.12, 1.15)
+			var dens := clampf(open_g * patchy, 0.0, 1.0)
+			if _veg > 0.0 and dens > 0.03:
+				# Rasenstück: eine Instanz je Kachel, Dichte und Trockenheit stehen in der Farbe
+				var rot := int(_h(x, y, 240) * 4.0) * PI * 0.5
+				var mir := -1.0 if _h(x, y, 241) < 0.5 else 1.0
+				var hs := (0.8 + _h(x, y, 242) * 0.45) * (0.78 + patchy * 0.3)
+				var cs := cos(rot)
+				var sn := sin(rot)
+				turf[int(_h(x, y, 243) * 2.0)].append_array(PackedFloat32Array([
+					cs * mir, 0.0, sn, x + 0.5, 0.0, 1.0, 0.0, 0.0, -sn * mir, 0.0, cs, y + 0.5,
+					clampf(g.x + g.y * 0.35, 0.0, 1.0), 0.86 + _h(x, y, 244) * 0.28, hs, dens * minf(_veg, 1.0)]))
+				# Kräuter und Blumen in Gruppen
+				var fl: float = world._wn.get_noise_2d(x * 2.3 - 900.0, y * 2.3 + 300.0)
+				for k in 2:
+					var r := _h(x, y, 270 + k)
+					if r > 0.30 * dens * minf(_veg, 1.2):
+						continue
+					var kind := 0
+					var q := _h(x, y, 280 + k)
+					if g.x > 0.45:
+						kind = 3 if q < 0.8 else 0
+					elif fl > 0.08:
+						kind = 1 if q < 0.6 else 0
+					elif fl < -0.12:
+						kind = 2 if q < 0.45 else 4
+					else:
+						kind = 0 if q < 0.6 else (3 if q < 0.8 else 4)
+					var s := 0.75 + _h(x, y, 285 + k) * 0.6
+					var cv := 0.85 + _h(x, y, 288 + k) * 0.3
+					_put(lists, HERB0 + kind, Vector3(x + _h(x, y, 290 + k), 0, y + _h(x, y, 295 + k)), _h(x, y, 298 + k) * TAU, Vector3(s, s, s), Color(cv, cv, cv))
+			# Steine: Dichte in Nestern, viele kleine und wenige große
+			var nest: float = clampf(0.75 + world._wn.get_noise_2d(x * 4.0 + 77.0, y * 4.0 - 50.0) * 2.4, 0.1, 2.0)
+			var np := int((g.w * 5.0 + g.y * 1.1 + g.z * 0.7 + shore * 0.9 + 0.12 + (0.0 if not ore else (0.8 if world.res_type[ti] == Data.RES_OIL else 3.2))) * nest * minf(1.0, _veg + 0.35) + _h(x, y, 300))
+			var hub := Vector2(_h(x, y, 301), _h(x, y, 302))
 			for k in np:
-				var px := x + _h(x, y, 310 + k)
-				var pz := y + _h(x, y, 320 + k)
-				var big := _h(x, y, 330 + k) < 0.18
-				var s := (0.6 + _h(x, y, 340 + k) * 0.8) * 0.6
-				var basis := Basis(Vector3.UP, _h(x, y, 350 + k) * TAU).scaled(Vector3(s, s * 0.8, s))
-				var cv := 0.55 + _h(x, y, 360 + k) * 0.45
-				var col := Color(cv, cv * 0.96, cv * 0.9)
+				var p := Vector2(_h(x, y, 310 + k), _h(x, y, 320 + k))
+				if k % 3 != 0:
+					p = p.lerp(hub, 0.55)
+				var q := _h(x, y, 330 + k)
+				var v := (2 if q < 0.6 else (0 if q < 0.8 else 3)) if ore else (0 if q < 0.62 else (1 if q < 0.86 else (3 if q < 0.95 else 2)))
+				var sz := 0.45 + pow(_h(x, y, 340 + k), 2.5) * 1.35
+				var cv := 0.62 + _h(x, y, 360 + k) * 0.5
+				var col := Color(cv, cv * 0.97, cv * 0.92)
 				if ore:
-					var oc: Color = ORE_COL[world.res_type[ti]]
-					col = col.lerp(oc, 0.45)
-				lists[3 if big else 2].append([Transform3D(basis, Vector3(px, 0.01, pz)), col])
+					col = col.lerp(ORE_PEB[world.res_type[ti]], 0.35 + _h(x, y, 365 + k) * 0.5)
+				elif g.z > 0.4 or shore > 0.4:
+					col = col.lerp(Color(0.95, 0.86, 0.70), 0.4)
+				_put(lists, PEB0 + v, Vector3(x + p.x, -0.006 * sz, y + p.y), _h(x, y, 350 + k) * TAU, Vector3(sz, sz * (0.75 + _h(x, y, 355 + k) * 0.4), sz), col)
 	var nodes := []
-	for li in 4:
-		var list: Array = lists[li]
-		if list.is_empty():
+	for v in 2:
+		var n: int = turf[v].size() / 16
+		if n == 0:
 			continue
+		for far in 2:
+			var mm := _mm(cover_meshes[far * 2 + v], n)
+			mm.buffer = turf[v]
+			var mi := _mmi(mm, 82.0 if far == 1 else 32.0, false)
+			mi.custom_aabb = AABB(Vector3(c.x * CHUNK - 0.3, -0.1, c.y * CHUNK - 0.3), Vector3(CHUNK + 0.6, 0.7, CHUNK + 0.6))
+			nodes.append(mi)
+	for li in lists:
+		var list: Array = lists[li]
 		var mm := _mm(cover_meshes[li], list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_color(i, list[i][1])
-		nodes.append(_mmi(mm, 70.0 if li < 2 else 90.0, li == 3))
+		nodes.append(_mmi(mm, 60.0 if li < PEB0 else (90.0 if li == PEB0 + 3 or li == PEB0 + 1 else 42.0), li == PEB0 + 3))
 	cchunks[c] = nodes
+
+
+func _put(lists: Dictionary, li: int, pos: Vector3, rot: float, scl: Vector3, col: Color) -> void:
+	if not lists.has(li):
+		lists[li] = []
+	lists[li].append([Transform3D(Basis(Vector3.UP, rot).scaled(scl), pos), col])
 
 
 # ======================================================================
@@ -877,7 +937,7 @@ func _update_light(night: float) -> void:
 	sun.light_energy = lerpf(0.3, 0.95, day)
 	sun.light_color = Color(0.55, 0.65, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
 	env.ambient_light_color = Color(0.24, 0.3, 0.5).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(1.0, 0.6, day)
+	env.ambient_light_energy = lerpf(1.0, 0.8, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
 	sky_mat.sky_top_color = Color(0.01, 0.015, 0.04).lerp(Color(0.3, 0.46, 0.68), day)

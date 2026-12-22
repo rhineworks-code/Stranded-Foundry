@@ -359,9 +359,8 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 	body.rotation = Vector3(-0.08 * dmg, 0, 0.06 * dmg)
 	body.position.y = 0.85 - 0.22 * dmg
 	var wd := clampf(dmg * 2.0, 0, 1)
-	p["wing_1"].rotation = Vector3(0.3 * wd, 0, 0)
-	p["wing_1"].position.y = p["wing_y"] - 0.12 * wd
-	p["hull_mat"].albedo_color = Color(1, 1, 1).lerp(Color(0.4, 0.37, 0.35), dmg * 0.8)
+	p["hull_mat"].set_shader_parameter("damage", dmg)
+	p["hull_mat"].set_shader_parameter("wing_bend", wd)
 	p["scorch_mat"].albedo_color = Color(1, 1, 1, 0.4 + 0.6 * dmg)
 	var debs: Array = p["debris"]
 	for i in debs.size():

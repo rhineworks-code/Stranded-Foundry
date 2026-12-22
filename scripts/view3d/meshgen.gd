@@ -544,6 +544,74 @@ static func auger(r_in: float, r0: float, r1: float, h: float, turns: float, th 
 	return _commit(v, n, uv, col, ix)
 
 
+## Gebrochener Felsblock: Schnitt zufälliger Ebenen mit leicht gerundeten Kanten und rauen Bruchflächen.
+## radius = Halbachsen, planes = Zahl der Bruchflächen, bevel = Rundung der Kanten (0.02 scharf .. 0.2 weich)
+static func boulder(radius: Vector3, sub: int, planes: int, bevel: float, amp: float, sd: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var ns := FastNoiseLite.new()
+	ns.seed = sd
+	ns.frequency = 1.6
+	ns.fractal_octaves = 3
+	var pn: Array[Vector3] = []
+	var pd := PackedFloat32Array()
+	for i in planes:
+		# gleichmäßig verteilte Richtungen (Fibonacci), leicht verrückt
+		var y := 1.0 - 2.0 * (i + 0.5) / planes
+		var a := i * 2.399963 + rng.randf() * 0.7
+		var q := sqrt(1.0 - y * y)
+		pn.append((Vector3(cos(a) * q, y, sin(a) * q) + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.16).normalized())
+		pd.append(rng.randf_range(0.66, 0.98))
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	var ids := {}
+	for f in 6:
+		var ax := f / 2
+		var sg := 1.0 if f % 2 == 0 else -1.0
+		var grid := []
+		for j in sub + 1:
+			for i in sub + 1:
+				var c := Vector3.ZERO
+				c[ax] = sg
+				c[(ax + 1) % 3] = tan((float(i) / sub * 2.0 - 1.0) * PI * 0.25)
+				c[(ax + 2) % 3] = tan((float(j) / sub * 2.0 - 1.0) * PI * 0.25)
+				var d := c.normalized()
+				var key := Vector3i((d * 5000.0).round())
+				if not ids.has(key):
+					ids[key] = v.size()
+					var r := 1.15
+					for k in planes:
+						var dt := d.dot(pn[k])
+						if dt > 0.05:
+							var t := pd[k] / dt
+							var h := maxf(bevel - absf(r - t), 0.0) / bevel
+							r = minf(r, t) - h * h * bevel * 0.25
+					r *= 1.0 + ns.get_noise_3dv(d * 2.0) * amp
+					v.append(d * r * radius)
+				grid.append(ids[key])
+		for j in sub:
+			for i in sub:
+				var a: int = grid[j * (sub + 1) + i]
+				var b: int = grid[j * (sub + 1) + i + 1]
+				var c2: int = grid[(j + 1) * (sub + 1) + i + 1]
+				var e: int = grid[(j + 1) * (sub + 1) + i]
+				ix.append_array([a, c2, b, a, e, c2] if sg > 0.0 else [a, b, c2, a, c2, e])
+	var n := PackedVector3Array()
+	n.resize(v.size())
+	for i in range(0, ix.size(), 3):
+		var fn := (v[ix[i + 2]] - v[ix[i]]).cross(v[ix[i + 1]] - v[ix[i]])
+		for q in 3:
+			n[ix[i + q]] += fn
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	for i in v.size():
+		n[i] = n[i].normalized()
+		uv.append(Vector2(v[i].x, v[i].z))
+		var up := clampf(0.62 + n[i].y * 0.3 + 0.12 * ns.get_noise_3dv(v[i] * 6.0 / radius.x), 0.35, 1.0)
+		col.append(Color(up, up, up))
+	return _commit(v, n, uv, col, ix)
+
+
 ## Organische Kugel mit mehrstufigem Rauschen. ridge > 0 erzeugt Kanten und Klüfte (Fels).
 ## shape(dir) -> Vector3 kann die Grundform verändern.
 static func blob(radius: Vector3, sub: int, amp: float, freq: float, sd: int, ridge := 0.0, flat_y := -9.0, col_fn := Callable()) -> ArrayMesh:
