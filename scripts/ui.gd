@@ -588,11 +588,14 @@ func _draw_minimap_overlay() -> void:
 	if main == null or minimap_region.size.x <= 0.0:
 		return
 	var w = main.world
-	var vr: Rect2 = w.view_rect.grow(-96)
+	var vr: Rect2 = w.view_rect.abs()
+	if vr.size.x > 240.0 and vr.size.y > 240.0:
+		vr = vr.grow(-96)
 	var a := _mini_pos(vr.position)
 	var b := _mini_pos(vr.end)
-	var r := Rect2(a, b - a).intersection(Rect2(Vector2.ZERO, minimap_rect.size))
-	minimap_overlay.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
+	var r := Rect2(a, b - a).abs().intersection(Rect2(Vector2.ZERO, minimap_rect.size))
+	if r.size.x > 0.0 and r.size.y > 0.0:
+		minimap_overlay.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 	if main.ship != null:
 		var sp: Vector2 = _mini_pos(main.ship.center_px())
 		minimap_overlay.draw_circle(sp, 4.5, Color(0.2, 0.6, 1.0))

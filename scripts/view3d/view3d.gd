@@ -472,6 +472,26 @@ func apply_graphics() -> void:
 	# Effekte
 	env.ssao_enabled = Settings.ssao
 	env.glow_enabled = Settings.glow
+	# Zusatz-Effekte nur mit Vulkan (Forward+): indirektes Licht, Spiegelungen, Lichtstrahlen
+	var fwd: bool = not Settings.is_compat()
+	env.ssil_enabled = fwd and Settings.ssao and sh >= 2
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.7
+	env.ssil_sharpness = 0.98
+	env.ssr_enabled = fwd and sh >= 3
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.3
+	env.volumetric_fog_enabled = fwd and sh >= 3 and Settings.clouds
+	env.volumetric_fog_density = 0.0035
+	env.volumetric_fog_albedo = Color(0.9, 0.85, 0.78)
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 90.0
+	env.volumetric_fog_ambient_inject = 0.25
+	env.volumetric_fog_sky_affect = 0.0
+	if sh >= 3:
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	if clouds != null:
 		clouds.visible = Settings.clouds
 	# Gras & Sichtweite (Bodenbewuchs wird bei Bedarf neu aufgebaut)
@@ -995,11 +1015,18 @@ func _build_viewmodel() -> void:
 	M.cyl(vm_pivot, 0.068, 0.068, 0.06, Models._hard_mat(Color(0.95, 0.45, 0.08), 0.5), Vector3(0.03, -0.03, 0.02), Vector3(PI * 0.5 - 0.25, 0, 0.12), 12)
 	M.sphere(vm_pivot, 0.045, glove, Vector3(0, 0, -0.02), Vector3(0.9, 0.8, 1.3))
 	M.box(vm_pivot, Vector3(0.05, 0.035, 0.07), glove, Vector3(-0.025, 0.01, -0.02))
-	# Spitzhacke: Stiel nach vorn, Kopf senkrecht
-	M.cyl(vm_pivot, 0.016, 0.019, 0.62, wood, Vector3(0, 0, -0.27), Vector3(PI * 0.5, 0, 0), 8)
-	M.box(vm_pivot, Vector3(0.035, 0.32, 0.045), steel, Vector3(0, 0.0, -0.56))
-	M.cyl(vm_pivot, 0.0, 0.022, 0.1, steel, Vector3(0, -0.2, -0.56), Vector3(PI, 0, 0), 6)
-	M.cyl(vm_pivot, 0.0, 0.022, 0.08, steel, Vector3(0, 0.19, -0.56), Vector3.ZERO, 6)
+	# Spitzhacke: Stiel nach vorn, Kopf senkrecht (glatte Lofts)
+	var GN := preload("res://scripts/view3d/meshgen.gd")
+	var AS := preload("res://scripts/view3d/astronaut.gd")
+	M.add(vm_pivot, GN.cached("vm_pick_handle", func(): return GN.tube_x([[0.0, 0.016, 0.016], [0.3, 0.018, 0.018], [0.58, 0.019, 0.019], [0.6, 0.015, 0.015]], 12)), wood, Vector3(0, 0, 0.03), Vector3(0, PI * 0.5, 0))
+	var arc := []
+	var rad := []
+	for i in 13:
+		var a := lerpf(-1.0, 1.0, i / 12.0)
+		arc.append(Vector3(0, a * 0.19, -0.56 + absf(a) * absf(a) * 0.05))
+		rad.append(1.0 - pow(absf(a), 3.0) * 0.85)
+	M.add(vm_pivot, GN.cached("vm_pick_head", func(): return GN.tube_path(arc, 0.022, 10, rad)), AS.metal(Color(0.6, 0.62, 0.66), 0.28))
+	M.add(vm_pivot, GN.cached("vm_pick_collar", func(): return GN.rounded_box(Vector3(0.045, 0.06, 0.06), 0.012)), AS.metal(Color(0.3, 0.31, 0.34), 0.35), Vector3(0, 0, -0.55))
 	for c in vm.find_children("*", "GeometryInstance3D", true, false):
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	vm.visible = false

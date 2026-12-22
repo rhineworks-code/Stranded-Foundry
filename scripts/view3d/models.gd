@@ -5,6 +5,9 @@ extends RefCounted
 const M := preload("res://scripts/view3d/mat.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
 const PK := preload("res://scripts/view3d/pack3.gd")
+const AST := preload("res://scripts/view3d/astronaut.gd")
+const AUR := preload("res://scripts/view3d/aurora.gd")
+const GEN := preload("res://scripts/view3d/meshgen.gd")
 ## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
 const SCIFI := ["chest", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "generator", "solar_panel"]
 
@@ -647,135 +650,21 @@ static func _bellows(parent: Node3D, r: float, n: int, y0: float, step: float, m
 
 
 static func player() -> Dictionary:
-	var r := Node3D.new()
-	var p := {"root": r}
-	var suit := _suit_mat()
-	var suit_dark := _suit_mat(Color(0.6, 0.6, 0.6))
-	var hard := _hard_mat(Color(0.82, 0.82, 0.83), 0.3)
-	var grey := M.metal(Color(0.5, 0.52, 0.55), 0.6, 0.35)
-	var dark := _hard_mat(Color(0.12, 0.12, 0.13), 0.45)
-	var orange := _hard_mat(Color(0.95, 0.45, 0.08), 0.5)
-	var blue := _hard_mat(Color(0.15, 0.3, 0.65), 0.4)
-
-	var pelvis := Node3D.new()
-	pelvis.position = Vector3(0, 0.74, 0)
-	r.add_child(pelvis)
-	p["pelvis"] = pelvis
-	# Hüfte / Gürtel
-	M.sphere(pelvis, 0.17, suit, Vector3(0, 0.0, 0), Vector3(0.85, 0.75, 1.2))
-	var belt := TorusMesh.new()
-	belt.inner_radius = 0.13
-	belt.outer_radius = 0.175
-	M.add(pelvis, belt, grey, Vector3(0, 0.06, 0)).scale = Vector3(0.85, 1.0, 1.15)
-
-	# ---------- Beine ----------
-	for side in [-1, 1]:
-		var hip := Node3D.new()
-		hip.position = Vector3(0, -0.03, side * 0.115)
-		pelvis.add_child(hip)
-		_limb(hip, 0.105, 0.085, 0.34, suit)
-		_bellows(hip, 0.088, 2, -0.3, 0.035, suit_dark)
-		var knee := Node3D.new()
-		knee.position = Vector3(0, -0.36, 0)
-		hip.add_child(knee)
-		M.sphere(knee, 0.088, suit_dark, Vector3(0.02, 0, 0), Vector3(1.1, 1.0, 1.0))
-		_limb(knee, 0.085, 0.075, 0.3, suit)
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.065
-		ring.outer_radius = 0.09
-		M.add(knee, ring, grey, Vector3(0, -0.3, 0))
-		var ankle := Node3D.new()
-		ankle.position = Vector3(0, -0.33, 0)
-		knee.add_child(ankle)
-		# Stiefel
-		var boot := _hard_mat(Color(0.55, 0.56, 0.58), 0.6)
-		M.sphere(ankle, 0.095, boot, Vector3(0.0, 0.0, 0), Vector3(1.1, 0.95, 1.0))
-		M.box(ankle, Vector3(0.26, 0.1, 0.16), boot, Vector3(0.05, -0.05, 0))
-		M.box(ankle, Vector3(0.29, 0.04, 0.17), dark, Vector3(0.05, -0.11, 0))
-		M.sphere(ankle, 0.08, boot, Vector3(0.16, -0.05, 0), Vector3(1.0, 0.65, 1.0))
-		p["hip_%d" % side] = hip
-		p["knee_%d" % side] = knee
-		p["ankle_%d" % side] = ankle
-
-	# ---------- Oberkörper ----------
-	var torso := Node3D.new()
-	torso.position = Vector3(0, 0.08, 0)
-	pelvis.add_child(torso)
-	p["torso"] = torso
-	var chest := Node3D.new()
-	torso.add_child(chest)
-	p["chest"] = chest
-	M.cyl(chest, 0.18, 0.15, 0.24, suit, Vector3(0, 0.1, 0), Vector3.ZERO, 16).scale = Vector3(0.9, 1, 1.25)
-	# harter Oberkörperpanzer (HUT)
-	M.sphere(chest, 0.23, hard, Vector3(0, 0.34, 0), Vector3(0.8, 0.85, 1.2))
-	M.cyl(chest, 0.2, 0.17, 0.12, hard, Vector3(0, 0.22, 0), Vector3.ZERO, 16).scale = Vector3(0.85, 1, 1.2)
-	# Brust-Kontrollpanel (DCM)
-	M.box(chest, Vector3(0.09, 0.1, 0.2), dark, Vector3(0.2, 0.3, 0))
-	M.box(chest, Vector3(0.02, 0.06, 0.14), grey, Vector3(0.245, 0.31, 0))
-	for i in 3:
-		M.sphere(chest, 0.012, M.emissive([Color(0.3, 1, 0.4), Color(1, 0.7, 0.1), Color(0.3, 0.6, 1)][i], 4.0), Vector3(0.26, 0.33, -0.04 + i * 0.04))
-	M.cyl(chest, 0.018, 0.018, 0.05, orange, Vector3(0.26, 0.27, 0.05), Vector3(0, 0, PI * 0.5), 8)
-	# Schläuche vom Panel zum Rucksack
-	for side in [-1, 1]:
-		M.cyl(chest, 0.015, 0.015, 0.36, _hard_mat(Color(0.2, 0.35, 0.7), 0.5), Vector3(0.02, 0.24, side * 0.17), Vector3(0, 0, 1.25), 8)
-	# Lebenserhaltungs-Rucksack (PLSS)
-	var pack := Node3D.new()
-	pack.position = Vector3(-0.26, 0.32, 0)
-	chest.add_child(pack)
-	M.box(pack, Vector3(0.2, 0.5, 0.44), _hard_mat(Color(0.72, 0.73, 0.75), 0.4), Vector3.ZERO)
-	M.box(pack, Vector3(0.22, 0.07, 0.46), grey, Vector3(0, 0.22, 0))
-	M.box(pack, Vector3(0.22, 0.05, 0.46), grey, Vector3(0, -0.23, 0))
-	M.box(pack, Vector3(0.012, 0.3, 0.36), _hard_mat(Color(0.62, 0.63, 0.66), 0.5), Vector3(-0.103, 0.0, 0))
-	for z in [-0.12, 0.12]:
-		M.cyl(pack, 0.035, 0.035, 0.36, grey, Vector3(-0.115, 0.0, z), Vector3.ZERO, 10)
-	M.box(pack, Vector3(0.01, 0.06, 0.2), orange, Vector3(-0.112, 0.1, 0))
-	M.box(pack, Vector3(0.012, 0.03, 0.06), M.emissive(Color(0.3, 1.0, 0.45), 3.0), Vector3(-0.112, -0.1, 0.1))
-	M.cyl(pack, 0.012, 0.012, 0.16, grey, Vector3(-0.02, 0.32, 0.15), Vector3.ZERO, 6)
-	# Schulterpads
-	for side in [-1, 1]:
-		M.sphere(chest, 0.095, hard, Vector3(0, 0.43, side * 0.23), Vector3(1.1, 0.75, 1.0))
-		M.box(chest, Vector3(0.1, 0.025, 0.09), orange, Vector3(0, 0.49, side * 0.24))
-
-	# ---------- Arme ----------
-	for side in [-1, 1]:
-		var sh := Node3D.new()
-		sh.position = Vector3(0, 0.41, side * 0.29)
-		chest.add_child(sh)
-		_limb(sh, 0.082, 0.07, 0.25, suit)
-		# Ärmelstreifen
-		var band := TorusMesh.new()
-		band.inner_radius = 0.07
-		band.outer_radius = 0.085
-		M.add(sh, band, orange if side > 0 else blue, Vector3(0, -0.08, 0))
-		var el := Node3D.new()
-		el.position = Vector3(0, -0.27, 0)
-		sh.add_child(el)
-		_bellows(el, 0.07, 2, 0.01, 0.03, suit_dark)
-		_limb(el, 0.068, 0.058, 0.22, suit)
-		var wr := TorusMesh.new()
-		wr.inner_radius = 0.05
-		wr.outer_radius = 0.075
-		M.add(el, wr, grey, Vector3(0, -0.23, 0))
-		var hand := Node3D.new()
-		hand.position = Vector3(0, -0.27, 0)
-		el.add_child(hand)
-		# Handschuh
-		var glove := _suit_mat(Color(0.7, 0.7, 0.7))
-		M.sphere(hand, 0.062, glove, Vector3(0.01, -0.035, 0), Vector3(0.7, 1.15, 1.0))
-		M.sphere(hand, 0.026, glove, Vector3(0.045, -0.015, side * 0.045), Vector3(1, 1.6, 1))
-		M.sphere(hand, 0.05, dark, Vector3(-0.012, -0.04, 0), Vector3(0.45, 1.0, 0.9))
-		p["sh_%d" % side] = sh
-		p["el_%d" % side] = el
-		p["hand_%d" % side] = hand
-
+	var p: Dictionary = AST.build()
 	# Spitzhacke in der rechten Hand
 	var pick := Node3D.new()
 	pick.position = Vector3(0.0, -0.06, 0)
 	p["hand_1"].add_child(pick)
-	M.cyl(pick, 0.018, 0.02, 0.62, M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.85, 0.7), 4.0), Vector3(0.26, 0, 0), Vector3(0, 0, PI * 0.5), 8)
-	var head := M.box(pick, Vector3(0.05, 0.36, 0.04), M.metal(Color(0.55, 0.57, 0.6), 0.8, 0.3), Vector3(0.54, 0, 0))
-	head.rotation = Vector3(0, 0, 0.12)
-	M.cyl(pick, 0.0, 0.025, 0.1, M.metal(Color(0.6, 0.62, 0.65), 0.8, 0.3), Vector3(0.56, 0.22, 0), Vector3(0, 0, -0.1), 6)
+	M.add(pick, GEN.cached("pick_handle", func(): return GEN.tube_x([[0.0, 0.017, 0.017], [0.02, 0.021, 0.021], [0.5, 0.019, 0.019], [0.6, 0.02, 0.02], [0.62, 0.016, 0.016]], 12)), M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.85, 0.7), 4.0), Vector3(-0.05, 0, 0))
+	M.add(pick, GEN.cached("pick_grip", func(): return GEN.tube_x([[0.0, 0.023, 0.023], [0.14, 0.023, 0.023]], 12)), AST.rubber(Color(0.15, 0.15, 0.16)), Vector3(-0.03, 0, 0))
+	var arc := []
+	var rad := []
+	for i in 13:
+		var a := lerpf(-1.0, 1.0, i / 12.0)
+		arc.append(Vector3(0.5 - absf(a) * absf(a) * 0.06, a * 0.2, 0))
+		rad.append(1.0 - pow(absf(a), 3.0) * 0.85)
+	M.add(pick, GEN.cached("pick_head", func(): return GEN.tube_path(arc, 0.024, 10, rad)), AST.metal(Color(0.6, 0.62, 0.66), 0.28), Vector3(0.06, 0, 0))
+	M.add(pick, GEN.cached("pick_collar", func(): return GEN.rounded_box(Vector3(0.06, 0.07, 0.05), 0.012)), AST.metal(Color(0.3, 0.31, 0.34), 0.35), Vector3(0.56, 0, 0))
 	pick.visible = false
 	p["pick"] = pick
 	# Handwaffen in der rechten Hand (Lauf entlang -Y der Hand, Oberseite +X)
@@ -786,48 +675,6 @@ static func player() -> Dictionary:
 		p["hand_1"].add_child(g["root"])
 		p["gun_" + gk] = g
 
-	# ---------- Hals & Helm ----------
-	var neck := TorusMesh.new()
-	neck.inner_radius = 0.12
-	neck.outer_radius = 0.165
-	M.add(chest, neck, grey, Vector3(0.0, 0.52, 0))
-	var helmet := Node3D.new()
-	helmet.position = Vector3(0.02, 0.66, 0)
-	chest.add_child(helmet)
-	p["helmet"] = helmet
-	M.sphere(helmet, 0.18, hard, Vector3.ZERO, Vector3(1.0, 1.02, 0.98))
-	# Visier (gold, spiegelnd)
-	var visor := StandardMaterial3D.new()
-	visor.albedo_color = Color(0.62, 0.45, 0.16)
-	visor.metallic = 0.55
-	visor.roughness = 0.12
-	visor.clearcoat_enabled = true
-	visor.rim_enabled = true
-	visor.rim = 0.6
-	visor.emission_enabled = true
-	visor.emission = Color(0.25, 0.17, 0.05)
-	M.sphere(helmet, 0.165, visor, Vector3(0.05, -0.01, 0), Vector3(0.85, 0.8, 0.9))
-	# Visierrahmen
-	var frame := TorusMesh.new()
-	frame.inner_radius = 0.135
-	frame.outer_radius = 0.158
-	M.add(helmet, frame, grey, Vector3(0.085, 0.0, 0), Vector3(0, 0, PI * 0.5)).scale = Vector3(1.0, 0.3, 1.0)
-	# Helmlampen
-	for side in [-1, 1]:
-		M.box(helmet, Vector3(0.07, 0.05, 0.04), grey, Vector3(0.05, 0.09, side * 0.17))
-		var lamp := M.emissive(Color(1.0, 0.95, 0.8), 2.5)
-		M.sphere(helmet, 0.016, lamp, Vector3(0.09, 0.09, side * 0.17))
-	M.cyl(helmet, 0.006, 0.006, 0.22, grey, Vector3(-0.08, 0.2, -0.1), Vector3(0, 0, 0.3), 5)
-	var lamp_light := SpotLight3D.new()
-	lamp_light.position = Vector3(0.12, 0.08, 0)
-	lamp_light.rotation = Vector3(0, -PI * 0.5, -0.35)
-	lamp_light.spot_range = 7.0
-	lamp_light.spot_angle = 32.0
-	lamp_light.light_energy = 0.0
-	lamp_light.light_color = Color(1.0, 0.95, 0.85)
-	helmet.add_child(lamp_light)
-	p["lamp"] = lamp_light
-	r.scale = Vector3(1.05, 1.05, 1.05)
 	return p
 
 
@@ -926,36 +773,36 @@ static func gun(kind: String) -> Dictionary:
 	var muzzle_z := -0.17
 	var muzzle_y := 0.075
 	if kind == "pistol":
-		M.box(r, Vector3(0.032, 0.042, 0.21), body, Vector3(0, 0.075, -0.06))
-		M.box(r, Vector3(0.028, 0.03, 0.17), dark, Vector3(0, 0.04, -0.045))
-		M.box(r, Vector3(0.028, 0.11, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
-		M.box(r, Vector3(0.012, 0.03, 0.04), dark, Vector3(0, 0.012, -0.03))
-		M.box(r, Vector3(0.034, 0.008, 0.13), gold, Vector3(0, 0.098, -0.05))
+		_rb(r, Vector3(0.032, 0.042, 0.21), body, Vector3(0, 0.075, -0.06))
+		_rb(r, Vector3(0.028, 0.03, 0.17), dark, Vector3(0, 0.04, -0.045))
+		_rb(r, Vector3(0.028, 0.11, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
+		_rb(r, Vector3(0.012, 0.03, 0.04), dark, Vector3(0, 0.012, -0.03))
+		_rb(r, Vector3(0.034, 0.008, 0.13), gold, Vector3(0, 0.098, -0.05))
 		for z in [0.0, 0.015, 0.03]:
-			M.box(r, Vector3(0.034, 0.03, 0.005), dark, Vector3(0, 0.075, z))
+			_rb(r, Vector3(0.034, 0.03, 0.005), dark, Vector3(0, 0.075, z))
 		M.cyl(r, 0.011, 0.011, 0.02, dark, Vector3(0, 0.075, -0.17), Vector3(PI * 0.5, 0, 0), 10)
-		M.box(r, Vector3(0.01, 0.01, 0.012), glow, Vector3(0, 0.1, 0.035))
-		M.box(r, Vector3(0.034, 0.006, 0.02), glow, Vector3(0, 0.06, -0.13))
+		_rb(r, Vector3(0.01, 0.01, 0.012), glow, Vector3(0, 0.1, 0.035))
+		_rb(r, Vector3(0.034, 0.006, 0.02), glow, Vector3(0, 0.06, -0.13))
 	else:
 		muzzle_z = -0.66
 		muzzle_y = 0.08
-		M.box(r, Vector3(0.05, 0.085, 0.36), body, Vector3(0, 0.07, -0.1))
-		M.box(r, Vector3(0.052, 0.012, 0.3), gold, Vector3(0, 0.1, -0.1))
-		M.box(r, Vector3(0.03, 0.02, 0.3), dark, Vector3(0, 0.122, -0.1))
-		M.box(r, Vector3(0.026, 0.04, 0.05), dark, Vector3(0, 0.15, -0.02))
-		M.box(r, Vector3(0.02, 0.022, 0.006), glow, Vector3(0, 0.155, 0.006))
+		_rb(r, Vector3(0.05, 0.085, 0.36), body, Vector3(0, 0.07, -0.1))
+		_rb(r, Vector3(0.052, 0.012, 0.3), gold, Vector3(0, 0.1, -0.1))
+		_rb(r, Vector3(0.03, 0.02, 0.3), dark, Vector3(0, 0.122, -0.1))
+		_rb(r, Vector3(0.026, 0.04, 0.05), dark, Vector3(0, 0.15, -0.02))
+		_rb(r, Vector3(0.02, 0.022, 0.006), glow, Vector3(0, 0.155, 0.006))
 		M.cyl(r, 0.03, 0.03, 0.26, body, Vector3(0, 0.08, -0.41), Vector3(PI * 0.5, 0, 0), 14)
 		for i in 4:
 			M.cyl(r, 0.033, 0.033, 0.018, dark, Vector3(0, 0.08, -0.32 - i * 0.06), Vector3(PI * 0.5, 0, 0), 14)
 		M.cyl(r, 0.013, 0.013, 0.1, dark, Vector3(0, 0.08, -0.59), Vector3(PI * 0.5, 0, 0), 10)
-		M.box(r, Vector3(0.036, 0.036, 0.05), dark, Vector3(0, 0.08, -0.64))
-		M.box(r, Vector3(0.042, 0.075, 0.22), body, Vector3(0, 0.045, 0.17))
-		M.box(r, Vector3(0.046, 0.1, 0.025), grip, Vector3(0, 0.04, 0.29))
-		M.box(r, Vector3(0.03, 0.105, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
-		M.box(r, Vector3(0.032, 0.14, 0.06), dark, Vector3(0, -0.02, -0.15), Vector3(0.22, 0, 0))
-		M.box(r, Vector3(0.034, 0.03, 0.03), M.emissive(Color(1.0, 0.6, 0.15), 1.6), Vector3(0, 0.03, -0.235))
-		M.box(r, Vector3(0.028, 0.08, 0.035), grip, Vector3(0, 0.0, -0.33))
-		M.box(r, Vector3(0.052, 0.008, 0.08), glow, Vector3(0, 0.05, -0.06))
+		_rb(r, Vector3(0.036, 0.036, 0.05), dark, Vector3(0, 0.08, -0.64))
+		_rb(r, Vector3(0.042, 0.075, 0.22), body, Vector3(0, 0.045, 0.17))
+		_rb(r, Vector3(0.046, 0.1, 0.025), grip, Vector3(0, 0.04, 0.29))
+		_rb(r, Vector3(0.03, 0.105, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
+		_rb(r, Vector3(0.032, 0.14, 0.06), dark, Vector3(0, -0.02, -0.15), Vector3(0.22, 0, 0))
+		_rb(r, Vector3(0.034, 0.03, 0.03), M.emissive(Color(1.0, 0.6, 0.15), 1.6), Vector3(0, 0.03, -0.235))
+		_rb(r, Vector3(0.028, 0.08, 0.035), grip, Vector3(0, 0.0, -0.33))
+		_rb(r, Vector3(0.052, 0.008, 0.08), glow, Vector3(0, 0.05, -0.06))
 	# Mündungsfeuer
 	var fl := Node3D.new()
 	fl.position = Vector3(0, muzzle_y, muzzle_z - 0.03)
@@ -974,6 +821,12 @@ static func gun(kind: String) -> Dictionary:
 	for c in r.find_children("*", "GeometryInstance3D", true, false):
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return {"root": r, "flash": fl}
+
+
+static func _rb(parent: Node3D, size: Vector3, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
+	var rad := minf(size.x, minf(size.y, size.z)) * 0.3
+	var m: Mesh = GEN.cached("rb_%s" % str(size), func(): return GEN.rounded_box(Vector3(size.x, size.y, size.z), rad, 4.0, 20))
+	return M.add(parent, m, mat, pos, rot)
 
 
 static func _gold() -> StandardMaterial3D:
@@ -1084,154 +937,8 @@ static func _fix_winding(mi: MeshInstance3D) -> void:
 
 
 static func _ship(r: Node3D, p: Dictionary) -> void:
-	var hull := _sh_mat()
-	p["hull_mat"] = hull
-	var dark := M.metal(Color(0.16, 0.16, 0.17), 0.4, 0.5)
-	var grey := M.metal(SH_GREY, 0.3, 0.55)
-	var body := Node3D.new()
-	body.position = Vector3(0, 0.85, 0)
-	r.add_child(body)
-	p["body"] = body
-	# --- Rumpf ---
-	var secs := [
-		[-2.55, 0.40, 0.40, 0.30, 0.0], [-2.3, 0.43, 0.44, 0.32, 0.0], [-1.0, 0.45, 0.46, 0.33, 0.0],
-		[0.9, 0.45, 0.46, 0.33, 0.0], [1.3, 0.44, 0.53, 0.33, 0.0], [1.65, 0.41, 0.52, 0.31, -0.01],
-		[1.95, 0.36, 0.40, 0.29, -0.03], [2.2, 0.29, 0.28, 0.25, -0.06], [2.4, 0.20, 0.17, 0.19, -0.09],
-		[2.53, 0.11, 0.09, 0.11, -0.11], [2.6, 0.03, 0.02, 0.03, -0.12]]
-	var fus := M.add(body, _loft(secs, 2.32), hull)
-	fus.material_override = hull
-	# Cockpitfenster
-	var win := M.glass(Color(0.04, 0.05, 0.07), 0.95)
-	win.roughness = 0.05
-	win.metallic = 0.6
-	win.emission_enabled = true
-	win.emission = Color(0.9, 0.6, 0.3)
-	win.emission_energy_multiplier = 0.12
-	for z in [-0.24, -0.08, 0.08, 0.24]:
-		M.box(body, Vector3(0.23, 0.02, 0.155), _gold(), Vector3(1.82, 0.465 - absf(z) * 0.12, z), Vector3(absf(z) * 0.4 * signf(z), 0, -0.42))
-		M.box(body, Vector3(0.2, 0.025, 0.13), win, Vector3(1.82, 0.47 - absf(z) * 0.12, z), Vector3(absf(z) * 0.4 * signf(z), 0, -0.42))
-	for z in [-1, 1]:
-		M.box(body, Vector3(0.18, 0.1, 0.02), win, Vector3(1.6, 0.36, z * 0.41), Vector3(0, z * 0.12, 0))
-	# Ladebuchttore (Fugen)
-	M.box(body, Vector3(2.6, 0.012, 0.012), dark, Vector3(-0.4, 0.465, 0))
-	for z in [-0.34, 0.34]:
-		M.box(body, Vector3(2.6, 0.012, 0.012), dark, Vector3(-0.4, 0.37, z), Vector3(z * 1.4, 0, 0))
-	for x in [-1.65, -1.0, -0.35, 0.3, 0.9]:
-		M.box(body, Vector3(0.012, 0.012, 0.78), dark, Vector3(x, 0.44, 0))
-	# --- Deltaflügel ---
-	var outline := PackedVector2Array([Vector2(1.3, 0.0), Vector2(0.2, 0.22), Vector2(-1.25, 1.36),
-		Vector2(-1.62, 1.42), Vector2(-1.8, 1.36), Vector2(-1.95, 0.0)])
-	for side in [-1, 1]:
-		var wing := Node3D.new()
-		wing.position = Vector3(0, -0.24, side * 0.38)
-		body.add_child(wing)
-		var ol := PackedVector2Array()
-		for v in outline:
-			ol.append(Vector2(v.x, v.y * side))
-		if side < 0:
-			ol.reverse()
-		var wm := M.add(wing, _plate(ol, 0.07, SH_WHITE, SH_BLACK), hull)
-		wm.material_override = hull
-		# schwarze Vorderkanten (Kohlefaser)
-		var le := [outline[0], outline[1], outline[2], outline[3]]
-		for i in 3:
-			var a: Vector2 = le[i]
-			var b: Vector2 = le[i + 1]
-			var mid := (a + b) * 0.5
-			var ln := a.distance_to(b)
-			var ang := atan2((b.y - a.y) * side, b.x - a.x)
-			M.box(wing, Vector3(ln, 0.075, 0.09), dark, Vector3(mid.x, 0.0, mid.y * side - side * 0.03), Vector3(0, -ang, 0))
-			M.box(wing, Vector3(ln, 0.078, 0.018), _gold(), Vector3(mid.x, 0.0, mid.y * side - side * 0.085), Vector3(0, -ang, 0))
-		# Höhenruder
-		M.box(wing, Vector3(0.22, 0.072, 1.2), grey, Vector3(-1.84, 0.0, side * 0.72))
-		M.box(wing, Vector3(0.012, 0.075, 1.2), dark, Vector3(-1.72, 0.0, side * 0.72))
-		var tip := M.emissive(Color(0.3, 1.0, 0.4) if side < 0 else Color(1.0, 0.25, 0.2), 4.0)
-		M.sphere(wing, 0.035, tip, Vector3(-1.6, 0.04, side * 1.42))
-		p["wing_%d" % side] = wing
-		p["wing_y"] = wing.position.y
-		if side < 0:
-			# Emblem auf dem linken Flügel
-			var q := QuadMesh.new()
-			q.size = Vector2(0.62, 0.62)
-			var lm := StandardMaterial3D.new()
-			lm.albedo_texture = M.tex("res://assets/tex3d/aurora_logo.png")
-			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			lm.alpha_scissor_threshold = 0.5
-			lm.roughness = 0.7
-			M.add(wing, q, lm, Vector3(-0.85, 0.037, -0.75), Vector3(-PI * 0.5, PI * 0.5, 0), false)
-		else:
-			var lb := Label3D.new()
-			lb.text = "AURORA"
-			lb.font_size = 72
-			lb.outline_size = 0
-			lb.pixel_size = 0.0034
-			lb.modulate = Color(0.06, 0.06, 0.08)
-			lb.shaded = true
-			lb.double_sided = false
-			lb.position = Vector3(-0.95, 0.037, 0.62)
-			lb.rotation = Vector3(-PI * 0.5, PI * 0.5, 0)
-			wing.add_child(lb)
-	# Schriftzug an den Rumpfseiten: goldener Schwung + AURORA (neues Design)
-	var dm := StandardMaterial3D.new()
-	dm.albedo_texture = M.tex("res://assets/tex3d/aurora_side.png")
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.metallic = 0.8
-	dm.roughness = 0.3
-	for side in [-1, 1]:
-		var q := QuadMesh.new()
-		q.size = Vector2(1.5, 0.375)
-		var dq := M.add(body, q, dm, Vector3(0.45, 0.1, side * 0.462), Vector3(0, 0.0 if side > 0 else PI, 0), false)
-		dq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var gold := _gold()
-	# goldene Scharnierplättchen entlang der Ladebucht
-	for side in [-1, 1]:
-		for k in 11:
-			M.box(body, Vector3(0.05, 0.025, 0.012), gold, Vector3(-1.75 + k * 0.27, 0.33 - k * 0.006, side * 0.452))
-	# goldener Ring hinter dem Cockpit
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.96
-	ring.outer_radius = 1.0
-	ring.rings = 40
-	var rg := M.add(body, ring, gold, Vector3(1.32, 0.04, 0), Vector3(0, 0, PI * 0.5), false)
-	rg.scale = Vector3(0.46, 1.0, 0.535)
-	# --- Seitenleitwerk ---
-	var fin := PackedVector2Array([Vector2(-1.45, 0.38), Vector2(-2.3, 1.52), Vector2(-2.62, 1.52), Vector2(-2.52, 0.38)])
-	var fm := M.add(body, _plate(fin, 0.07, SH_WHITE, SH_WHITE, true), hull)
-	fm.material_override = hull
-	var fa: Vector2 = fin[0]
-	var fb: Vector2 = fin[1]
-	M.box(body, Vector3(fa.distance_to(fb), 0.035, 0.072), dark, Vector3((fa.x + fb.x) * 0.5, (fa.y + fb.y) * 0.5, 0),
-		Vector3(0, 0, atan2(fb.y - fa.y, fb.x - fa.x)))
-	M.box(body, Vector3(0.012, 1.0, 0.075), dark, Vector3(-2.4, 0.95, 0), Vector3(0, 0, -0.12))
-	M.box(body, Vector3(0.34, 0.03, 0.076), _gold(), Vector3(-2.46, 1.52, 0))
-	# --- OMS-Triebwerksgondeln ---
-	for side in [-1, 1]:
-		var pod := [[-2.58, 0.13, 0.14, 0.05, 0.0], [-2.4, 0.15, 0.17, 0.06, 0.0], [-1.7, 0.15, 0.16, 0.06, 0.0], [-1.3, 0.08, 0.06, 0.04, -0.02], [-1.15, 0.02, 0.01, 0.01, -0.03]]
-		var pm := M.add(body, _loft(pod, 99.0, 20, false), hull, Vector3(0, 0.32, side * 0.26))
-		pm.material_override = hull
-		M.cyl(body, 0.07, 0.04, 0.16, dark, Vector3(-2.66, 0.36, side * 0.26), Vector3(0, 0, PI * 0.5), 14)
-		M.box(body, Vector3(0.03, 0.012, 0.3), _gold(), Vector3(-1.8, 0.47, side * 0.26))
-	# --- Haupttriebwerke ---
-	var bell := M.metal(Color(0.32, 0.31, 0.3), 0.75, 0.35)
-	var exh := []
-	for e in [Vector3(-2.74, 0.16, 0), Vector3(-2.74, -0.1, -0.19), Vector3(-2.74, -0.1, 0.19)]:
-		M.cyl(body, 0.15, 0.07, 0.38, bell, e, Vector3(0, 0, PI * 0.5), 20)
-		M.cyl(body, 0.12, 0.12, 0.02, M.emissive(Color(0.5, 0.35, 1.0), 0.7), e + Vector3(-0.18, 0, 0), Vector3(0, 0, PI * 0.5), 16)
-		var er := TorusMesh.new()
-		er.inner_radius = 0.12
-		er.outer_radius = 0.15
-		M.add(body, er, M.emissive(Color(0.55, 0.4, 1.0), 1.2), e + Vector3(-0.19, 0, 0), Vector3(0, 0, PI * 0.5), false)
-		M.add(body, er, _gold(), e + Vector3(0.17, 0, 0), Vector3(0, 0, PI * 0.5), false).scale = Vector3(0.6, 0.7, 0.6)
-		exh.append(M.particles(body, e + Vector3(-0.3, 0, 0), "exhaust"))
-	# Rumpfklappe
-	M.box(body, Vector3(0.34, 0.06, 0.68), dark, Vector3(-2.68, -0.3, 0))
-	# --- Fahrwerk ---
-	var tire := M.paint(Color(0.05, 0.05, 0.05), 0.9)
-	for g in [Vector2(1.7, 0.0), Vector2(-0.7, -0.62), Vector2(-0.7, 0.62)]:
-		var top_y := 0.85 - 0.33 if absf(g.y) < 0.1 else 0.85 - 0.28
-		M.cyl(r, 0.035, 0.035, top_y - 0.11, grey, Vector3(g.x, (top_y + 0.11) * 0.5, g.y))
-		for dz in [-0.06, 0.06]:
-			M.cyl(r, 0.11, 0.11, 0.07, tire, Vector3(g.x, 0.11, g.y + dz), Vector3(PI * 0.5, 0, 0), 16)
+	AUR.build(r, p)
+	var body: Node3D = p["body"]
 	# Verbrannter Boden
 	var sc := PlaneMesh.new()
 	sc.size = Vector2(8.5, 6.5)
@@ -1250,14 +957,13 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	for i in 9:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(3.2, 4.4)
-		var b := M.box(r, Vector3(rng.randf_range(0.15, 0.45), 0.05, rng.randf_range(0.15, 0.35)), white if i % 3 == 0 else tiles,
+		var b := _rb(r, Vector3(rng.randf_range(0.15, 0.45), 0.05, rng.randf_range(0.15, 0.35)), white if i % 3 == 0 else tiles,
 			Vector3(cos(a) * d, 0.04, sin(a) * d * 0.75), Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
 		deb.append(b)
 	p["debris"] = deb
 	# Feuer & Rauch (Schaden)
 	p["fires"] = [M.particles(body, Vector3(-0.8, 0.45, -0.25), "fire"), M.particles(body, Vector3(0.3, 0.2, 0.55), "fire")]
 	p["smokes"] = [M.particles(body, Vector3(-0.8, 0.8, -0.25), "smoke"), M.particles(body, Vector3(0.3, 0.6, 0.55), "smoke"), M.particles(body, Vector3(-2.6, 0.4, 0.3), "smoke")]
-	p["exhaust"] = exh
 	p["light"] = M.light(r, Vector3(-0.2, 2.0, 0), Color(1.0, 0.45, 0.12), 7.0)
 
 
