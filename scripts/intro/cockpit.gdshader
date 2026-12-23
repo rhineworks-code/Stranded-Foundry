@@ -95,7 +95,7 @@ void fragment() {
 	vec3 r = normalize((vec4(reflect(-VIEW, n), 0.0) * VIEW_MATRIX).xyz);
 	vec3 rl = r * mat3(MODEL_MATRIX);
 	float fen = smoothstep(0.30 - ro * 0.6, 0.55 + ro * 0.6, dot(rl, vec3(0.80, 0.60, 0.0)));
-	vec3 env = li * mix(0.55, 1.15, me) + him * fen * mix(3.2, 1.0, ro) + (war + sch) * 0.25;
+	vec3 env = li * mix(0.55, 2.3, me) + him * fen * mix(3.2, 1.0, ro) + (war + sch) * 0.25;
 	env += raus * vec3(0.9, 0.8, 0.7) * smoothstep(0.5, 0.95, rl.z);
 	float nv = clamp(dot(n, VIEW), 0.0, 1.0);
 	vec3 f0 = mix(vec3(0.04), col, me);

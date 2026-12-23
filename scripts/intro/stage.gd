@@ -215,8 +215,8 @@ func _set_mode(m: String) -> void:
 func near_sun(inside: bool) -> void:
 	sun.directional_shadow_max_distance = 24.0 if inside else 60.0
 	sun.directional_shadow_split_1 = 0.13 if inside else 0.1
-	sun.shadow_bias = 0.02 if inside else 0.1
-	sun.shadow_normal_bias = 0.6 if inside else 2.0
+	sun.shadow_bias = 0.05 if inside else 0.1
+	sun.shadow_normal_bias = 1.6 if inside else 2.0
 	sun.shadow_blur = 0.7 if inside else 1.2
 	var all := 0xFFFFF
 	sun.light_cull_mask = all & ~PIT_LAYER if inside and not sun.shadow_enabled else all
