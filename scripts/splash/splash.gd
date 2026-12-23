@@ -7,7 +7,7 @@ const CreditsPage := preload("res://scripts/splash/credits_page.gd")
 const TIMES := [4.8, 5.0]            # Anzeigedauer der Seiten in Sekunden
 const FADE := 0.45
 # schon einmal laden, damit das Hauptmenü danach ohne Wartezeit aufgeht
-const PRELOAD := ["res://assets/models/aurora_hull.res", "res://assets/terrain/ground_a.res", "res://assets/terrain/ground_n.res",
+const PRELOAD := ["res://assets/aurora/aurora_wrack.glb", "res://assets/aurora/wrack_farbe.png", "res://assets/aurora/wrack_normal.png", "res://assets/aurora/wrack_orm.png", "res://assets/aurora/aurora_truemmer.glb", "res://assets/pilot/pilot.glb", "res://assets/pilot/pilot_farbe.png", "res://assets/pilot/pilot_normal.png", "res://assets/terrain/ground_a.res", "res://assets/terrain/ground_n.res",
 	"res://assets/branding/logo.png", "res://assets/intro/puff.png"]
 
 var page: Control

@@ -1,117 +1,240 @@
 extends RefCounted
-## Raumfähre AURORA – Rumpf, Flügel, Winglets und Leitwerk aus einem Guss
-## (aurora_hull.res aus tools/gen_aurora_mesh.py), Verglasung und Fugen in der Außenhaut (aurora.gdshader).
+## Raumfähre AURORA. Modelle und Karten entstehen außerhalb (tools/aurora): Rumpf mit Hitzeschutzkacheln, gesteppten
+## Matten und echten Fenstertaschen, Triebwerke mit Kühlrohren, Fahrwerk – dazu das zerbrochene Wrack und Trümmer.
 ## Nase zeigt nach +X, Rumpfmitte liegt auf body (y = 0.85 über dem Boden).
 
-const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
+const DIR := "res://assets/aurora/"
 const HullShader := preload("res://scripts/view3d/aurora.gdshader")
-const HullMesh := preload("res://assets/models/aurora_hull.res")
+const PartShader := preload("res://scripts/view3d/aurora_teile.gdshader")
+const DUST := Color(0.42, 0.26, 0.18)
 
-static var _mats := {}
+static var _res := {}
 
 
-static func add(parent: Node3D, m: Mesh, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+static func _mesh(file: String, node: String) -> Mesh:
+	var key := file + "/" + node
+	if not _res.has(key):
+		var s: Node = (load(DIR + file) as PackedScene).instantiate()
+		for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			_res[file + "/" + String(mi.name)] = mi.mesh
+		s.free()
+	return _res.get(key)
+
+
+static func hull_mesh() -> Mesh:
+	return _mesh("aurora.glb", "Rumpf")
+
+
+static func hull_mat(wreck := false) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = HullShader
+	var n := "wrack" if wreck else "schiff"
+	m.set_shader_parameter("farbe", load(DIR + n + "_farbe.png"))
+	m.set_shader_parameter("normale", load(DIR + n + "_normal.png"))
+	m.set_shader_parameter("orm", load(DIR + n + "_orm.png"))
+	if not wreck:
+		m.set_shader_parameter("schaden", load(DIR + "schiff_schaden.png"))
+	return m
+
+
+static func part_mat(dust := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = PartShader
+	m.set_shader_parameter("staub", dust)
+	return m
+
+
+static func glass() -> StandardMaterial3D:
+	if not _res.has("glas"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.015, 0.022, 0.032, 0.72)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.metallic = 0.25
+		m.metallic_specular = 0.9
+		m.roughness = 0.04
+		m.clearcoat_enabled = true
+		m.clearcoat = 1.0
+		m.clearcoat_roughness = 0.02
+		_res["glas"] = m
+	return _res["glas"]
+
+
+static func _add(parent: Node3D, m: Mesh, mat: Material, nm := "") -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	mi.scale = scl
+	if nm != "":
+		mi.name = nm
 	parent.add_child(mi)
 	return mi
 
 
-static func mesh(key: String, maker: Callable) -> Mesh:
-	return G.cached("aurora_" + key, maker)
-
-
-static func hull_mat() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = HullShader
-	m.set_shader_parameter("tiles", M.tex("res://assets/tex3d/shuttle_tiles.png"))
-	m.set_shader_parameter("tiles_n", M.tex("res://assets/tex3d/shuttle_tiles_n.png"))
-	m.set_shader_parameter("lettering", M.tex("res://assets/tex3d/aurora_side.png"))
-	m.set_shader_parameter("badge", M.tex("res://assets/tex3d/aurora_logo.png"))
-	return m
-
-
-static func mat(key: String, col: Color, metal := 0.0, rough := 0.5, cull_off := false) -> StandardMaterial3D:
-	if not _mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.metallic = metal
-		m.roughness = rough
-		if cull_off:
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_mats[key] = m
-	return _mats[key]
-
-
-static func gold() -> StandardMaterial3D:
-	if not _mats.has("gold"):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(1.0, 0.74, 0.3)
-		m.metallic = 1.0
-		m.roughness = 0.22
-		m.metallic_specular = 0.8
-		_mats["gold"] = m
-	return _mats["gold"]
-
-
-static func engine_bell() -> ArrayMesh:
-	# Glocke entlang -X, beidseitig sichtbar
-	var prof := []
-	for i in 9:
-		var t := float(i) / 8.0
-		prof.append([-t * 0.4, 0.075 + 0.085 * pow(t, 1.6), 0.075 + 0.085 * pow(t, 1.6)])
-	return G.tube_x(prof, 36, false, false)
-
-
-# ---------------------------------------------------------------- Aufbau
+# ---------------------------------------------------------------- heiles Schiff
 static func build(r: Node3D, p: Dictionary) -> void:
 	var hull := hull_mat()
 	p["hull_mat"] = hull
-	var steel := mat("steel", Color(0.6, 0.61, 0.64), 0.85, 0.3)
 	var body := Node3D.new()
 	body.position = Vector3(0, 0.85, 0)
 	r.add_child(body)
 	p["body"] = body
-	add(body, HullMesh, hull)
-
-	# ---------- Düsen der Gondeln ----------
-	for side in [-1, 1]:
-		add(body, mesh("oms_bell", func(): return G.tube_x([[0.03, 0.05, 0.05], [-0.06, 0.06, 0.06], [-0.14, 0.085, 0.085]], 24, false, false)), mat("bell2", Color(0.3, 0.29, 0.28), 0.8, 0.35, true), Vector3(-2.56, 0.335, side * 0.265))
-
-	# ---------- Haupttriebwerke ----------
-	var bell := mat("bell", Color(0.34, 0.32, 0.3), 0.85, 0.32, true)
+	_add(body, hull_mesh(), hull, "Rumpf")
+	var tech := part_mat()
+	p["tech_mat"] = tech
+	_add(body, _mesh("aurora.glb", "Technik"), tech, "Technik")
+	_add(body, _mesh("aurora.glb", "Scheiben"), glass(), "Scheiben").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Instrumentenlicht hinter den Scheiben
+	for z in [-0.09, 0.0, 0.09]:
+		var g := M.sphere(body, 0.02, M.emissive(Color(1.0, 0.62, 0.30), 0.9), Vector3(1.60, 0.262, z), Vector3(0.4, 0.35, 1.6))
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.name = "pult"
+	# Positionslichter
+	for s in [-1.0, 1.0]:
+		var c := Color(0.15, 1.0, 0.35) if s > 0 else Color(1.0, 0.12, 0.08)
+		var l := M.sphere(body, 0.016, M.emissive(c, 3.0), Vector3(-1.93, 0.115, s * 1.785), Vector3(1.6, 0.8, 0.8))
+		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Triebwerke: Glut in den Glocken, Abgasstrahlen
 	var exh := []
-	for e in [Vector3(-2.6, 0.16, 0), Vector3(-2.6, -0.1, -0.19), Vector3(-2.6, -0.1, 0.19)]:
-		add(body, mesh("bell", func(): return engine_bell()), bell, e)
-		add(body, mesh("bell_rib", func(): return G.tube_x([[0.0, 0.08, 0.08], [-0.02, 0.08, 0.08]], 32, false, false)), steel, e + Vector3(-0.02, 0, 0))
-		add(body, mesh("bell_glow", func(): return G.tube_x([[0.0, 0.13, 0.13], [-0.005, 0.13, 0.13]], 32, true, true)), M.emissive(Color(0.5, 0.35, 1.0), 0.7), e + Vector3(-0.32, 0, 0)).name = "glut%d" % exh.size()
-		var er := TorusMesh.new()
-		er.inner_radius = 0.145
-		er.outer_radius = 0.165
-		er.rings = 40
-		add(body, er, M.emissive(Color(0.55, 0.4, 1.0), 1.2), e + Vector3(-0.4, 0, 0), Vector3(0, 0, PI * 0.5)).name = "glutring%d" % exh.size()
-		add(body, er, gold(), e + Vector3(0.01, 0, 0), Vector3(0, 0, PI * 0.5), Vector3(0.55, 0.6, 0.55))
-		exh.append(M.particles(body, e + Vector3(-0.45, 0, 0), "exhaust"))
+	for e in [Vector3(-2.80, 0.22, 0), Vector3(-2.80, -0.095, -0.21), Vector3(-2.80, -0.095, 0.21)]:
+		var d := M.sphere(body, 0.105, M.emissive(Color(0.5, 0.35, 1.0), 0.9), e + Vector3(0.12, 0, 0), Vector3(0.12, 1, 1))
+		d.name = "glut%d" % exh.size()
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exh.append(M.particles(body, e + Vector3(-0.15, 0, 0), "exhaust"))
 	p["exhaust"] = exh
-	# Rumpfklappe
-	add(body, mesh("bodyflap", func(): return G.rounded_box(Vector3(0.36, 0.06, 0.7), 0.025, 3.0)), mat("flap", Color(0.1, 0.1, 0.11), 0.2, 0.7), Vector3(-2.72, -0.3, 0))
+	# Fahrwerk steht fest auf dem Boden (Kind von r, damit es beim Fliegen ausgeblendet werden kann)
+	var gear := _add(r, _mesh("aurora.glb", "Fahrwerk"), part_mat(), "Fahrwerk")
+	gear.position = Vector3(0, 0.85, 0)
+	p["gear"] = gear
 
-	# ---------- Fahrwerk ----------
-	var tire := mat("tire", Color(0.05, 0.05, 0.05), 0.0, 0.85)
-	for g in [Vector2(1.7, 0.0), Vector2(-0.7, -0.62), Vector2(-0.7, 0.62)]:
-		var top_y := 0.85 - 0.33 if absf(g.y) < 0.1 else 0.85 - 0.28
-		add(r, mesh("strut", func(): return G.tube_y([[0.0, 0.03, 0.03], [1.0, 0.03, 0.03]], 12)), steel, Vector3(g.x, 0.11, g.y), Vector3.ZERO, Vector3(1, top_y - 0.11, 1))
-		add(r, mesh("strut_sleeve", func(): return G.tube_y([[0.0, 0.042, 0.042], [0.16, 0.042, 0.042]], 12)), mat("sleeve", Color(0.2, 0.2, 0.22), 0.6, 0.4), Vector3(g.x, top_y - 0.18, g.y))
-		for dz in [-0.065, 0.065]:
-			var t := TorusMesh.new()
-			t.inner_radius = 0.05
-			t.outer_radius = 0.11
-			t.rings = 24
-			t.ring_segments = 10
-			add(r, t, tire, Vector3(g.x, 0.11, g.y + dz), Vector3(PI * 0.5, 0, 0), Vector3(1, 0.65, 1))
-			add(r, mesh("hub", func(): return G.tube_y([[-0.03, 0.06, 0.06], [0.03, 0.06, 0.06]], 16)), steel, Vector3(g.x, 0.11, g.y + dz), Vector3(PI * 0.5, 0, 0))
+
+# ---------------------------------------------------------------- Wrack: zerbrochen, liegt auf dem Boden (y = 0)
+static func wreck(r: Node3D, dust := DUST) -> Dictionary:
+	var h := hull_mat(true)
+	var t := part_mat(1.0)
+	for m in [h, t]:
+		m.set_shader_parameter("staub", 1.0)
+		m.set_shader_parameter("staub_farbe", dust)
+	var root := Node3D.new()
+	r.add_child(root)
+	_add(root, _mesh("aurora_wrack.glb", "Haut"), h)
+	_add(root, _mesh("aurora_wrack.glb", "Innen"), t)
+	_add(root, _mesh("aurora_wrack.glb", "Technik"), t)
+	_add(root, _mesh("aurora_wrack.glb", "Scheiben"), glass()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return {"root": root, "hull_mat": h, "part_mat": t}
+
+
+## Einzelnes Trümmerstück der Außenhaut (0..9)
+static func debris(i: int, dust := DUST) -> Node3D:
+	if not _res.has("deb_h" + dust.to_html()):
+		var h := hull_mat()
+		h.set_shader_parameter("damage", 0.85)
+		var t := part_mat(1.0)
+		for m in [h, t]:
+			m.set_shader_parameter("staub", 0.8)
+			m.set_shader_parameter("staub_farbe", dust)
+		_res["deb_h" + dust.to_html()] = h
+		_res["deb_t" + dust.to_html()] = t
+	var n := Node3D.new()
+	i = posmod(i, 10)
+	_add(n, _mesh("aurora_truemmer.glb", "T%d" % i), _res["deb_h" + dust.to_html()])
+	_add(n, _mesh("aurora_truemmer.glb", "T%d_i" % i), _res["deb_t" + dust.to_html()])
+	return n
+
+
+## Boden der Absturzstelle: 0 Ebene, 1 aufgeworfene Erde am Wrack, 2 Bergkranz
+static func ground_mat(teil: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://scripts/intro/site_ground.gdshader")
+	m.set_shader_parameter("ground_a", load("res://assets/terrain/ground_a.res"))
+	m.set_shader_parameter("ground_n", load("res://assets/terrain/ground_n.res"))
+	m.set_shader_parameter("macro", Gfx.terrain("macro"))
+	if teil != 1:
+		m.set_shader_parameter("rock_a", load("res://assets/tex3d/rock2.png"))
+		m.set_shader_parameter("berge_n", load("res://assets/terrain/berge_normal.png"))
+		m.set_shader_parameter("berge_m", load("res://assets/terrain/berge_maske.png"))
+		m.set_shader_parameter("mitte", load("res://assets/terrain/berge_mitte.res"))
+	m.set_shader_parameter("teil", teil)
+	return m
+
+
+## aufgeschobene Erde rund um das Wrack: feines Bodenstück mit demselben Werkstoff wie die Umgebung
+static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D:
+	var fn := FastNoiseLite.new()
+	fn.seed = 5
+	fn.frequency = 0.9
+	fn.fractal_octaves = 4
+	var seg := [[Vector2(-0.7, 0.05), Vector2(2.1, -0.10), 0.44], [Vector2(2.1, -0.10), Vector2(3.15, -0.18), 0.22], [Vector2(-3.0, -0.42), Vector2(-1.2, -0.10), 0.46],
+		[Vector2(-0.6, 0.4), Vector2(-1.0, 0.95), 0.35], [Vector2(-2.6, -1.2), Vector2(-1.4, -0.9), 0.30], [Vector2(-1.4, 2.15), Vector2(-0.6, 2.45), 0.20]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x0 := -8.0
+	var z0 := -4.4
+	var step := 0.11 if not low else 0.22
+	var nx := int(13.2 / step)
+	var nz := int(9.0 / step)
+	for j in nz + 1:
+		for i in nx + 1:
+			var p := Vector2(x0 + i * step, z0 + j * step)
+			var d := 9.0
+			for q in seg:
+				var c := Geometry2D.get_closest_point_to_segment(p, q[0], q[1])
+				d = minf(d, p.distance_to(c) - q[2])
+			var n := fn.get_noise_2d(p.x, p.y)
+			var n2 := fn.get_noise_2d(p.x * 4.0 + 40.0, p.y * 4.0)
+			var h := 0.0
+			if d < 0.0:
+				h = 0.13 + 0.05 * n
+			else:
+				h = 0.24 * exp(-pow((d - 0.05) / 0.34, 2.0)) * (0.62 + 0.9 * maxf(n + 0.25, 0.0)) + 0.030 * n2 * exp(-d * 1.4)
+			h += 0.26 * exp(-pow(p.distance_to(Vector2(3.35, -0.2)) / 0.62, 2.0)) * (0.8 + n)      # Bug schiebt Erde vor sich her
+			h -= smoothstep(0.9, 2.2, d) * 0.10
+			st.set_uv(p * 0.1)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(p.x, h, p.y))
+	for j in nz:
+		for i in nx:
+			var a := j * (nx + 1) + i
+			for q in [a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1]:
+				st.add_index(q)
+	st.generate_normals()
+	st.generate_tangents()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+## Offenes Feuer aus Flammenflächen
+static func flames(parent: Node3D, at: Vector3, s: float, n := 3) -> Array:
+	var out := []
+	for i in n:
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(0.95, 1.5) * s * [1.0, 0.72, 0.6][i]
+		q.center_offset = Vector3(0, q.size.y * 0.42, 0)
+		mi.mesh = q
+		var fm := ShaderMaterial.new()
+		fm.shader = load("res://scripts/intro/flame.gdshader")
+		fm.set_shader_parameter("noise_tex", Gfx.terrain("macro"))
+		fm.set_shader_parameter("seed", at.x * 3.7 + i * 1.31)
+		mi.material_override = fm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = at + [Vector3.ZERO, Vector3(0.36, -0.03, 0.10), Vector3(-0.34, -0.02, -0.12)][i] * s
+		mi.extra_cull_margin = 1.0
+		parent.add_child(mi)
+		out.append(mi)
+	return out
+
+
+## dunkle Rauchsäule über einem Brandherd
+static func smoke(parent: Node3D, at: Vector3, s: float) -> CPUParticles3D:
+	var p := M.particles(parent, at, "smoke")
+	p.amount = 44
+	p.lifetime = 7.5
+	p.preprocess = 7.5
+	p.scale_amount_min = 0.75 * s
+	p.scale_amount_max = 1.35 * s
+	p.color_ramp.offsets = PackedFloat32Array([0.0, 0.05, 0.35, 1.0])
+	p.color_ramp.colors = PackedColorArray([Color(0.20, 0.15, 0.12, 0.0), Color(0.13, 0.12, 0.115, 0.62), Color(0.20, 0.19, 0.185, 0.42), Color(0.42, 0.41, 0.40, 0.0)])
+	return p

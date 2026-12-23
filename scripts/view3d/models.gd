@@ -228,22 +228,28 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	scm.roughness = 1.0
 	p["scorch"] = M.add(r, sc, scm, Vector3(0, 0.015, 0), Vector3.ZERO, false)
 	p["scorch_mat"] = scm
-	# Trümmerteile: weiße Paneele und schwarze Hitzeschutzkacheln
+	# Trümmerteile der Außenhaut
 	var deb := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var white := M.paint(SH_WHITE, 0.8)
-	var tiles := M.paint(SH_BLACK, 0.85)
 	for i in 9:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(3.2, 4.4)
-		var b := _rb(r, Vector3(rng.randf_range(0.15, 0.45), 0.05, rng.randf_range(0.15, 0.35)), white if i % 3 == 0 else tiles,
-			Vector3(cos(a) * d, 0.04, sin(a) * d * 0.75), Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
+		var b := AUR.debris(i)
+		b.position = Vector3(cos(a) * d, 0.03, sin(a) * d * 0.75)
+		b.rotation = Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))
+		b.scale = Vector3.ONE * rng.randf_range(0.7, 1.0)
+		r.add_child(b)
 		deb.append(b)
 	p["debris"] = deb
+	# zerbrochenes Wrack: solange noch wenig repariert ist
+	p["wreck"] = AUR.wreck(r)
 	# Feuer & Rauch (Schaden)
-	p["fires"] = [M.particles(body, Vector3(-0.8, 0.45, -0.25), "fire"), M.particles(body, Vector3(0.3, 0.2, 0.55), "fire")]
-	p["smokes"] = [M.particles(body, Vector3(-0.8, 0.8, -0.25), "smoke"), M.particles(body, Vector3(0.3, 0.6, 0.55), "smoke"), M.particles(body, Vector3(-2.6, 0.4, 0.3), "smoke")]
+	var low := Settings.quality <= 0
+	p["mound_mat"] = AUR.ground_mat(1)
+	AUR.mound(p["wreck"]["root"], p["mound_mat"], low)
+	p["fires"] = AUR.flames(r, Vector3(-0.62, 0.40, 0.06), 0.62, 1 if low else 3) + AUR.flames(r, Vector3(-1.95, 0.44, -0.42), 0.42, 1 if low else 2)
+	p["smokes"] = [AUR.smoke(r, Vector3(-0.60, 1.0, 0.05), 0.9), AUR.smoke(r, Vector3(-1.95, 0.85, -0.42), 0.65)]
 	p["light"] = M.light(r, Vector3(-0.2, 2.0, 0), Color(1.0, 0.45, 0.12), 7.0)
 
 
@@ -252,19 +258,26 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 	var dmg := 1.0 - f
 	var body: Node3D = p["body"]
 	# Schräglage des Wracks, wird mit Reparatur gerader
-	body.rotation = Vector3(-0.08 * dmg, 0, 0.06 * dmg)
-	body.position.y = 0.85 - 0.22 * dmg
-	var wd := clampf(dmg * 2.0, 0, 1)
+	var broken: bool = f < 0.3 and not s.launching
+	p["wreck"]["root"].visible = broken
+	body.visible = not broken
+	p["gear"].visible = not broken
+	body.rotation = Vector3(-0.03 * dmg, 0, 0.0)
+	var wd := clampf((dmg - 0.2) * 1.2, 0, 1)
 	p["hull_mat"].set_shader_parameter("damage", dmg)
 	p["hull_mat"].set_shader_parameter("wing_bend", wd)
 	p["scorch_mat"].albedo_color = Color(1, 1, 1, 0.4 + 0.6 * dmg)
 	var debs: Array = p["debris"]
 	for i in debs.size():
 		debs[i].visible = float(i) / debs.size() >= f
-	for fp in p["fires"]:
-		fp.emitting = dmg > 0.15 and not s.launching
+	for fl in p["fires"]:
+		fl.visible = broken
+	if broken and not p.has("ort"):
+		p["ort"] = p["root"].global_position
+		p["mound_mat"].set_shader_parameter("ort", Vector2(p["ort"].x, p["ort"].z))
+		p["mound_mat"].set_shader_parameter("ton", Vector3(1.60, 1.14, 0.90))
 	for sp in p["smokes"]:
-		sp.emitting = dmg > 0.05 and not s.launching
+		sp.emitting = dmg > 0.35 and not s.launching
 	var l: OmniLight3D = p["light"]
 	l.light_energy = (0.6 + 0.4 * sin(s.anim * 9.0)) * dmg * (0.6 + 2.0 * night)
 	# Glut in den Düsen erst, wenn das Schiff wieder flugfähig ist

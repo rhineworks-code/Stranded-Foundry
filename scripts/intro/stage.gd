@@ -7,7 +7,6 @@ const M := preload("res://scripts/view3d/mat.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const Flora := preload("res://scripts/view3d/flora.gd")
 const Aurora := preload("res://scripts/view3d/aurora.gd")
-const HullMesh := preload("res://assets/models/aurora_hull.res")
 
 const PLANET_R := 900.0
 const HITS := [[9.2, Vector3(-0.9, 0.42, 0.35)], [10.6, Vector3(-2.35, 0.3, 0.42)], [12.0, Vector3(0.6, 0.25, 0.42)]]
@@ -16,6 +15,8 @@ var cam: Camera3D
 var env: Environment
 var space_env: Environment
 var site_env: Environment
+var hoehen: Image                  # Geländehöhen der Mitte (320 x 320 Einheiten)
+var site_sun := SITE_SUN
 var sky_mat: ShaderMaterial
 var site_sky: ShaderMaterial
 var sun: DirectionalLight3D
@@ -39,6 +40,7 @@ var blasts: Array = []
 var trails: Array = []
 var dust: CPUParticles3D
 var site_parts := {}
+var ground_mat: ShaderMaterial
 var site_cam_t := 0.0
 var fire_lights: Array = []
 var wreck: Node3D
@@ -61,6 +63,8 @@ func _ready() -> void:
 	cam.near = 0.05
 	add_child(cam)
 	cam.current = true
+	if site_only:
+		site_sun = Vector3(-0.86, 0.32, 0.42)          # Menü: Abendsonne von schräg hinten links
 	_build_env()
 	space = Node3D.new()
 	add_child(space)
@@ -114,6 +118,29 @@ func _sky(site_mode: float, dir: Vector3) -> Array:
 	return [s, m]
 
 
+## Derselbe Himmel wie im Spiel: Abendsonne, Schleierwolken, großer Ringplanet
+func _planet_sky() -> Sky:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/view3d/planet_sky.gdshader")
+	m.set_shader_parameter("noise_tex", Gfx.terrain("macro"))
+	m.set_shader_parameter("top", Vector3(0.050, 0.125, 0.330))
+	m.set_shader_parameter("horizon", Vector3(0.44, 0.46, 0.50))
+	m.set_shader_parameter("ground", Vector3(0.10, 0.085, 0.07))
+	m.set_shader_parameter("sun_dir", site_sun.normalized())
+	m.set_shader_parameter("sun_col", Vector3(1.0, 0.72, 0.46))
+	m.set_shader_parameter("day", 0.84)
+	m.set_shader_parameter("dusk", 0.55)
+	m.set_shader_parameter("planet_k", 1.9)
+	m.set_shader_parameter("planet_dir", Vector3(-0.50, 0.335, -0.80).normalized())
+	m.set_shader_parameter("planet_r", 0.085)
+	site_sky = m
+	var s := Sky.new()
+	s.sky_material = m
+	s.radiance_size = Sky.RADIANCE_SIZE_128
+	s.process_mode = Sky.PROCESS_MODE_QUALITY
+	return s
+
+
 func _build_env() -> void:
 	space_env = _base_env()
 	var a := _sky(0.0, sun_dir)
@@ -121,21 +148,22 @@ func _build_env() -> void:
 	sky_mat = a[1]
 	space_env.ambient_light_energy = 0.6
 	site_env = _base_env()
-	a = _sky(1.0, SITE_SUN)
-	site_env.sky = a[0]
-	site_sky = a[1]
-	site_env.ambient_light_energy = 1.6 if Settings.is_compat() else 2.3
-	site_env.tonemap_exposure = 1.0 if Settings.is_compat() else 1.25
+	site_env.sky = _planet_sky()
+	site_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	site_env.tonemap_exposure = 1.0 if Settings.is_compat() else 1.18
+	site_env.ambient_light_energy = 0.75 if Settings.is_compat() else 0.95
+	site_env.glow_intensity = 0.45
+	site_env.glow_bloom = 0.0
+	site_env.glow_hdr_threshold = 1.25
+	site_env.adjustment_enabled = true
+	site_env.adjustment_contrast = 1.07
+	site_env.adjustment_saturation = 1.10
 	site_env.fog_enabled = true
-	site_env.fog_light_color = Color(0.40, 0.29, 0.36)
-	site_env.fog_density = 0.0055
-	site_env.fog_sky_affect = 0.12
-	site_env.fog_sun_scatter = 0.25
-	if Settings.quality >= 3 and not Settings.is_compat():
-		site_env.volumetric_fog_enabled = true
-		site_env.volumetric_fog_density = 0.010
-		site_env.volumetric_fog_albedo = Color(0.85, 0.75, 0.7)
-		site_env.volumetric_fog_length = 60.0
+	site_env.fog_light_color = Color(0.56, 0.53, 0.52)
+	site_env.fog_density = 0.0021
+	site_env.fog_aerial_perspective = 0.55
+	site_env.fog_sky_affect = 0.0
+	site_env.fog_sun_scatter = 0.12
 	var we := WorldEnvironment.new()
 	we.environment = space_env
 	add_child(we)
@@ -154,7 +182,9 @@ func _build_env() -> void:
 	add_child(rim)
 
 
-const SITE_SUN := Vector3(0.93, 0.115, -0.36)
+const SITE_DUST := Color(0.36, 0.27, 0.20)
+const SITE_SUN := Vector3(0.90, 0.215, -0.42)
+const WS := 1.75                 # Größe des Wracks wie im Spiel (1 Einheit = 1 Kachel = 2 m)
 
 func _set_mode(m: String) -> void:
 	if mode == m:
@@ -171,13 +201,13 @@ func _set_mode(m: String) -> void:
 		rim.look_at_from_position(Vector3(-0.8, 0.1, -0.5), Vector3.ZERO)
 		rim.light_energy = 0.16
 	else:
-		sun.look_at_from_position(SITE_SUN, Vector3.ZERO)
-		sun.light_color = Color(1.0, 0.56, 0.30)
-		sun.light_energy = 2.3 if Settings.is_compat() else 3.4
+		sun.look_at_from_position(site_sun, Vector3.ZERO)
+		sun.light_color = Color(1.0, 0.79, 0.57)
+		sun.light_energy = 2.0 if Settings.is_compat() else 3.4
 		sun.directional_shadow_max_distance = 60.0
 		rim.look_at_from_position(Vector3(-0.5, 0.7, 0.5), Vector3.ZERO)
-		rim.light_color = Color(0.45, 0.58, 0.95)
-		rim.light_energy = 0.22
+		rim.light_color = Color(0.50, 0.62, 0.95)
+		rim.light_energy = 0.30
 
 
 # ---------------------------------------------------------------- AURORA
@@ -195,7 +225,7 @@ func _build_ship() -> void:
 		e.visible = false
 	# Triebwerksstrahlen
 	var i := 0
-	for e in [Vector3(-3.0, 0.16, 0), Vector3(-3.0, -0.1, -0.19), Vector3(-3.0, -0.1, 0.19)]:
+	for e in [Vector3(-2.86, 0.23, 0), Vector3(-2.86, -0.093, -0.212), Vector3(-2.86, -0.093, 0.212)]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _plume_mesh()
 		var m := ShaderMaterial.new()
@@ -212,7 +242,7 @@ func _build_ship() -> void:
 	# Stoßfront beim Wiedereintritt
 	for k in 2:
 		var mi := MeshInstance3D.new()
-		mi.mesh = HullMesh
+		mi.mesh = Aurora.hull_mesh()
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://scripts/intro/plasma.gdshader")
 		m.set_shader_parameter("noise_tex", load("res://assets/intro/nebula.jpg"))
@@ -529,124 +559,161 @@ func _move_rocks(dt: float, speed: float) -> void:
 
 
 # ---------------------------------------------------------------- Absturzort
+## Geländehöhe am Absturzort (ohne Schneise)
+func land_h(x: float, z: float) -> float:
+	var fx := clampf(x + 159.5, 0.0, 318.0)
+	var fz := clampf(z + 159.5, 0.0, 318.0)
+	var ix := int(fx)
+	var iz := int(fz)
+	var a := lerpf(hoehen.get_pixel(ix, iz).r, hoehen.get_pixel(ix + 1, iz).r, fx - ix)
+	var b := lerpf(hoehen.get_pixel(ix, iz + 1).r, hoehen.get_pixel(ix + 1, iz + 1).r, fx - ix)
+	return lerpf(a, b, fz - iz)
+
+
 func _build_site() -> void:
-	var gm := PlaneMesh.new()
-	gm.size = Vector2(520, 520)
-	gm.subdivide_width = 260
-	gm.subdivide_depth = 260
-	var g := MeshInstance3D.new()
-	g.mesh = gm
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://scripts/intro/site_ground.gdshader")
-	m.set_shader_parameter("ground_a", load("res://assets/terrain/ground_a.res"))
-	m.set_shader_parameter("ground_n", load("res://assets/terrain/ground_n.res"))
-	m.set_shader_parameter("macro", Gfx.terrain("macro"))
-	g.material_override = m
-	g.extra_cull_margin = 60.0
-	site.add_child(g)
+	hoehen = (load("res://assets/terrain/berge_mitte.res") as Texture2D).get_image()
+	for teil in 3:
+		var m := Aurora.ground_mat(teil)
+		if teil == 0:
+			var gm := PlaneMesh.new()
+			gm.size = Vector2(280, 280)
+			gm.subdivide_width = 340 if not low else 200
+			gm.subdivide_depth = gm.subdivide_width
+			var g := MeshInstance3D.new()
+			g.mesh = gm
+			g.material_override = m
+			g.extra_cull_margin = 60.0
+			site.add_child(g)
+		elif teil == 1:
+			ground_mat = m
+		else:
+			for q in load("res://assets/terrain/berge.res").get_meta("teile"):
+				var g := MeshInstance3D.new()
+				g.mesh = q
+				g.material_override = m
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				site.add_child(g)
 	# Wrack
 	var r := Node3D.new()
+	r.scale = Vector3.ONE * WS
 	site.add_child(r)
 	wreck = r
-	Aurora.build(r, site_parts)
-	var body: Node3D = site_parts["body"]
-	for n in r.get_children():
-		n.visible = n == body
-	for e in site_parts["exhaust"]:
-		e.visible = false
-	body.rotation = Vector3(-0.13, 0.0, -0.07)
-	body.position = Vector3(0, 0.33, 0)
-	for g2 in body.find_children("glut*", "", true, false):
-		g2.visible = false                      # die Triebwerke sind aus
-	site_parts["hull_mat"].set_shader_parameter("damage", 1.0)
-	site_parts["hull_mat"].set_shader_parameter("wing_bend", 0.7)
-	site_parts["hull_mat"].set_shader_parameter("gutted", 1.0)
-	_skeleton(body)
-	# Trümmer und Felsen entlang der Schneise
-	var white := M.paint(Color(0.72, 0.72, 0.7), 0.7)
-	var dark := M.paint(Color(0.05, 0.05, 0.055), 0.85)
+	site_parts = Aurora.wreck(r, SITE_DUST)
+	Aurora.mound(r, ground_mat, low)
+	# Trümmer der Außenhaut entlang der Schneise
 	for i in 34:
-		var x := rng.randf_range(-24, 5)
-		var z := rng.randfn() * 2.2
-		if absf(z) < 0.9 and x > -4:
-			z = signf(z + 0.01) * rng.randf_range(1.6, 3.2)
-		var b := M.add(site, G.rounded_box(Vector3(rng.randf_range(0.12, 0.5), 0.035, rng.randf_range(0.1, 0.34)), 0.012, 2.0), white if i % 3 == 0 else dark, Vector3(x, 0.03, z),
-			Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.6, 0.6)))
-		b.visible = true
-	for i in 16:
-		var s := rng.randf_range(0.25, 1.1)
+		var x := rng.randf_range(-34, 7)
+		var z := rng.randfn() * 4.0
+		if absf(z) < 3.2 and x > -8.5:
+			z = signf(z + 0.01) * rng.randf_range(3.4, 6.0)
+		var d := Aurora.debris(i, SITE_DUST)
+		d.position = Vector3(x, 0.03, z)
+		d.rotation = Vector3(rng.randf_range(-0.22, 0.22), rng.randf() * TAU, rng.randf_range(-0.22, 0.22))
+		if i % 5 == 0:                          # einzelne Stücke stecken schräg im Boden
+			d.rotation.x = rng.randf_range(0.7, 1.2)
+			d.position.y = 0.16
+		d.scale = Vector3.ONE * rng.randf_range(0.5, 1.0) * WS
+		site.add_child(d)
+	for i in 26:
+		var s := rng.randf_range(0.25, 1.0)
 		var a := rng.randf() * TAU
-		var d := rng.randf_range(6, 22)
+		var d := rng.randf_range(9, 34)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Nature.rock(i % 2)
-		mi.position = Vector3(cos(a) * d, -0.03, sin(a) * d)
+		mi.position = Vector3(cos(a) * d, -0.05, sin(a) * d)
 		mi.rotation.y = rng.randf() * TAU
 		mi.scale = Vector3.ONE * s
-		if absf(mi.position.z) > 3.4 or mi.position.x > 5:
+		if absf(mi.position.z) > 5.0 or mi.position.x > 9:
 			site.add_child(mi)
-	# Bäume rundum, Schneise frei
-	var spots := [[], [], []]
-	for i in 420 if not low else 160:
+	# Wald rundum in Hainen, Schneise und Blickachsen frei; ferne Bäume je Himmelsrichtung, damit sie gröber gezeichnet werden
+	var wn := FastNoiseLite.new()
+	wn.seed = 4
+	wn.frequency = 0.022
+	var spots := {}
+	var tries := 2600 if not low else 900
+	for i in tries:
 		var a := rng.randf() * TAU
-		var d := 13.0 + pow(rng.randf(), 0.7) * 75.0
+		var d := 17.0 + pow(rng.randf(), 0.62) * 135.0
 		var p := Vector3(cos(a) * d, 0, sin(a) * d)
-		if (p.x < 0 and absf(p.z) < 5.0 + absf(p.x) * 0.03) or (p.x > 6 and absf(p.z + p.x * 0.39) < 4.0 + p.x * 0.16) or (p.z > 0 and p.x > -16 and p.x < 20 and d < 34):
+		if (p.x < 0 and absf(p.z) < 8.0 + absf(p.x) * 0.06) or (p.x > 6 and absf(p.z + p.x * 0.45) < 6.0 + p.x * 0.14) or (p.z > 0 and p.x > -24 and p.x < 26 and d < 40):
 			continue
-		p.y = smoothstep(26.0, 150.0, d) * 8.0 - 0.1
-		var s := rng.randf_range(0.8, 1.5)
-		spots[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), p))
-	for k in 3:
+		var dicht := wn.get_noise_2d(p.x, p.z) + 0.22 - clampf((30.0 - d) / 40.0, 0.0, 0.3)
+		if rng.randf() > smoothstep(0.0, 0.30, dicht):
+			continue
+		p.y = land_h(p.x, p.z) - 0.1
+		var s := rng.randf_range(0.70, 1.28)
+		var art := wn.get_noise_2d(p.x * 0.7 + 300.0, p.z * 0.7) + rng.randfn() * 0.16      # je Hain überwiegt eine Art
+		var k: int = 1 if art > 0.06 else (0 if art > -0.22 else (2 if rng.randf() < 0.5 else 3))
+		var key := Vector2i(k, -1 if d < 46.0 else int(a / TAU * 8.0) + (8 if d > 90.0 else 0))
+		if not spots.has(key):
+			spots[key] = []
+		spots[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), p))
+	var trees := [Flora.umbrella(0), Flora.tower(), Flora.broad(true, 431), Flora.weeper()]
+	for key in spots:
 		var tc := []
-		for q in spots[k]:
+		for q in spots[key]:
 			tc.append(Color(1.0, 1.0, rng.randf()))
-		_mm([Flora.umbrella(0), Flora.tower(), Flora.broad(true, 431)][k], spots[k], true, tc)
-	# Gras rund ums Wrack
-	for v in 2:
+		var mi := _mm(trees[key.x], spots[key], key.y < 8, tc)
+		if key.y >= 0:
+			mi.lod_bias = 0.6
+	# Kräuter und Büsche zwischen Wiese und Wald
+	for kind in 3:
+		var tf := []
+		for i in 260 if not low else 90:
+			var a := rng.randf() * TAU
+			var d := 9.5 + pow(rng.randf(), 0.8) * 30.0
+			var p := Vector3(cos(a) * d, 0, sin(a) * d * 0.9)
+			if (absf(p.z) < 5.5 and p.x < 5.0) or wn.get_noise_2d(p.x * 3.0 + kind * 90.0, p.z * 3.0) < 0.02:
+				continue
+			p.y = land_h(p.x, p.z)
+			var s := rng.randf_range(0.8, 1.7)
+			tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
+		_mm(Nature.herb(kind), tf, false)
+	# Wiese: am Wrack verbrannt, nach außen immer dichter
+	var fn := FastNoiseLite.new()
+	fn.seed = 11
+	fn.frequency = 0.07
+	for v in 4:
+		var far := v >= 2
 		var tf := []
 		var cols := []
-		for z in range(-15, 16):
-			for x in range(-17, 18):
-				if (x + z) % 2 != v % 2 and (x + z) % 2 != -v:
+		var ext := 19 if not far else (44 if not low else 26)
+		for z in range(-ext, ext + 1):
+			for x in range(-ext, ext + 1):
+				var near_zone := absi(x) <= 19 and absi(z) <= 19
+				if far == near_zone or absi(x * 7 + z * 13) % 2 != v % 2:
 					continue
-				var p := Vector3(x, 0, z)
-				var burn := Vector2(p.x * 0.72, p.z).length()
-				var dens := clampf((burn - 4.2) / 3.0, 0.0, 1.0) * rng.randf_range(0.0, 1.0) * 0.30
-				if absf(p.z) < 2.4 and p.x < 3.0:
-					dens = 0.0
-				if dens < 0.05:
+				var p := Vector3(x, land_h(x, z), z)
+				var burn := Vector2(p.x * 0.72, p.z).length() / WS
+				var n := fn.get_noise_2d(p.x, p.z)
+				var dens := clampf((burn - 3.4 + n * 3.4) / 2.6, 0.0, 1.0) * clampf(0.74 + n * 1.5 + rng.randf_range(-0.15, 0.25), 0.10, 1.0)
+				if absf(p.z) < 4.0 + n * 2.0 and p.x < 4.0:
+					dens *= 0.12
+				if dens < 0.16:
 					continue
 				tf.append(Transform3D(Basis(Vector3.UP, rng.randi() % 4 * PI * 0.5), p))
 				cols.append(Color(rng.randf_range(0.15, 0.6), rng.randf_range(0.85, 1.1), rng.randf_range(0.9, 1.35), dens))
-		var mi := _mm(Nature.turf(v, false), tf, false, cols)
-		var gm2: ShaderMaterial = mi.multimesh.mesh.surface_get_material(0)
-		gm2.set_shader_parameter("far_fade", 60.0)
+		if tf.is_empty():
+			continue
+		var mi := _mm(Nature.turf(v % 2, far), tf, false, cols)
+		if not far:
+			mi.multimesh.mesh.surface_get_material(0).set_shader_parameter("far_fade", 60.0)
+		else:
+			mi.multimesh.mesh.surface_get_material(0).set_shader_parameter("near_fade", 4.0)
 	# Feuer, Rauchsäule, Glut
-	for f in [[Vector3(-0.8, 0.75, 0.1), 1.0], [Vector3(-2.5, 0.45, 0.35), 0.75], [Vector3(0.7, 0.55, 0.45), 0.6], [Vector3(-5.2, 0.05, -1.5), 0.45]]:
-		var s: float = f[1]
-		var p := _puffs(site, f[0], 26 if not low else 14, 0.95, Vector2(0.35, 0.75) * s, Vector2(1.0, 0.25), 1.7 * s, Vector3(0.12, 1, 0), 14.0,
-			[[0.0, Color(1.0, 0.8, 0.42, 0.0)], [0.12, Color(1.0, 0.62, 0.22, 0.75)], [0.55, Color(0.95, 0.26, 0.05, 0.5)], [1.0, Color(0.4, 0.04, 0.0, 0.0)]], true)
-		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		p.emission_sphere_radius = 0.22 * s
-		p.preprocess = 1.0
-		p.emitting = true
-		_fire_fx.append(p)
-		var l := M.light(site, f[0] + Vector3(0, 0.6, 0.3), Color(1.0, 0.48, 0.16), 6.5 * s + 2.0)
-		fire_lights.append([l, s])
-		if s > 0.55:
-			var sm := _puffs(site, f[0] + Vector3(0.1, 0.6, 0), 60 if not low else 26, 9.0, Vector2(0.7, 1.3) * s, Vector2(0.7, 6.0), 1.5, Vector3(0.30, 1, 0.05), 6.0,
-				[[0.0, Color(0.5, 0.22, 0.1, 0.0)], [0.05, Color(0.20, 0.14, 0.12, 0.65)], [0.3, Color(0.11, 0.10, 0.11, 0.5)], [1.0, Color(0.20, 0.15, 0.15, 0.0)]])
-			sm.gravity = Vector3(0.10, 0.02, 0.02)
-			sm.preprocess = 9.0
-			sm.emitting = true
-			_fire_fx.append(sm)
-	var em := _streaks(site, Vector3(-0.9, 0.9, 0.1), 60 if not low else 24, 3.4, Vector2(0.5, 1.7), Color(1.0, 0.5, 0.14), Vector2(0.010, 0.022))
+	for f in [[Vector3(-0.62, 0.42, 0.08), 1.0], [Vector3(-1.95, 0.48, -0.42), 0.7], [Vector3(0.25, 0.36, -0.12), 0.6], [Vector3(-3.6, 0.03, 0.95), 0.45]]:
+		_fire(f[0] * WS, f[1])
+	var em := _streaks(site, Vector3(-1.2, 1.3, 0.1), 60 if not low else 24, 4.0, Vector2(0.4, 1.5), Color(1.0, 0.42, 0.10), Vector2(0.009, 0.016))
+	em.material_override.albedo_color = Color(1.5, 0.75, 0.35)
 	em.direction = Vector3(0.2, 1, 0.05)
-	em.spread = 30.0
-	em.gravity = Vector3(0.2, 0.12, 0.05)
+	em.spread = 34.0
+	em.gravity = Vector3(0.25, 0.10, 0.05)
 	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	em.emission_box_extents = Vector3(1.8, 0.2, 0.6)
-	em.preprocess = 3.0
+	em.emission_box_extents = Vector3(2.4, 0.2, 0.7)
+	em.preprocess = 4.0
 	em.emitting = true
+	if site_only:
+		_menu_pilot()
 	if site_only:
 		return
 	crash = preload("res://scripts/intro/crash.gd").new()
@@ -654,25 +721,18 @@ func _build_site() -> void:
 	crash.setup(self)
 
 
-## Spanten und dunkles Innenleben: dort, wo die Außenhaut aufgerissen ist, sieht man das Gerippe
-func _skeleton(body: Node3D) -> void:
-	var inner := StandardMaterial3D.new()
-	inner.albedo_color = Color(0.030, 0.027, 0.026)
-	inner.roughness = 0.95
-	inner.cull_mode = BaseMaterial3D.CULL_FRONT
-	M.add(body, HullMesh, inner)
-	var steel := M.metal(Color(0.20, 0.17, 0.15), 0.7, 0.6)
-	for i in 13:
-		var x := -2.3 + i * 0.29
-		var pts := []
-		for k in 25:
-			var a := k * TAU / 24.0
-			var c := cos(a)
-			var sn := sin(a)
-			pts.append(Vector3(x + rng.randf_range(-0.012, 0.012), signf(sn) * pow(absf(sn), 0.88) * (0.40 if sn > 0.0 else 0.285), signf(c) * pow(absf(c), 0.88) * 0.415))
-		M.add(body, G.sweep(pts, 0.017, 8), steel)
-	for a in [0.35, 0.9, 1.57, 2.24, 2.8]:
-		M.add(body, G.sweep([Vector3(-2.4, sin(a) * 0.40, cos(a) * 0.41), Vector3(-0.8, sin(a) * 0.405, cos(a) * 0.42), Vector3(1.1, sin(a) * 0.41, cos(a) * 0.41)], 0.013, 7), steel)
+## Brandherd: Flammenkern, züngelnde Flammen, dichter Rauch und flackerndes Licht
+func _fire(at: Vector3, s: float) -> void:
+	_fire_fx.append_array(Aurora.flames(site, at, s, 1 if low else 3))
+	var l := M.light(site, at + Vector3(0, 0.55, 0.35), Color(1.0, 0.56, 0.24), 5.0 * s + 1.5)
+	fire_lights.append([l, s * 0.8])
+	if s > 0.55:
+		var sm := _puffs(site, at + Vector3(0.1, 0.75, 0), 70 if not low else 30, 11.0, Vector2(0.8, 1.5) * s, Vector2(0.6, 6.5), 1.6, Vector3(0.26, 1, 0.05), 6.0,
+			[[0.0, Color(0.30, 0.16, 0.09, 0.0)], [0.05, Color(0.10, 0.085, 0.08, 0.60)], [0.35, Color(0.075, 0.070, 0.070, 0.46)], [1.0, Color(0.16, 0.145, 0.14, 0.0)]])
+		sm.gravity = Vector3(0.12, 0.015, 0.02)
+		sm.preprocess = 11.0
+		sm.emitting = true
+		_fire_fx.append(sm)
 
 
 func fires_on(on: bool) -> void:
@@ -841,17 +901,74 @@ func _shake_cam(a: float) -> void:
 		cam.rotate_object_local(Vector3.FORWARD, sin(q * 0.9) * a * 0.12)
 
 
-## Hauptmenü: ruhige Kamerafahrt rund um das Wrack. Das Schiff steht rechts im Bild, links ist Platz für das Menü.
+# ---------------------------------------------------------------- Hauptmenü
+const PILOT := preload("res://scripts/view3d/pilot.gd")
+var pilot := {}
+var menu_fade := 0.0               # Schwarzblende zwischen den Einstellungen (0..1)
+var _shot := -1
+
+## Einstellung: Dauer, Kamera von/nach, Blick von/nach, Bildwinkel, Versatz (Platz fürs Menü links), Pilot [Ort, Blickziel, geht]
+const SHOTS := [
+	[17.0, Vector3(9.6, 1.15, 8.2), Vector3(7.7, 1.00, 9.2), Vector3(0.6, 1.35, 0.2), Vector3(0.2, 1.30, 0.2), 40.0, 0.17, [Vector3(3.9, 0, 4.7), Vector3(0, 0, 0), false]],
+	[13.0, Vector3(9.4, 0.50, 2.3), Vector3(8.0, 0.75, 3.7), Vector3(3.4, 0.95, 0.0), Vector3(2.6, 0.95, 0.0), 38.0, 0.16, []],
+	[16.0, Vector3(-12.6, 1.20, 5.4), Vector3(-10.8, 1.55, 6.6), Vector3(-3.6, 1.25, -0.2), Vector3(-3.2, 1.20, 0.0), 40.0, 0.17, [Vector3(-9.6, 0, 1.2), Vector3(-4.0, 0, 1.9), true]],
+	[13.0, Vector3(1.4, 1.75, 4.6), Vector3(-1.5, 1.45, 4.3), Vector3(-0.4, 0.95, 0.0), Vector3(-1.5, 0.90, 0.0), 44.0, 0.15, []],
+	[17.0, Vector3(4.5, 5.2, 14.5), Vector3(-2.0, 4.4, 14.8), Vector3(0.0, 0.9, 0.0), Vector3(-0.8, 0.9, 0.0), 40.0, 0.17, [Vector3(3.9, 0, 4.7), Vector3(0, 0, 0), false]]]
+
+
+func _menu_pilot() -> void:
+	pilot = PILOT.body(preload("res://scripts/view3d/models.gd").gun)
+	pilot["root"].scale = Vector3.ONE * 0.5
+	site.add_child(pilot["root"])
+
+
+## Ruhige Einstellungen mit langsamer Fahrt, dazwischen eine kurze Schwarzblende. Das Schiff steht rechts, links ist Platz fürs Menü.
 func menu_update(t: float) -> void:
+	var dt := clampf(t - _time, 0.0, 0.1)
 	_time = t
-	var a := 1.05 + t * TAU / 170.0
-	var r := 8.6 + 1.7 * sin(t * TAU / 97.0)
-	var h := 1.75 + 1.05 * sin(t * TAU / 61.0 + 0.6)
-	var from := Vector3(cos(a) * r - 0.4, h, sin(a) * r)
-	var to := Vector3(-0.4, 0.75, 0.0)
+	var total := 0.0
+	for q in SHOTS:
+		total += q[0]
+	var u := fmod(t, total)
+	var i := 0
+	while u > SHOTS[i][0]:
+		u -= SHOTS[i][0]
+		i += 1
+	var q: Array = SHOTS[i]
+	var k: float = u / q[0]
+	var e := lerpf(k, ease_io(k), 0.55)
+	menu_fade = clampf(1.0 - minf(u, q[0] - u) / 0.75, 0.0, 1.0)
+	menu_fade = menu_fade * menu_fade * (3.0 - 2.0 * menu_fade)
+	var from: Vector3 = (q[1] as Vector3).lerp(q[2], e)
+	var to: Vector3 = (q[3] as Vector3).lerp(q[4], e)
+	from += Vector3(sin(t * 0.7) * 0.012, sin(t * 0.9 + 1.0) * 0.010, 0)          # lebendige Kamera
 	var side := (to - from).cross(Vector3.UP).normalized()
-	_look(from, to - side * r * 0.20, 40.0)
+	_look(from, to - side * from.distance_to(to) * q[6], q[5])
+	_menu_actor(i, u, q[7], dt)
 	_fires()
+
+
+func _menu_actor(i: int, u: float, a: Array, dt: float) -> void:
+	if pilot.is_empty():
+		return
+	var r: Node3D = pilot["root"]
+	r.visible = not a.is_empty()
+	if a.is_empty():
+		_shot = i
+		return
+	var st := {"moving": a[2], "mining": false, "mine": 0.0, "night": 0.0, "wpn": "", "kick": 0.0, "sit": false, "phase": -1.0}
+	var d: Vector3 = a[1] - a[0]
+	r.rotation.y = atan2(-d.z, d.x)
+	var p: Vector3 = a[0]
+	if a[2]:
+		var way := minf(u * 0.62, d.length())
+		p += d.normalized() * way
+		st["moving"] = way < d.length() - 0.01
+	if _shot != i:
+		_shot = i
+		pilot["last"] = p
+	r.position = p
+	PILOT.update(pilot, st, maxf(dt, 0.0001))
 
 
 func _fires() -> void:
@@ -867,7 +984,7 @@ func _update_site(dt: float) -> void:
 
 ## Sonnenposition auf dem Schirm für das Linsenlicht: [uv, Sichtbarkeit]
 func sun_screen() -> Array:
-	var d := sun_dir if mode == "space" else SITE_SUN.normalized()
+	var d := sun_dir if mode == "space" else site_sun.normalized()
 	if (-cam.global_basis.z).dot(d) < 0.15:
 		return [Vector2(-1, -1), 0.0]
 	var vs := get_viewport().get_visible_rect().size

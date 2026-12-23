@@ -221,12 +221,12 @@ func _build_outside() -> void:
 	for i in 5:
 		M.add(self, G.sweep(([Vector3.ZERO, Vector3(0.05, 0.22, 0.04), Vector3(0.16, 0.40, 0.02 * i), Vector3(0.32, 0.48, -0.03 * i)]), 0.018, 9), steel, SCRAP + Vector3(-0.25 + i * 0.13, 0.05, -0.1), Vector3(0, i * 1.1, 0.2))
 	burst = stage._puffs(self, Vector3(0.6, 1.0, 1.9), 60, 2.4, Vector2(0.7, 1.4), Vector2(0.6, 3.0), 4.0, Vector3(0.2, 0.15, 1), 38.0,
-		[[0.0, Color(0.75, 0.48, 0.34, 0.0)], [0.06, Color(0.72, 0.46, 0.33, 0.85)], [0.5, Color(0.58, 0.38, 0.29, 0.45)], [1.0, Color(0.5, 0.33, 0.26, 0.0)]])
+		[[0.0, Color(0.60, 0.50, 0.41, 0.0)], [0.06, Color(0.58, 0.48, 0.39, 0.85)], [0.5, Color(0.50, 0.42, 0.35, 0.45)], [1.0, Color(0.45, 0.38, 0.32, 0.0)]])
 	burst.one_shot = true
 	burst.explosiveness = 0.85
 	# treibender Staub
 	wind_dust = stage._puffs(self, Vector3(6, 0.5, 3), 46, 7.0, Vector2(1.4, 3.2), Vector2(0.6, 1.8), 1.6, Vector3(-1, 0.04, 0.35), 10.0,
-		[[0.0, Color(0.62, 0.40, 0.31, 0.0)], [0.3, Color(0.62, 0.40, 0.31, 0.085)], [0.7, Color(0.62, 0.40, 0.31, 0.07)], [1.0, Color(0.6, 0.4, 0.3, 0.0)]])
+		[[0.0, Color(0.58, 0.50, 0.42, 0.0)], [0.3, Color(0.58, 0.50, 0.42, 0.085)], [0.7, Color(0.58, 0.50, 0.42, 0.07)], [1.0, Color(0.55, 0.48, 0.40, 0.0)]])
 	wind_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	wind_dust.emission_box_extents = Vector3(12, 0.4, 9)
 	wind_dust.preprocess = 7.0

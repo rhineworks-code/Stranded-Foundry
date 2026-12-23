@@ -26,18 +26,20 @@ func _ready() -> void:
 	add_child(stage)
 	stage.menu_update(0.0)
 	# weicher dunkler Verlauf links, damit Logo und Knöpfe gut lesbar bleiben
-	var gt := GradientTexture2D.new()
-	gt.gradient = Gradient.new()
-	gt.gradient.set_color(0, Color(0.012, 0.010, 0.018, 0.86))
-	gt.gradient.set_color(1, Color(0.012, 0.010, 0.018, 0.0))
-	gt.gradient.add_point(0.55, Color(0.012, 0.010, 0.018, 0.50))
-	gt.fill_to = Vector2(1, 0)
-	var shade := TextureRect.new()
-	shade.texture = gt
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+void fragment() {
+	float x = 1.0 - UV.x;
+	float a = 0.80 * x * x * (3.0 - 2.0 * x);
+	a += (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 90.0;      // feines Rauschen gegen Streifen
+	COLOR = vec4(0.012, 0.010, 0.018, a);
+}"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	var shade := ColorRect.new()
+	shade.material = sm
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.anchor_right = 0.56
+	shade.anchor_right = 0.54
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	curtain = ColorRect.new()
@@ -611,9 +613,8 @@ func _process(delta: float) -> void:
 	t += minf(delta, 0.1)
 	_poll_probes(delta)
 	stage.menu_update(t)
-	if curtain.visible:
-		curtain.color.a = clampf(1.0 - (t - 0.25) / 1.4, 0.0, 1.0)      # langsam aufblenden
-		curtain.visible = curtain.color.a > 0.0
+	curtain.color.a = maxf(clampf(1.0 - (t - 0.25) / 1.4, 0.0, 1.0), stage.menu_fade)      # aufblenden, Schnitte weich
+	curtain.visible = curtain.color.a > 0.0
 	title.modulate = Color(1, 1, 1, 0.9 + 0.1 * sin(t * 1.5))
 
 

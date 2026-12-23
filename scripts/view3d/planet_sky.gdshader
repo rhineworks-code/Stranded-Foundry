@@ -11,6 +11,9 @@ uniform float dusk = 0.0;
 uniform float cover = 0.0;         // Bewölkung
 uniform float aurora = 0.0;
 uniform float t = 0.0;
+uniform vec3 planet_dir = vec3(-0.6180, 0.3987, -0.6778);
+uniform float planet_r = 0.17;
+uniform float planet_k = 1.0;       // Sichtbarkeit am Tag
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -71,16 +74,16 @@ void sky() {
 			col += st * night * night * clear * smoothstep(-0.01, 0.14, d.y);
 		}
 		// Ringplanet und Mond: tagsüber blass, nachts hell
-		vec3 pc = normalize(vec3(-0.62, 0.40, -0.68));
-		vec4 pl = ball(d, pc, 0.17, vec3(0.86, 0.58, 0.40), 1.0);
+		vec3 pc = normalize(planet_dir);
+		vec4 pl = ball(d, pc, planet_r, vec3(0.86, 0.58, 0.40), 1.0);
 		vec3 u = normalize(cross(pc, vec3(0.30, 1.0, 0.1)));
 		vec3 v = cross(u, pc);
-		vec2 rp = vec2(dot(d, u), dot(d, v) * 3.9) / 0.17;
+		vec2 rp = vec2(dot(d, u), dot(d, v) * 3.9) / planet_r;
 		float rl = length(rp);
 		float ring = smoothstep(1.28, 1.34, rl) * smoothstep(2.25, 2.15, rl) * (0.45 + 0.55 * texture(noise_tex, vec2(rl * 0.9, 0.5)).r) * step(0.0, dot(d, pc));
 		ring *= (rp.y < 0.0 || pl.a < 0.5) ? 1.0 : 0.0;
 		vec4 mo = ball(d, normalize(vec3(0.45, 0.62, 0.55)), 0.042, vec3(0.78, 0.80, 0.86), 0.0);
-		float vis = clear * mix(0.95, 0.20, day) * smoothstep(0.0, 0.12, d.y);
+		float vis = clear * min(mix(0.95, 0.20, day) * planet_k, 0.95) * smoothstep(0.0, 0.12, d.y);
 		col = mix(col, col * 0.35 + pl.rgb * mix(0.75, 0.9, day), pl.a * vis);
 		col = mix(col, col * 0.5 + vec3(0.80, 0.66, 0.52) * 0.6, ring * vis * 0.75);
 		col = mix(col, mo.rgb, mo.a * vis);
