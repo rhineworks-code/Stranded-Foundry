@@ -87,11 +87,25 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {}
 		# ---------- Mehrspieler-Komfort ----------
 		"marker_add":
-			world.markers.append({"x": int(p[0]), "y": int(p[1]), "name": str(p[2]), "by": str(p[3])})
+			# p[0]: Marker (markers.gd); die Nummer vergibt der Server, alle führen in derselben Reihenfolge aus
+			if world.markers.size() >= 300:
+				return {"err": "Zu viele gemeinsame Marker"}
+			var nm: Dictionary = world.Markers.clean(p[0])
+			nm["id"] = world.Markers.next_id(world.markers)
+			world.markers.append(nm)
+			return {}
+		"marker_set":
+			for i in world.markers.size():
+				if int(world.markers[i]["id"]) == int(p[0]):
+					var ch: Dictionary = world.Markers.clean(p[1])
+					ch["id"] = int(p[0])
+					if ch["by"] == "":
+						ch["by"] = world.markers[i]["by"]
+					world.markers[i] = ch
 			return {}
 		"marker_del":
 			for m in world.markers.duplicate():
-				if int(m["x"]) == int(p[0]) and int(m["y"]) == int(p[1]):
+				if int(m["id"]) == int(p[0]):
 					world.markers.erase(m)
 			return {}
 		"task_add":

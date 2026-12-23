@@ -119,7 +119,39 @@ static func build(r: Node3D, p: Dictionary) -> void:
 	p["gear"] = gear
 
 
+# ---------------------------------------------------------------- Pilot auf dem Sitz im Cockpit
+## Knoten im Raum des Rumpfs (body); die Haltung wird einmal gesetzt
+static func crew(body: Node3D) -> Dictionary:
+	var pil := load("res://scripts/view3d/pilot.gd")
+	var p: Dictionary = pil.body(func(_k):
+		var g := Node3D.new()
+		var f := Node3D.new()
+		g.add_child(f)
+		return {"root": g, "flash": f})
+	var r: Node3D = p["root"]
+	r.name = "Pilot"
+	r.scale = Vector3.ONE * 0.26
+	r.position = Vector3(1.290, -0.110, -0.065)          # Becken auf der Sitzfläche
+	body.add_child(r)
+	crew_pose(p, 0.1)
+	# schwacher Schein der Anzeigen, damit man den Piloten durch das getönte Glas sieht
+	var l := M.light(body, Vector3(1.52, 0.30, 0.0), Color(1.0, 0.86, 0.72), 0.75)
+	l.light_energy = 0.55
+	l.light_specular = 0.2
+	p["schein"] = l
+	return p
+
+
+static func crew_pose(p: Dictionary, dt: float) -> void:
+	load("res://scripts/view3d/pilot.gd").update(p, {"moving": false, "mining": false, "mine": 0.0, "night": 0.0, "wpn": "", "kick": 0.0, "sit": true, "phase": -1.0}, dt)
+
+
 # ---------------------------------------------------------------- Wrack: zerbrochen, liegt auf dem Boden (y = 0)
+## Lage des Notausstiegs im Wrack: rechnet Punkte in den Raum der Luke um (Werte aus tools/aurora/luke.py)
+const LUKE := Transform3D(Vector3(0.998021, 0.039280, 0.049099), Vector3(-0.034899, 0.995588, -0.087103), Vector3(-0.052304, 0.085217, 0.994989), Vector3(-1.294681, -0.340418, -0.453441))
+const LUKE_ORT := Vector3(1.40, 0.0, 1.42)          # hier liegt die abgesprengte Luke
+
+
 static func wreck(r: Node3D, dust := DUST) -> Dictionary:
 	var h := hull_mat(true)
 	var t := part_mat(1.0)
@@ -132,7 +164,28 @@ static func wreck(r: Node3D, dust := DUST) -> Dictionary:
 	_add(root, _mesh("aurora_wrack.glb", "Innen"), t)
 	_add(root, _mesh("aurora_wrack.glb", "Technik"), t)
 	_add(root, _mesh("aurora_wrack.glb", "Scheiben"), glass()).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return {"root": root, "hull_mat": h, "part_mat": t}
+	# Notausstieg: Öffnung mit Rahmen und kurzem Schacht, die Luke liegt davor im Sand
+	h.set_shader_parameter("luke", Projection(LUKE))
+	h.set_shader_parameter("luke_art", 1)
+	t.set_shader_parameter("luke", Projection(LUKE))
+	t.set_shader_parameter("luke_art", 1)
+	t.set_shader_parameter("luke_rand", 0.004)
+	var t2 := part_mat(1.0)
+	var h2: ShaderMaterial = h.duplicate()
+	h2.set_shader_parameter("luke", Projection.IDENTITY)
+	h2.set_shader_parameter("luke_art", 2)
+	for m in [t2]:
+		m.set_shader_parameter("staub", 0.7)
+		m.set_shader_parameter("staub_farbe", dust)
+	_add(root, _mesh("aurora_luke.glb", "Rahmen"), t2, "Rahmen")
+	var lu := Node3D.new()
+	lu.name = "Luke"
+	lu.position = LUKE_ORT
+	lu.basis = Basis(Vector3.UP, 0.55) * Basis(Vector3.RIGHT, -PI * 0.5 + 0.30) * Basis(Vector3.BACK, 0.25)
+	_add(lu, _mesh("aurora_luke.glb", "Luke"), h2)
+	_add(lu, _mesh("aurora_luke.glb", "Luke_i"), t2)
+	root.add_child(lu)
+	return {"root": root, "hull_mat": h, "part_mat": t, "luke": lu}
 
 
 ## Einzelnes Trümmerstück der Außenhaut (0..9)
@@ -170,6 +223,8 @@ static func ground_mat(teil: int) -> ShaderMaterial:
 
 
 ## aufgeschobene Erde rund um das Wrack: feines Bodenstück mit demselben Werkstoff wie die Umgebung
+static var _mound := {}            # Raster der Erdhöhen: {h, nx, step}
+
 static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D:
 	var fn := FastNoiseLite.new()
 	fn.seed = 5
@@ -184,6 +239,7 @@ static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D
 	var step := 0.11 if not low else 0.22
 	var nx := int(13.2 / step)
 	var nz := int(9.0 / step)
+	var hs := PackedFloat32Array()
 	for j in nz + 1:
 		for i in nx + 1:
 			var p := Vector2(x0 + i * step, z0 + j * step)
@@ -200,9 +256,14 @@ static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D
 				h = 0.24 * exp(-pow((d - 0.05) / 0.34, 2.0)) * (0.62 + 0.9 * maxf(n + 0.25, 0.0)) + 0.030 * n2 * exp(-d * 1.4)
 			h += 0.26 * exp(-pow(p.distance_to(Vector2(3.35, -0.2)) / 0.62, 2.0)) * (0.8 + n)      # Bug schiebt Erde vor sich her
 			h -= smoothstep(0.9, 2.2, d) * 0.10
+			# vor dem Notausstieg ist die Erde niedergetreten
+			var gang := p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(1.34, 0.44), Vector2(1.62, 1.75)))
+			h = lerpf(minf(h, 0.045 + 0.03 * n2), h, smoothstep(0.13, 0.42, gang + 0.05 * n))
 			st.set_uv(p * 0.1)
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(p.x, h, p.y))
+			hs.append(h)
+	_mound = {"h": hs, "nx": nx, "nz": nz, "step": step}
 	for j in nz:
 		for i in nx:
 			var a := j * (nx + 1) + i
@@ -214,7 +275,44 @@ static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D
 	mi.mesh = st.commit()
 	mi.material_override = mat
 	parent.add_child(mi)
+	var lu := parent.find_child("Luke", true, false) as Node3D
+	if lu != null:
+		lu.position.y = mound_height(lu.position.x, lu.position.z) + 0.045
 	return mi
+
+
+## Höhe der aufgeworfenen Erde im Raum des Wracks (0 außerhalb)
+static func mound_height(x: float, z: float) -> float:
+	if _mound.is_empty():
+		return 0.0
+	var fx: float = (x + 8.0) / _mound["step"]
+	var fz: float = (z + 4.4) / _mound["step"]
+	var i := floori(fx)
+	var j := floori(fz)
+	if i < 0 or j < 0 or i >= int(_mound["nx"]) or j >= int(_mound["nz"]):
+		return 0.0
+	fx -= i
+	fz -= j
+	var h: PackedFloat32Array = _mound["h"]
+	var a := j * (int(_mound["nx"]) + 1) + i
+	var b := a + int(_mound["nx"]) + 1
+	# gleiche Diagonale wie im Netz
+	if fx >= fz:
+		return h[a] + (h[a + 1] - h[a]) * fx + (h[b + 1] - h[a + 1]) * fz
+	return h[a] + (h[b + 1] - h[b]) * fx + (h[b] - h[a]) * fz
+
+
+static var _wreck_h := PackedByteArray()
+
+## Oberkante des Wracks im Raum des Wracks (Höhenkarte aus tools/aurora/hoehe.py)
+static func wreck_height(x: float, z: float) -> float:
+	if _wreck_h.is_empty():
+		_wreck_h = FileAccess.get_file_as_bytes(DIR + "wrack_hoehe.bin")
+		if _wreck_h.size() != 384 * 264:
+			_wreck_h.resize(384 * 264)
+	var i := roundi((x + 4.6) / 0.02)
+	var j := roundi((z + 2.6) / 0.02)
+	return 0.0 if i < 0 or j < 0 or i >= 384 or j >= 264 else _wreck_h[j * 384 + i] / 127.5
 
 
 ## Offenes Feuer aus Flammenflächen

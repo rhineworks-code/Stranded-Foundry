@@ -12,6 +12,14 @@ uniform float wing_bend : hint_range(0.0, 1.0) = 0.0;
 uniform float staub = 0.0;                 // Staub vom Boden: Stärke
 uniform vec3 staub_farbe : source_color = vec3(0.42, 0.26, 0.18);
 uniform float hell = 0.90;
+uniform mat4 luke = mat4(1.0);             // Wrackraum -> Raum des Notausstiegs (tools/aurora/luke.py)
+uniform int luke_art = 0;                  // 1: Öffnung ausschneiden, 2: nur die Luke selbst zeichnen
+uniform float luke_rand = 0.0;
+
+float luke_abstand(vec3 q) {
+	vec2 h = abs(q.xy) - vec2(0.040, 0.065);
+	return length(max(h, vec2(0.0))) + min(max(h.x, h.y), 0.0) - 0.035;
+}
 varying vec3 WP;
 varying float UPW;
 varying vec3 OP;
@@ -36,6 +44,13 @@ void vertex() {
 }
 
 void fragment() {
+	if (luke_art > 0) {
+		vec3 lq = (luke * vec4(OP, 1.0)).xyz;
+		float ld = luke_abstand(lq);
+		if ((luke_art == 1 && ld < luke_rand && abs(lq.z) < 0.175) || (luke_art == 2 && ld > 0.0)) {
+			discard;
+		}
+	}
 	vec3 col = HINTED(texture(farbe, UV).rgb);
 	vec3 o = texture(orm, UV).rgb;
 	float rough = o.g;

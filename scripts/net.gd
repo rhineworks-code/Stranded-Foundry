@@ -4,7 +4,8 @@ extends Node
 ## Alle simulieren die Fabrik selbst; der Server schickt regelmäßig Abgleichs-Schnappschüsse.
 
 const Actions := preload("res://scripts/actions.gd")
-const VERSION := "fg-mp-2"
+const Markers := preload("res://scripts/markers.gd")
+const VERSION := "fg-mp-3"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -254,6 +255,7 @@ func _hello(n: String, pw: String, ver: String) -> void:
 	wd.erase("inventory")
 	wd.erase("hotbar")
 	wd.erase("suit")
+	wd.erase("my_markers")
 	var raw := var_to_bytes(wd)
 	rpc_id(id, "_welcome", raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size(), pd, _public_players(), n)
 	rpc("_plist", _public_players())
@@ -436,7 +438,7 @@ func _client_tick(delta: float) -> void:
 	_pdata_t -= delta
 	if _pdata_t <= 0.0:
 		_pdata_t = 5.0
-		rpc_id(1, "_pdata", world.inventory, world.hotbar, world.suit)
+		rpc_id(1, "_pdata", world.inventory, world.hotbar, world.suit, world.my_markers)
 	# andere Spieler decken die Karte ebenfalls auf
 	for id in players:
 		if id != my_id():
@@ -491,12 +493,12 @@ func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: boo
 
 
 @rpc("any_peer", "reliable")
-func _pdata(inv: Dictionary, hotbar: Array, suit: Array = []) -> void:
+func _pdata(inv: Dictionary, hotbar: Array, suit: Array = [], marks: Array = []) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not is_server() or not players.has(id):
 		return
 	var n: String = players[id]["name"]
-	stored[n] = {"inv": inv, "hotbar": hotbar, "suit": suit, "pos": players[id]["pos"]}
+	stored[n] = {"inv": inv, "hotbar": hotbar, "suit": suit, "marks": Markers.clean_all(marks), "pos": players[id]["pos"]}
 
 
 # ---------------- Ping & Rollen ----------------
@@ -601,7 +603,7 @@ func save_players() -> Dictionary:
 	var out := {}
 	for n in stored:
 		var s: Dictionary = stored[n]
-		out[n] = {"inv": s["inv"], "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "x": s["pos"].x, "y": s["pos"].y}
+		out[n] = {"inv": s["inv"], "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "marks": s.get("marks", []), "x": s["pos"].x, "y": s["pos"].y}
 	return out
 
 
@@ -612,7 +614,7 @@ func load_players(d: Dictionary) -> void:
 		var inv := {}
 		for k in s.get("inv", {}):
 			inv[str(k)] = int(s["inv"][k])
-		stored[str(n)] = {"inv": inv, "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "pos": Vector2(float(s.get("x", 0)), float(s.get("y", 0)))}
+		stored[str(n)] = {"inv": inv, "hotbar": s.get("hotbar", []), "suit": s.get("suit", []), "marks": Markers.clean_all(s.get("marks", [])), "pos": Vector2(float(s.get("x", 0)), float(s.get("y", 0)))}
 
 
 # ======================================================================

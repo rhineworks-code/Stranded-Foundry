@@ -121,6 +121,7 @@ func _start_from_net() -> void:
 	var su: Array = pd.get("suit", [])
 	if su.size() == Data.SUIT_SLOTS:
 		world.suit = su.duplicate()
+	world.my_markers = Markers.clean_all(pd.get("marks", []))
 	craft_queue = []
 	selected = ""
 	_ensure_ship()
@@ -194,15 +195,69 @@ func on_tasks_changed() -> void:
 
 
 # ---------------- Kartenmarkierungen ----------------
-func _toggle_marker(t: Vector2i) -> void:
+const Markers := preload("res://scripts/markers.gd")
+var track := []                # verfolgter Marker: [gemeinsam?, Nummer]
+
+
+## Alle sichtbaren Marker: [[Marker, gemeinsam?], ...]
+func all_markers() -> Array:
+	var out := []
+	for m in world.my_markers:
+		out.append([m, false])
 	for m in world.markers:
-		if Vector2i(m["x"], m["y"]).distance_to(t) < 2.5:
-			Net.request("marker_del", [int(m["x"]), int(m["y"])])
-			Sfx.play("remove", 0.6)
-			return
-	var n: int = world.markers.size() + 1
-	Net.request("marker_add", [t.x, t.y, "Markierung %d" % n, Net.player_name if Net.is_multi() else ""])
+		out.append([m, true])
+	return out
+
+
+func marker_add(m: Dictionary, shared: bool) -> void:
+	m = Markers.clean(m)
+	if shared:
+		m["by"] = Net.player_name if Net.is_multi() else ""
+		Net.request("marker_add", [m])
+	else:
+		m["id"] = Markers.next_id(world.my_markers)
+		world.my_markers.append(m)
 	Sfx.play("place", 0.6)
+
+
+## Marker ändern; was = [gemeinsam?, Nummer] vorher, shared = künftig für alle
+func marker_set(was: Array, m: Dictionary, shared: bool) -> void:
+	m = Markers.clean(m)
+	if was[0] != shared:
+		marker_del(was, true)
+		marker_add(m, shared)
+		return
+	m["id"] = was[1]
+	if shared:
+		Net.request("marker_set", [was[1], m])
+	else:
+		for i in world.my_markers.size():
+			if int(world.my_markers[i]["id"]) == int(was[1]):
+				world.my_markers[i] = m
+	Sfx.play("ui_click", 0.6)
+
+
+func marker_del(which: Array, silent := false) -> void:
+	if which[0]:
+		Net.request("marker_del", [which[1]])
+	else:
+		world.my_markers = world.my_markers.filter(func(m): return int(m["id"]) != int(which[1]))
+	if track == which:
+		track = []
+	if not silent:
+		Sfx.play("remove", 0.6)
+
+
+## Taste K: Schnellmarker unter der Maus setzen bzw. wieder entfernen
+func _toggle_marker(t: Vector2i) -> void:
+	for e in all_markers():
+		if Vector2i(e[0]["x"], e[0]["y"]).distance_to(t) < 2.5:
+			marker_del([e[1], int(e[0]["id"])])
+			return
+	var shared := Net.is_multi()
+	var n: int = (world.markers if shared else world.my_markers).size() + 1
+	marker_add({"x": t.x, "y": t.y, "name": "Marker %d" % n}, shared)
+	ui.toast("Marker gesetzt – beschriften auf der Karte [M]")
 
 
 # ---------------- Lebenspunkte & Waffe ----------------
@@ -376,22 +431,53 @@ func _physics_process(delta: float) -> void:
 
 
 # ---------------- Spielfigur ----------------
+const CLIMB_SPEED := 1.45      # Klettertempo in Kacheln pro Sekunde
+const FALL := 11.0             # Beschleunigung beim Hinunterspringen
 var _view_h := 0.0
+var foot_y := 0.0              # Standhöhe der Figur auf dem sichtbaren Boden
+var foot_prev := 0.0
+var climb := 0.0               # 0..1: klettert gerade (Haltung)
+var _fall_v := 0.0
+
 
 func _solid_at(t: Vector2i) -> bool:
 	if world.is_water(t) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO or (riding and world.slope_at(t) == 2):
 		return true
 	var b = world.building_at(t)
+	if b != null and b.type == "ship" and view.foot.wreck_on():
+		return false            # am Wrack zählt die echte Form
 	return b != null and not Data.is_belt(b.type)
 
 
-func _box_free(p: Vector2) -> bool:
-	for o in [Vector2(-PLAYER_HALF, -PLAYER_HALF), Vector2(PLAYER_HALF, -PLAYER_HALF),
-			Vector2(-PLAYER_HALF, PLAYER_HALF), Vector2(PLAYER_HALF, PLAYER_HALF)]:
+func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
+	for o in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half)]:
 		var q: Vector2 = p + o
 		if _solid_at(Vector2i(floori(q.x / T), floori(q.y / T))):
 			return false
-	return true
+	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
+
+
+## Wie viel Platz hat die Figur hier? 5 = ganz frei, 0 = steckt mit der Körpermitte fest
+func _room(p: Vector2) -> int:
+	for i in 5:
+		if _box_free(p, PLAYER_HALF * (1.0 - i * 0.22)):
+			return 5 - i
+	return 0
+
+
+## Schritt nach p: erst wenn die Füße hoch genug sind. Vor einer Klippe klettert die Figur außen an der Wand hoch.
+var _climb_to := -99.0
+
+func _step_to(p: Vector2, room: int) -> void:
+	# Eingeklemmt (z. B. Gebäude direkt daneben)? Dann darf sich die Figur befreien, aber nicht tiefer hinein
+	if p == player_pos or not (_box_free(p) or (room < 5 and _room(p) >= room)):
+		return
+	var h: float = view.foot.feet(p.x / T, p.y / T)
+	if h - foot_y > view.foot.WALL * 0.5:
+		if not riding:
+			_climb_to = maxf(_climb_to, h)
+		return
+	player_pos = p
 
 
 func _move_player(delta: float) -> void:
@@ -402,11 +488,13 @@ func _move_player(delta: float) -> void:
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1
 	mv = view.rotate_input(mv)
+	walk(mv, delta)
+
+
+## Figur in Richtung mv bewegen (auch von den Tests benutzt)
+func walk(mv: Vector2, delta: float) -> void:
 	var vel := mv.normalized() * WALK_SPEED * speed_mult()
 	moving = mv != Vector2.ZERO
-	# Klippen lassen sich nur langsam erklettern
-	if world.slope_at(Vector2i((player_pos / T).floor())) == 2 and not riding:
-		vel *= 0.38
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var under = world.building_at(pt)
@@ -418,15 +506,41 @@ func _move_player(delta: float) -> void:
 		walk_anim += delta * TAU * Pilot.cadence(vel.length() / T * 2.0)     # Schritttakt passt zum Tempo (1 Kachel = 2 m)
 		if floori(walk_anim / PI) != st0:
 			_step_sound()
-		# eingeklemmt? Dann freie Bewegung erlauben
-	var stuck := not _box_free(player_pos)
-	var nx := player_pos + Vector2(vel.x * delta, 0)
-	if stuck or _box_free(nx):
-		player_pos = nx
-	var ny := player_pos + Vector2(0, vel.y * delta)
-	if stuck or _box_free(ny):
-		player_pos = ny
-	player_pos = player_pos.clamp(Vector2(T * 3, T * 3), Vector2((world.W - 3) * T, (world.H - 3) * T))
+	foot_prev = foot_y
+	_climb_to = -99.0
+	if vel != Vector2.ZERO:
+		var room := _room(player_pos)
+		_step_to(player_pos + Vector2(vel.x * delta, 0), room)
+		_step_to(player_pos + Vector2(0, vel.y * delta), room)
+		player_pos = player_pos.clamp(Vector2(T * 3, T * 3), Vector2((world.W - 3) * T, (world.H - 3) * T))
+	_update_foot(delta)
+
+
+## Standhöhe nachführen: klettern, Stufen nehmen, hinunterspringen
+func _update_foot(delta: float) -> void:
+	var h: float = view.foot.feet(player_pos.x / T, player_pos.y / T)
+	if absf(h - foot_y) > 6.0 or player_prev.distance_to(player_pos) > T * 2.0:
+		foot_y = h                      # neue Welt, Teleport
+		foot_prev = h
+		_fall_v = 0.0
+		climb = 0.0
+		return
+	var up := maxf(h, _climb_to)
+	if up > foot_y:
+		_fall_v = 0.0
+		var fast := CLIMB_SPEED if up > h else maxf(CLIMB_SPEED, 2.6)
+		foot_y = minf(up, foot_y + fast * delta)
+	elif foot_y - h > 0.02:
+		_fall_v += FALL * delta
+		foot_y = maxf(h, foot_y - _fall_v * delta - (0.8 * delta if foot_y - h < 0.2 else 0.0))
+	else:
+		foot_y = h
+		_fall_v = 0.0
+	climb = move_toward(climb, 1.0 if _climb_to > h else 0.0, delta * (7.0 if _climb_to > h else 3.0))
+
+
+func foot_vis() -> float:
+	return lerpf(foot_prev, foot_y, Engine.get_physics_interpolation_fraction())
 
 
 func player_rect() -> Rect2:
@@ -842,7 +956,7 @@ func _process(delta: float) -> void:
 		if outro_t > 7.5 and not ui.victory_visible():
 			ui.show_victory()
 	view_center = view_center.lerp(target, minf(1.0, delta * 8.0))
-	var gh: float = world.height_at(view_center / T)
+	var gh: float = foot_vis()
 	_view_h = gh if absf(gh - _view_h) > 3.0 else lerpf(_view_h, gh, minf(1.0, get_process_delta_time() * 5.0))
 	view.target = Vector3(view_center.x / T, 0.4 + _view_h, view_center.y / T)
 	if outro and ship != null:
@@ -929,6 +1043,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				mine_tile = hover_tile
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.keycode
+		if ui.map_win.visible and not k in [KEY_ESCAPE, KEY_M]:
+			if ui.map_win.key(event):
+				get_viewport().set_input_as_handled()
+			return
 		if k == KEY_ESCAPE:
 			if outro:
 				return
@@ -964,7 +1082,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1, KEY_H:
 				ui.show_help(not ui.help_visible())
 			KEY_M:
-				ui.toggle_minimap()
+				if event.shift_pressed:
+					ui.toggle_minimap()
+				else:
+					ui.toggle_map()
 			KEY_T:
 				ui.toggle_research()
 			KEY_G:

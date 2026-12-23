@@ -126,7 +126,7 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
 Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
-K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
+M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
 ## Inhalt
 - Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
@@ -139,7 +139,7 @@ K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 
 - Stromnetz: Kohlegenerator, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
-- Minikarte (M, anklicken zum Springen)
+- Minikarte und große Karte (M): verschieben, zoomen, Marker mit Name, Beschreibung, Symbol und Farbe; in der Welt als Lichtsäule mit Entfernung, wahlweise als verfolgtes Ziel
 - Spielmodi beim Start (Friedlich / Normal / Überleben), Kartengröße, Rohstoffmenge, Seed
 - Bandteiler, unterirdische Bänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
@@ -148,7 +148,7 @@ K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
 - Raumanzug-Module (Exoskelett, Schild, Titanpanzerung, Nachtsicht, Greifverstärker) und ein Rover
-- Mehrspieler: Kartenmarkierungen, Ping, Rollen, gemeinsame Aufgabenliste
+- Mehrspieler: eigene und gemeinsame Kartenmarker, Ping, Rollen, gemeinsame Aufgabenliste
 
 ## Grafiken neu erzeugen
 ```
@@ -170,6 +170,8 @@ scripts/fluids.gd      – Rohrnetze (Flüssigkeiten)
 scripts/hazards.gd     – Wrackteile, Smog, Nester, Kreaturen, Wetter
 scripts/main.gd        – Kamera, Eingabe, Bauen, Handwerk
 scripts/ui.gd          – Oberfläche (Schnellleiste, Inventar, Gebäudefenster, Minikarte)
+scripts/map_window.gd  – große Karte und Marker-Fenster (Daten: markers.gd, Anzeige in der Welt: marker_hud.gd)
+scripts/view3d/footing.gd – sichtbarer Boden unter den Figuren: Standhöhe, Hindernisse, Klettern
 scripts/ui_theme.gd    – Look der Oberfläche
 scripts/gfx.gd         – lädt alle Grafiken
 scripts/buildings/*.gd – ein Skript pro Gebäudetyp

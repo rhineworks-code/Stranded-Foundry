@@ -14,6 +14,7 @@ uniform vec3 ton = vec3(1.0);
 uniform int teil = 0;              // 0 Ebene, 1 aufgeworfene Erde am Wrack, 2 Bergkranz
 varying vec3 wp;
 varying vec3 gn;
+varying float hl;
 const float WS = 1.75;             // Größe des Wracks
 float gouge(vec2 p, float n) { p /= WS; return smoothstep(1.9 + n, 0.7 + n, abs(p.y + sin(p.x * 0.10) * 0.5 * smoothstep(-4.0, -20.0, p.x))) * smoothstep(3.6, 1.5, p.x); }
 float hoehe(vec2 p) {
@@ -32,6 +33,7 @@ void vertex() {
 		NORMAL = normalize(vec3(h - hoehe(p + vec2(0.5, 0.0)), 0.5, h - hoehe(p + vec2(0.0, 0.5))));
 		VERTEX.y += h - smoothstep(124.0, 136.0, length(p)) * 3.0;
 	}
+	hl = VERTEX.y;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	gn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	TANGENT = normalize(vec3(1.0, 0.0, 0.0) - NORMAL * NORMAL.x);
@@ -99,6 +101,13 @@ void fragment() {
 			c.rgb = mix(c.rgb, dot(c.rgb, vec3(0.36)) * vec3(1.10, 1.0, 0.88), 0.7) * 0.85;
 			over(b, bn, c, cn, smoothstep(0.60, 0.78, mf.g * 0.6 + m.g * 0.4) * 0.72);
 			over(a, n, b, bn, wund);
+		}
+	}
+	if (teil == 1) {
+		// aufgeworfene Erde läuft in einzelnen Brocken aus, statt mit harter Kante im Boden zu enden
+		float rand = fract(sin(dot(floor(p * 90.0), vec2(127.1, 311.7))) * 43758.5453);
+		if (smoothstep(0.0, 0.085, hl) < 0.10 + 0.50 * mf.r + 0.42 * (1.0 - a.a) + 0.16 * (rand - 0.5)) {
+			discard;
 		}
 	}
 	vec3 col = a.rgb * (0.70 + 0.58 * mg.b) * mix(0.86, 1.12, m.b);

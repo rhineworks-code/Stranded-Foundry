@@ -26,6 +26,7 @@ var site: Node3D
 var ship: Node3D                 # Lage der Fähre
 var parts := {}
 var plumes: Array = []
+var crew := {}                    # Pilot am Steuer
 var engine_light: OmniLight3D
 var planet: MeshInstance3D
 var planet_mat: ShaderMaterial
@@ -236,6 +237,7 @@ func _build_ship() -> void:
 	var glas := ShaderMaterial.new()              # im Weltraum gibt es keinen hellen Himmel, der sich im Visier spiegelt
 	glas.shader = preload("res://scripts/view3d/aurora_glas.gdshader")
 	(parts["body"].get_node("Scheiben") as MeshInstance3D).material_override = glas
+	crew = Aurora.crew(parts["body"])
 	for e in parts["exhaust"]:
 		e.emitting = false
 		e.visible = false
@@ -629,6 +631,11 @@ func _build_site() -> void:
 			d.rotation.x = rng.randf_range(0.7, 1.2)
 			d.position.y = 0.16
 		d.scale = Vector3.ONE * rng.randf_range(0.5, 1.0) * WS
+		# Laufweg des Piloten und Ausstieg bleiben frei
+		var dp := Vector2(d.position.x, d.position.z)
+		if dp.distance_to(Geometry2D.get_closest_point_to_segment(dp, Vector2(-10.4, 3.7), Vector2(-4.7, 2.95))) < 1.1 or dp.distance_to(Geometry2D.get_closest_point_to_segment(dp, Vector2(2.3, 1.0), Vector2(3.3, 7.6))) < 1.2:
+			d.queue_free()
+			continue
 		site.add_child(d)
 	for i in 26:
 		var s := rng.randf_range(0.25, 1.0)
@@ -825,6 +832,7 @@ func update(t: float, dt: float) -> float:
 	flash = maxf(0.0, flash - dt * 4.0)
 	parts["hull_mat"].set_shader_parameter("damage", dmg)
 	parts["hull_mat"].set_shader_parameter("wing_bend", dmg * 0.35)
+	Aurora.crew_pose(crew, maxf(dt, 0.0001))
 	# --- Schub ---
 	for i in 3:
 		var pw := 1.0 + 0.04 * sin(t * 23.0 + i)
@@ -928,7 +936,7 @@ var _shot := -1
 const SHOTS := [
 	[17.0, Vector3(9.6, 1.15, 8.2), Vector3(7.7, 1.00, 9.2), Vector3(0.6, 1.35, 0.2), Vector3(0.2, 1.30, 0.2), 40.0, 0.17, [Vector3(3.9, 0, 4.7), Vector3(0, 0, 0), false]],
 	[13.0, Vector3(9.4, 0.50, 2.3), Vector3(8.0, 0.75, 3.7), Vector3(3.4, 0.95, 0.0), Vector3(2.6, 0.95, 0.0), 38.0, 0.16, []],
-	[16.0, Vector3(-12.6, 1.20, 5.4), Vector3(-10.8, 1.55, 6.6), Vector3(-3.6, 1.25, -0.2), Vector3(-3.2, 1.20, 0.0), 40.0, 0.17, [Vector3(-9.6, 0, 1.2), Vector3(-4.0, 0, 1.9), true]],
+	[16.0, Vector3(-12.6, 1.20, 5.4), Vector3(-10.8, 1.55, 6.6), Vector3(-3.6, 1.25, -0.2), Vector3(-3.2, 1.20, 0.0), 40.0, 0.17, [Vector3(-10.4, 0, 3.7), Vector3(-4.7, 0, 2.95), true]],
 	[13.0, Vector3(1.4, 1.75, 4.6), Vector3(-1.5, 1.45, 4.3), Vector3(-0.4, 0.95, 0.0), Vector3(-1.5, 0.90, 0.0), 44.0, 0.15, []],
 	[17.0, Vector3(4.5, 5.2, 14.5), Vector3(-2.0, 4.4, 14.8), Vector3(0.0, 0.9, 0.0), Vector3(-0.8, 0.9, 0.0), 40.0, 0.17, [Vector3(3.9, 0, 4.7), Vector3(0, 0, 0), false]]]
 
@@ -965,6 +973,11 @@ func menu_update(t: float) -> void:
 	_fires()
 
 
+## Bodenhöhe an der Absturzstelle samt aufgeworfener Erde
+func site_h(x: float, z: float) -> float:
+	return maxf(land_h(x, z), Aurora.mound_height(x / WS, z / WS) * WS)
+
+
 func _menu_actor(i: int, u: float, a: Array, dt: float) -> void:
 	if pilot.is_empty():
 		return
@@ -984,6 +997,7 @@ func _menu_actor(i: int, u: float, a: Array, dt: float) -> void:
 	if _shot != i:
 		_shot = i
 		pilot["last"] = p
+	p.y = site_h(p.x, p.z)
 	r.position = p
 	PILOT.update(pilot, st, maxf(dt, 0.0001))
 

@@ -68,7 +68,7 @@ static func attach(p: Dictionary, type: String) -> void:
 	if LAMPS.has(type):
 		_lamp(root, LAMPS[type], fx)
 	elif type == "pole":
-		_cone(root, Vector3(0, 2.02, -0.10), Vector3(0, 0, -0.55), 0.85, WARM, fx)
+		_pole_lamp(root, fx)
 	p["fx"] = fx
 
 
@@ -103,6 +103,40 @@ static func _lamp(root: Node3D, c: Array, fx: Dictionary) -> void:
 		s.distance_fade_enabled = true
 		s.distance_fade_begin = 42.0
 		s.distance_fade_length = 12.0
+		root.add_child(s)
+		fx["spot"] = s
+
+
+## Leuchte am Strommast: Ausleger mit flachem Leuchtenkopf, die Scheibe unten glüht nachts
+static func _pole_lamp(root: Node3D, fx: Dictionary) -> void:
+	var dk := M.paint(Color(0.13, 0.135, 0.15), 0.5)
+	var al := M.paint(Color(0.42, 0.44, 0.47), 0.4)
+	var yel := M.paint(Color(0.86, 0.52, 0.04), 0.45)
+	M.cyl(root, 0.074, 0.076, 0.07, dk, Vector3(0, 1.84, 0), Vector3.ZERO, 16)              # Schelle
+	M.taper(root, [Vector3(0, 1.84, -0.05), Vector3(0, 1.90, -0.16), Vector3(0, 1.945, -0.29), Vector3(0, 1.955, -0.40)], 0.021, [1.25, 1.0, 0.9, 0.9], dk)
+	M.rbox(root, Vector3(0.17, 0.045, 0.34), al, Vector3(0, 1.955, -0.52), 0.018)
+	for k in 5:
+		M.rbox(root, Vector3(0.012, 0.022, 0.20), dk, Vector3(-0.05 + k * 0.025, 1.985, -0.50), 0.003)
+	M.rbox(root, Vector3(0.176, 0.016, 0.022), yel, Vector3(0, 1.958, -0.375), 0.004)
+	M.rbox(root, Vector3(0.15, 0.018, 0.31), dk, Vector3(0, 1.930, -0.525), 0.006)
+	if not _head_mats.has("mast"):
+		_head_mats["mast"] = M.emissive_unique(Color(WARM.x, WARM.y, WARM.z), 0.0)
+	M.rbox(root, Vector3(0.12, 0.012, 0.27), _head_mats["mast"], Vector3(0, 1.921, -0.525), 0.004).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var top := Vector3(0, 1.91, -0.525)
+	_cone(root, top, Vector3(0, 0, -0.72), 0.95, WARM, fx)
+	if Settings.quality >= 1 and not Settings.is_compat():
+		var s := SpotLight3D.new()
+		s.position = top
+		s.basis = Basis.looking_at(Vector3(0, -1.0, -0.10).normalized(), Vector3.FORWARD)
+		s.spot_angle = 40.0
+		s.spot_range = 4.6
+		s.spot_attenuation = 0.7
+		s.light_color = Color(WARM.x, WARM.y, WARM.z)
+		s.light_energy = 0.0
+		s.light_specular = 0.3
+		s.distance_fade_enabled = true
+		s.distance_fade_begin = 24.0
+		s.distance_fade_length = 8.0
 		root.add_child(s)
 		fx["spot"] = s
 

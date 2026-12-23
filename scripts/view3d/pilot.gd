@@ -70,6 +70,20 @@ static func _special(n: String) -> Material:
 	return _mats[n]
 
 
+## Umriss der Figur, wo sie von Gelände oder Gebäuden verdeckt wird (nur Draufsicht)
+static func xray(p: Dictionary, on: bool, col := Color(0.45, 0.90, 1.0)) -> void:
+	if p.get("xray", false) == on:
+		return
+	p["xray"] = on
+	var m: ShaderMaterial = null
+	if on:
+		m = ShaderMaterial.new()
+		m.shader = load("res://scripts/view3d/umriss.gdshader")
+		m.set_shader_parameter("ton", col)
+	for mi: MeshInstance3D in p["meshes"]:
+		mi.material_overlay = m
+
+
 static func _dress(n: Node3D, tint: Color, arm := false) -> Array:
 	var out := []
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
@@ -179,6 +193,18 @@ class Rig:
 			g = g * a.rotation_track_interpolate(r[s], tm)
 			out.append(g)
 		return out
+
+	## Knochen im Raum des Skeletts zusätzlich drehen (nach dem Mischen)
+	func turn(bone: String, axis: Vector3, ang: float) -> void:
+		var b := sk.find_bone(bone)
+		if b < 0:
+			return
+		var g := Quaternion.IDENTITY
+		var x := sk.get_bone_parent(b)
+		while x >= 0:
+			g = q[x] * g
+			x = sk.get_bone_parent(x)
+		q[b] = g.inverse() * Quaternion(axis, ang) * g * q[b]
 
 	func apply() -> void:
 		for b in n:
@@ -396,13 +422,23 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 		# Brustkorb bleibt ruhig auf das Ziel gerichtet, auch wenn das Becken beim Laufen schwingt
 		var ch: Array = rig.chest_of(clip, at)
 		rig.q[rig.sp[0]] = pel.inverse() * own.slerp(ch[0], aim)
+	var cl: float = float(st.get("climb", 0.0)) * (1.0 - sit)
+	if cl > 0.01:
+		# Klettern: Hände greifen abwechselnd nach oben, Beine drücken nach
+		p["cl_t"] = float(p.get("cl_t", 0.0)) + dt * 7.5
+		for sd in [["l", 1.0], ["r", -1.0]]:
+			var w: float = sin(p["cl_t"]) * float(sd[1])
+			rig.turn("upperarm_" + sd[0], Vector3.RIGHT, -(2.30 + 0.42 * w) * cl)
+			rig.turn("lowerarm_" + sd[0], Vector3.RIGHT, -(0.35 - 0.30 * w) * cl)
+			rig.turn("thigh_" + sd[0], Vector3.RIGHT, -(0.62 - 0.55 * w) * cl)
+			rig.turn("calf_" + sd[0], Vector3.RIGHT, (1.00 - 0.75 * w) * cl)
 	rig.apply()
 	# Schräglage: Beschleunigen, Bremsen, Kurven
 	var acc: Vector3 = (vel - (p.get("vel2", vel) as Vector3))
 	p["vel2"] = (p.get("vel2", vel) as Vector3).lerp(vel, 1.0 - exp(-dt * 5.0))
 	var f := Vector3(cos(face), 0, -sin(face))
 	var s := Vector3(sin(face), 0, cos(face))
-	var pitch: float = go.call("pitch", clampf(acc.dot(f) * 0.030, -0.16, 0.20) + (0.05 * run * mv if not back else 0.0) + float(st.get("climb", 0.0)) * 0.22 * mv, 9.0)
+	var pitch: float = go.call("pitch", clampf(acc.dot(f) * 0.030, -0.16, 0.20) + (0.05 * run * mv if not back else 0.0) + cl * 0.10, 9.0)
 	var roll: float = go.call("roll", clampf(acc.dot(s) * 0.030, -0.16, 0.16), 9.0)
 	(p["lean"] as Node3D).rotation = Vector3(roll, 0, -pitch) * (1.0 - sit)
 	# Ausrüstung

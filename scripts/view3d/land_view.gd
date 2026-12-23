@@ -74,6 +74,7 @@ func stream(ctr: Vector2, rad: float, all_now := false) -> void:
 		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > rad + 2.5:
 			chunks[c].queue_free()
 			chunks.erase(c)
+			view.foot.drop_land(c)
 
 
 func collect(budget: int) -> void:
@@ -96,6 +97,7 @@ func collect(budget: int) -> void:
 
 
 func _add(c: Vector2i, m: Array) -> void:
+	view.foot.add_land(c, m)
 	var mi := MeshInstance3D.new()
 	if m.is_empty():
 		mi.mesh = _flat

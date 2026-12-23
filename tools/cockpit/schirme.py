@@ -40,7 +40,7 @@ def nav():
     P=[(40,170),(150,215),(260,275),(350,350),(405,440)]; [b.l([P[i],P[i+1]],MA,4) for i in range(4)]; x,y=405,440
     for r in(28,62,110): b.e(x,y,r,None,RO,2)
     b.l([(x-130,y),(x-40,y)],RO,2);b.l([(x+40,y),(x+130,y)],RO,2); b.l([(x,y-130),(x,y-40)],RO,2);b.l([(x,y+40),(x,y+130)],RO,2); b.e(x,y,8,RO); b.t((x+44,y-58),'AX-07  NOTLANDUNG',22,WS); b.t((560,250),'GEBIRGE',18,GU); b.t((130,600),'WALD',18,GU)
-    for k,(n_,v,c) in enumerate([('BREITE','--° --\' --"',RO),('LÄNGE','--° --\' --"',RO),('HÖHE','412 m',WS),('KURS','087°',WS),('NEIGUNG','13.6°',AM),('SCHWERE','0.94 g',WS)]): b.t((812,100+k*66),n_,18,GU); b.t((812,122+k*66),v,30,c)
+    for k,(n_,v,c) in enumerate([('BREITE','--° --\' --"',RO),('LÄNGE','--° --\' --"',RO),('HÖHE','412 m',WS),('KURS','087°',WS),('NEIGUNG','13.6° R',AM),('SCHWERE','0.94 g',WS)]): b.t((812,100+k*66),n_,18,GU); b.t((812,122+k*66),v,30,c)
     b.r((806,516,1138,784),(20,8,4),AM,2,6); [b.t((822,532+k*40),t,21,c) for k,(t,c) in enumerate([('GPS        KEIN SIGNAL',RO),('STERNPEILUNG  FEHLER',RO),('RELAIS     KEIN KONTAKT',RO),('FUNKBAKE   SENDET',GR),('KARTE    LIDAR  38 %',AM),('ERDE         4.2 LJ',WS)])]; return b.fertig()
 def lage():
     b=Bild('FLUGLAGE','NOTBETRIEB',AM); cx,cy,r=500,420,300; im=Image.new('RGB',(1400*K,1400*K),(30,92,170)); d=ImageDraw.Draw(im); d.rectangle([0,700*K,1400*K,1400*K],fill=(104,64,30)); d.line([0,700*K,1400*K,700*K],fill=WS,width=4*K)
@@ -48,10 +48,12 @@ def lage():
         if g==0: continue
         y=700-g*9; w=90 if g%10==0 else 45; d.line([(700-w)*K,y*K,(700+w)*K,y*K],fill=WS,width=3*K)
         if g%10==0: [d.text(((700+s*(w+32))*K,y*K),str(abs(g)),font=F(24),fill=WS,anchor='mm') for s in(-1,1)]
-    im=im.rotate(-13.6,Image.BICUBIC,center=(700*K,700*K)).crop(((700-300)*K,(700-330-60)*K,(700+300)*K,(700+330-60)*K)); b.i.paste(im,((cx-300)*K,(cy-330)*K)); b.r((cx-300,cy-330,cx+300,cy+330),None,GU,3)
+    # Schiff liegt 13.6° nach rechts und 5.7° mit der Nase nach unten: Horizont kippt nach links und steht über der Mitte
+    im=im.rotate(13.6,Image.BICUBIC,center=(700*K,751*K)).crop(((700-300)*K,(751-330)*K,(700+300)*K,(751+330)*K)); b.i.paste(im,((cx-300)*K,(cy-330)*K)); b.r((cx-300,cy-330,cx+300,cy+330),None,GU,3)
     for s in(-1,1): b.l([(cx+s*170,cy),(cx+s*70,cy),(cx+s*70,cy+26)],(255,220,40),8)
     b.r((cx-6,cy-6,cx+6,cy+6),(255,220,40)); b.bo(cx,cy,280,215,325,WS,3)
     for a in(-60,-45,-30,-20,-10,0,10,20,30,45,60): q=math.radians(a-90); b.l([(cx+math.cos(q)*280,cy+math.sin(q)*280),(cx+math.cos(q)*(300 if a%30==0 else 292),cy+math.sin(q)*(300 if a%30==0 else 292))],WS,3)
+    q=math.radians(-90-13.6); zx,zy=cx+math.cos(q)*274,cy+math.sin(q)*274; ux,uy=math.cos(q),math.sin(q); b.d.polygon([(int(px*K),int(py*K)) for px,py in((zx,zy),(zx-ux*26-uy*15,zy-uy*26+ux*15),(zx-ux*26+uy*15,zy-uy*26-ux*15))],fill=(255,220,40))
     for x,tt,v,st,c in((60,'km/h',0,20,RO),(850,'m',412,20,WS)):
         b.r((x,90,x+120,750),(14,20,24),GU,2); 
         for k in range(-8,9):

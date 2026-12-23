@@ -285,7 +285,14 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 		p["glut"] = p["root"].find_children("glut*", "", true, false)
 	for gl in p["glut"]:
 		gl.visible = s.launching or f >= 1.0
-	# Start
+	# Start: der Pilot sitzt am Steuer
+	if s.launching and not p.has("crew"):
+		p["crew"] = AUR.crew(body)
+	if p.has("crew"):
+		p["crew"]["root"].visible = s.launching
+		p["crew"]["schein"].visible = s.launching
+		if s.launching:
+			AUR.crew_pose(p["crew"], maxf(dt, 0.0001))
 	for e in p["exhaust"]:
 		e.emitting = s.launching and s.launch_t > 0.5
 	if s.launching:

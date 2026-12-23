@@ -101,6 +101,9 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.build()
 	add_child(root)
+	var mh := MarkerHud.new()
+	mh.main = main
+	root.add_child(mh)
 	aura = Aura.new()
 	aura.main = main
 	root.add_child(aura)
@@ -123,6 +126,11 @@ func _ready() -> void:
 	research_win.main = main
 	research_win.visible = false
 	_center(research_win)
+	map_win = MapWindow.new()
+	map_win.main = main
+	map_win.ui = self
+	map_win.visible = false
+	root.add_child(map_win)
 	settings_panel = SettingsPanel.new()
 	settings_panel.visible = false
 	_center(settings_panel)
@@ -200,7 +208,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active()
+	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active()
 
 
 var crosshair: Control = null
@@ -511,9 +519,14 @@ func on_new_world() -> void:
 	minimap_timer = 0.0
 	inv_sig = ""
 	queue_sig = ""
+	map_win.on_new_world()
 
 
 const Aura := preload("res://scripts/aura.gd")
+const MapWindow := preload("res://scripts/map_window.gd")
+const MarkerHud := preload("res://scripts/marker_hud.gd")
+const Markers := preload("res://scripts/markers.gd")
+var map_win                # große Karte [M]
 var aura: Control
 var mini_scale := 1        # Kacheln je Bildpunkt der Minikarte
 const MINI_FOG := Color(0.04, 0.05, 0.07)
@@ -657,15 +670,27 @@ func _draw_minimap_overlay() -> void:
 		minimap_overlay.draw_arc(gp, 5.0 + sin(Time.get_ticks_msec() * 0.006), 0, TAU, 18, Color(0.42, 0.93, 1.0), 1.8, true)
 	for cr in hz.creatures:
 		minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
-	for m in w.markers:
-		var mp := _mini_pos(Vector2(m["x"], m["y"]) * T)
-		minimap_overlay.draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -5), mp + Vector2(4, 0), mp + Vector2(0, 5), mp + Vector2(-4, 0)]), Color(1, 0.8, 0.2))
+	for e in main.all_markers():
+		var m: Dictionary = e[0]
+		var mp := _mini_pos(Vector2(m["x"] + 0.5, m["y"] + 0.5) * T)
+		if Rect2(Vector2.ZERO, minimap_rect.size).has_point(mp):
+			minimap_overlay.draw_circle(mp, 5.0, Color(0.05, 0.05, 0.06), true, -1.0, true)
+			minimap_overlay.draw_circle(mp, 3.8, Markers.color(m), true, -1.0, true)
 	if Net.is_multi():
 		for id in Net.players:
 			if id != Net.my_id():
 				minimap_overlay.draw_circle(_mini_pos(Net.players[id]["pos"]), 3.0, Net.players[id]["color"])
 	minimap_overlay.draw_circle(pp, 3.5, Color(1, 0.6, 0.15))
 	minimap_overlay.draw_arc(pp, 3.5, 0, TAU, 16, Color.BLACK, 1.0)
+
+
+func toggle_map() -> void:
+	if map_win.visible:
+		map_win.close()
+		return
+	close_windows()
+	map_win.open()
+	Sfx.play("ui_open", 0.7)
 
 
 func toggle_minimap() -> void:
@@ -1301,6 +1326,12 @@ func close_building() -> void:
 
 
 func close_windows() -> bool:
+	if map_win.visible:
+		if map_win.editor.visible:
+			map_win._close_editor()
+		else:
+			map_win.close()
+		return true
 	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible
 	if task_win != null and task_win.visible:
 		any = true
@@ -1479,7 +1510,7 @@ func _build_tasks() -> void:
 	v.add_child(h)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	hint.text = "K: Kartenmarkierung setzen/entfernen  ·  N: Ping an der Mausposition  ·  B: Rover ein-/aussteigen"
+	hint.text = "M: Karte mit Markern  ·  K: Marker setzen/entfernen  ·  N: Ping an der Mausposition  ·  B: Rover ein-/aussteigen"
 	v.add_child(hint)
 	_center(task_win)
 
@@ -1788,12 +1819,13 @@ STEUERUNG
    Linksklick  Bauen  (halten & ziehen für Förderbänder)
    R  Gebäude drehen   ·   P  Ablegen / Gebäude unter der Maus kopieren
    Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
-   Tab  Inventar & Handwerk   ·   T  Forschung   ·   G  Statistik   ·   M  Minikarte   ·   Esc  Menü
+   Tab  Inventar & Handwerk   ·   T  Forschung   ·   G  Statistik   ·   Esc  Menü
+   M  Große Karte mit Markern   ·   Umschalt+M  Minikarte ein/aus
    Leertaste halten  nächstes Erz / nächsten Baum abbauen
    F halten  Gegenstände vom Förderband aufheben
    Q / E  Karte um 90° drehen (N – W – S – O)
    U  Handwaffe ziehen/wechseln (Pistole → Maschinengewehr → weg) – dann Linksklick (halten) feuert zur Maus
-   B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Kartenmarkierung   ·   N  Ping
+   B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Marker setzen/entfernen   ·   N  Ping
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
    V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
    Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten

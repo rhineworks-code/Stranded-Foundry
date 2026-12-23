@@ -3,6 +3,7 @@ extends Node3D
 
 const M := preload("res://scripts/view3d/mat.gd")
 const HM := preload("res://scripts/view3d/hazard_models.gd")
+const Markers := preload("res://scripts/markers.gd")
 const T := 32.0
 
 var view = null
@@ -112,7 +113,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		var id: int = int(cr["id"])
 		seen[id] = true
 		var pos: Vector2 = cr["pos"]
-		var tp := Vector3(pos.x / T, view.gy(pos.x / T, pos.y / T), pos.y / T)
+		var tp := Vector3(pos.x / T, view.foot.surf(pos.x / T, pos.y / T), pos.y / T)
 		if not cr_nodes.has(id):
 			var m: Dictionary = HM.creature(str(cr["kind"]))
 			m["vis"] = tp
@@ -156,7 +157,7 @@ func _update_bots(dt: float, center: Vector2, vr: float) -> void:
 		var id: int = int(b["id"])
 		seen[id] = true
 		var pos: Vector2 = b["pos"]
-		var tp := Vector3(pos.x / T, view.gy(pos.x / T, pos.y / T), pos.y / T)
+		var tp := Vector3(pos.x / T, view.foot.surf(pos.x / T, pos.y / T), pos.y / T)
 		if not bot_nodes.has(id):
 			var m := _bot_model(b["kind"] == "mk2")
 			m["vis"] = tp
@@ -207,25 +208,37 @@ func _sonar(pos: Vector2, r: float) -> void:
 
 func _update_markers() -> void:
 	var seen := {}
-	for m in world.markers:
-		var k := "%d,%d" % [m["x"], m["y"]]
+	for e in view.main.all_markers():
+		var m: Dictionary = e[0]
+		var k := "%s,%d,%d,%d,%d" % [e[1], m["id"], m["x"], m["y"], m["col"]]
 		seen[k] = true
 		if marker_nodes.has(k):
 			continue
 		var r := Node3D.new()
 		r.position = Vector3(m["x"] + 0.5, view.gy(m["x"] + 0.5, m["y"] + 0.5), m["y"] + 0.5)
-		M.cyl(r, 0.03, 0.04, 2.2, M.metal(Color(0.8, 0.8, 0.82)), Vector3(0, 1.1, 0), Vector3.ZERO, 6)
-		var flag := M.box(r, Vector3(0.6, 0.38, 0.02), M.emissive(Color(1.0, 0.75, 0.2), 1.2), Vector3(0.32, 1.95, 0))
-		flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var lb := Label3D.new()
-		lb.text = str(m["name"]) + ((" (" + str(m["by"]) + ")") if str(m["by"]) != "" else "")
-		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lb.font_size = 40
-		lb.outline_size = 10
-		lb.pixel_size = 0.01
-		lb.no_depth_test = true
-		lb.position = Vector3(0, 2.6, 0)
-		r.add_child(lb)
+		# Stab mit Leuchtkopf und feiner Lichtsäule; Name und Entfernung zeichnet marker_hud.gd
+		var col := Markers.color(m)
+		M.cyl(r, 0.022, 0.034, 1.9, M.metal(Color(0.55, 0.57, 0.60)), Vector3(0, 0.95, 0), Vector3.ZERO, 10)
+		M.cyl(r, 0.10, 0.13, 0.06, M.metal(Color(0.30, 0.31, 0.33)), Vector3(0, 0.03, 0), Vector3.ZERO, 14)
+		var head := M.sphere(r, 0.075, M.emissive_unique(col, 2.2), Vector3(0, 1.98, 0))
+		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var beam := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 0.05
+		cy.bottom_radius = 0.05
+		cy.height = 16.0
+		cy.radial_segments = 10
+		cy.rings = 1
+		cy.cap_top = false
+		cy.cap_bottom = false
+		beam.mesh = cy
+		var bm := ShaderMaterial.new()
+		bm.shader = preload("res://scripts/view3d/strahl.gdshader")
+		bm.set_shader_parameter("ton", Vector3(col.r, col.g, col.b))
+		beam.material_override = bm
+		beam.position = Vector3(0, 10.0, 0)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.add_child(beam)
 		add_child(r)
 		marker_nodes[k] = r
 	for k in marker_nodes.keys():

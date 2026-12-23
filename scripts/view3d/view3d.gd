@@ -22,6 +22,7 @@ var main = null
 var world = null
 var mv = null            # Gebirge und Höhlen
 var lv = null            # Boden mit Höhenebenen
+var foot = preload("res://scripts/view3d/footing.gd").new()      # sichtbarer Boden unter den Figuren
 var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
 
 # Kamera
@@ -90,6 +91,7 @@ func setup(p_main) -> void:
 	M.G.detail = 0.5 if Settings.quality == 0 else 1.0
 	main = p_main
 	world = main.world
+	foot.setup(world)
 	# Umgebung
 	env = Environment.new()
 	var sky := Sky.new()
@@ -248,6 +250,7 @@ func on_new_world() -> void:
 	terrain_mat.set_shader_parameter("map_size", ms)
 	terrain_mat.set_shader_parameter("rust", 1.0 if world.gen >= 2 else 0.0)
 	cloud_mat.set_shader_parameter("map_size", ms)
+	foot.clear()
 	mv.on_new_world()
 	lv.on_new_world()
 	atm.on_new_world()
@@ -421,6 +424,7 @@ func _build_vchunk(c: Vector2i) -> void:
 	for v in by_v:
 		var tiles: Array = by_v[v]
 		var mm := _mm(tree_meshes[v], tiles.size())
+		var tfs := []
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
 			var s := 0.8 + _h(t.x, t.y, 9) * 0.55
@@ -430,6 +434,7 @@ func _build_vchunk(c: Vector2i) -> void:
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 			pos.y = gy(pos.x, pos.z)
 			mm.set_instance_transform(i, Transform3D(basis, pos))
+			tfs.append(Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
 			var rc := Color(cv, cv, cv * 0.95)
 			if world.gen >= 3 and v in [4, 5]:
@@ -439,6 +444,8 @@ func _build_vchunk(c: Vector2i) -> void:
 			deco_inst[k] = [mm, i]
 			e["tiles"].append(k)
 		e["nodes"].append(_mmi(mm, 160.0, true))
+		if v in Data.DECO_ROCKS:
+			foot.add_rocks(c, tree_meshes[v], tfs, false)
 	_cliff_rocks(c, e)
 	# Erzvorkommen
 	var by_k := {}
@@ -544,11 +551,13 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 		for i in lists[v].size():
 			mm.set_instance_transform(i, lists[v][i][0])
 			mm.set_instance_color(i, lists[v][i][1])
+		foot.add_rocks(c, cliff_meshes[v], lists[v].map(func(q): return q[0]), true)
 		e["nodes"].append(_mmi(mm, 150.0, true))
 
 
 func _free_vchunk(c: Vector2i) -> void:
 	var e: Dictionary = vchunks[c]
+	foot.drop_rocks(c)
 	for n in e["nodes"]:
 		n.queue_free()
 	for k in e["tiles"]:
@@ -777,6 +786,7 @@ func _on_deco_removed(t: Vector2i) -> void:
 		var e: Array = deco_inst[k]
 		e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
 		deco_inst.erase(k)
+	foot.remove_rock(t)
 
 
 func _on_ore_depleted(t: Vector2i) -> void:
@@ -998,6 +1008,8 @@ func update(dt: float) -> void:
 			p["root"].position = p["base"]
 		if b.type == "ship" or Vector2(b.pos).distance_to(center) < vr:
 			Models.update(p, b, dt, night)
+			if b.type == "ship":
+				foot.set_wreck(p["wreck"]["root"].visible, p["wreck"]["root"].global_transform)
 			if p.has("fx"):
 				MFX.update(p, b, dt, night, Vector2(b.pos).distance_squared_to(center) < 1900.0)
 			if b.type == "gun_turret" or b.type == "laser_turret":
@@ -1015,16 +1027,16 @@ func update(dt: float) -> void:
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()
-	pr.position = Vector3(pv.x / T, gy(pv.x / T, pv.y / T), pv.y / T)
+	pr.position = Vector3(pv.x / T, main.foot_vis(), pv.y / T)
 	pr.rotation.y = -main.facing
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
-	var slope: int = world.slope_at(Vector2i((pv / T).floor()))
 	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding else main.weapon,
-		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": 1.0 if slope == 2 else 0.0}, dt)
+		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb}, dt)
 	fp_bob = main.walk_vis()
 	_set_shadow_only(pr, fp)
+	PILOT.xray(player_p, not fp)
 	if player_p.has("rover"):
 		_set_shadow_only(player_p["rover"]["root"], fp)
 	clouds.visible = not fp
@@ -1090,13 +1102,19 @@ func _update_remote_players(dt: float, night: float) -> void:
 		vp = vp.lerp(target, minf(1.0, dt * 12.0))
 		rp["vis_pos"] = vp
 		var root: Node3D = rp["root"]
-		root.position = Vector3(vp.x / T, gy(vp.x / T, vp.y / T), vp.y / T)
+		var fy: float = foot.feet(vp.x / T, vp.y / T)
+		var fo: float = rp.get("foot", fy)
+		var fn: float = fy if absf(fy - fo) > 3.0 else move_toward(fo, fy, dt * (3.2 if fy > fo else 6.0))
+		rp["foot"] = fn
+		rp["climb"] = move_toward(float(rp.get("climb", 0.0)), 1.0 if fn - fo > dt * 0.8 else 0.0, dt * 5.0)
+		root.position = Vector3(vp.x / T, fn, vp.y / T)
 		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
 		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * main.MINE_RATE if pl["mining"] else 0.0)
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
 		var ride: bool = pl.get("riding", false)
 		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp["mine_vis"], "night": night, "wpn": "" if ride else str(pl.get("weapon", "")),
-			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": 1.0 if world.slope_at(Vector2i((vp / T).floor())) == 2 else 0.0}, dt)
+			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"]}, dt)
+		PILOT.xray(rp, not fp, (pl["color"] as Color).lightened(0.35))
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
@@ -1283,8 +1301,8 @@ func _update_fp_camera(_dt: float) -> void:
 	var bob := 0.0
 	if main.moving and not main.riding:
 		bob = absf(sin(fp_bob)) * 0.022
-	var gh := gy(pv.x, pv.y)
-	fp_ground = gh if absf(gh - fp_ground) > 2.0 else lerpf(fp_ground, gh, minf(1.0, _dt * 14.0))
+	var gh: float = main.foot_vis()
+	fp_ground = gh if absf(gh - fp_ground) > 2.0 else lerpf(fp_ground, gh, minf(1.0, _dt * 18.0))
 	cam.position = Vector3(pv.x, fp_ground + eye + bob, pv.y)
 	cam.rotation = Vector3(fp_pitch, yaw, 0.0)
 	_update_viewmodel(_dt)
@@ -1363,7 +1381,7 @@ func ground_hit(screen: Vector2) -> Vector2:
 	return Vector2(p.x, p.z)
 
 
-## Bodenhöhe an einem Punkt der 3D-Welt
+## Bodenhöhe an einem Punkt der 3D-Welt (glatt gerechnet; für Figuren siehe footing.gd)
 func gy(x: float, z: float) -> float:
 	return world.height_at(Vector2(x, z)) if world.gen >= 3 else 0.0
 

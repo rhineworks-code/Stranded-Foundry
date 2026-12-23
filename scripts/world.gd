@@ -130,7 +130,9 @@ var unlocked := {}
 var researched := {}
 var hotbar: Array = []        # Schnellleiste (Gegenstands-IDs, "" = leer)
 var suit: Array = ["", "", "", ""]   # Raumanzug-Module (lokaler Spieler)
-var markers: Array = []       # gemeinsame Kartenmarkierungen {x, y, name, by}
+const Markers := preload("res://scripts/markers.gd")
+var markers: Array = []       # gemeinsame Kartenmarker (markers.gd), für alle Spieler gleich
+var my_markers: Array = []    # eigene Marker, nur für diesen Spieler
 var tasks: Array = []         # gemeinsame Aufgabenliste {id, text, done, by}
 var _task_id := 1
 var research_units := {}       # tech -> erledigte Einheiten
@@ -1534,6 +1536,7 @@ func to_dict() -> Dictionary:
 		"hazards": hz.to_dict(),
 		"suit": suit,
 		"markers": markers,
+		"my_markers": my_markers,
 		"tasks": tasks,
 		"surveyed": Marshalls.raw_to_base64(surveyed.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"bots": sv.to_array(),
@@ -1543,6 +1546,7 @@ func to_dict() -> Dictionary:
 func clear_buildings() -> void:
 	suit = ["", "", "", ""]
 	markers = []
+	my_markers = []
 	tasks = []
 	buildings = []
 	grid = {}
@@ -1657,9 +1661,8 @@ func from_dict(d: Dictionary) -> bool:
 	var su: Array = d.get("suit", [])
 	for i in mini(su.size(), 4):
 		suit[i] = str(su[i])
-	markers = []
-	for m in d.get("markers", []):
-		markers.append({"x": int(m["x"]), "y": int(m["y"]), "name": str(m["name"]), "by": str(m.get("by", ""))})
+	markers = Markers.clean_all(d.get("markers", []))
+	my_markers = Markers.clean_all(d.get("my_markers", []))
 	tasks = []
 	_task_id = 1
 	for t in d.get("tasks", []):

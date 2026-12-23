@@ -157,7 +157,7 @@ func _build_outside() -> void:
 		d.rotation = e[2]
 		d.scale = Vector3.ONE * e[3]
 		add_child(d)
-	burst = stage._puffs(self, Vector3(0.6, 1.0, 1.9), 60, 2.4, Vector2(0.7, 1.4), Vector2(0.6, 3.0), 4.0, Vector3(0.2, 0.15, 1), 38.0,
+	burst = stage._puffs(self, Vector3(2.35, 0.55, 1.0), 60, 2.4, Vector2(0.7, 1.4), Vector2(0.6, 3.0), 4.0, Vector3(0.2, 0.15, 1), 38.0,
 		[[0.0, Color(0.60, 0.50, 0.41, 0.0)], [0.06, Color(0.58, 0.48, 0.39, 0.85)], [0.5, Color(0.50, 0.42, 0.35, 0.45)], [1.0, Color(0.45, 0.38, 0.32, 0.0)]])
 	burst.one_shot = true
 	burst.explosiveness = 0.85
@@ -288,8 +288,8 @@ func _outside(t: float, _dt: float, cam: Camera3D) -> void:
 	# Kriechen durch den Staub, Aufstehen, Umdrehen
 	var k := ez((t - T_OUT) / (T_STAND - T_OUT))
 	var crawl := sin(t * 3.4) * 0.05 * (1.0 - ez((t - T_STAND + 1.0) / 1.0))
-	var eye := Vector3(0.7, 0.42, 1.6).lerp(Vector3(2.9, 0.40, 6.6), k) + Vector3(crawl, absf(crawl) * 0.6, 0)
-	var look := Vector3(2.4, 0.05, 4.4).lerp(Vector3(6.0, 0.25, 12.0), k)
+	var eye := Vector3(2.42, 0.46, 1.25).lerp(Vector3(3.1, 0.40, 6.6), k) + Vector3(crawl, absf(crawl) * 0.6, 0)
+	var look := Vector3(2.75, 0.02, 3.9).lerp(Vector3(6.0, 0.25, 12.0), k)
 	var roll := 0.10 * (1.0 - k) + crawl * 0.6
 	var up := ez((t - T_STAND) / 1.6)
 	eye = eye.lerp(Vector3(3.3, 1.12, 7.6), up)

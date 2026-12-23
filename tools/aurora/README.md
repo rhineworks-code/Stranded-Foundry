@@ -10,5 +10,7 @@ Form und Oberfläche werden berechnet (Python, numba, Blender als Python-Modul `
 5. `python3 paint.py hull_uv.npz schiff 0 4096`, `python3 paint.py wreck_uv.npz wrack 1 4096` – Kacheln, Fugen, Gold, Beschriftung, Ruß
 6. `python3 technik.py` – Triebwerke, Visierrahmen, Kabine, Fahrwerk, Kabel, Tanks
 7. `python3 assemble.py` und danach getrennt `python3 assemble.py w` – GLB-Dateien und Karten nach `neu/`, von dort nach `assets/aurora/`
+8. `python3 luke.py` – Rahmen des Notausstiegs und die abgesprengte Luke (`aurora_luke.glb`)
+9. `python3 hoehe.py` – Höhenkarte des Wracks für Kollision und Laufwege (`wrack_hoehe.bin`)
 
 Die Pfade zeigen auf `/home/claude/ship2` und `/home/claude/fg-repo`.
