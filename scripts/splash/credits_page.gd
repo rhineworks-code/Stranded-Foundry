@@ -89,7 +89,7 @@ func _short(v: VBoxContainer) -> void:
 	rows.append([line, 0.50])
 	_gap(v, 2)
 	_lab(v, "Idee · Konzept · Entwicklung", FONT, 21, GREY, 0.55)
-	_lab(v, "rhineworks-code GMNG", FONT_B, 21, BLUE, 0.65)
+	_lab(v, "Rhineworks GMNG · Game Development", FONT_B, 21, BLUE, 0.65)
 	_gap(v, 34)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 64)
@@ -140,7 +140,7 @@ func _full(v: VBoxContainer) -> void:
 func _full_text() -> String:
 	var o := "[color=#ff942e][b]%s[/b][/color]\n"
 	var s := o % "Idee, Konzept und Entwicklung"
-	s += "[color=#f0f4f8]Alexander Horle[/color] · rhineworks-code GMNG\n\n"
+	s += "[color=#f0f4f8]Alexander Horle[/color] · Rhineworks GMNG Game Development\n\n"
 	s += o % "Technik"
 	s += "Godot Engine (MIT-Lizenz, godotengine.org) · erstellt mit Unterstützung von Claude (Anthropic)\nSchriften: Michroma, Chakra Petch (SIL Open Font License)\n\n"
 	for f in [["Musik", "res://assets/music/CREDITS.txt"], ["Geräusche und Stimme", "res://assets/sfx/CREDITS.txt"]]:

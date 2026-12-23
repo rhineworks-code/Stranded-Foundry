@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqh6i1dtc0yuj"
-path="res://.godot/imported/ring.png-c4f866d12422d97234c3989866ac1273.ctex"
+uid="uid://bhm1g3k16irxc"
+path="res://.godot/imported/schild_farbe.png-9429f179f77129d8ac57fe734d3e06ab.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/branding/studio/ring.png"
-dest_files=["res://.godot/imported/ring.png-c4f866d12422d97234c3989866ac1273.ctex"]
+source_file="res://assets/branding/studio/schild_farbe.png"
+dest_files=["res://.godot/imported/schild_farbe.png-9429f179f77129d8ac57fe734d3e06ab.ctex"]
 
 [params]
 

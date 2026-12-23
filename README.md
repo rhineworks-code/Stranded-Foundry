@@ -178,4 +178,4 @@ scripts/buildings/*.gd – ein Skript pro Gebäudetyp
 Spielstand: `%APPDATA%\Godot\app_userdata\Stranded Foundry\strandedfoundry_save.json`
 
 ---
-Ein Spiel von **Alexander Horle** · rhineworks-code GMNG · Studio-Logo in `assets/branding/studio/` (erzeugt mit `tools/make_studio_logo.py`)
+Ein Spiel von **Alexander Horle** · Rhineworks GMNG · Studio-Logo in `assets/branding/studio/` (3D-Modell, erzeugt mit `tools/studio_logo/`)

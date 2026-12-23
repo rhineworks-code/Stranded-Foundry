@@ -1,5 +1,5 @@
 extends Control
-## Startseiten vor dem Hauptmenü: 1. Studio-Logo „rhineworks-code GMNG“, 2. Entwickler und Mitwirkende.
+## Startseiten vor dem Hauptmenü: 1. Studio-Logo „Rhineworks GMNG“ in 3D, 2. Entwickler und Mitwirkende.
 ## Jede Seite läuft einige Sekunden, Klick oder Taste springt weiter. Die Titelmelodie beginnt schon hier.
 
 const LogoPage := preload("res://scripts/splash/logo_page.gd")

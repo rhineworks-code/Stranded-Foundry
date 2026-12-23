@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ys0ofv0cuyy5"
-path="res://.godot/imported/rhein.png-7b0479ed6df26b16920a0a15253bca64.ctex"
+uid="uid://dvixoevr3fby4"
+path="res://.godot/imported/logo3d_bild.png-55ffff9b8862f6aa6d24baa9f0ee1a98.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/branding/studio/rhein.png"
-dest_files=["res://.godot/imported/rhein.png-7b0479ed6df26b16920a0a15253bca64.ctex"]
+source_file="res://assets/branding/studio/logo3d_bild.png"
+dest_files=["res://.godot/imported/logo3d_bild.png-55ffff9b8862f6aa6d24baa9f0ee1a98.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
