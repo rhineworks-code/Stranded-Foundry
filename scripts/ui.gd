@@ -1879,6 +1879,10 @@ func _build_victory() -> void:
 	victory_stats.theme_type_variation = "Small"
 	victory_stats.add_theme_font_size_override("font_size", 15)
 	v.add_child(victory_stats)
+	var by := Label.new()
+	by.text = "Ein Spiel von Alexander Horle · rhineworks-code GMNG"
+	by.add_theme_color_override("font_color", Color(1.0, 0.66, 0.28))
+	v.add_child(by)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var b1 := Button.new()

@@ -65,8 +65,8 @@ Zusätzlich speichert das Spiel alle 5 Minuten automatisch auf drei wechselnde P
 Alle Geräusche sind echte Aufnahmen, Quellen in [assets/sfx/CREDITS.txt](assets/sfx/CREDITS.txt).
 
 ## Musik
-Im Hauptmenü läuft immer dieselbe Titelmelodie. Eigene Melodie ausprobieren: Datei `menu.ogg` oder `menu.mp3` in den Spielordner
-`%APPDATA%\Godot\app_userdata\Stranded Foundry` legen (öffnet sich über Einstellungen → Ton). Fest einbauen: als `assets/music/menu.ogg` ablegen und Quelle in `CREDITS.txt` eintragen.
+Im Hauptmenü (und schon auf den Startseiten davor) läuft immer dieselbe Titelmelodie. Eigene Melodie ausprobieren: Datei `menu.ogg` oder `menu.mp3` in den Spielordner
+`%APPDATA%\Godot\app_userdata\Stranded Foundry` legen (öffnet sich über Einstellungen → Ton). Fest einbauen: `tools/pack_menu_music.gd`, Quelle in `CREDITS.txt` eintragen.
 
 10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
 Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.
@@ -176,3 +176,6 @@ scripts/buildings/*.gd – ein Skript pro Gebäudetyp
 ```
 
 Spielstand: `%APPDATA%\Godot\app_userdata\Stranded Foundry\strandedfoundry_save.json`
+
+---
+Ein Spiel von **Alexander Horle** · rhineworks-code GMNG · Studio-Logo in `assets/branding/studio/` (erzeugt mit `tools/make_studio_logo.py`)

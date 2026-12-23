@@ -94,7 +94,7 @@ static func build(r: Node3D, p: Dictionary) -> void:
 		er.inner_radius = 0.145
 		er.outer_radius = 0.165
 		er.rings = 40
-		add(body, er, M.emissive(Color(0.55, 0.4, 1.0), 1.2), e + Vector3(-0.4, 0, 0), Vector3(0, 0, PI * 0.5))
+		add(body, er, M.emissive(Color(0.55, 0.4, 1.0), 1.2), e + Vector3(-0.4, 0, 0), Vector3(0, 0, PI * 0.5)).name = "glutring%d" % exh.size()
 		add(body, er, gold(), e + Vector3(0.01, 0, 0), Vector3(0, 0, PI * 0.5), Vector3(0.55, 0.6, 0.55))
 		exh.append(M.particles(body, e + Vector3(-0.45, 0, 0), "exhaust"))
 	p["exhaust"] = exh

@@ -91,6 +91,23 @@ func _ready() -> void:
 	ver.offset_top = -30
 	add_child(ver)
 	_build_update_box()
+	# Credits: kleiner Knopf unten rechts, volle Quellenliste
+	var cb := Button.new()
+	cb.text = "Credits"
+	cb.flat = true
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	cb.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	cb.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	cb.offset_right = -16
+	cb.offset_bottom = -10
+	cb.pressed.connect(func():
+		var cp = preload("res://scripts/splash/credits_page.gd").new()
+		cp.full = true
+		cp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cp.closed.connect(cp.queue_free)
+		add_child(cp))
+	add_child(cb)
 
 	settings_panel = SettingsPanel.new()
 	settings_panel.visible = false

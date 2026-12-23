@@ -23,6 +23,11 @@ const DIR := "res://assets/music/"
 # Reihenfolge: eigene Datei des Spielers (user://menu.ogg oder menu.mp3), assets/music/menu.ogg/.mp3, sonst MENU_TRACK.
 const MENU_TRACK := 5                  # Index in TRACKS
 const MENU_TITLE := {"title": "Titelmelodie", "artist": "Stranded Foundry"}
+## Fest eingebautes Titellied. Liegt als menu.dat verschlüsselt vor (tools/pack_menu_music.gd): Die Pixabay-Lizenz
+## erlaubt die Nutzung im Spiel, aber nicht die Weitergabe der einzelnen Musikdatei – und dieses Projekt ist öffentlich.
+const MENU_DAT := "res://assets/music/menu.dat"
+const MENU_DAT_PASS := "stranded-foundry-titel"
+const MENU_DAT_TITLE := {"title": "Space Ambient Cinematic", "artist": "DELOSound (Pixabay)"}
 const MENU_FADE := 2.0                 # Ausblenden beim Verlassen des Menüs (Sekunden)
 const GAP_MIN := 4.0       # Pause zwischen zwei Titeln (Sekunden)
 const GAP_MAX := 12.0
@@ -102,10 +107,27 @@ func _menu_stream() -> AudioStream:
 		var m = AudioStreamMP3.load_from_file("user://menu.mp3")
 		if m != null and m.get_length() > 0.0:
 			return m
+	if FileAccess.file_exists(MENU_DAT):
+		var fa := FileAccess.open_encrypted_with_pass(MENU_DAT, FileAccess.READ, MENU_DAT_PASS)
+		if fa != null:
+			var dt = AudioStreamOggVorbis.load_from_buffer(fa.get_buffer(fa.get_length()))
+			if dt != null:
+				return dt
 	for f in ["menu.ogg", "menu.mp3"]:
 		if ResourceLoader.exists(DIR + f):
 			return load(DIR + f)
 	return null
+
+
+func _own_file() -> bool:
+	return FileAccess.file_exists("user://menu.ogg") or FileAccess.file_exists("user://menu.mp3")
+
+
+## Angaben zum Titellied für die Credits
+func menu_credit() -> Dictionary:
+	if FileAccess.file_exists(MENU_DAT):
+		return MENU_DAT_TITLE
+	return {"title": TRACKS[MENU_TRACK]["title"], "artist": TRACKS[MENU_TRACK]["artist"]}
 
 
 func play_menu() -> void:
@@ -117,9 +139,13 @@ func play_menu() -> void:
 		_start(st)
 		current = -1
 		_menu_own = true
-		track_changed.emit(MENU_TITLE["title"], MENU_TITLE["artist"])
+		track_changed.emit(_own_info()["title"], _own_info()["artist"])
 	if st is AudioStreamOggVorbis or st is AudioStreamMP3:
 		st.loop = true
+
+
+func _own_info() -> Dictionary:
+	return MENU_DAT_TITLE if FileAccess.file_exists(MENU_DAT) and not _own_file() else MENU_TITLE
 
 
 func _start(st: AudioStream) -> void:
@@ -173,7 +199,7 @@ func is_playing() -> bool:
 func current_info() -> Dictionary:
 	if current < 0 and not _menu_own:
 		return {}
-	var d: Dictionary = MENU_TITLE.duplicate() if _menu_own else TRACKS[current].duplicate()
+	var d: Dictionary = _own_info().duplicate() if _menu_own else TRACKS[current].duplicate()
 	d["pos"] = player.get_playback_position() if player != null and player.playing else 0.0
 	d["len"] = player.stream.get_length() if player != null and player.stream != null else 0.0
 	return d
