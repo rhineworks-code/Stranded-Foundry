@@ -11,10 +11,10 @@ void vertex() {
 	VERTEX.yz *= 1.0 + 0.05 * sin(TIME * 63.0 + t * 30.0 + seed);
 }
 void fragment() {
-	float t = UV.y;
-	float f = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float t = clamp(UV.y, 0.0, 1.0);          // Kantenglättung rechnet knapp über den Rand hinaus, pow() braucht aber Werte >= 0
+	float f = clamp(abs(dot(normalize(NORMAL + vec3(0.0, 0.0, 1e-5)), normalize(VIEW))), 0.0, 1.0);
 	float core = pow(f, 3.0) * exp(-t * 3.2);
 	float dia = pow(0.5 + 0.5 * cos(t * 46.0 - 0.6), 5.0) * exp(-t * 4.5) * pow(f, 2.0);
 	float body = pow(f, 1.6) * pow(1.0 - t, 2.2);
-	ALBEDO = (tone * tone * body * 0.55 + vec3(0.70, 0.84, 1.0) * core * 0.85 + vec3(0.75, 0.75, 1.0) * dia * 1.1) * min(power * 1.4, 1.0) * smoothstep(1.0, 0.85, t);
+	ALBEDO = (tone * tone * body * 0.55 + vec3(0.70, 0.84, 1.0) * core * 0.85 + vec3(0.75, 0.75, 1.0) * dia * 1.1) * min(power * 1.4, 1.0) * (1.0 - smoothstep(0.85, 1.0, t));
 }
