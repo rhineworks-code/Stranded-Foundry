@@ -2,7 +2,9 @@ extends Node
 ## Einstellungen (werden in user://settings.cfg gespeichert) und Szenenwechsel-Zustand.
 
 const PATH := "user://settings.cfg"
-const SAVE_PATH := "user://strandedfoundry_save.json"
+const Saves := preload("res://scripts/saves.gd")
+var load_id := ""                # Spielstand, der beim Start geladen wird ("" = neuester)
+var autosave_min := 5            # Minuten, 0 = aus
 
 var fullscreen := false          # veraltet, wird zu window_mode übernommen
 
@@ -143,6 +145,7 @@ func load_settings() -> void:
 	vol_music = cf.get_value("audio", "music", vol_music)
 	vol_sfx = cf.get_value("audio", "sfx", vol_sfx)
 	vol_ambient = cf.get_value("audio", "ambient", vol_ambient)
+	autosave_min = int(cf.get_value("game", "autosave_min", autosave_min))
 
 
 func save_settings() -> void:
@@ -180,6 +183,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "music", vol_music)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "ambient", vol_ambient)
+	cf.set_value("game", "autosave_min", autosave_min)
 	cf.save(PATH)
 
 
@@ -310,7 +314,7 @@ func restart_game() -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return Saves.latest() != ""
 
 
 func start_new_game() -> void:
@@ -321,7 +325,8 @@ func start_new_game() -> void:
 		get_tree().change_scene_to_file("res://main.tscn")
 
 
-func continue_game() -> void:
+func continue_game(id := "") -> void:
+	load_id = id
 	launch_mode = "load"
 	get_tree().change_scene_to_file("res://main.tscn")
 

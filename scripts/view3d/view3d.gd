@@ -263,6 +263,7 @@ func on_new_world() -> void:
 	_stream_t = 0.0
 	_update_camera(0.0)
 	_stream_chunks(100000)
+	_warmup()
 
 
 func _h(x: int, y: int, k: int) -> float:
@@ -290,8 +291,10 @@ func _stream_chunks(budget: int) -> void:
 			if d <= crad and not cchunks.has(c):
 				cand.append([d + 0.3, c, 1])
 	cand.sort_custom(func(a, b): return a[0] < b[0])
+	var t0 := Time.get_ticks_usec()
+	var timed := budget < 1000
 	for e in cand:
-		if budget <= 0:
+		if budget <= 0 or (timed and Time.get_ticks_usec() - t0 > 3000):
 			break
 		if e[2] == 0:
 			_build_vchunk(e[1])
@@ -304,6 +307,48 @@ func _stream_chunks(budget: int) -> void:
 	for c in cchunks.keys():
 		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > crad + 1.5:
 			_free_cchunk(c)
+
+
+## Beim Weltstart alle Materialien, die erst später auftauchen (Berge, Höhlen, Erze),
+## einmal winzig unter dem Boden zeichnen: die Grafikkarte übersetzt ihre Shader dann
+## hier und nicht mitten im Spiel (das hatte kurz gehakt).
+func _warmup() -> void:
+	var root := Node3D.new()
+	root.position = Vector3(target.x, -0.4, target.z)
+	root.scale = Vector3.ONE * 0.05
+	add_child(root)
+	var tri: ArrayMesh = mv._mesh([PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK]), PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP]), PackedInt32Array([0, 1, 2])])
+	for k in 4:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tri
+		mi.material_override = mv.mats[k]
+		root.add_child(mi)
+	var list := [[mv.stal_mesh, mv.mats[4], false], [mv.shroom_mesh, null, false]]
+	for rt in [Data.RES_IRON, Data.RES_COPPER, Data.RES_COAL, Data.RES_STONE, Data.RES_OIL, Data.RES_URANIUM, Data.RES_CRYSTAL]:
+		var key := Vector2i(rt, 2)
+		if not ore_meshes.has(key):
+			ore_meshes[key] = Nature.oil_seep(key.y) if rt == Data.RES_OIL else Nature.ore_deposit(rt, 0, true)
+			_ore_glow(ore_meshes[key])
+		list.append([ore_meshes[key], null, true])
+	for tm in tree_meshes:
+		list.append([tm, null, true])
+	for e in list:
+		var mm: MultiMesh
+		if e[2]:
+			mm = _mm(e[0], 1)
+			mm.set_instance_color(0, Color.WHITE)
+		else:
+			mm = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = e[0]
+			mm.instance_count = 1
+		mm.set_instance_transform(0, Transform3D.IDENTITY)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		if e[1] != null:
+			mi.material_override = e[1]
+		root.add_child(mi)
+	get_tree().create_timer(1.5).timeout.connect(root.queue_free)
 
 
 func _mm(mesh: Mesh, n: int) -> MultiMesh:
@@ -791,7 +836,7 @@ func update(dt: float) -> void:
 		fm.set_shader_parameter("fade_r", 0.0 if fp else 2.6)
 	_stream_t -= dt
 	if _stream_t <= 0.0:
-		_stream_t = 0.08
+		_stream_t = 0.03
 		_stream_chunks(5)
 	# Gebäude synchronisieren
 	var seen := {}

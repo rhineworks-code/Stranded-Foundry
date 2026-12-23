@@ -1,19 +1,50 @@
-Soundeffekte – Quellen (alle CC0 / gemeinfrei, keine Namensnennung nötig)
-Gebaut mit tools/build_sounds.py (Schnitt, Lautstärke, nahtlose Schleifen).
+Soundeffekte – alles echte Aufnahmen, zusammengestellt mit tools/build_sounds.py
+(Schnitt, Schichtung, Tonhöhe, nahtlose Schleifen; keine künstlich erzeugten Klänge).
 
-Kenney (www.kenney.nl) – Sci-Fi Sounds, Interface Sounds, 50 RPG Sound Effects
-Park ambiences (OpenGameArt, CC0) – Vögel, Wind
-Crickets Ambient Noise – loopable, Wolfgang_ (OpenGameArt, CC0)
-Rain (loopable) (OpenGameArt, CC0)
-wind1 (OpenGameArt, CC0)
-Fantozzi footsteps, qubodup (OpenGameArt, CC0; Original: freesound.org/people/Fantozzi)
-Different steps on wood, stone, leaves, gravel and mud, TinyWorlds/kdd (OpenGameArt, CC0)
-75 CC0 breaking/falling/hit sfx, 100 CC0 SFX, 100 CC0 SFX #2, 30 CC0 SFX loops, rubberduck (OpenGameArt, CC0)
-Impact, qubodup (OpenGameArt, CC0)
-68 workshop sounds (OpenGameArt, CC0)
-Steam boiler sound loop (OpenGameArt, CC0)
-Steamboat engine sound (OpenGameArt, CC0)
-Muffled distant explosion, NenadSimic (OpenGameArt, CC0)
-RPG Sound Pack (OpenGameArt, CC0)
-Feuer-Schleife (loop_fire): weiterhin selbst erzeugt (tools/gen_sounds.py)
-Stimme der Bord-KI (aura_*): erzeugt mit espeak-ng und tools/gen_aura_voice.py; heartbeat, creak_*, hatch, hud_beep: selbst erzeugt
+FilmCow Royalty Free Sound Effects Library – aufgenommen von FilmCow (Jason Steele)
+  https://filmcow.itch.io/filmcow-sfx – frei nutzbar in Projekten, Namensnennung freiwillig
+
+OpenGameArt (CC0): amb_birds (Park ambiences), amb_night (Crickets Ambient Noise, Wolfgang_), amb_rain (Rain loopable)
+
+freesound.org, einzelne Clips (über ESC-50, https://github.com/karolpiczak/ESC-50), geschnitten und gemischt.
+[CC-BY] = Creative Commons Attribution, [CC0] = gemeinfrei:
+- fireworks_2009_close.wav – matucha (http://www.freesound.org/people/matucha/sounds/115545/) [CC-BY]
+- Fireworks July 3, 2012 – daveincamas (http://www.freesound.org/people/daveincamas/sounds/160563/) [CC0]
+- fire.mp3 – markfrancombe (http://www.freesound.org/people/markfrancombe/sounds/17565/) [CC-BY]
+- Foc.WAV – Everard (http://www.freesound.org/people/Everard/sounds/17808/) [CC0]
+- thunderstorm2.flac – Erdie (http://www.freesound.org/people/Erdie/sounds/23222/) [CC-BY]
+- thunderstorm2.flac – Erdie (http://www.freesound.org/people/Erdie/sounds/23222/) [CC-BY]
+- thunderstorm-raw-data.flac – Erdie (http://www.freesound.org/people/Erdie/sounds/24524/) [CC-BY]
+- Pig Squealing.mp3 – TheAcidRomance (http://www.freesound.org/people/TheAcidRomance/sounds/260640/) [CC0]
+- Pig Squealing.mp3 – TheAcidRomance (http://www.freesound.org/people/TheAcidRomance/sounds/260640/) [CC0]
+- 20061205.washing.machine.spinning.flac – dobroide (http://www.freesound.org/people/dobroide/sounds/27166/) [CC-BY]
+- Washing Machine.wav – Walter_Odington (http://www.freesound.org/people/Walter_Odington/sounds/32373/) [CC0]
+- Washing Machine.wav – Walter_Odington (http://www.freesound.org/people/Walter_Odington/sounds/32373/) [CC0]
+- Bobcat idling 080320.wav – BoilingSand (http://www.freesound.org/people/BoilingSand/sounds/50661/) [CC-BY]
+- outro-dia-mais.wav – galeku (http://www.freesound.org/people/galeku/sounds/74517/) [CC0]
+- Fireworks - explode and fizz.wav – soundmary (http://www.freesound.org/people/soundmary/sounds/117615/) [CC0]
+- A pig grunting, grumbling and falling asleep (France, Limousin) – felix.blume (http://www.freesound.org/people/felix.blume/sounds/158746/) [CC0]
+- chimney fire.wav – reinsamba (http://www.freesound.org/people/reinsamba/sounds/18766/) [CC-BY]
+- Medium Wind – kangaroovindaloo (http://www.freesound.org/people/kangaroovindaloo/sounds/205966/) [CC-BY]
+- FireBurning_v2.wav – pcaeldries (http://www.freesound.org/people/pcaeldries/sounds/30322/) [CC-BY]
+- Vihar4.MP3 – csengeri (http://www.freesound.org/people/csengeri/sounds/39443/) [CC-BY]
+- EQCloseLightningBolts20August2007.mp3 – csengeri (http://www.freesound.org/people/csengeri/sounds/39945/) [CC-BY]
+- EQCloseLightningBolts20August2007.mp3 – csengeri (http://www.freesound.org/people/csengeri/sounds/39945/) [CC-BY]
+- EQCloseLightningBolts20August2007.mp3 – csengeri (http://www.freesound.org/people/csengeri/sounds/39945/) [CC-BY]
+- 20081231.fire.01.wav – dobroide (http://www.freesound.org/people/dobroide/sounds/65747/) [CC-BY]
+- Pt. Lonsdale Wind #3 – kangaroovindaloo (http://www.freesound.org/people/kangaroovindaloo/sounds/246513/) [CC-BY]
+- Pt. Lonsdale Wind #3 – kangaroovindaloo (http://www.freesound.org/people/kangaroovindaloo/sounds/246513/) [CC-BY]
+- Wind, strong. through rocks 1.wav – Leandros.Ntounis (http://www.freesound.org/people/Leandros.Ntounis/sounds/163609/) [CC-BY]
+- 20121230_vacuum.cleaner.start.02.wav – dobroide (http://www.freesound.org/people/dobroide/sounds/172732/) [CC-BY]
+- Vacuum cleaner type Bomann 2300 Watt – ohrpilot (http://www.freesound.org/people/ohrpilot/sounds/181999/) [CC0]
+- Diesel_start_idle2.wav – phenoxy (http://www.freesound.org/people/phenoxy/sounds/195451/) [CC-BY]
+- Vacuum cleaner Bomann 1600 Watt – ohrpilot (http://www.freesound.org/people/ohrpilot/sounds/182007/) [CC0]
+- Vacuum cleaner 3, type "Progress Stuttgart" – ohrpilot (http://www.freesound.org/people/ohrpilot/sounds/182010/) [CC0]
+- Vacuum cleaner 1, type "Progress Stuttgart" – ohrpilot (http://www.freesound.org/people/ohrpilot/sounds/182012/) [CC0]
+- Wind at door howling 4.wav – Bosk1 (http://www.freesound.org/people/Bosk1/sounds/217186/) [CC-BY]
+- Wind at door howling 4.wav – Bosk1 (http://www.freesound.org/people/Bosk1/sounds/217186/) [CC-BY]
+- Wind at door howling 4.wav – Bosk1 (http://www.freesound.org/people/Bosk1/sounds/217186/) [CC-BY]
+- Vacuum cleaner – MrAuralization (http://www.freesound.org/people/MrAuralization/sounds/231551/) [CC0]
+- Idle and Rev - Engine.wav – wikusv (http://www.freesound.org/people/wikusv/sounds/232272/) [CC-BY]
+
+Stimme der Bord-KI (aura_*): Sprachsynthese Supertonic 3 (Supertone Inc.), tools/gen_aura_voice.py

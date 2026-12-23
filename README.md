@@ -39,6 +39,14 @@ Render-Auflösung (50–100 %, mit FSR-Hochskalierung), Schatten, Kantenglättun
 und der Renderer: **Vulkan** (beste Qualität) oder **OpenGL** (für ältere PCs/Onboard-Grafik, wirkt nach Neustart über `override.cfg` neben der .exe).
 Einstellungen → **Anzeige**: Fenster / Vollbild (randlos) / Vollbild (exklusiv), Fenstergröße, VSync, FPS-Grenze, Oberflächengröße.
 
+## Speichern und Laden
+Beliebig viele Spielstände: Pausemenü (Esc) → **Speichern …** / **Laden …** oder im Hauptmenü **Spiel laden**. Jeder Stand hat Name,
+Vorschaubild, Datum und Spielzeit und lässt sich umbenennen oder löschen. **F5** speichert in den aktuellen Stand, **F9** lädt ihn wieder.
+Zusätzlich speichert das Spiel alle 5 Minuten automatisch auf drei wechselnde Plätze (Einstellungen → Spiel).
+
+## Klang
+Alle Geräusche sind echte Aufnahmen, Quellen in [assets/sfx/CREDITS.txt](assets/sfx/CREDITS.txt).
+
 ## Musik
 10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
 Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.

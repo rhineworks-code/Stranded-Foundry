@@ -200,7 +200,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return story_panel.visible or victory_panel.visible or settings_panel.visible or chat_open() or task_input_active()
+	return story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active()
 
 
 var crosshair: Control = null
@@ -1709,8 +1709,8 @@ func _build_menu() -> void:
 	v.custom_minimum_size = Vector2(280, 0)
 	var entries := [
 		["Weiterspielen", func(): main.toggle_menu()],
-		["Speichern  (F5)", func(): main.save_game(); main.toggle_menu()],
-		["Laden  (F9)", func(): main.load_game(); main.toggle_menu()],
+		["Speichern …", func(): menu_panel.visible = false; save_win.open(true, main.save_id)],
+		["Laden …", func(): menu_panel.visible = false; save_win.open(false, main.save_id)],
 		["Einstellungen", func(): menu_panel.visible = false; settings_panel.visible = true],
 		["Steuerung  (F1)", func(): main.toggle_menu(); show_help(true)],
 		["Speichern & Hauptmenü", func(): main.to_main_menu(true)],
@@ -1730,9 +1730,29 @@ func _build_menu() -> void:
 		b.pressed.connect(e[1])
 		v.add_child(b)
 	_center(menu_panel)
+	save_win = SaveWindow.new()
+	save_win.visible = false
+	_center(save_win)
+	save_win.closed.connect(func(): menu_panel.visible = true)
+	save_win.save_requested.connect(func(id, n):
+		save_win.visible = false
+		if main.save_to(id, n):
+			main.toggle_menu()
+		else:
+			save_win.visible = true)
+	save_win.chosen.connect(func(id):
+		save_win.visible = false
+		main.toggle_menu()
+		main.load_game(id))
+
+
+const SaveWindow := preload("res://scripts/save_window.gd")
+var save_win: PanelContainer
 
 
 func show_menu(on: bool) -> void:
+	if not on:
+		save_win.visible = false
 	menu_panel.visible = on
 
 

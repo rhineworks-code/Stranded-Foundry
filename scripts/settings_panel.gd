@@ -200,6 +200,7 @@ func _build_game() -> void:
 	_check(v, "Kamera am Bildschirmrand verschieben", Settings.edge_scroll, func(on): Settings.edge_scroll = on)
 	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)
 	_slider(v, "Maus-Empfindlichkeit (Ego-Ansicht)", 0.3, 3.0, 0.1, Settings.mouse_sens, func(x): Settings.mouse_sens = x, "%.1f ×", 1.0)
+	_slider(v, "Automatisch speichern alle (0 = aus)", 0.0, 30.0, 1.0, float(Settings.autosave_min), func(x): Settings.autosave_min = int(x), "%d min", 1.0)
 	_check(v, "Maus-Y invertieren (Ego-Ansicht)", Settings.invert_y, func(on): Settings.invert_y = on)
 	_check(v, "Updates automatisch herunterladen (Windows)", Settings.auto_update, func(on): Settings.auto_update = on)
 	_hint(v, "Spielkonsole: Taste ^ (links neben der 1) – alle Befehle in KONSOLE.md")

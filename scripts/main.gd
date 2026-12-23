@@ -91,7 +91,7 @@ func _ready() -> void:
 		return
 	if Settings.launch_mode == "load" and Settings.has_save():
 		new_game()
-		load_game()
+		load_game(Settings.load_id)
 	else:
 		new_game()
 		ui.show_story_start()
@@ -322,6 +322,7 @@ func _physics_process(delta: float) -> void:
 		world.simulate(delta)
 		return
 	play_time += delta
+	_autosave(delta)
 	world.simulate(delta)
 	if not craft_queue.is_empty():
 		var e: Dictionary = craft_queue[0]
@@ -659,7 +660,9 @@ func _step_sound() -> void:
 	var t := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var g: Vector4 = world.ground_at(t.x, t.y)
 	var kind := "step_grass"
-	if world.resource_type(t) != 0 or g.w > 0.5:
+	if world.is_cave(t):
+		kind = "step_cave"
+	elif world.resource_type(t) != 0 or g.w > 0.5:
 		kind = "step_gravel"
 	elif g.z > 0.5 or world._wn.get_noise_2d(t.x, t.y) > 0.24:
 		kind = "step_sand"
@@ -670,6 +673,7 @@ func _step_sound() -> void:
 
 ## Maschinen- und Umgebungsgeräusche rund um die Kamera
 var _snd_t := 0.0
+var _snd_cave := 0.0
 const LOOP_OF := {"furnace": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
 	"assembler": "loop_assembler", "generator": "loop_generator", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
@@ -689,11 +693,16 @@ func _update_sound(delta: float) -> void:
 	var day: float = world.daylight()
 	Sfx.set_loop("loop_engine", 0.0)
 	var wk: float = world.hz.weather_k
-	Sfx.set_loop("amb_wind", 0.45)
-	Sfx.set_loop("amb_rain", wk * 0.8 if world.hz.weather == "storm" else 0.0)
-	Sfx.set_loop("amb_storm", wk * 0.8 if world.hz.weather == "sandstorm" else 0.0)
-	Sfx.set_loop("amb_birds", day * 0.55 * (1.0 - wk))
-	Sfx.set_loop("amb_night", (1.0 - day) * 0.5)
+	var cave: bool = world.is_cave(Vector2i((player_pos / T).floor()))
+	_snd_cave = move_toward(_snd_cave, 1.0 if cave else 0.0, 0.2)
+	var outd := 1.0 - _snd_cave * 0.94
+	Sfx.set_loop("amb_cave", _snd_cave * 0.8)
+	Sfx.set_loop("amb_wind", 0.30 * outd)
+	Sfx.set_loop("loop_electric", 0.7 if riding else 0.0)
+	Sfx.set_loop("amb_rain", wk * 0.8 * outd if world.hz.weather == "storm" else 0.0)
+	Sfx.set_loop("amb_storm", wk * 0.8 * outd if world.hz.weather == "sandstorm" else 0.0)
+	Sfx.set_loop("amb_birds", day * 0.55 * (1.0 - wk) * outd)
+	Sfx.set_loop("amb_night", (1.0 - day) * 0.5 * outd)
 	var lv := {}
 	var belts := 0.0
 	var r := Sfx.hear_range
@@ -1277,36 +1286,94 @@ func can_craft(rid: String) -> bool:
 # ======================================================================
 # Speichern / Laden / Menü / Finale
 # ======================================================================
-func save_game() -> void:
+const Saves := preload("res://scripts/saves.gd")
+var save_id := ""              # Stand, in den F5 speichert ("" = noch keiner)
+var _auto_t := 0.0
+
+
+## F5: in den gerade gespielten Stand speichern (beim ersten Mal neu anlegen)
+func save_game() -> bool:
+	if save_id == "" or save_id.begins_with("auto_") or not Saves.exists(save_id):
+		return save_to(Saves.new_id(), "Spielstand " + Saves.stamp())
+	return save_to(save_id, Saves.meta(save_id)["name"])
+
+
+func save_to(id: String, title: String, auto := false) -> bool:
 	if Net.is_client():
 		ui.toast("Im Mehrspieler speichert der Server", Color(1, 0.8, 0.5))
-		return
+		return false
 	var d: Dictionary = world.to_dict()
 	if Net.mode == Net.HOST:
 		d["players"] = Net.save_players()
 	d["player_x"] = player_pos.x
 	d["player_y"] = player_pos.y
 	d["play_time"] = play_time
-	var f := FileAccess.open(Settings.SAVE_PATH, FileAccess.WRITE)
-	if f == null:
-		ui.toast("Speichern fehlgeschlagen", Color(1, 0.4, 0.4))
+	var modes := {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}
+	var m := {"name": title, "kind": "auto" if auto else "manual", "play": int(play_time),
+		"ship": int(round((ship.progress_frac() if ship != null else 0.0) * 100.0)),
+		"mode": modes.get(world.mode(), world.mode()), "buildings": maxi(world.buildings.size() - 1, 0)}
+	if auto:
+		# im Hintergrund schreiben, damit das Spiel nicht hakt
+		_auto_t = 0.0
+		var img := _thumb()
+		if _auto_task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_auto_task)
+		_auto_task = WorkerThreadPool.add_task(func(): Saves.write(id, d, m, img))
+		ui.toast("Automatisch gespeichert", Color(0.6, 1, 0.6))
+		return true
+	if not Saves.write(id, d, m, _thumb()):
+		ui.toast("Speichern fehlgeschlagen – ist der Datenträger voll?", Color(1, 0.4, 0.4))
+		return false
+	save_id = id
+	_auto_t = 0.0
+	ui.toast("Gespeichert: " + title, Color(0.6, 1, 0.6))
+	return true
+
+
+var _auto_task := -1
+var _menu_shot: Image = null       # Bild vor dem Öffnen des Pausemenüs
+
+
+func _exit_tree() -> void:
+	if _auto_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_auto_task)
+
+
+func _thumb() -> Image:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var img: Image = _menu_shot if paused and _menu_shot != null else view.get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		return null
+	var w := mini(img.get_width(), img.get_height() * 16 / 9)
+	img = img.get_region(Rect2i((img.get_width() - w) / 2, 0, w, w * 9 / 16))
+	img.resize(320, 180, Image.INTERPOLATE_LANCZOS)
+	return img
+
+
+func _autosave(delta: float) -> void:
+	if Settings.autosave_min <= 0 or paused or outro or Net.is_client():
 		return
-	f.store_string(JSON.stringify(d))
-	f.close()
-	ui.toast("Spiel gespeichert", Color(0.6, 1, 0.6))
+	_auto_t += delta
+	if _auto_t >= Settings.autosave_min * 60.0:
+		save_to(Saves.auto_id(), "Automatisch gespeichert", true)
 
 
-func load_game() -> void:
+func load_game(id := "") -> void:
 	if Net.is_client() or (Net.is_server() and Net.players.size() > 1):
 		ui.toast("Laden ist nur ohne Mitspieler möglich", Color(1, 0.8, 0.5))
 		return
-	if not Settings.has_save():
+	if id == "":
+		id = save_id if Saves.exists(save_id) else Saves.latest()
+	if not Saves.exists(id):
 		ui.toast("Kein Spielstand vorhanden", Color(1, 0.6, 0.4))
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(Settings.SAVE_PATH))
+	var d = Saves.read(id)
 	if typeof(d) != TYPE_DICTIONARY:
 		ui.toast("Spielstand beschädigt", Color(1, 0.4, 0.4))
 		return
+	save_id = id
+	_auto_t = 0.0
 	ui.close_building()
 	craft_queue = []
 	selected = ""
@@ -1325,10 +1392,12 @@ func load_game() -> void:
 	view_center = player_pos
 	view.on_new_world()
 	ui.on_new_world()
-	ui.toast("Spiel geladen", Color(0.6, 1, 0.6))
+	ui.toast("Geladen: " + str(Saves.meta(id)["name"]), Color(0.6, 1, 0.6))
 
 
 func toggle_menu() -> void:
+	if not paused and DisplayServer.get_name() != "headless":
+		_menu_shot = get_viewport().get_texture().get_image()
 	paused = not paused
 	ui.show_menu(paused)
 	lmb = false
@@ -1336,8 +1405,8 @@ func toggle_menu() -> void:
 
 
 func to_main_menu(save_first: bool) -> void:
-	if save_first and not Net.is_client():
-		save_game()
+	if save_first and not Net.is_client() and not save_game():
+		return
 	Net.leave()
 	Settings.to_menu()
 

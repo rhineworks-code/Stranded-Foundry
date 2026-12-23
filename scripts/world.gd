@@ -515,10 +515,12 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 			if grav > 0.55:
 				if h > 0.965:
 					deco[i] = 4 + _hash(x, y, 5) % 2
+					list.append(Vector2i(x, y))
 				continue
 			if sand > 0.55:
 				if h > 0.993:
 					deco[i] = 4 + _hash(x, y, 5) % 2
+					list.append(Vector2i(x, y))
 				continue
 			var f := _fn.get_noise_2d(x, y)
 			var dens := 0.012

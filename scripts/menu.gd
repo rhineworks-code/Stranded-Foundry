@@ -50,6 +50,7 @@ func _ready() -> void:
 	left.add_child(buttons)
 	if Settings.has_save():
 		_button("Fortsetzen", func(): Settings.continue_game())
+		_button("Spiel laden", func(): _open_load(false))
 	_button("Neues Spiel", func(): _open_new(false))
 	_button("Mehrspieler", func():
 		buttons.visible = false
@@ -190,7 +191,7 @@ func _build_mp() -> void:
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hl.custom_minimum_size = Vector2(0, 40)
 		hl.focus_mode = Control.FOCUS_NONE
-		hl.pressed.connect(func(): _mp_host(true))
+		hl.pressed.connect(func(): mp_panel.visible = false; _open_load(true))
 		hb.add_child(hl)
 	var back := Button.new()
 	back.text = "Zurück"
@@ -230,7 +231,7 @@ const MODE_DESC := {
 	"normal": "Kreaturen werden erst durch Smog aggressiv, Wetter mit Meteoriten und Gewittern.",
 	"survival": "Wenig Startausrüstung, Schmelzen von Hand dauert doppelt so lange, aggressive Kreaturen, heftigeres Wetter.",
 }
-const MAPS := [["small", "Klein (350 × 350)"], ["medium", "Mittel (540 × 540)"], ["large", "Groß (740 × 740)"]]
+const MAPS := [["small", "Klein (2 × 2 km)"], ["medium", "Mittel (3,4 × 3,4 km)"], ["large", "Groß (4,7 × 4,7 km)"]]
 const RESS := [["low", "Wenig"], ["normal", "Normal"], ["high", "Viel"]]
 
 
@@ -515,13 +516,37 @@ func _mp_joined() -> void:
 	get_tree().change_scene_to_file("res://main.tscn")
 
 
-func _mp_host(from_save: bool) -> void:
+const SaveWindow := preload("res://scripts/save_window.gd")
+var save_win: PanelContainer
+var _load_host := false
+
+
+func _open_load(host: bool) -> void:
+	_load_host = host
+	buttons.visible = false
+	if save_win == null:
+		save_win = SaveWindow.new()
+		var cc := CenterContainer.new()
+		cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cc.add_child(save_win)
+		add_child(cc)
+		save_win.closed.connect(func(): (mp_panel if _load_host else buttons).visible = true)
+		save_win.chosen.connect(func(id):
+			if _load_host:
+				_mp_host(true, id)
+			else:
+				Settings.continue_game(id))
+	save_win.open(false)
+
+
+func _mp_host(from_save: bool, id := "") -> void:
 	_mp_store()
 	Net.port = Settings.mp_port
 	Net.password = mp_pw.text
 	Net.want_host = true
 	if from_save:
-		Settings.continue_game()
+		Settings.continue_game(id)
 	else:
 		Settings.launch_mode = "new"
 		get_tree().change_scene_to_file("res://main.tscn")
