@@ -65,6 +65,9 @@ Zusätzlich speichert das Spiel alle 5 Minuten automatisch auf drei wechselnde P
 Alle Geräusche sind echte Aufnahmen, Quellen in [assets/sfx/CREDITS.txt](assets/sfx/CREDITS.txt).
 
 ## Musik
+Im Hauptmenü läuft immer dieselbe Titelmelodie. Eigene Melodie ausprobieren: Datei `menu.ogg` oder `menu.mp3` in den Spielordner
+`%APPDATA%\Godot\app_userdata\Stranded Foundry` legen (öffnet sich über Einstellungen → Ton). Fest einbauen: als `assets/music/menu.ogg` ablegen und Quelle in `CREDITS.txt` eintragen.
+
 10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
 Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.
 Alle Titel sind CC0 oder CC-BY – Künstler und Quellen in [assets/music/CREDITS.txt](assets/music/CREDITS.txt).

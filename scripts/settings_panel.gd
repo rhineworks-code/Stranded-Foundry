@@ -227,6 +227,13 @@ func _build_sound() -> void:
 		_rebuild())
 	h.add_child(nb)
 	_page.add_child(h)
+	if not OS.has_feature("web"):
+		var fb := Button.new()
+		fb.text = "Ordner für eigene Titelmelodie öffnen"
+		fb.focus_mode = Control.FOCUS_NONE
+		fb.pressed.connect(func(): OS.shell_open(ProjectSettings.globalize_path("user://")))
+		v.add_child(fb)
+		_hint(v, "Eigene Melodie fürs Hauptmenü: Datei als menu.mp3 oder menu.ogg in diesen Ordner legen, dann das Hauptmenü neu öffnen.")
 
 
 # ---------------------------------------------------------------- Bausteine

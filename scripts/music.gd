@@ -19,6 +19,11 @@ const TRACKS := [
 ]
 
 const DIR := "res://assets/music/"
+# ---- Titelmelodie im Hauptmenü ----
+# Reihenfolge: eigene Datei des Spielers (user://menu.ogg oder menu.mp3), assets/music/menu.ogg/.mp3, sonst MENU_TRACK.
+const MENU_TRACK := 5                  # Index in TRACKS
+const MENU_TITLE := {"title": "Titelmelodie", "artist": "Stranded Foundry"}
+const MENU_FADE := 2.0                 # Ausblenden beim Verlassen des Menüs (Sekunden)
 const GAP_MIN := 4.0       # Pause zwischen zwei Titeln (Sekunden)
 const GAP_MAX := 12.0
 
@@ -27,6 +32,9 @@ var order: Array = []
 var current := -1
 var enabled := true
 var _gap := -1.0
+var in_menu := false
+var _menu_own := false      # gerade läuft eine eigene Menüdatei (kein Eintrag aus TRACKS)
+var _fade := -1.0
 
 
 func _ready() -> void:
@@ -44,7 +52,7 @@ func _ready() -> void:
 	add_child(player)
 	player.finished.connect(func(): _gap = randf_range(GAP_MIN, GAP_MAX))
 	apply_volume()
-	call_deferred("play_next")
+	call_deferred("_auto")
 
 
 func available() -> Array:
@@ -60,6 +68,67 @@ func apply_volume() -> void:
 	if i >= 0:
 		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(Settings.vol_music, 0.0001)))
 		AudioServer.set_bus_mute(i, Settings.vol_music <= 0.001)
+
+
+## Hauptmenü betreten/verlassen: dort läuft immer dieselbe Titelmelodie in Schleife, danach wieder Zufall
+func set_menu(on: bool) -> void:
+	if in_menu == on:
+		return
+	in_menu = on
+	if not enabled or player == null:
+		return
+	if on:
+		play_menu()
+	elif player.playing:
+		_fade = MENU_FADE
+	else:
+		_gap = GAP_MIN
+
+
+func _auto() -> void:
+	if in_menu:
+		if player != null and not player.playing:
+			play_menu()
+	else:
+		play_next()
+
+
+func _menu_stream() -> AudioStream:
+	if FileAccess.file_exists("user://menu.ogg"):
+		var o = AudioStreamOggVorbis.load_from_file("user://menu.ogg")
+		if o != null:
+			return o
+	if FileAccess.file_exists("user://menu.mp3"):
+		var m = AudioStreamMP3.load_from_file("user://menu.mp3")
+		if m != null and m.get_length() > 0.0:
+			return m
+	for f in ["menu.ogg", "menu.mp3"]:
+		if ResourceLoader.exists(DIR + f):
+			return load(DIR + f)
+	return null
+
+
+func play_menu() -> void:
+	var st := _menu_stream()
+	if st == null:
+		play_index(MENU_TRACK)
+		st = player.stream
+	else:
+		_start(st)
+		current = -1
+		_menu_own = true
+		track_changed.emit(MENU_TITLE["title"], MENU_TITLE["artist"])
+	if st is AudioStreamOggVorbis or st is AudioStreamMP3:
+		st.loop = true
+
+
+func _start(st: AudioStream) -> void:
+	_gap = -1.0
+	_fade = -1.0
+	_menu_own = false
+	player.volume_db = 0.0
+	player.stream = st
+	player.play()
 
 
 func play_next() -> void:
@@ -86,9 +155,7 @@ func play_index(i: int) -> void:
 	if st is AudioStreamOggVorbis:
 		st.loop = false
 	current = i
-	_gap = -1.0
-	player.stream = st
-	player.play()
+	_start(st)
 	track_changed.emit(TRACKS[i]["title"], TRACKS[i]["artist"])
 
 
@@ -96,6 +163,7 @@ func stop() -> void:
 	if player != null:
 		player.stop()
 	_gap = -1.0
+	_fade = -1.0
 
 
 func is_playing() -> bool:
@@ -103,16 +171,23 @@ func is_playing() -> bool:
 
 
 func current_info() -> Dictionary:
-	if current < 0:
+	if current < 0 and not _menu_own:
 		return {}
-	var d: Dictionary = TRACKS[current].duplicate()
+	var d: Dictionary = MENU_TITLE.duplicate() if _menu_own else TRACKS[current].duplicate()
 	d["pos"] = player.get_playback_position() if player != null and player.playing else 0.0
 	d["len"] = player.stream.get_length() if player != null and player.stream != null else 0.0
 	return d
 
 
 func _process(delta: float) -> void:
+	if _fade >= 0.0:
+		_fade -= delta
+		player.volume_db = linear_to_db(maxf(_fade / MENU_FADE, 0.0001))
+		if _fade < 0.0:
+			player.stop()
+			player.volume_db = 0.0
+			_gap = GAP_MIN
 	if _gap >= 0.0:
 		_gap -= delta
 		if _gap < 0.0:
-			play_next()
+			_auto()

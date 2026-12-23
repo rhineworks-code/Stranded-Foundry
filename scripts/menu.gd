@@ -15,6 +15,8 @@ var t := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Music.set_menu(true)
+	tree_exiting.connect(func(): Music.set_menu(false))
 	Sfx.stop_loops()
 	Sfx.set_loop("loop_fire", 0.22)
 	Sfx.set_loop("amb_wind", 0.30)
