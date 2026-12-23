@@ -75,9 +75,8 @@ func setup() -> void:
 	nests = {}
 	nests_dead = {}
 	meteor_ore = []
-	pollution = PackedFloat32Array()
-	pollution.resize(world.CW * world.CW)
-	pollution.fill(0.0)
+	fit_map()
+	hot = PackedInt32Array()
 	evolution = 0.0
 	creatures = []
 	_next_id = 1
@@ -85,6 +84,14 @@ func setup() -> void:
 	weather_t = 0.0
 	weather_k = 0.0
 	_next_weather = 420.0
+
+
+## Smogfeld an die Kartengröße anpassen (beim Laden steht sie erst nach setup() fest)
+func fit_map() -> void:
+	if pollution.size() != world.CW * world.CW:
+		pollution = PackedFloat32Array()
+		pollution.resize(world.CW * world.CW)
+	pollution.fill(0.0)
 
 
 func hostile() -> bool:
@@ -132,7 +139,7 @@ func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> v
 	for y in range(p.y - 1, p.y + s.y + 1):
 		for x in range(p.x - 1, p.x + s.x + 1):
 			var t := Vector2i(x, y)
-			if world.is_water(t) or world.raw_resource_type(t) != 0 or tile_owner.has(t):
+			if world.is_water(t) or world.raw_resource_type(t) != 0 or tile_owner.has(t) or world.relief[t.y * world.W + t.x] != 0:
 				return
 	for y in range(p.y, p.y + s.y):
 		for x in range(p.x, p.x + s.x):
@@ -147,6 +154,43 @@ func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> v
 		wrecks[p] = data
 	else:
 		nests[p] = data
+
+
+## Wrackteil in der tiefsten Kammer einer Höhle
+func cave_loot(p: Vector2i, k: int) -> void:
+	if wrecks_opened.has(key(p)):
+		return
+	for y in 2:
+		for x in 2:
+			var t := p + Vector2i(x, y)
+			if not world.is_cave(t) or tile_owner.has(t):
+				return
+	for y in 2:
+		for x in 2:
+			var t := p + Vector2i(x, y)
+			world.res_type[t.y * world.W + t.x] = 0
+			world.res_amount[t.y * world.W + t.x] = 0
+			tile_owner[t] = ["wreck", p]
+	wrecks[p] = {"k": k * 3, "cave": true}
+
+
+func start_scrap(p: Vector2i) -> void:
+	if wrecks_opened.has(key(p)):
+		return
+	for y in 2:
+		for x in 2:
+			var t := p + Vector2i(x, y)
+			if world.is_water(t) or tile_owner.has(t):
+				return
+	for y in 2:
+		for x in 2:
+			var t := p + Vector2i(x, y)
+			var i: int = t.y * world.W + t.x
+			world.res_type[i] = 0
+			world.res_amount[i] = 0
+			world.deco[i] = world.NO_DECO
+			tile_owner[t] = ["wreck", p]
+	wrecks[p] = {"k": 1, "start": true}
 
 
 func feature_at(t: Vector2i) -> Array:
@@ -239,6 +283,7 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		var absorb := (0.012 + trees * 0.0009) * step
 		nxt[ci] = maxf(0.0, nxt[ci] - spread * n - absorb - v * 0.002 * step)
 	pollution = nxt
+	refresh_hot()
 	if not authority or not hostile():
 		return
 	# Evolution & Nester
@@ -257,6 +302,16 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		if float(nd["anger"]) > 40.0:
 			nd["anger"] = 0.0
 			_spawn_group(p)
+
+
+## Chunks mit sichtbarem Smog (für die Minikarte)
+var hot := PackedInt32Array()
+
+func refresh_hot() -> void:
+	hot = PackedInt32Array()
+	for ci in pollution.size():
+		if pollution[ci] >= 0.5:
+			hot.append(ci)
 
 
 func _spawn_group(nest: Vector2i) -> void:
@@ -365,7 +420,8 @@ func _creature_step(dt: float) -> void:
 		for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]:
 			var dv := dir.rotated(a)
 			var np := pos + dv * sp
-			if not world.is_water(Vector2i(floori(np.x / T), floori(np.y / T))):
+			var nt := Vector2i(floori(np.x / T), floori(np.y / T))
+			if not world.is_water(nt) and not world.is_rock(nt):
 				cr["pos"] = np
 				cr["face"] = lerp_angle(float(cr["face"]), dv.angle(), minf(1.0, dt * 8.0))
 				moved = true
@@ -551,7 +607,7 @@ func meteor(t: Vector2i, kind: int) -> void:
 	for y in range(t.y - 1, t.y + 2):
 		for x in range(t.x - 1, t.x + 2):
 			var q := Vector2i(x, y)
-			if not world.in_bounds(q) or world.is_water(q):
+			if not world.in_bounds(q) or world.is_water(q) or world.relief[q.y * world.W + q.x] != 0:
 				continue
 			var b = world.building_at(q)
 			if b != null and b.type != "ship" and hostile():

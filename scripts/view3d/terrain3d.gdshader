@@ -5,9 +5,9 @@ shader_type spatial;
 // zufällig versetzt gemischt, Erzfelder sind anstehendes Gestein mit Adern in Erzfarbe.
 // ground_tex: r = trockenes Gras, g = Erde, b = Sand, a = Geröll (je Kachel, weich gefiltert).
 
-uniform sampler2D map_tex : filter_nearest;
-uniform sampler2D water_mask : filter_linear;
-uniform sampler2D ground_tex : filter_linear;
+uniform sampler2D map_tex : filter_nearest, repeat_enable;      // Fenster von WIN x WIN Kacheln, wiederholt sich
+uniform sampler2D water_mask : filter_linear, repeat_enable;
+uniform sampler2D ground_tex : filter_linear, repeat_enable;
 uniform sampler2D fog_tex : filter_linear;
 uniform sampler2DArray ground_a : repeat_enable, filter_linear_mipmap_anisotropic;   // Farbe + Höhe
 uniform sampler2DArray ground_n : repeat_enable, filter_linear_mipmap_anisotropic;                  // Normale, Rauheit, Schatten/Ader
@@ -15,8 +15,10 @@ uniform sampler2D water_n : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro : repeat_enable, filter_linear;
 uniform vec2 map_size = vec2(768.0, 768.0);
 uniform float night = 0.0;         // Erz hebt sich nachts mit schwachem Eigenlicht ab
+uniform float rust = 0.0;          // rostrote Erde an der Absturzstelle
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
+const float WIN = 768.0;
 const float SCALE = 0.32;          // 1 / Kachelbreite der Texturen
 
 varying vec2 tp_v;
@@ -76,7 +78,7 @@ void fragment() {
 
 	// Bodenanteile mit verzerrten, organischen Rändern
 	vec2 warp = (mac2.rg - 0.5) * 2.2 + (macf.gb - 0.5) * 1.0;
-	vec4 g = texture(ground_tex, (tp + warp) / map_size);
+	vec4 g = texture(ground_tex, (tp + warp) / WIN);
 	float edge = (macf.r - 0.5) * 0.4;
 	float w_dry = clamp(max(smoothstep(0.25, 1.05, g.r + edge) * 0.58, smoothstep(0.48, 0.72, mac.r + edge * 0.3) * 0.36), 0.0, 1.0);
 	float w_dirt = smoothstep(0.12, 0.88, g.g + edge);
@@ -86,7 +88,7 @@ void fragment() {
 	w_dirt = max(w_dirt, smoothstep(0.66, 0.80, macf.g * 0.55 + mac2.r * 0.45) * 0.72);
 
 	// Ufer
-	float wmask = texture(water_mask, UV).r;
+	float wmask = texture(water_mask, tp / WIN).r;
 	float nz = (texture(macro, tp / 5.0).g - 0.5) * 0.16 + (mac2.b - 0.5) * 0.12;
 	float wv = wmask + nz;
 	w_sand = max(w_sand, smoothstep(0.18, 0.40, wv));
@@ -103,7 +105,7 @@ void fragment() {
 	float o_oil = 0.0;
 	for (int i = 0; i <= 1; i++) {
 		for (int j = 0; j <= 1; j++) {
-			float kd = floor(texture(map_tex, (ob + vec2(float(i), float(j)) + 0.5) / map_size).r * 255.0 + 0.5);
+			float kd = floor(texture(map_tex, (ob + vec2(float(i), float(j)) + 0.5) / WIN).r * 255.0 + 0.5);
 			float wgt = (i == 0 ? 1.0 - of.x : of.x) * (j == 0 ? 1.0 - of.y : of.y);
 			if (kd > 0.5) {
 				vec3 h; vec3 v; vec3 m;
@@ -137,6 +139,7 @@ void fragment() {
 		a.rgb *= mix(0.84, 1.16, mac.g);
 		if (w_dirt > 0.01) {
 			layer(2, uv, dx, dy, k, b, m);
+			b.rgb = mix(b.rgb, dot(b.rgb, vec3(0.4)) * vec3(1.95, 0.98, 0.56), rust * smoothstep(40.0, 16.0, distance(tp, map_size * 0.5) + (mac2.r - 0.5) * 16.0));
 			grass *= 1.0 - over(a, n, b, m, w_dirt);
 		}
 	}

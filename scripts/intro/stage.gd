@@ -40,7 +40,9 @@ var dust: CPUParticles3D
 var site_parts := {}
 var site_cam_t := 0.0
 var fire_lights: Array = []
-var astro := {}
+var wreck: Node3D
+var crash = null                 # crash.gd: Erwachen, Ausstieg, Scan
+var _fire_fx: Array = []
 var shake := 0.0
 var flash := 0.0
 var sun_dir := Vector3(0.78, 0.42, 0.46).normalized()
@@ -117,7 +119,7 @@ func _build_env() -> void:
 	site_env.ambient_light_energy = 1.6 if Settings.is_compat() else 2.3
 	site_env.tonemap_exposure = 1.0 if Settings.is_compat() else 1.25
 	site_env.fog_enabled = true
-	site_env.fog_light_color = Color(0.36, 0.31, 0.36)
+	site_env.fog_light_color = Color(0.40, 0.29, 0.36)
 	site_env.fog_density = 0.0055
 	site_env.fog_sky_affect = 0.12
 	site_env.fog_sun_scatter = 0.25
@@ -537,6 +539,7 @@ func _build_site() -> void:
 	# Wrack
 	var r := Node3D.new()
 	site.add_child(r)
+	wreck = r
 	Aurora.build(r, site_parts)
 	var body: Node3D = site_parts["body"]
 	for n in r.get_children():
@@ -547,6 +550,8 @@ func _build_site() -> void:
 	body.position = Vector3(0, 0.33, 0)
 	site_parts["hull_mat"].set_shader_parameter("damage", 1.0)
 	site_parts["hull_mat"].set_shader_parameter("wing_bend", 0.7)
+	site_parts["hull_mat"].set_shader_parameter("gutted", 1.0)
+	_skeleton(body)
 	# Trümmer und Felsen entlang der Schneise
 	var white := M.paint(Color(0.72, 0.72, 0.7), 0.7)
 	var dark := M.paint(Color(0.05, 0.05, 0.055), 0.85)
@@ -575,7 +580,7 @@ func _build_site() -> void:
 		var a := rng.randf() * TAU
 		var d := 13.0 + pow(rng.randf(), 0.7) * 75.0
 		var p := Vector3(cos(a) * d, 0, sin(a) * d)
-		if (p.x < 0 and absf(p.z) < 5.0 + absf(p.x) * 0.03) or (p.x > 6 and absf(p.z + p.x * 0.39) < 4.0 + p.x * 0.16) or (p.z > 0 and p.x > -13 and p.x < 14 and d < 26):
+		if (p.x < 0 and absf(p.z) < 5.0 + absf(p.x) * 0.03) or (p.x > 6 and absf(p.z + p.x * 0.39) < 4.0 + p.x * 0.16) or (p.z > 0 and p.x > -16 and p.x < 20 and d < 34):
 			continue
 		p.y = smoothstep(26.0, 150.0, d) * 8.0 - 0.1
 		var s := rng.randf_range(0.8, 1.5)
@@ -592,7 +597,7 @@ func _build_site() -> void:
 					continue
 				var p := Vector3(x, 0, z)
 				var burn := Vector2(p.x * 0.72, p.z).length()
-				var dens := clampf((burn - 4.2) / 3.0, 0.0, 1.0) * rng.randf_range(0.5, 1.0)
+				var dens := clampf((burn - 4.2) / 3.0, 0.0, 1.0) * rng.randf_range(0.0, 1.0) * 0.30
 				if absf(p.z) < 2.4 and p.x < 3.0:
 					dens = 0.0
 				if dens < 0.05:
@@ -611,6 +616,7 @@ func _build_site() -> void:
 		p.emission_sphere_radius = 0.22 * s
 		p.preprocess = 1.0
 		p.emitting = true
+		_fire_fx.append(p)
 		var l := M.light(site, f[0] + Vector3(0, 0.6, 0.3), Color(1.0, 0.48, 0.16), 6.5 * s + 2.0)
 		fire_lights.append([l, s])
 		if s > 0.55:
@@ -619,6 +625,7 @@ func _build_site() -> void:
 			sm.gravity = Vector3(0.10, 0.02, 0.02)
 			sm.preprocess = 9.0
 			sm.emitting = true
+			_fire_fx.append(sm)
 	var em := _streaks(site, Vector3(-0.9, 0.9, 0.1), 60 if not low else 24, 3.4, Vector2(0.5, 1.7), Color(1.0, 0.5, 0.14), Vector2(0.010, 0.022))
 	em.direction = Vector3(0.2, 1, 0.05)
 	em.spread = 30.0
@@ -627,12 +634,37 @@ func _build_site() -> void:
 	em.emission_box_extents = Vector3(1.8, 0.2, 0.6)
 	em.preprocess = 3.0
 	em.emitting = true
-	# Der Überlebende
-	var Models = load("res://scripts/view3d/models.gd")
-	astro = Models.player()
-	site.add_child(astro["root"])
-	astro["root"].position = Vector3(3.9, 0, 4.7)
-	astro["root"].rotation.y = 0.0
+	crash = preload("res://scripts/intro/crash.gd").new()
+	site.add_child(crash)
+	crash.setup(self)
+
+
+## Spanten und dunkles Innenleben: dort, wo die Außenhaut aufgerissen ist, sieht man das Gerippe
+func _skeleton(body: Node3D) -> void:
+	var inner := StandardMaterial3D.new()
+	inner.albedo_color = Color(0.030, 0.027, 0.026)
+	inner.roughness = 0.95
+	inner.cull_mode = BaseMaterial3D.CULL_FRONT
+	M.add(body, HullMesh, inner)
+	var steel := M.metal(Color(0.20, 0.17, 0.15), 0.7, 0.6)
+	for i in 13:
+		var x := -2.3 + i * 0.29
+		var pts := []
+		for k in 25:
+			var a := k * TAU / 24.0
+			var c := cos(a)
+			var sn := sin(a)
+			pts.append(Vector3(x + rng.randf_range(-0.012, 0.012), signf(sn) * pow(absf(sn), 0.88) * (0.40 if sn > 0.0 else 0.285), signf(c) * pow(absf(c), 0.88) * 0.415))
+		M.add(body, G.sweep(pts, 0.017, 8), steel)
+	for a in [0.35, 0.9, 1.57, 2.24, 2.8]:
+		M.add(body, G.sweep([Vector3(-2.4, sin(a) * 0.40, cos(a) * 0.41), Vector3(-0.8, sin(a) * 0.405, cos(a) * 0.42), Vector3(1.1, sin(a) * 0.41, cos(a) * 0.41)], 0.013, 7), steel)
+
+
+func fires_on(on: bool) -> void:
+	for p in _fire_fx:
+		p.visible = on
+	for e in fire_lights:
+		e[0].visible = on
 
 
 func _mm(mesh: Mesh, tf: Array, shadow: bool, cols: Array = []) -> MultiMeshInstance3D:
@@ -670,7 +702,7 @@ func update(t: float, dt: float) -> float:
 	var hit := 0.0
 	if t >= 23.5:
 		_set_mode("site")
-		_update_site(t - 23.5, dt)
+		_update_site(dt)
 		return 0.0
 	_set_mode("space")
 	# --- Treffer ---
@@ -794,22 +826,11 @@ func _shake_cam(a: float) -> void:
 		cam.rotate_object_local(Vector3.FORWARD, sin(q * 0.9) * a * 0.12)
 
 
-func _update_site(t: float, dt: float) -> void:
+func _update_site(dt: float) -> void:
 	for i in fire_lights.size():
 		var e: Array = fire_lights[i]
 		e[0].light_energy = (1.15 + 0.35 * sin(_time * 13.0 + i * 3.0) + 0.25 * sin(_time * 29.0 + i)) * e[1]
-	load("res://scripts/view3d/models.gd").update_player(astro, false, 0.0, false, 0.0, 0.25)
-	var a: Node3D = astro["root"]
-	a.look_at(Vector3(-0.4, a.global_position.y, 0), Vector3.UP)
-	a.rotate_y(ASTRO_YAW)
-	# langsame Kranfahrt über die Schulter des Überlebenden auf das Wrack
-	var k := ease_io(t / 17.0)
-	_look(Vector3(5.6, 0.75, 9.3).lerp(Vector3(3.4, 2.5, 8.6), k), Vector3(0.6, 1.25, 0).lerp(Vector3(0.0, 1.1, 0), k), lerpf(40.0, 44.0, k))
-	if t < 1.5:
-		_shake_cam(0.01 * (1.5 - t))
-
-
-const ASTRO_YAW := PI * 0.5
+	crash.update(_time, dt)
 
 
 ## Sonnenposition auf dem Schirm für das Linsenlicht: [uv, Sichtbarkeit]

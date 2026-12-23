@@ -1,11 +1,13 @@
 extends Node2D
 ## Spielwelt: Karte, Ressourcen, Bäume, Gebäude, Simulation, Zeichnen, Speichern.
 
-const W := 768                 # maximale Kartengröße (wächst chunkweise bis hierhin)
-const H := 768
+var W := 768                   # Kartengröße des Spielstands (wächst chunkweise bis hierhin)
+var H := 768
 const T := 32
 const CHUNK := 16
-const CW := W / CHUNK          # Chunks pro Achse
+var CW := 48                   # Chunks pro Achse
+const WIN := 768               # Kantenlänge der Kartentexturen: Fenster, das mit der Spielfigur wandert
+const WINC := WIN / CHUNK
 const START_SIZE := 16         # Startgebiet in Chunks (256 x 256 Kacheln)
 const CHART_R := 2.7           # Aufdeck-Radius um die Spielfigur (Chunks)
 const GEN_R := 4.6             # Vorausgenerierung (Chunks)
@@ -61,20 +63,44 @@ signal chunk_generated(c: Vector2i)
 signal chunk_revealed(c: Vector2i)
 signal tiles_changed(r: Rect2i)
 signal ore_changed(t: Vector2i)
+signal map_seen(r: Rect2i)            # Minikarte in diesem Bereich auffrischen
 signal surveyed_area(r: Rect2i)       # Sonar hat Bodenschätze in diesem Bereich aufgedeckt
 
 var belt_version := 0
 
 var seed_value := 0
 # Spieleinstellungen (beim Start gewählt, im Spielstand gespeichert)
-var opts := {"mode": "normal", "map": "large", "res": "normal"}
-const MAP_LIMIT := {"small": 176, "medium": 272, "large": 372}       # Kacheln ab Mitte
+## gen = Fassung des Weltgenerators: 1 = kleine Karte (Spielstände bis Dezember 2026), 2 = große Karte mit Gebirgen
+var opts := {"mode": "normal", "map": "large", "res": "normal", "gen": 2}
+var gen := 2
+const MAP_LIMIT := {"small": 176, "medium": 272, "large": 372}       # Kacheln ab Mitte (gen 1)
+const MAP_LIMIT2 := {"small": 556, "medium": 860, "large": 1176}     # zehnfache Fläche (gen 2)
+const MAP_SIZE2 := {"small": 1216, "medium": 1824, "large": 2432}
+var relief := PackedByteArray()         # je Kachel: 0 Ebene, 1 Fels, 2 Höhle
+var mountains = null                    # mountains.gd
 const RES_MULT := {"low": 0.6, "normal": 1.0, "high": 1.6}
 const MODE_NAMES := {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}
 
 
 func mode() -> String:
 	return str(opts.get("mode", "normal"))
+
+
+func map_limit() -> float:
+	return float((MAP_LIMIT if gen < 2 else MAP_LIMIT2).get(opts.get("map", "large"), 372 if gen < 2 else 1176))
+
+
+func center() -> Vector2:
+	return Vector2(W / 2.0, H / 2.0)
+
+
+## abgebrochenes Metall neben der Absturzstelle: erstes Ziel von AURA
+func scrap_pos() -> Vector2i:
+	return Vector2i(W / 2 - 8, H / 2 + 6)
+
+
+func ship_pos() -> Vector2i:
+	return Vector2i(W / 2 - 3, H / 2 - 2)
 
 
 func res_mult() -> float:
@@ -155,6 +181,8 @@ func _ready() -> void:
 	hz = HazardScript.new()
 	hz.world = self
 	hz.setup()
+	mountains = preload("res://scripts/mountains.gd").new()
+	mountains.world = self
 	sv = preload("res://scripts/survey.gd").new()
 	sv.world = self
 
@@ -162,7 +190,22 @@ func _ready() -> void:
 # ================= Kartengenerierung (chunkweise, unendlich wachsend bis W x H) =================
 func generate(p_seed: int, _build_tex := true) -> void:
 	seed_value = p_seed
+	gen = int(opts.get("gen", 2))
+	W = 768 if gen < 2 else int(MAP_SIZE2.get(opts.get("map", "large"), 2432))
+	H = W
+	CW = W / CHUNK
 	var n := W * H
+	relief.resize(n)
+	relief.fill(0)
+	win_owner.resize(WINC * WINC)
+	win_owner.fill(-1)
+	_win_c = Vector2i(CW / 2, CW / 2)
+	_win_queue = []
+	_cb_min = Vector2i(CW, CW)
+	_cb_max = Vector2i(-1, -1)
+	mountains = preload("res://scripts/mountains.gd").new()     # neu: laufende Hintergrundaufgaben behalten die alte Fassung
+	mountains.world = self
+	mountains.setup(p_seed)
 	res_type.resize(n)
 	res_type.fill(0)
 	res_amount.resize(n)
@@ -187,6 +230,7 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	_mk_noise(p_seed)
 	if not _keep_hz:
 		hz.setup()
+	hz.fit_map()
 	_keep_hz = false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = p_seed
@@ -196,12 +240,15 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	var base_angle := rng.randf() * TAU
 	for i in types.size():
 		var a := base_angle + i * TAU / 4.0 + rng.randf_range(-0.3, 0.3)
-		var dist := rng.randf_range(13.0, 20.0)
+		var dist := rng.randf_range(13.0, 20.0) if gen < 2 else rng.randf_range(25.0, 38.0)
 		var c := center + Vector2(cos(a), sin(a)) * dist
-		_start_patches.append({"c": c, "r": 6.5 if types[i] != Data.RES_STONE else 5.0, "t": types[i], "rich": res_mult()})
-	map_img = Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
-	water_img = Image.create_empty(W, H, false, Image.FORMAT_L8)
-	ground_img = Image.create_empty(W, H, false, Image.FORMAT_RGBA8)
+		_start_patches.append({"c": c, "r": (6.5 if types[i] != Data.RES_STONE else 5.0) * (1.0 if gen < 2 else 1.15), "t": types[i], "rich": res_mult()})
+	if gen >= 2:
+		# kleiner Eisenfels gleich neben dem Wrack: das Erste, was der Scanner meldet
+		_start_patches.append({"c": center + Vector2(6.5, 7.5), "r": 2.2, "t": Data.RES_IRON, "rich": 0.6 * res_mult()})
+	map_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_RGBA8)
+	water_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_L8)
+	ground_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_RGBA8)
 	fog_img = Image.create_empty(CW, CW, false, Image.FORMAT_L8)
 	# Startgebiet in der Größe der bisherigen Karte, aber noch verdeckt
 	var s0 := (CW - START_SIZE) / 2
@@ -212,7 +259,7 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	water_tex = ImageTexture.create_from_image(water_img)
 	ground_tex = ImageTexture.create_from_image(ground_img)
 	fog_tex = ImageTexture.create_from_image(fog_img)
-	survey_circle(center, START_SURVEY_R, false)
+	survey_circle(center, START_SURVEY_R if gen < 2 else 46.0, false)
 	map_tex.update(map_img)
 	if sv != null:
 		sv.reset(center * float(T))
@@ -251,7 +298,7 @@ func _mk_noise(p_seed: int) -> void:
 func _calc_water(x: int, y: int) -> bool:
 	if x < 2 or y < 2 or x >= W - 2 or y >= H - 2:
 		return true
-	var lim: float = MAP_LIMIT.get(opts.get("map", "large"), 372)
+	var lim := map_limit()
 	if maxf(absf(x - W / 2.0), absf(y - H / 2.0)) + _wn.get_noise_2d(x * 0.5, y * 0.5) * 14.0 > lim:
 		return true
 	var dx := x - W / 2.0
@@ -261,8 +308,50 @@ func _calc_water(x: int, y: int) -> bool:
 	return _wn.get_noise_2d(x, y) > 0.32
 
 
+## Generator 2: je 72er-Region höchstens ein Feld, dafür größer und ergiebiger. Zwischen den Feldern liegt viel Land.
+const REGION2 := 72
+
+func _region_patches2(r: Vector2i) -> Array:
+	if _region_cache.has(r):
+		return _region_cache[r]
+	var arr := []
+	var s := seed_value % 9973
+	var h0 := _hash(r.x + 1000, r.y + 1000, 91 + s)
+	if h0 % 100 < int(clampf(74.0 * res_mult(), 45.0, 95.0)):
+		var hx := _hash(r.x + 1000, r.y + 1000, 92 + s)
+		var hy := _hash(r.x + 1000, r.y + 1000, 93 + s)
+		var c := Vector2(r.x * REGION2 + 15 + hx % (REGION2 - 30), r.y * REGION2 + 15 + hy % (REGION2 - 30))
+		var d := c.distance_to(center())
+		if d >= 62.0:
+			var ht := _hash(r.x + 1000, r.y + 1000, 94 + s) % 100
+			var t := Data.RES_IRON
+			if ht >= 30:
+				t = Data.RES_COPPER
+			if ht >= 56:
+				t = Data.RES_COAL
+			if ht >= 80:
+				t = Data.RES_STONE
+			var h2 := _hash(r.x + 1000, r.y + 1000, 96 + s) % 100
+			if d > 330.0 and h2 < 9:
+				t = Data.RES_CRYSTAL
+			elif d > 230.0 and h2 >= 14 and h2 < 23:
+				t = Data.RES_URANIUM
+			elif d > 90.0 and h2 >= 28 and h2 < 42:
+				t = Data.RES_OIL
+			var rad := 7.5 + float(hx % 700) / 100.0 + minf(d / 160.0, 4.0)
+			if t == Data.RES_OIL:
+				rad = 6.0 + float(hx % 400) / 100.0
+			elif t >= Data.RES_URANIUM:
+				rad *= 0.65
+			arr.append({"c": c, "r": rad, "t": t, "rich": (1.5 + minf(d / 90.0, 9.0)) * res_mult()})
+	_region_cache[r] = arr
+	return arr
+
+
 ## Erzfelder einer 32er-Region (deterministisch aus dem Seed)
 func _region_patches(r: Vector2i) -> Array:
+	if gen >= 2:
+		return _region_patches2(r)
 	if _region_cache.has(r):
 		return _region_cache[r]
 	var arr := []
@@ -288,7 +377,7 @@ func _region_patches(r: Vector2i) -> Array:
 			t = Data.RES_COAL
 		if ht >= 82:
 			t = Data.RES_STONE
-		var lim: float = MAP_LIMIT.get(opts.get("map", "large"), 372)
+		var lim := map_limit()
 		var h2 := _hash(r.x + 1000, r.y + 1000, 96 + k * 7 + seed_value % 977) % 100
 		if d > lim * 0.6 and h2 < 24:
 			t = Data.RES_CRYSTAL
@@ -309,8 +398,10 @@ func _region_patches(r: Vector2i) -> Array:
 func _patches_for(c: Vector2i) -> Array:
 	var x0 := c.x * CHUNK
 	var y0 := c.y * CHUNK
-	var r0 := Vector2i(floori((x0 - 20.0) / REGION), floori((y0 - 20.0) / REGION))
-	var r1 := Vector2i(floori((x0 + CHUNK + 20.0) / REGION), floori((y0 + CHUNK + 20.0) / REGION))
+	var rs := REGION if gen < 2 else REGION2
+	var mg := 20.0 if gen < 2 else 34.0
+	var r0 := Vector2i(floori((x0 - mg) / rs), floori((y0 - mg) / rs))
+	var r1 := Vector2i(floori((x0 + CHUNK + mg) / rs), floori((y0 + CHUNK + mg) / rs))
 	var res := []
 	for p in _start_patches:
 		res.append(p)
@@ -334,7 +425,28 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 	for y in range(y0, y0 + CHUNK):
 		for x in range(x0, x0 + CHUNK):
 			water[y * W + x] = 1 if _calc_water(x, y) else 0
+	# Gebirge und Höhlen
+	var mts: Array = mountains.around(Rect2(x0, y0, CHUNK, CHUNK))
+	var mf := PackedFloat32Array()
+	var cave_pats := []
+	if not mts.is_empty():
+		mf.resize(CHUNK * CHUNK)
+		for y in range(y0, y0 + CHUNK):
+			for x in range(x0, x0 + CHUNK):
+				var sm: Vector2 = mountains.sample(mts, x + 0.5, y + 0.5)
+				mf[(y - y0) * CHUNK + x - x0] = sm.x
+				var i := y * W + x
+				if sm.x > -0.12:
+					water[i] = 0
+				if sm.x > 0.0:
+					relief[i] = 2 if sm.y > 0.35 else 1
+		for e in mts:
+			for nd in e["m"]["nodes"]:
+				var np: Vector2 = nd["p"]
+				if np.x > x0 - 9 and np.x < x0 + CHUNK + 9 and np.y > y0 - 9 and np.y < y0 + CHUNK + 9:
+					cave_pats.append({"c": np + Vector2(1.2, 0.8), "r": float(nd["r"]) * 0.62, "t": nd["t"], "rich": float(nd["rich"]) * res_mult(), "cave": true})
 	var pats := _patches_for(c)
+	pats.append_array(cave_pats)
 	var list := []
 	for y in range(y0, y0 + CHUNK):
 		for x in range(x0, x0 + CHUNK):
@@ -346,6 +458,9 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				var pc: Vector2 = p["c"]
 				var d := Vector2(x - pc.x, y - pc.y).length()
 				var lim: float = float(p["r"]) * (0.85 + 0.35 * _on.get_noise_2d(x, y))
+				var in_cave: bool = p.has("cave")
+				if in_cave != (relief[i] == 2) or relief[i] == 1:
+					continue
 				if d < lim and not wet and res_type[i] == 0:
 					if p["t"] == Data.RES_OIL:
 						# Öl: einzelne Quellen statt geschlossener Felder
@@ -369,13 +484,25 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 			var dc := Vector2(x, y).distance_to(center)
 			if dc < 11.0:
 				dirt = maxf(dirt, (1.0 - dc / 11.0) * 0.8)
+			if gen >= 2:
+				# rostrote, aufgewühlte Erde rund um die Absturzstelle
+				dirt = maxf(dirt, smoothstep(21.0, 12.0, dc + g2 * 20.0) * 0.92)
+			if not mf.is_empty():
+				var f1 := mf[(y - y0) * CHUNK + x - x0]
+				if f1 > -0.25:
+					var scree := smoothstep(-0.22, -0.02, f1 + g2 * 0.08)
+					grav = maxf(grav, scree)
+					sand *= 1.0 - scree
+					if relief[i] == 2:
+						dirt = maxf(dirt, 0.35 + g2 * 0.6)
+						grav = 0.75
 			var gi := i * 4
 			gmask[gi] = int(dry * 255.0)
 			gmask[gi + 1] = int(dirt * 255.0)
 			gmask[gi + 2] = int(sand * 255.0)
 			gmask[gi + 3] = int(grav * 255.0)
 			# Bäume & Felsen
-			if wet or res_type[i] != 0 or dc < 9.0:
+			if wet or res_type[i] != 0 or dc < (9.0 if gen < 2 else 13.0) or relief[i] != 0:
 				continue
 			var near_water := false
 			for dv in Data.DIRS:
@@ -410,20 +537,69 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				list.append(Vector2i(x, y))
 	deco_chunks[c] = list
 	hz.gen_chunk(c)
+	for e in mts:
+		# verschollene Ausrüstung in der tiefsten Kammer
+		for nd in e["m"]["nodes"]:
+			if nd.has("deep"):
+				var lp: Vector2i = mountains.loot_spot(e["m"], nd)
+				if lp.x >= 0 and chunk_of(lp) == c:
+					hz.cave_loot(lp, _hash(lp.x, lp.y, 71) % 1000)
+	if gen >= 2:
+		var sw := scrap_pos()
+		if chunk_of(sw) == c:
+			hz.start_scrap(sw)
 	chunk_state[ci] = 1
 	_write_chunk_pixels(c)
 	if emit:
 		chunk_generated.emit(c)
 
 
+# ---------------- Kartenfenster ----------------
+# Die Texturen für den Boden decken nur WIN x WIN Kacheln rund um die Spielfigur ab und wiederholen sich:
+# Kachel (x, y) liegt bei (x mod WIN, y mod WIN). So bleibt der Aufwand bei jeder Kartengröße gleich.
+var win_owner := PackedInt32Array()      # Fensterplatz -> Nummer des Chunks, der dort liegt
+var _win_c := Vector2i.ZERO
+var _win_queue: Array = []
+var _cb_min := Vector2i.ZERO             # erkundeter Bereich in Chunks
+var _cb_max := Vector2i.ZERO
+
+
+func _in_window(c: Vector2i) -> bool:
+	return absi(c.x - _win_c.x) < WINC / 2 and absi(c.y - _win_c.y) < WINC / 2 or CW <= WINC
+
+
+func focus_window(pos_tiles: Vector2) -> void:
+	if CW <= WINC:
+		return
+	var c := Vector2i(int(pos_tiles.x) / CHUNK, int(pos_tiles.y) / CHUNK)
+	if c != _win_c:
+		var jump := maxi(absi(c.x - _win_c.x), absi(c.y - _win_c.y)) > 6
+		_win_c = c
+		_win_queue = []
+		for y in range(maxi(0, c.y - WINC / 2 + 1), mini(CW, c.y + WINC / 2)):
+			for x in range(maxi(0, c.x - WINC / 2 + 1), mini(CW, c.x + WINC / 2)):
+				var ci := y * CW + x
+				if chunk_state[ci] != 0 and win_owner[(y % WINC) * WINC + x % WINC] != ci:
+					_win_queue.append(Vector2i(x, y))
+		if jump:
+			for q in _win_queue:
+				_write_chunk_pixels(q)
+			_win_queue = []
+	for i in mini(6, _win_queue.size()):
+		_write_chunk_pixels(_win_queue.pop_back())
+
+
 func _write_chunk_pixels(c: Vector2i) -> void:
+	if not _in_window(c):
+		return
+	win_owner[(c.y % WINC) * WINC + c.x % WINC] = c.y * CW + c.x
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var i := y * W + x
 			_update_map_pixel(x, y)
-			water_img.set_pixel(x, y, Color(1, 1, 1) if water[i] == 1 else Color(0, 0, 0))
+			water_img.set_pixel(x % WIN, y % WIN, Color(1, 1, 1) if water[i] == 1 else Color(0, 0, 0))
 			var gi := i * 4
-			ground_img.set_pixel(x, y, Color8(gmask[gi], gmask[gi + 1], gmask[gi + 2], gmask[gi + 3]))
+			ground_img.set_pixel(x % WIN, y % WIN, Color8(gmask[gi], gmask[gi + 1], gmask[gi + 2], gmask[gi + 3]))
 	tex_dirty = true
 
 
@@ -451,7 +627,8 @@ func _update_map_pixel(x: int, y: int) -> void:
 	var i := y * W + x
 	var t := res_type[i] if res_amount[i] > 0 and surveyed[i] == 1 else 0
 	var lvl := clampf(float(res_amount[i]) / 1600.0, 0.0, 1.0)
-	map_img.set_pixel(x, y, Color(t / 255.0, lvl, 0, 1))
+	if win_owner[(y / CHUNK % WINC) * WINC + x / CHUNK % WINC] == (y / CHUNK) * CW + x / CHUNK:
+		map_img.set_pixel(x % WIN, y % WIN, Color(t / 255.0, lvl, 0, 1))
 
 
 ## Bodenanteile einer Kachel: x = trockenes Gras, y = Erde, z = Sand, w = Geröll (0..1)
@@ -488,6 +665,8 @@ func chart(c: Vector2i, instant := false) -> void:
 	if chunk_state[ci] == 2:
 		return
 	chunk_state[ci] = 2
+	_cb_min = _cb_min.min(c)
+	_cb_max = _cb_max.max(c)
 	if instant:
 		fog[ci] = 1.0
 		fog_img.set_pixel(c.x, c.y, Color(1, 1, 1))
@@ -510,6 +689,12 @@ func chart_around(pos_tiles: Vector2, radius: float, instant := false) -> void:
 ## Jedes Frame mit der Position der Spielfigur (in Kacheln): Gelände vorausgenerieren,
 ## Chunks nacheinander aufdecken.
 func update_exploration(pos_tiles: Vector2, dt: float) -> void:
+	# In Höhlen deckt die Helmlampe Erz in der Nähe auf
+	if is_cave(Vector2i(pos_tiles)):
+		_cave_t -= dt
+		if _cave_t <= 0.0:
+			_cave_t = 0.35
+			survey_circle(pos_tiles, 8.5)
 	var pc := Vector2(pos_tiles.x / CHUNK, pos_tiles.y / CHUNK)
 	var r := int(ceil(GEN_R))
 	var budget := 2
@@ -551,13 +736,8 @@ func _update_fog(dt: float) -> void:
 
 ## Bereich (in Chunks), der bisher erkundet ist – für die Minikarte
 func charted_bounds() -> Rect2i:
-	var mn := Vector2i(CW, CW)
-	var mx := Vector2i(-1, -1)
-	for cy in CW:
-		for cx in CW:
-			if chunk_state[cy * CW + cx] == 2:
-				mn = mn.min(Vector2i(cx, cy))
-				mx = mx.max(Vector2i(cx, cy))
+	var mn := _cb_min
+	var mx := _cb_max
 	if mx.x < 0:
 		return Rect2i(CW / 2, CW / 2, 1, 1)
 	return Rect2i(mn, mx - mn + Vector2i.ONE)
@@ -566,6 +746,19 @@ func charted_bounds() -> Rect2i:
 # ================= Abfragen =================
 func in_bounds(t: Vector2i) -> bool:
 	return t.x >= 0 and t.y >= 0 and t.x < W and t.y < H
+
+
+var _cave_t := 0.0
+
+
+## massiver Fels eines Berges
+func is_rock(t: Vector2i) -> bool:
+	return in_bounds(t) and relief[t.y * W + t.x] == 1
+
+
+## begehbarer Höhlenboden unter einem Berg
+func is_cave(t: Vector2i) -> bool:
+	return in_bounds(t) and relief[t.y * W + t.x] == 2
 
 
 func is_water(t: Vector2i) -> bool:
@@ -595,6 +788,7 @@ func is_surveyed(t: Vector2i) -> bool:
 ## Bodenschätze im Kreis aufdecken (Sonar). Gibt neu entdeckte Felder je Rohstoff zurück.
 func survey_circle(c_tiles: Vector2, r: float, notify := true) -> Dictionary:
 	var found := {}
+	var seen_cave := false
 	var x0 := maxi(0, int(floor(c_tiles.x - r)))
 	var x1 := mini(W - 1, int(ceil(c_tiles.x + r)))
 	var y0 := maxi(0, int(floor(c_tiles.y - r)))
@@ -613,9 +807,13 @@ func survey_circle(c_tiles: Vector2, r: float, notify := true) -> Dictionary:
 			if chunk_state[(y / CHUNK) * CW + (x / CHUNK)] == 0:
 				continue
 			surveyed[i] = 1
+			if gen >= 2 and relief[i] == 2:
+				seen_cave = true
 			if res_type[i] != 0 and res_amount[i] > 0:
 				found[res_type[i]] = found.get(res_type[i], 0) + 1
 				_update_map_pixel(x, y)
+	if seen_cave or not found.is_empty():
+		map_seen.emit(Rect2i(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
 	if not found.is_empty():
 		map_dirty = true
 		if notify:
@@ -702,6 +900,8 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 			return "Unerforschtes Gebiet"
 		if is_water(t):
 			return "Hier ist Wasser"
+		if is_rock(t):
+			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
 		if deco_at(t) != NO_DECO:
@@ -1207,7 +1407,7 @@ func from_dict(d: Dictionary) -> bool:
 		return false
 	clear_buildings()
 	var o: Dictionary = d.get("opts", {})
-	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal"))}
+	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99))}
 	hz.from_dict_pre(d.get("hazards", {}))
 	_keep_hz = true
 	generate(int(d["seed"]), false)
@@ -1239,6 +1439,8 @@ func from_dict(d: Dictionary) -> bool:
 				kk += 1
 		if cs[ci] == 2:
 			chunk_state[ci] = 2
+			_cb_min = _cb_min.min(c)
+			_cb_max = _cb_max.max(c)
 			fog[ci] = 1.0
 			fog_img.set_pixel(c.x, c.y, Color(1, 1, 1))
 		_write_chunk_pixels(c)

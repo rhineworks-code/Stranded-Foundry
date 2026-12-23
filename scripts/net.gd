@@ -693,6 +693,7 @@ func _apply_global(g: Dictionary) -> void:
 		var pb: PackedByteArray = g["pol"].decompress(world.hz.pollution.size() * 4, FileAccess.COMPRESSION_DEFLATE)
 		if pb.size() == world.hz.pollution.size() * 4:
 			world.hz.pollution = pb.to_float32_array()
+			world.hz.refresh_hot()
 
 
 func _apply_chunk(c: Vector2i, bl: Array, am: PackedInt32Array, de: PackedByteArray, existing: Array) -> void:

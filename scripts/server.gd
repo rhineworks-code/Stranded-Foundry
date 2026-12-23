@@ -3,7 +3,6 @@ extends Node
 ## Einstellungen über Umgebungsvariablen (siehe SERVER.md / docker-compose.yml).
 
 const WorldScript := preload("res://scripts/world.gd")
-const SHIP_POS := Vector2i(381, 382)
 const T := 32
 
 var world
@@ -71,7 +70,7 @@ func _ready() -> void:
 
 func _new_world(seed_v: int) -> void:
 	world.clear_buildings()
-	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal")}
+	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal"), "gen": 2}
 	world.generate(seed_v if seed_v != 0 else randi())
 	world.time = 30.0
 	world.inventory = {}
@@ -90,8 +89,8 @@ func _ensure_ship() -> void:
 			ship = b
 			world.ship_ref = ship
 			return
-	world.clear_area(SHIP_POS - Vector2i(3, 3), Vector2i(12, 10))
-	ship = world.place("ship", SHIP_POS, 0)
+	world.clear_area(world.ship_pos() - Vector2i(3, 3), Vector2i(12, 10))
+	ship = world.place("ship", world.ship_pos(), 0)
 	world.ship_ref = ship
 
 

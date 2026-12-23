@@ -44,16 +44,16 @@ void sky() {
 		col += vec3(1.0, 0.95, 0.88) * smoothstep(0.99955, 0.9998, sd) * 26.0 * glow;
 	} else {
 		float y = max(d.y, 0.0);
-		vec3 zen = vec3(0.035, 0.060, 0.135);
-		vec3 hor = mix(vec3(0.16, 0.17, 0.26), vec3(0.95, 0.36, 0.12), pow(max(dot(normalize(d.xz), normalize(sun_dir.xz)), 0.0), 2.2));
+		vec3 zen = vec3(0.075, 0.045, 0.185);
+		vec3 hor = mix(vec3(0.34, 0.19, 0.36), vec3(1.00, 0.40, 0.24), pow(max(dot(normalize(d.xz), normalize(sun_dir.xz)), 0.0), 2.2));
 		col = mix(hor, zen, pow(1.0 - exp(-y * 4.6), 0.8));
-		col += vec3(1.0, 0.45, 0.16) * (pow(sd, 12.0) * 0.55 + pow(sd, 160.0) * 1.6);
+		col += vec3(1.0, 0.45, 0.16) * (pow(sd, 14.0) * 0.30 + pow(sd, 160.0) * 1.4);
 		// Zirren im Abendlicht
 		if (d.y > 0.015) {
 			vec2 cu = d.xz / (d.y + 0.10) * 0.050;
 			float c = texture(nebula, cu * vec2(0.7, 1.7) + vec2(0.13, 0.27)).r * 0.6 + texture(nebula, cu * vec2(2.3, 4.1) + vec2(0.4, 0.1)).r * 0.4;
 			c = smoothstep(0.24, 0.62, c) * smoothstep(0.015, 0.16, d.y);
-			col = mix(col, mix(vec3(0.13, 0.11, 0.17), vec3(1.5, 0.52, 0.26), pow(sd, 1.6) * 0.9 + 0.08), c * 0.75);
+			col = mix(col, mix(vec3(0.20, 0.12, 0.25), vec3(1.5, 0.55, 0.38), pow(sd, 1.6) * 0.9 + 0.08), c * 0.75);
 		}
 		if (!AT_CUBEMAP_PASS) col += (stars(d, 170.0, 0.965, 0.075) + stars(d, 46.0, 0.975, 0.045) * 2.0) * smoothstep(0.12, 0.6, d.y) * 0.8;
 	}

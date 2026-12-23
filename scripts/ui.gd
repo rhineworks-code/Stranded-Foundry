@@ -101,6 +101,9 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.build()
 	add_child(root)
+	aura = Aura.new()
+	aura.main = main
+	root.add_child(aura)
 	_build_hud()
 	_build_minimap()
 	_build_hotbar()
@@ -486,8 +489,10 @@ func _build_minimap() -> void:
 
 
 func on_new_world() -> void:
+	aura.on_new_world.call_deferred()
 	var w = main.world
-	minimap_base = Image.create_empty(w.W, w.H, false, Image.FORMAT_RGB8)
+	mini_scale = 1 if w.W <= 1000 else 2
+	minimap_base = Image.create_empty(w.W / mini_scale, w.H / mini_scale, false, Image.FORMAT_RGB8)
 	minimap_base.fill(MINI_FOG)
 	for cy in w.CW:
 		for cx in w.CW:
@@ -495,6 +500,7 @@ func on_new_world() -> void:
 				_mini_chunk(Vector2i(cx, cy))
 	if not w.chunk_revealed.is_connected(_on_chunk_revealed):
 		w.chunk_revealed.connect(_on_chunk_revealed)
+		w.map_seen.connect(_on_map_seen)
 	minimap_img = minimap_base.duplicate()
 	minimap_tex = ImageTexture.create_from_image(minimap_img)
 	minimap_atlas = AtlasTexture.new()
@@ -507,6 +513,9 @@ func on_new_world() -> void:
 	queue_sig = ""
 
 
+const Aura := preload("res://scripts/aura.gd")
+var aura: Control
+var mini_scale := 1        # Kacheln je Bildpunkt der Minikarte
 const MINI_FOG := Color(0.04, 0.05, 0.07)
 
 
@@ -515,11 +524,19 @@ func _on_chunk_revealed(c: Vector2i) -> void:
 		_mini_chunk(c)
 
 
+func _on_map_seen(r: Rect2i) -> void:
+	if minimap_base == null:
+		return
+	for y in range(r.position.y - r.position.y % mini_scale, r.end.y, mini_scale):
+		for x in range(r.position.x - r.position.x % mini_scale, r.end.x, mini_scale):
+			minimap_base.set_pixel(x / mini_scale, y / mini_scale, _mini_color(Vector2i(x, y)))
+
+
 func _mini_chunk(c: Vector2i) -> void:
 	var w = main.world
-	for y in range(c.y * w.CHUNK, c.y * w.CHUNK + w.CHUNK):
-		for x in range(c.x * w.CHUNK, c.x * w.CHUNK + w.CHUNK):
-			minimap_base.set_pixel(x, y, _mini_color(Vector2i(x, y)))
+	for y in range(c.y * w.CHUNK, c.y * w.CHUNK + w.CHUNK, mini_scale):
+		for x in range(c.x * w.CHUNK, c.x * w.CHUNK + w.CHUNK, mini_scale):
+			minimap_base.set_pixel(x / mini_scale, y / mini_scale, _mini_color(Vector2i(x, y)))
 
 
 ## Sichtbereich der Minikarte: Startgebiet bzw. alles Erkundete (quadratisch)
@@ -536,7 +553,7 @@ func _calc_minimap_region() -> void:
 	r.position = r.position.clamp(Vector2.ZERO, Vector2(w.W, w.H) - r.size)
 	if r != minimap_region:
 		minimap_region = r
-		minimap_atlas.region = r
+		minimap_atlas.region = Rect2(r.position / mini_scale, r.size / mini_scale)
 
 
 func _mini_color(t: Vector2i) -> Color:
@@ -545,7 +562,12 @@ func _mini_color(t: Vector2i) -> Color:
 		return MINI_FOG
 	if w.is_water(t):
 		return Color(0.12, 0.25, 0.33)
+	if w.is_rock(t) or (w.is_cave(t) and not w.is_surveyed(t)):
+		var lit := 0.30 + 0.10 * (float(w._hash(t.x / 3, t.y / 3, 9) % 100) / 100.0)
+		return Color(lit, lit * 0.95, lit * 0.90)
 	var rt: int = w.resource_type(t)
+	if rt == 0 and w.is_cave(t):
+		return Color(0.10, 0.09, 0.09)
 	if rt != 0:
 		if rt == Data.RES_OIL:
 			return Color(0.55, 0.2, 0.6)
@@ -569,7 +591,7 @@ func _update_minimap() -> void:
 	for b in w.buildings:
 		var col := Color(0.85, 0.7, 0.2) if Data.is_belt(b.type) else Color(0.75, 0.8, 0.85)
 		for t in b.tiles():
-			minimap_img.set_pixelv(t, col)
+			minimap_img.set_pixelv(t / mini_scale, col)
 	minimap_tex.update(minimap_img)
 	minimap_overlay.queue_redraw()
 
@@ -577,7 +599,7 @@ func _update_minimap() -> void:
 ## Kachel hat sich geändert (Abbau / Baum gefällt)
 func refresh_minimap_tile(t: Vector2i) -> void:
 	if minimap_base:
-		minimap_base.set_pixelv(t, _mini_color(t))
+		minimap_base.set_pixelv(t / mini_scale, _mini_color(t))
 
 
 func _mini_pos(px: Vector2) -> Vector2:
@@ -604,10 +626,8 @@ func _draw_minimap_overlay() -> void:
 	# Smog, Nester, Wracks, Kreaturen
 	var hz = w.hz
 	var cs: float = w.CHUNK * minimap_rect.size.x / minimap_region.size.x
-	for ci in hz.pollution.size():
+	for ci in hz.hot:
 		var pv: float = hz.pollution[ci]
-		if pv < 0.5:
-			continue
 		var cpos := _mini_pos(Vector2((ci % w.CW) * w.CHUNK, (ci / w.CW) * w.CHUNK) * T)
 		minimap_overlay.draw_rect(Rect2(cpos, Vector2(cs, cs)), Color(0.9, 0.2, 0.1, clampf(pv / 60.0, 0.05, 0.35)))
 	for np in hz.nests:
@@ -616,6 +636,9 @@ func _draw_minimap_overlay() -> void:
 	for wp in hz.wrecks:
 		if w.is_charted(wp):
 			minimap_overlay.draw_rect(Rect2(_mini_pos(Vector2(wp * T)) - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.85, 0.2))
+	for g in aura.targets:
+		var gp := _mini_pos(g["pos"] * T).clamp(Vector2(6, 6), minimap_rect.size - Vector2(6, 6))
+		minimap_overlay.draw_arc(gp, 5.0 + sin(Time.get_ticks_msec() * 0.006), 0, TAU, 18, Color(0.42, 0.93, 1.0), 1.8, true)
 	for cr in hz.creatures:
 		minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
 	for m in w.markers:

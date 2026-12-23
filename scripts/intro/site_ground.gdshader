@@ -28,9 +28,11 @@ void fragment() {
 	float g = gouge(p, (mf.r - 0.5) * 0.9);
 	float burn = smoothstep(5.6, 1.5, length(p * vec2(0.72, 1.0)) + (mf.g - 0.5) * 3.0);
 	b = texture(ground_a, vec3(uv * 0.93, 2.0)); bn = texture(ground_n, vec3(uv * 0.93, 2.0));
-	w = clamp((b.a - a.a + (max(g, burn * 0.9) * 2.0 - 1.0) * 1.3) * 2.2 + 0.5, 0.0, 1.0);
+	float waste = smoothstep(46.0, 24.0, length(p) + (m.r - 0.5) * 30.0) * (0.72 + 0.4 * mf.b);      // rostrote Ödnis rund um die Absturzstelle
+	w = clamp((b.a - a.a + (max(max(g, burn * 0.9), min(waste, 1.0)) * 2.0 - 1.0) * 1.3) * 2.2 + 0.5, 0.0, 1.0);
 	a = mix(a, b, w); n = mix(n, bn, w);
 	vec3 col = cs_lin(a.rgb) * (0.72 + 0.55 * m.b);
+	col = mix(col, dot(col, vec3(0.4)) * vec3(2.9, 1.32, 0.74), max(w, waste * 0.6));
 	col *= mix(1.0, 0.16, burn);
 	ALBEDO = OUT(col);
 	ROUGHNESS = n.b;

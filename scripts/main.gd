@@ -13,7 +13,6 @@ const BUILD_REACH := 10.0       # Kacheln
 const MINE_REACH := 3.2         # Kacheln
 const WALK_SPEED := 190.0       # Pixel pro Sekunde
 const PLAYER_HALF := 7.0
-const SHIP_POS := Vector2i(381, 382)   # Kartenmitte (768/2) – 3 / – 2
 
 var world
 var ui
@@ -275,7 +274,7 @@ func on_building_destroyed(b) -> void:
 func new_game() -> void:
 	world.clear_buildings()
 	var o: Dictionary = Settings.new_opts
-	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal")}
+	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": 2, "aura": 0}
 	var sd := int(o.get("seed", 0))
 	world.generate(sd if sd != 0 else randi())
 	world.time = 30.0
@@ -308,8 +307,8 @@ func _ensure_ship() -> void:
 			ship = b
 			world.ship_ref = ship
 			return
-	world.clear_area(SHIP_POS - Vector2i(3, 3), Vector2i(12, 10))
-	ship = world.place("ship", SHIP_POS, 0)
+	world.clear_area(world.ship_pos() - Vector2i(3, 3), Vector2i(12, 10))
+	ship = world.place("ship", world.ship_pos(), 0)
 	world.ship_ref = ship
 
 
@@ -339,6 +338,7 @@ func _physics_process(delta: float) -> void:
 	_move_player(delta)
 	if player_prev.distance_to(player_pos) > T * 2.0:
 		player_prev = player_pos
+	world.focus_window(player_pos / T)
 	world.update_exploration(player_pos / T, delta)
 	_pickup_from_belts(delta)
 	if not outro:
@@ -372,7 +372,7 @@ func _physics_process(delta: float) -> void:
 
 # ---------------- Spielfigur ----------------
 func _solid_at(t: Vector2i) -> bool:
-	if world.is_water(t) or world.deco_at(t) != world.NO_DECO:
+	if world.is_water(t) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO:
 		return true
 	var b = world.building_at(t)
 	return b != null and not Data.is_belt(b.type)

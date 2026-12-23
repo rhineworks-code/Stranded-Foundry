@@ -9,6 +9,7 @@ uniform sampler2D tiles_n : hint_normal, repeat_enable, filter_linear_mipmap_ani
 uniform sampler2D lettering : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D badge : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform float damage : hint_range(0.0, 1.0) = 0.0;
+uniform float gutted = 0.0;        // Intro: Haut im hinteren Rumpf aufgerissen, Spanten liegen frei
 uniform float wing_bend : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 P;
@@ -109,6 +110,13 @@ float full_height(vec3 p, vec3 n) {
 
 void fragment() {
 	vec3 n = normalize(NO);
+	float tear = 0.0;
+	if (gutted > 0.5) {
+		float r1 = noise(P * vec3(1.5, 2.4, 2.4) + 4.0) * 0.62 + noise(P * 5.0) * 0.28 + noise(P * 14.0) * 0.10;
+		float zone = smoothstep(1.25, 0.3, P.x) * smoothstep(0.62, 0.50, abs(P.z)) * smoothstep(0.75, 0.55, P.y);
+		tear = r1 - mix(1.2, 0.47, zone);
+		if (tear > 0.0) discard;
+	}
 	vec3 ap = abs(P);
 	float z = ap.z;
 	float px = max(length(fwidth(P)), 0.0004);         // Pixelgröße auf der Haut
@@ -244,6 +252,7 @@ void fragment() {
 		coat *= 1.0 - max(soot, lost);
 		SPECULAR *= 1.0 - 0.6 * soot;
 	}
+	col *= 1.0 - 0.85 * smoothstep(-0.05, 0.0, tear) * step(0.5, gutted);
 	ALBEDO = OUT(col);
 	EMISSION = OUT(glowc);
 	ROUGHNESS = rough;

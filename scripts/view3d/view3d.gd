@@ -18,6 +18,7 @@ const CHUNK := 16
 
 var main = null
 var world = null
+var mv = null            # Gebirge und Höhlen
 var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
 
 # Kamera
@@ -196,6 +197,9 @@ func setup(p_main) -> void:
 	hv = HazardView.new()
 	add_child(hv)
 	hv.setup(self, world)
+	mv = preload("res://scripts/view3d/mountain_view.gd").new()
+	add_child(mv)
+	mv.setup(self, world)
 	world.tiles_changed.connect(_on_tiles_changed)
 	world.surveyed_area.connect(_on_surveyed)
 
@@ -231,6 +235,15 @@ func on_new_world() -> void:
 	apply_graphics()
 	if hv != null:
 		hv.clear_all()
+	# Kartengröße kann je Spielstand verschieden sein
+	var ms := Vector2(world.W, world.H)
+	for e in [[terrain, 0.0], [clouds, 6.5]]:
+		e[0].mesh.size = ms
+		e[0].position = Vector3(ms.x * 0.5, e[1], ms.y * 0.5)
+	terrain_mat.set_shader_parameter("map_size", ms)
+	terrain_mat.set_shader_parameter("rust", 1.0 if world.gen >= 2 else 0.0)
+	cloud_mat.set_shader_parameter("map_size", ms)
+	mv.on_new_world()
 	terrain_mat.set_shader_parameter("map_tex", world.map_tex)
 	terrain_mat.set_shader_parameter("water_mask", world.water_tex)
 	terrain_mat.set_shader_parameter("ground_tex", world.ground_tex)
@@ -263,6 +276,7 @@ func _stream_chunks(budget: int) -> void:
 	var ctr := Vector2(target.x, target.z) / CHUNK
 	var rad: float = clampf(dist * 1.7 + 26.0, 40.0, 150.0) / CHUNK
 	var crad: float = minf(rad, 4.3)
+	mv.stream(ctr, minf(rad, 6.5))
 	var cand := []
 	var r := int(ceil(rad)) + 1
 	for dy in range(-r, r + 1):
@@ -431,6 +445,10 @@ func _build_cchunk(c: Vector2i) -> void:
 			var open_g := (1.0 - g.y * 0.92) * (1.0 - g.z * 0.96) * (1.0 - g.w * 0.94) * (1.0 - shore * 0.9)
 			if ore:
 				open_g *= 0.10
+			if world.relief[ti] != 0:
+				open_g = 0.0
+				if world.relief[ti] == 1:
+					continue
 			var patchy: float = clampf(0.62 + world._wn.get_noise_2d(x * 3.1 + 400.0, y * 3.1) * 1.5, 0.12, 1.15)
 			var dens := clampf(open_g * patchy, 0.0, 1.0)
 			if _veg > 0.0 and dens > 0.03:
@@ -750,6 +768,19 @@ func update(dt: float) -> void:
 	var night: float = 1.0 - world.daylight()
 	_update_light(night)
 	hv.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
+	mv.update(dt, main.player_vis() / T, cam, fp)
+	var ck: float = mv.cave_k
+	if ck > 0.001:
+		# unter Tage: kaum Tageslicht, Helmlampe an
+		# Augen gewöhnen sich ans Licht: beim Blick zum Ausgang bleibt es draußen hell
+		var out: float = mv.look_out
+		ck *= 1.0 - 0.72 * out
+		env.ambient_light_energy *= lerpf(1.0, 0.42 if fp else (1.5 if Settings.is_compat() else 0.62), ck)
+		env.ambient_light_sky_contribution = lerpf(env.ambient_light_sky_contribution, 0.0, ck)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.45, 0.50, 0.62), ck)
+		sun.light_energy *= lerpf(1.0, 0.0 if not fp or Settings.shadows == 0 else 0.55, ck)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.02, 0.02, 0.03), ck)
+		night = maxf(night, ck)
 	if main.has_method("has_module") and main.has_module("night_vision") and night > 0.05:
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.55, 0.85, 0.6), night * 0.7)
 		env.ambient_light_energy += night * 1.1
@@ -957,6 +988,7 @@ func _update_light(night: float) -> void:
 	sky_mat.sky_energy_multiplier = lerpf(0.6, 1.0, day)
 	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel
 	env.ambient_light_sky_contribution = lerpf(0.0, 0.75, day)
+	night = maxf(night, mv.cave_k if mv != null else 0.0)
 	if absf(night - _ore_night) > 0.01:
 		_ore_night = night
 		terrain_mat.set_shader_parameter("night", night)
@@ -1149,6 +1181,8 @@ func fp_hit() -> Vector2:
 		var tile := Vector2i(floori(p.x), floori(p.z))
 		var b = world.building_at(tile)
 		if b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
+			return Vector2(p.x, p.z)
+		if world.is_rock(tile) and p.y < 2.0:
 			return Vector2(p.x, p.z)
 		if world.in_bounds(tile) and world.deco_at(tile) != world.NO_DECO:
 			var dv: int = world.deco_at(tile)

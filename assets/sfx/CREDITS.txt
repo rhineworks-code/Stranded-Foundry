@@ -16,3 +16,4 @@ Steamboat engine sound (OpenGameArt, CC0)
 Muffled distant explosion, NenadSimic (OpenGameArt, CC0)
 RPG Sound Pack (OpenGameArt, CC0)
 Feuer-Schleife (loop_fire): weiterhin selbst erzeugt (tools/gen_sounds.py)
+Stimme der Bord-KI (aura_*): erzeugt mit espeak-ng und tools/gen_aura_voice.py; heartbeat, creak_*, hatch, hud_beep: selbst erzeugt
