@@ -89,8 +89,9 @@ void fragment() {
 			layer(2.0, uv * 0.93, dx, dy, k, b, bn);                          // Erdschollen mit Steinen
 			b.rgb = mix(b.rgb, dot(b.rgb, vec3(0.36)) * vec3(1.16, 1.00, 0.81), 0.8) * (0.80 + 0.45 * mf.r);
 			vec4 c, cn;
-			layer(3.0, uv * 0.61, dx, dy, k + 0.3, c, cn);                    // feine, lockere Erde füllt die Mulden
-			c.rgb = dot(c.rgb, vec3(0.34)) * vec3(0.48, 0.405, 0.325) * (0.75 + 0.5 * mf.g);
+			layer(2.0, uv * 0.47, dx * 5.0, dy * 5.0, k + 0.3, c, cn);        // feine, lockere Erde füllt die Mulden
+			c.rgb = dot(c.rgb, vec3(0.34)) * vec3(1.22, 1.03, 0.83) * (0.72 + 0.5 * mf.g);
+			cn = vec4(0.5 + (mf.rg - 0.5) * 0.12, 0.93, 1.0);
 			float fein = clamp((0.52 - b.a) * 1.6 + smoothstep(0.40, 0.66, mf.b * 0.5 + m.b * 0.5) * 0.9 - 0.30, 0.0, 0.88);
 			b.rgb = mix(b.rgb, c.rgb, fein);
 			bn = mix(bn, cn, fein);

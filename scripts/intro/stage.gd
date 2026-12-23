@@ -182,6 +182,7 @@ func _build_env() -> void:
 	add_child(rim)
 
 
+const PIT_LAYER := 1 << 9           # Cockpit: nur Sonne und Funken, kein Aufhelllicht
 const SITE_DUST := Color(0.36, 0.27, 0.20)
 const SITE_SUN := Vector3(0.90, 0.215, -0.42)
 const WS := 1.75                 # Größe des Wracks wie im Spiel (1 Einheit = 1 Kachel = 2 m)
@@ -208,6 +209,18 @@ func _set_mode(m: String) -> void:
 		rim.look_at_from_position(Vector3(-0.5, 0.7, 0.5), Vector3.ZERO)
 		rim.light_color = Color(0.50, 0.62, 0.95)
 		rim.light_energy = 0.30
+
+
+## Im Cockpit scharfe Sonnenflecken: Schattenkarte auf die Nähe legen; ohne Schatten bleibt die Sonne draußen
+func near_sun(inside: bool) -> void:
+	sun.directional_shadow_max_distance = 24.0 if inside else 60.0
+	sun.directional_shadow_split_1 = 0.13 if inside else 0.1
+	sun.shadow_bias = 0.02 if inside else 0.1
+	sun.shadow_normal_bias = 0.6 if inside else 2.0
+	sun.shadow_blur = 0.7 if inside else 1.2
+	var all := 0xFFFFF
+	sun.light_cull_mask = all & ~PIT_LAYER if inside and not sun.shadow_enabled else all
+	rim.light_cull_mask = all & ~PIT_LAYER
 
 
 # ---------------------------------------------------------------- AURORA
@@ -712,6 +725,7 @@ func _build_site() -> void:
 	em.emission_box_extents = Vector3(2.4, 0.2, 0.7)
 	em.preprocess = 4.0
 	em.emitting = true
+	_fire_fx.append(em)
 	if site_only:
 		_menu_pilot()
 	if site_only:

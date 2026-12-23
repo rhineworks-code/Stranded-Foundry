@@ -233,8 +233,8 @@ static func smoke(parent: Node3D, at: Vector3, s: float) -> CPUParticles3D:
 	p.amount = 44
 	p.lifetime = 7.5
 	p.preprocess = 7.5
-	p.scale_amount_min = 0.75 * s
-	p.scale_amount_max = 1.35 * s
+	p.scale_amount_min = 1.2 * s
+	p.scale_amount_max = 2.0 * s
 	p.color_ramp.offsets = PackedFloat32Array([0.0, 0.05, 0.35, 1.0])
 	p.color_ramp.colors = PackedColorArray([Color(0.20, 0.15, 0.12, 0.0), Color(0.13, 0.12, 0.115, 0.62), Color(0.20, 0.19, 0.185, 0.42), Color(0.42, 0.41, 0.40, 0.0)])
 	return p

@@ -14,6 +14,9 @@ uniform vec3 staub_farbe : source_color = vec3(0.42, 0.26, 0.18);
 uniform float hell = 1.0;
 varying vec3 WP;
 varying float UPW;
+varying vec3 OP;
+// Treffer: Ort und Größe; der Ruß zieht nach hinten weg
+const vec4 HITS[6] = {vec4(-0.60, 0.35, 0.12, 0.60), vec4(-1.95, 0.15, 0.42, 0.50), vec4(1.05, 0.02, 0.45, 0.34), vec4(0.20, -0.15, -0.50, 0.46), vec4(1.95, 0.05, -0.28, 0.32), vec4(-1.45, -0.20, 1.15, 0.46)};
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -24,6 +27,7 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
+	OP = VERTEX;
 	// beschädigter Flügel (+Z) hängt durch, bleibt aber mit dem Rumpf verbunden
 	float q = max(VERTEX.z - 0.5, 0.0);
 	VERTEX.y -= wing_bend * (0.16 * q + 0.10 * q * q);
@@ -39,9 +43,15 @@ void fragment() {
 	float spec = 0.5;
 	if (damage > 0.001) {
 		vec2 d = texture(schaden, UV).rg;
-		float soot = smoothstep(0.78 - damage * 0.46, 1.02 - damage * 0.42, d.r) * 0.94;
-		float lost = smoothstep(0.0, 0.02, d.g - (0.98 - damage * 0.34));
-		col = mix(col, vec3(0.085, 0.070, 0.058), lost);
+		float nah = 0.0;
+		for (int i = 0; i < 6; i++) {
+			vec3 q = (OP - HITS[i].xyz) / HITS[i].w;
+			q.x *= q.x < 0.0 ? 0.50 : 1.25;
+			nah = max(nah, exp(-dot(q, q) * 1.2));
+		}
+		float soot = smoothstep(0.92 - damage * 0.34, 1.16 - damage * 0.30, d.r + nah * 0.46) * 0.95;
+		float lost = smoothstep(0.0, 0.02, d.g + nah * 0.27 - (1.10 - damage * 0.29));
+		col = mix(col, vec3(0.052, 0.046, 0.041), lost);
 		rough = mix(rough, 0.92, lost);
 		metal *= 1.0 - lost;
 		col = mix(col, vec3(0.020, 0.018, 0.017), soot);

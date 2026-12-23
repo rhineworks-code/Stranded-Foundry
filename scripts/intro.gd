@@ -232,7 +232,7 @@ func _process(delta: float) -> void:
 	elif t > Crash.T_BLOW and t < Crash.T_OUT + 2.4:
 		# Sprengung, dann beißender Staub
 		var b := clampf((t - Crash.T_BLOW) * 3.0, 0.0, 1.0) * clampf(1.0 - (t - Crash.T_OUT - 0.3) / 2.1, 0.0, 1.0)
-		fade.color = Color(0.70, 0.45, 0.33).lerp(Color(1, 0.95, 0.88), clampf(1.0 - (t - Crash.T_BLOW) * 2.2, 0.0, 1.0)) * Color(1, 1, 1, b)
+		fade.color = Color(0.60, 0.54, 0.47).lerp(Color(1, 0.96, 0.90), clampf(1.0 - (t - Crash.T_BLOW) * 2.2, 0.0, 1.0)) * Color(1, 1, 1, b * 0.88)
 	elif t > END_TIME - 1.4:
 		fade.color = Color(0, 0, 0, clampf((t - END_TIME + 1.4) / 1.3, 0.0, 1.0))
 	else:
