@@ -92,7 +92,7 @@ func _short(v: VBoxContainer) -> void:
 	_lab(v, "Rhineworks GMNG · Game Development", FONT_B, 21, BLUE, 0.65)
 	_gap(v, 34)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 64)
+	h.add_theme_constant_override("separation", 48)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(h)
@@ -101,6 +101,7 @@ func _short(v: VBoxContainer) -> void:
 		["TITELMUSIK", ["„%s“" % mc["title"], mc["artist"]]],
 		["MUSIK", ["Hitctrl · Synth-thetic", "TinyWorlds · Tsorthan Grove", "Ville Seppänen · vitalezzz", "Alexandr Zhelanov"]],
 		["GERÄUSCHE", ["FilmCow", "freesound.org", "OpenGameArt"]],
+		["SPIELFIGUR", ["MakeHuman", "CMU Motion Capture"]],
 		["TECHNIK", ["Godot Engine", "Claude (Anthropic)", "Supertonic (Stimme AURA)"]]]
 	for i in cols.size():
 		var c := VBoxContainer.new()
@@ -143,6 +144,8 @@ func _full_text() -> String:
 	s += "[color=#f0f4f8]Alexander Horle[/color] · Rhineworks GMNG Game Development\n\n"
 	s += o % "Technik"
 	s += "Godot Engine (MIT-Lizenz, godotengine.org) · erstellt mit Unterstützung von Claude (Anthropic)\nSchriften: Michroma, Chakra Petch (SIL Open Font License)\n\n"
+	s += o % "Spielfigur"
+	s += "Körper- und Handform: MakeHuman (CC0, gemeinfrei), Raumanzug eigener Entwurf\nBewegungen: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. (Carnegie Mellon University Motion Capture Database)\n\n"
 	for f in [["Musik", "res://assets/music/CREDITS.txt"], ["Geräusche und Stimme", "res://assets/sfx/CREDITS.txt"]]:
 		s += o % f[0]
 		if FileAccess.file_exists(f[1]):

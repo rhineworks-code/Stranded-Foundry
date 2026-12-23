@@ -1020,9 +1020,10 @@ func update(dt: float) -> void:
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
-	Models.update_player(player_p, main.moving and not main.riding, main.walk_vis() * 1.5, main.is_mining, main.mining_anim, night, "" if main.riding else main.weapon, main.weapon_kick)
-	if main.moving and not main.riding:
-		fp_bob += dt * 11.0
+	var slope: int = world.slope_at(Vector2i((pv / T).floor()))
+	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding else main.weapon,
+		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": 1.0 if slope == 2 else 0.0}, dt)
+	fp_bob = main.walk_vis()
 	_set_shadow_only(pr, fp)
 	if player_p.has("rover"):
 		_set_shadow_only(player_p["rover"]["root"], fp)
@@ -1063,25 +1064,10 @@ func _update_remote_players(dt: float, night: float) -> void:
 			continue
 		var pl: Dictionary = Net.players[id]
 		if not remote.has(id):
-			var p := Models.player()
+			var col: Color = pl["color"]
+			var p := Models.player(col)
 			p["root"].scale = Vector3.ONE * PLAYER_SCALE
 			add_child(p["root"])
-			var col: Color = pl["color"]
-			var band := StandardMaterial3D.new()
-			band.albedo_color = col
-			band.emission_enabled = true
-			band.emission = col
-			band.emission_energy_multiplier = 0.6
-			var torso: Node3D = p.get("chest", p["root"])
-			var ring := TorusMesh.new()
-			ring.inner_radius = 0.26
-			ring.outer_radius = 0.3
-			var mi := MeshInstance3D.new()
-			mi.mesh = ring
-			mi.material_override = band
-			mi.position = Vector3(0, 0.24, 0)
-			mi.scale = Vector3(0.9, 1.0, 1.2)
-			torso.add_child(mi)
 			var lb := Label3D.new()
 			lb.text = pl["name"]
 			lb.font_size = 40
@@ -1106,10 +1092,11 @@ func _update_remote_players(dt: float, night: float) -> void:
 		var root: Node3D = rp["root"]
 		root.position = Vector3(vp.x / T, gy(vp.x / T, vp.y / T), vp.y / T)
 		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
-		rp["walk_vis"] = float(rp.get("walk_vis", 0.0)) + (dt * 11.0 if pl["moving"] else 0.0)
-		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * 6.0 if pl["mining"] else 0.0)
+		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * main.MINE_RATE if pl["mining"] else 0.0)
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
-		Models.update_player(rp, pl["moving"] and not pl.get("riding", false), rp["walk_vis"] * 1.5, pl["mining"], rp["mine_vis"], night, "" if pl.get("riding", false) else str(pl.get("weapon", "")))
+		var ride: bool = pl.get("riding", false)
+		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp["mine_vis"], "night": night, "wpn": "" if ride else str(pl.get("weapon", "")),
+			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": 1.0 if world.slope_at(Vector2i((vp / T).floor())) == 2 else 0.0}, dt)
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
@@ -1133,7 +1120,6 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 	rv["root"].position = root.position
 	rv["root"].rotation.y = lerp_angle(rv["root"].rotation.y, root.rotation.y, minf(1.0, dt * 10.0))
 	root.rotation.y = rv["root"].rotation.y
-	root.position += Vector3(0, 0.31, 0) + Vector3(-0.05, 0, 0).rotated(Vector3.UP, root.rotation.y)
 	Models.update_rover(rv, spd, dt, night, world.time)
 
 
@@ -1215,8 +1201,6 @@ func set_fp(on: bool) -> void:
 			_set_shadow_only(player_p["rover"]["root"], false)
 		if vm != null:
 			vm.visible = false
-		for e in vm_guns.values():
-			e["holder"].visible = false
 
 
 func fp_look(rel: Vector2) -> void:
@@ -1226,109 +1210,69 @@ func fp_look(rel: Vector2) -> void:
 	fp_pitch = clampf(fp_pitch - rel.y * sens * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.3)
 
 
-# ---------------------------------------------------------------- Hand mit Spitzhacke (Ego-Ansicht)
-var vm: Node3D = null
-var vm_pivot: Node3D
+# ---------------------------------------------------------------- Arme, Spitzhacke und Waffen (Ego-Ansicht)
+const PILOT := preload("res://scripts/view3d/pilot.gd")
+var vm: Node3D = null            # Halter an der Kamera
+var vm_arms: Dictionary
+var vm_clip := ""
 var vm_show := 0.0
+var vm_t := 0.0
+var _vm_yaw := 0.0
+var _vm_pitch := 0.0
+var _vm_sway := Vector2.ZERO
 
 
 func _build_viewmodel() -> void:
 	vm = Node3D.new()
 	cam.add_child(vm)
-	vm_pivot = Node3D.new()
-	vm_pivot.position = Vector3(0.2, -0.19, -0.36)
-	vm.scale = Vector3.ONE * 0.72
-	vm.add_child(vm_pivot)
-	var suit := Models._suit_mat()
-	var glove := Models._hard_mat(Color(0.22, 0.22, 0.23), 0.6)
-	var wood := M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.85, 0.7), 4.0)
-	var steel := M.metal(Color(0.55, 0.57, 0.6), 0.8, 0.3)
-	# Ärmel und Handschuh
-	var sl := M.cyl(vm_pivot, 0.05, 0.065, 0.42, suit, Vector3(0.05, -0.05, 0.2), Vector3(-1.25, 0, 0.15), 12)
-	sl.rotation = Vector3(PI * 0.5 - 0.25, 0.0, 0.12)
-	M.cyl(vm_pivot, 0.068, 0.068, 0.06, Models._hard_mat(Color(0.95, 0.45, 0.08), 0.5), Vector3(0.03, -0.03, 0.02), Vector3(PI * 0.5 - 0.25, 0, 0.12), 12)
-	M.sphere(vm_pivot, 0.045, glove, Vector3(0, 0, -0.02), Vector3(0.9, 0.8, 1.3))
-	M.box(vm_pivot, Vector3(0.05, 0.035, 0.07), glove, Vector3(-0.025, 0.01, -0.02))
-	# Spitzhacke: Stiel nach vorn, Kopf senkrecht (glatte Lofts)
-	var GN := preload("res://scripts/view3d/meshgen.gd")
-	var AS := preload("res://scripts/view3d/astronaut.gd")
-	M.add(vm_pivot, GN.cached("vm_pick_handle", func(): return GN.tube_x([[0.0, 0.016, 0.016], [0.3, 0.018, 0.018], [0.58, 0.019, 0.019], [0.6, 0.015, 0.015]], 12)), wood, Vector3(0, 0, 0.03), Vector3(0, PI * 0.5, 0))
-	var arc := []
-	var rad := []
-	for i in 13:
-		var a := lerpf(-1.0, 1.0, i / 12.0)
-		arc.append(Vector3(0, a * 0.19, -0.56 + absf(a) * absf(a) * 0.05))
-		rad.append(1.0 - pow(absf(a), 3.0) * 0.85)
-	M.add(vm_pivot, GN.cached("vm_pick_head", func(): return GN.tube_path(arc, 0.022, 10, rad)), AS.metal(Color(0.6, 0.62, 0.66), 0.28))
-	M.add(vm_pivot, GN.cached("vm_pick_collar", func(): return GN.rounded_box(Vector3(0.045, 0.06, 0.06), 0.012)), AS.metal(Color(0.3, 0.31, 0.34), 0.35), Vector3(0, 0, -0.55))
-	for c in vm.find_children("*", "GeometryInstance3D", true, false):
-		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vm_arms = PILOT.arms(Models.gun)
+	vm_arms["root"].scale = Vector3.ONE * PLAYER_SCALE
+	vm.add_child(vm_arms["root"])
 	vm.visible = false
 
 
-# ---------------------------------------------------------------- Handwaffe (Ego-Ansicht)
-var vm_guns := {}
-var vm_gun_show := 0.0
-var vm_gun_kind := ""
-
-
-func _update_gun_viewmodel(dt: float) -> void:
-	if vm_guns.is_empty():
-		for gk in ["pistol", "machine_gun"]:
-			var holder := Node3D.new()
-			cam.add_child(holder)
-			holder.scale = Vector3.ONE * 0.3
-			var g := Models.gun(gk)
-			holder.add_child(g["root"])
-			# Ärmel und Handschuh am Griff
-			var suit := Models._suit_mat()
-			var glove := Models._hard_mat(Color(0.22, 0.22, 0.23), 0.6)
-			M.cyl(holder, 0.045, 0.06, 0.4, suit, Vector3(0.02, -0.1, 0.24), Vector3(PI * 0.5 - 0.35, 0, 0), 12)
-			M.cyl(holder, 0.062, 0.062, 0.05, Models._hard_mat(Color(0.95, 0.45, 0.08), 0.5), Vector3(0.012, -0.07, 0.08), Vector3(PI * 0.5 - 0.35, 0, 0), 12)
-			M.sphere(holder, 0.042, glove, Vector3(0, -0.02, 0.03), Vector3(0.9, 1.1, 1.1))
-			if gk == "machine_gun":
-				M.sphere(holder, 0.04, glove, Vector3(-0.005, -0.03, -0.33), Vector3(0.9, 1.0, 1.1))
-				M.cyl(holder, 0.045, 0.055, 0.45, suit, Vector3(-0.13, -0.12, -0.18), Vector3(PI * 0.5 - 0.25, -0.6, 0), 12)
-			for c in holder.find_children("*", "GeometryInstance3D", true, false):
-				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			holder.visible = false
-			vm_guns[gk] = {"holder": holder, "g": g}
-	var want: String = "" if (main.riding or main.is_mining or not fp) else main.weapon
-	if want != vm_gun_kind:
-		vm_gun_show = move_toward(vm_gun_show, 0.0, dt * 7.0)
-		if vm_gun_show <= 0.0:
-			vm_gun_kind = want
-	else:
-		vm_gun_show = move_toward(vm_gun_show, 1.0 if want != "" else 0.0, dt * 6.0)
-	for gk in vm_guns:
-		var e: Dictionary = vm_guns[gk]
-		var h: Node3D = e["holder"]
-		h.visible = fp and gk == vm_gun_kind and vm_gun_show > 0.01
-		if not h.visible:
-			continue
-		var kick: float = main.weapon_kick
-		var sway := sin(fp_bob * 0.5) * 0.006 if main.moving else 0.0
-		var base := Vector3(0.07, -0.07, -0.2) if gk == "pistol" else Vector3(0.062, -0.068, -0.17)
-		h.position = base + Vector3(sway, -0.14 * (1.0 - vm_gun_show) + absf(sway) * 0.5, kick * 0.016)
-		h.rotation = Vector3(kick * 0.09, 0.03, 0)
-		e["g"]["flash"].visible = kick > 0.55
-
-
 func _update_viewmodel(dt: float) -> void:
-	_update_gun_viewmodel(dt)
 	if vm == null:
 		_build_viewmodel()
-	var mining: bool = main.is_mining and not main.riding
-	vm_show = move_toward(vm_show, 1.0 if mining else 0.0, dt * 5.0)
-	vm.visible = vm_show > 0.01
+	var want := ""
+	if not main.riding:
+		if main.is_mining:
+			want = "fp_mine"
+		elif main.weapon == "pistol":
+			want = "fp_pistol"
+		elif main.weapon != "":
+			want = "fp_mg"
+	# Wechsel: Arme senken, dann mit dem neuen Werkzeug wieder heben
+	if want != vm_clip:
+		vm_show = move_toward(vm_show, 0.0, dt * 7.0)
+		if vm_show <= 0.0:
+			vm_clip = want
+	else:
+		vm_show = move_toward(vm_show, 1.0 if want != "" else 0.0, dt * 5.0)
+	vm.visible = fp and vm_clip != "" and vm_show > 0.01
+	# Nachziehen beim Umsehen
+	var dy := wrapf(yaw - _vm_yaw, -PI, PI)
+	var dp := fp_pitch - _vm_pitch
+	_vm_yaw = yaw
+	_vm_pitch = fp_pitch
+	_vm_sway = _vm_sway.lerp(Vector2(clampf(dy / maxf(dt, 0.001) * 0.006, -0.05, 0.05), clampf(dp / maxf(dt, 0.001) * 0.006, -0.04, 0.04)), 1.0 - exp(-dt * 10.0))
 	if not vm.visible:
 		return
-	var lift := (sin(main.mining_anim * 1.6) + 1.0) * 0.5
-	# ausholen (hoch) und zuschlagen (runter); beim Ein-/Ausblenden von unten herein
-	vm_pivot.rotation = Vector3(-0.55 + lift * 1.3, 0.32 - lift * 0.12, -0.15 + lift * 0.2)
-	vm.position = Vector3(0, -0.35 * (1.0 - vm_show), 0)
+	var kick: float = main.weapon_kick if vm_clip != "fp_mine" else 0.0
+	vm_t = fposmod(vm_t + dt * 0.4, 1.0)
+	var t := vm_t
+	if vm_clip == "fp_mine":
+		t = fposmod(main.mining_anim * 1.6 / TAU, 1.0)
+	PILOT.arms_pose(vm_arms, vm_clip, t, clampf(kick, 0.0, 1.0))
+	PILOT.arms_inside(mv.cave_k if mv != null else 0.0)
+	var walk := 1.0 if main.moving else 0.0
+	var down := 1.0 - smoothstep(0.0, 1.0, vm_show)
+	vm.position = Vector3(sin(fp_bob) * 0.0045 * walk, -absf(cos(fp_bob)) * 0.004 * walk - 0.20 * down, 0.05 * down)
+	vm.rotation = Vector3(-_vm_sway.y - 0.55 * down, -_vm_sway.x, sin(fp_bob) * 0.006 * walk)
 	# kleiner Ruck beim Aufschlag
-	cam.position.y += -0.012 * pow(1.0 - lift, 6.0)
+	if vm_clip == "fp_mine":
+		var hit := fposmod(t - 0.75, 1.0)
+		cam.position.y -= 0.014 * exp(-hit * 16.0)
 
 
 func _update_fp_camera(_dt: float) -> void:
@@ -1338,7 +1282,7 @@ func _update_fp_camera(_dt: float) -> void:
 	var eye := EYE_H + (0.3 if main.riding else 0.0)
 	var bob := 0.0
 	if main.moving and not main.riding:
-		bob = abs(sin(fp_bob * 0.75)) * 0.025
+		bob = absf(sin(fp_bob)) * 0.022
 	var gh := gy(pv.x, pv.y)
 	fp_ground = gh if absf(gh - fp_ground) > 2.0 else lerpf(fp_ground, gh, minf(1.0, _dt * 14.0))
 	cam.position = Vector3(pv.x, fp_ground + eye + bob, pv.y)

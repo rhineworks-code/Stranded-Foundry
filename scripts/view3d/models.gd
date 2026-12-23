@@ -4,7 +4,7 @@ extends RefCounted
 
 const M := preload("res://scripts/view3d/mat.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
-const AST := preload("res://scripts/view3d/astronaut.gd")
+const PIL := preload("res://scripts/view3d/pilot.gd")
 const AUR := preload("res://scripts/view3d/aurora.gd")
 const BK := preload("res://scripts/view3d/bake.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
@@ -119,139 +119,14 @@ static func update_inserter(p: Dictionary, b, dt: float) -> void:
 # ======================================================================
 # Spielfigur: Astronaut im Raumanzug (Blickrichtung +X, Höhe ca. 1,5)
 # ======================================================================
-static func _suit_mat(col := Color(0.78, 0.78, 0.76)) -> StandardMaterial3D:
-	var key := "suit_%s" % col.to_html()
-	if not M._cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.albedo_texture = M.tex("res://assets/tex3d/fabric.png")
-		m.normal_enabled = true
-		m.normal_texture = M.tex("res://assets/tex3d/fabric_n.png")
-		m.normal_scale = 0.8
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3(3.5, 3.5, 3.5)
-		m.roughness = 0.82
-		m.metallic = 0.0
-		M._cache[key] = m
-	return M._cache[key]
+## Raumfahrer „Pilot“ (Skelett, echte Bewegungsaufnahmen); tint färbt die orangen Akzente um (Mitspieler)
+static func player(tint := Color(0, 0, 0, 0)) -> Dictionary:
+	return PIL.body(gun, tint)
 
 
-static func _hard_mat(col: Color, rough := 0.3, metal := 0.1) -> StandardMaterial3D:
-	var key := "hard_%s_%f" % [col.to_html(), rough]
-	if not M._cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = col
-		m.roughness = rough
-		m.metallic = metal
-		m.clearcoat_enabled = true
-		m.clearcoat = 0.4
-		M._cache[key] = m
-	return M._cache[key]
-
-
-static func player() -> Dictionary:
-	var p: Dictionary = AST.build()
-	# Spitzhacke in der rechten Hand
-	var pick := Node3D.new()
-	pick.position = Vector3(0.0, -0.06, 0)
-	p["hand_1"].add_child(pick)
-	M.add(pick, GEN.cached("pick_handle", func(): return GEN.tube_x([[0.0, 0.017, 0.017], [0.02, 0.021, 0.021], [0.5, 0.019, 0.019], [0.6, 0.02, 0.02], [0.62, 0.016, 0.016]], 12)), M.textured("res://assets/tex3d/bark.png", Color(0.95, 0.85, 0.7), 4.0), Vector3(-0.05, 0, 0))
-	M.add(pick, GEN.cached("pick_grip", func(): return GEN.tube_x([[0.0, 0.023, 0.023], [0.14, 0.023, 0.023]], 12)), AST.rubber(Color(0.15, 0.15, 0.16)), Vector3(-0.03, 0, 0))
-	var arc := []
-	var rad := []
-	for i in 13:
-		var a := lerpf(-1.0, 1.0, i / 12.0)
-		arc.append(Vector3(0.5 - absf(a) * absf(a) * 0.06, a * 0.2, 0))
-		rad.append(1.0 - pow(absf(a), 3.0) * 0.85)
-	M.add(pick, GEN.cached("pick_head", func(): return GEN.tube_path(arc, 0.024, 10, rad)), AST.metal(Color(0.6, 0.62, 0.66), 0.28), Vector3(0.06, 0, 0))
-	M.add(pick, GEN.cached("pick_collar", func(): return GEN.rounded_box(Vector3(0.06, 0.07, 0.05), 0.012)), AST.metal(Color(0.3, 0.31, 0.34), 0.35), Vector3(0.56, 0, 0))
-	pick.visible = false
-	p["pick"] = pick
-	# Handwaffen in der rechten Hand (Lauf entlang -Y der Hand, Oberseite +X)
-	for gk in ["pistol", "machine_gun"]:
-		var g := gun(gk)
-		g["root"].transform = Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, -0.05, 0.0))
-		g["root"].visible = false
-		p["hand_1"].add_child(g["root"])
-		p["gun_" + gk] = g
-
-	return p
-
-
-static func update_player(p: Dictionary, moving: bool, walk: float, mining: bool, mine: float, night := 0.0, wpn := "", kick := 0.0) -> void:
-	var t := Time.get_ticks_msec() * 0.001
-	var w := walk * 0.85
-	var pel: Node3D = p["pelvis"]
-	var torso: Node3D = p["torso"]
-	p["pick"].visible = mining
-	for gk in ["pistol", "machine_gun"]:
-		if p.has("gun_" + gk):
-			var g: Dictionary = p["gun_" + gk]
-			g["root"].visible = wpn == gk and not mining
-			g["flash"].visible = g["root"].visible and kick > 0.55
-	p["lamp"].light_energy = night * 4.0
-	if moving:
-		for side in [-1, 1]:
-			var ph: float = w + (0.0 if side < 0 else PI)
-			var thigh := sin(ph) * 0.55
-			var knee := 0.1 + maxf(0.0, cos(ph)) * 0.95
-			p["hip_%d" % side].rotation = Vector3(0, 0, thigh)
-			p["knee_%d" % side].rotation = Vector3(0, 0, -knee)
-			p["ankle_%d" % side].rotation = Vector3(0, 0, -(thigh - knee) * 0.7)
-			# Arme gegengleich
-			p["sh_%d" % side].rotation = Vector3(side * 0.08, 0, -sin(ph) * 0.45)
-			p["el_%d" % side].rotation = Vector3(0, 0, 0.35 + maxf(0.0, -sin(ph)) * 0.35)
-		pel.position.y = 0.74 + absf(cos(w)) * 0.035 - 0.02
-		torso.rotation = Vector3(0, sin(w) * 0.1, -0.08)
-		p["helmet"].rotation = Vector3(0, -sin(w) * 0.06, 0.05)
-	else:
-		var br := sin(t * 1.6)
-		for side in [-1, 1]:
-			p["hip_%d" % side].rotation = Vector3(side * -0.04, 0, 0.02)
-			p["knee_%d" % side].rotation = Vector3(0, 0, -0.06)
-			p["ankle_%d" % side].rotation = Vector3(0, 0, 0.03)
-			p["sh_%d" % side].rotation = Vector3(side * 0.16, 0, 0.08 + br * 0.02)
-			p["el_%d" % side].rotation = Vector3(0, 0, 0.25)
-		pel.position.y = 0.74
-		torso.rotation = Vector3(0, 0, 0.0)
-		p["chest"].scale = Vector3(1.0 + br * 0.01, 1.0, 1.0 + br * 0.012)
-		p["helmet"].rotation = Vector3(0, sin(t * 0.4) * 0.25, sin(t * 0.3) * 0.05)
-	if mining:
-		# Ausholen und zuschlagen mit beiden Händen
-		var s := sin(mine * 1.6)
-		var lift := (s + 1.0) * 0.5
-		torso.rotation = Vector3(0, 0, -0.15 + lift * 0.3)
-		for side in [-1, 1]:
-			p["sh_%d" % side].rotation = Vector3(side * -0.35, 0, 0.6 + lift * 1.9)
-			p["el_%d" % side].rotation = Vector3(0, 0, 0.9 - lift * 0.5)
-			p["hip_%d" % side].rotation = Vector3(side * -0.08, 0, 0.12 * (1.0 if side < 0 else -1.0))
-			p["knee_%d" % side].rotation = Vector3(0, 0, -0.25)
-		p["pick"].rotation = Vector3(0, 0, -0.3 - lift * 0.6)
-	elif wpn != "":
-		# Anschlag: beide Arme nach vorn, Waffe auf Schulterhöhe; Rückstoß
-		var mg := wpn == "machine_gun"
-		torso.rotation = Vector3(0, -0.12 if mg else 0.0, -0.04)
-		var conv := 0.0
-		for side in [-1, 1]:
-			var fwd: float = 1.44 - kick * 0.14
-			var elb := 0.1
-			var yaw_a: float = side * 0.36
-			if mg and side > 0:
-				fwd = 1.2 - kick * 0.1
-				elb = 0.52
-				yaw_a = 0.14
-			elif mg:
-				fwd = 1.22 - kick * 0.1
-				elb = 0.3
-				yaw_a = -0.55
-			if side > 0:
-				conv = yaw_a
-			p["sh_%d" % side].rotation = Vector3(0, yaw_a, fwd)
-			p["el_%d" % side].rotation = Vector3(0, 0, elb)
-		var g2: Dictionary = p["gun_" + wpn]
-		# Waffe wieder geradeaus richten (Arm ist nach innen gedreht)
-		g2["root"].basis = Basis(Vector3(1, 0, 0), -conv) * Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))
-		g2["root"].position = Vector3(0.0, -0.05 + kick * 0.03, 0.0)
+## st: moving, mining, mine, night, wpn, kick, sit, phase, climb – siehe pilot.gd
+static func update_player(p: Dictionary, st: Dictionary, dt: float) -> void:
+	PIL.update(p, st, dt)
 
 
 # ======================================================================

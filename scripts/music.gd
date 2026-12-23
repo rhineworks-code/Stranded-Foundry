@@ -28,6 +28,7 @@ const MENU_TITLE := {"title": "Titelmelodie", "artist": "Stranded Foundry"}
 const MENU_DAT := "res://assets/music/menu.dat"
 const MENU_DAT_PASS := "stranded-foundry-titel"
 const MENU_DAT_TITLE := {"title": "Space Ambient Cinematic", "artist": "DELOSound (Pixabay)"}
+const MENU_DAT_LOOP := 7.5              # nahtlose Schleife: Das Ende blendet in diese Stelle über (Sekunden)
 const MENU_FADE := 2.0                 # Ausblenden beim Verlassen des Menüs (Sekunden)
 const GAP_MIN := 4.0       # Pause zwischen zwei Titeln (Sekunden)
 const GAP_MAX := 12.0
@@ -112,6 +113,7 @@ func _menu_stream() -> AudioStream:
 		if fa != null:
 			var dt = AudioStreamOggVorbis.load_from_buffer(fa.get_buffer(fa.get_length()))
 			if dt != null:
+				dt.loop_offset = MENU_DAT_LOOP
 				return dt
 	for f in ["menu.ogg", "menu.mp3"]:
 		if ResourceLoader.exists(DIR + f):

@@ -12,6 +12,8 @@ const ROCK_TIME := 2.0
 const BUILD_REACH := 10.0       # Kacheln
 const MINE_REACH := 3.2         # Kacheln
 const WALK_SPEED := 190.0       # Pixel pro Sekunde
+const MINE_RATE := 4.4          # Takt der Spitzhacke (ein Schlag dauert rund 0,9 s)
+const Pilot := preload("res://scripts/view3d/pilot.gd")
 const PLAYER_HALF := 7.0
 
 var world
@@ -361,7 +363,7 @@ func _physics_process(delta: float) -> void:
 		mine_progress = 0.0
 	if is_mining:
 		var ph0 := fmod(mining_anim * 1.6, TAU)
-		mining_anim += delta * 6.0
+		mining_anim += delta * MINE_RATE
 		var ph1 := fmod(mining_anim * 1.6, TAU)
 		if (ph0 < PI * 1.5 and ph1 >= PI * 1.5) or (ph1 < ph0 and ph0 < PI * 1.5):
 			_hit_sound(mine_tile)
@@ -413,7 +415,7 @@ func _move_player(delta: float) -> void:
 	if moving:
 		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 14.0))
 		var st0 := floori(walk_anim / PI)
-		walk_anim += delta * 11.0
+		walk_anim += delta * TAU * Pilot.cadence(vel.length() / T * 2.0)     # Schritttakt passt zum Tempo (1 Kachel = 2 m)
 		if floori(walk_anim / PI) != st0:
 			_step_sound()
 		# eingeklemmt? Dann freie Bewegung erlauben

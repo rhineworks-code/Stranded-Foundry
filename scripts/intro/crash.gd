@@ -14,6 +14,7 @@ const T_OUT := 51.6
 const T_STAND := 56.2
 const T_HUD := 63.0
 const T_ORE := 74.6
+const PILOT := preload("res://scripts/view3d/pilot.gd")
 const T_ARM := 78.8
 const ORE := Vector3(9.4, 0.0, 10.2)
 const SCRAP := Vector3(7.7, 0.0, 7.75)
@@ -27,6 +28,7 @@ var sparks: Array = []
 var lever: Node3D
 var hatch: Node3D
 var arm: Node3D
+var arms: Dictionary
 var holo: MeshInstance3D
 var burst: CPUParticles3D
 var wind_dust: CPUParticles3D
@@ -232,24 +234,12 @@ func _build_outside() -> void:
 
 
 func _build_arm() -> void:
-	# linker Unterarm mit Handgelenk-Scanner, hängt an der Kamera
+	# linker Arm des Piloten mit Handgelenk-Scanner, hängt an der Kamera
 	arm = Node3D.new()
 	stage.cam.add_child(arm)
-	var suit := M.textured("res://assets/tex3d/fabric.png", Color(0.86, 0.86, 0.85), 6.0)
-	var hard := M.paint(Color(0.78, 0.78, 0.77), 0.45)
-	var org := M.paint(Color(0.9, 0.36, 0.06), 0.45)
-	var glove := M.paint(Color(0.10, 0.10, 0.11), 0.7)
-	M.add(arm, G.tube_x([[-0.34, 0.066, 0.064], [-0.20, 0.060, 0.058], [-0.04, 0.050, 0.048], [0.02, 0.046, 0.044]], 28), suit, Vector3.ZERO)
-	M.add(arm, G.tube_x([[0.00, 0.050, 0.050], [0.012, 0.054, 0.054], [0.034, 0.054, 0.054], [0.046, 0.050, 0.050]], 28), org, Vector3.ZERO)
-	# Handschuh: Handfläche und gekrümmte Finger
-	M.add(arm, G.tube_x([[0.04, 0.040, 0.042], [0.08, 0.034, 0.052], [0.13, 0.028, 0.055], [0.16, 0.018, 0.048]], 24), glove, Vector3.ZERO)
-	for i in 4:
-		var z := -0.040 + i * 0.027
-		M.add(arm, G.sweep(([Vector3(0.145, 0.006, z), Vector3(0.190, 0.002, z), Vector3(0.222, -0.022, z), Vector3(0.226, -0.052, z)]), 0.0125, 10), glove, Vector3.ZERO)
-	M.add(arm, G.sweep(([Vector3(0.07, -0.004, 0.044), Vector3(0.10, -0.012, 0.074), Vector3(0.14, -0.026, 0.084)]), 0.0145, 10), glove, Vector3.ZERO)
-	# Scanner
-	_rb(arm, Vector3(0.150, 0.026, 0.100), hard, Vector3(-0.075, 0.064, 0), Vector3.ZERO, 0.012)
-	_rb(arm, Vector3(0.128, 0.006, 0.080), M.emissive(Color(0.10, 0.75, 0.95), 1.3), Vector3(-0.075, 0.079, 0), Vector3.ZERO, 0.002)
+	arms = PILOT.arms(preload("res://scripts/view3d/models.gd").gun)
+	arm.add_child(arms["root"])
+	PILOT.arms_pose(arms, "fp_scan", 0.0)
 	holo = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(0.17, 0.12)
@@ -263,7 +253,7 @@ func _build_arm() -> void:
 	hm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	holo.material_override = hm
-	holo.position = Vector3(-0.075, 0.175, 0)
+	holo.position = Vector3(-0.105, -0.015, -0.395)
 	arm.add_child(holo)
 	arm.visible = false
 
@@ -289,8 +279,9 @@ func update(t: float, dt: float) -> void:
 	arm.visible = t > T_ARM - 0.2
 	if arm.visible:
 		var k := ez((t - T_ARM) / 1.1)
-		arm.position = Vector3(-0.30 + 0.06 * k, lerpf(-0.62, -0.185, k), -0.50)
-		arm.rotation = Vector3(0.50, 1.02 + 0.04 * sin(t * 1.3), 0.30 + 0.02 * sin(t * 1.9))
+		PILOT.arms_pose(arms, "fp_scan", fposmod(t * 0.4, 1.0))
+		arm.position = Vector3(-0.10 * (1.0 - k), lerpf(-0.48, 0.0, k), 0.0)
+		arm.rotation = Vector3(-0.35 * (1.0 - k) + 0.012 * sin(t * 1.9), 0.015 * sin(t * 1.3), 0.25 * (1.0 - k))
 		holo.visible = t > T_ARM + 0.8 and fmod(t * 9.0, 7.0) > 0.4
 		holo.scale = Vector3.ONE * ez((t - T_ARM - 0.8) * 3.0)
 

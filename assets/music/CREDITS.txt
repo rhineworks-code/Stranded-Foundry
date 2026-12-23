@@ -13,5 +13,8 @@ Wiederholung mit Überblendung auf ca. 5 Minuten verlängert.
 09_dark_zen.ogg: "Dark Zen" von Tsorthan Grove – CC0 – https://opengameart.org/content/dark-zen
 10_space_ambient.ogg: "Space Ambient" von Ville Seppänen (Osmic) – CC-BY 3.0 – https://opengameart.org/content/space-ambient
 
+menu.dat (Titellied im Hauptmenü): "Space Ambient Cinematic" von DELOSound – Pixabay Content License – https://pixabay.com/music/ambient-space-ambient-cinematic-442834/
+  Für die Schleife gekürzt und überblendet. Die Lizenz erlaubt die Verwendung im Spiel, aber keine Weitergabe als einzelne Musikdatei; deshalb liegt das Lied verschlüsselt vor.
+
 CC-BY 3.0: https://creativecommons.org/licenses/by/3.0/
 CC0: https://creativecommons.org/publicdomain/zero/1.0/
