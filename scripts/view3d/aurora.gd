@@ -1,6 +1,6 @@
 extends RefCounted
-## Raumfähre AURORA. Modelle und Karten entstehen außerhalb (tools/aurora): Rumpf mit Hitzeschutzkacheln, gesteppten
-## Matten und echten Fenstertaschen, Triebwerke mit Kühlrohren, Fahrwerk – dazu das zerbrochene Wrack und Trümmer.
+## Raumfähre AURORA. Modelle und Karten entstehen außerhalb (tools/aurora): weiße Paneele, schwarzer Hitzeschutz, Goldlinie,
+## Panoramavisier mit Kabine dahinter, Triebwerke mit Kühlrohren, Fahrwerk – dazu das zerbrochene Wrack und Trümmer.
 ## Nase zeigt nach +X, Rumpfmitte liegt auf body (y = 0.85 über dem Boden).
 
 const M := preload("res://scripts/view3d/mat.gd")
@@ -48,7 +48,7 @@ static func part_mat(dust := 0.0) -> ShaderMaterial:
 static func glass() -> StandardMaterial3D:
 	if not _res.has("glas"):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.015, 0.022, 0.032, 0.72)
+		m.albedo_color = Color(0.012, 0.018, 0.028, 0.86)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.metallic = 0.25
 		m.metallic_specular = 0.9
@@ -83,23 +83,35 @@ static func build(r: Node3D, p: Dictionary) -> void:
 	p["tech_mat"] = tech
 	_add(body, _mesh("aurora.glb", "Technik"), tech, "Technik")
 	_add(body, _mesh("aurora.glb", "Scheiben"), glass(), "Scheiben").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Instrumentenlicht hinter den Scheiben
-	for z in [-0.09, 0.0, 0.09]:
-		var g := M.sphere(body, 0.02, M.emissive(Color(1.0, 0.62, 0.30), 0.9), Vector3(1.60, 0.262, z), Vector3(0.4, 0.35, 1.6))
+	# Bildschirme auf dem Pult hinter dem Visier
+	for i in 3:
+		var q := QuadMesh.new()
+		q.size = Vector2(0.092, 0.052)
+		var g := _add(body, q, M.emissive([Color(1.0, 0.50, 0.20), Color(0.30, 0.62, 1.0), Color(1.0, 0.62, 0.28)][i], 1.1), "pult")
+		g.position = Vector3(1.598, 0.137, (i - 1) * 0.108)
+		g.rotation = Vector3(0, -PI * 0.5, 0)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.name = "pult"
-	# Positionslichter
+	# Positionslichter in den Flügelspitzen
 	for s in [-1.0, 1.0]:
 		var c := Color(0.15, 1.0, 0.35) if s > 0 else Color(1.0, 0.12, 0.08)
-		var l := M.sphere(body, 0.016, M.emissive(c, 3.0), Vector3(-1.93, 0.115, s * 1.785), Vector3(1.6, 0.8, 0.8))
+		var l := M.sphere(body, 0.016, M.emissive(c, 3.0), Vector3(-2.02, 0.198, s * 1.783), Vector3(2.4, 1.0, 0.7))
 		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Triebwerke: Glut in den Glocken, Abgasstrahlen
+	# Triebwerke: violette Glut in den Glocken, leuchtender Rand, Abgasstrahlen
 	var exh := []
-	for e in [Vector3(-2.80, 0.22, 0), Vector3(-2.80, -0.095, -0.21), Vector3(-2.80, -0.095, 0.21)]:
-		var d := M.sphere(body, 0.105, M.emissive(Color(0.5, 0.35, 1.0), 0.9), e + Vector3(0.12, 0, 0), Vector3(0.12, 1, 1))
+	for e in [Vector3(-2.985, 0.183, 0), Vector3(-2.985, -0.109, -0.204), Vector3(-2.985, -0.109, 0.204)]:
+		var d := M.sphere(body, 0.112, M.emissive(Color(0.42, 0.30, 1.0), 0.75), e + Vector3(0.20, -0.01, 0), Vector3(0.10, 1, 1))
 		d.name = "glut%d" % exh.size()
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		exh.append(M.particles(body, e + Vector3(-0.15, 0, 0), "exhaust"))
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.150
+		tm.outer_radius = 0.158
+		tm.rings = 56
+		tm.ring_segments = 8
+		var ring := _add(body, tm, M.emissive(Color(0.50, 0.36, 1.0), 1.5), "glutring%d" % exh.size())
+		ring.position = e + Vector3(0.006, 0, 0)
+		ring.rotation = Vector3(0, 0, PI * 0.5)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		exh.append(M.particles(body, e + Vector3(-0.05, 0, 0), "exhaust"))
 	p["exhaust"] = exh
 	# Fahrwerk steht fest auf dem Boden (Kind von r, damit es beim Fliegen ausgeblendet werden kann)
 	var gear := _add(r, _mesh("aurora.glb", "Fahrwerk"), part_mat(), "Fahrwerk")

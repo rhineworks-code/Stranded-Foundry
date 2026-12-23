@@ -1,5 +1,6 @@
 """Bedientafeln: Beschriftung (Bild) und Bedienteile (Netz) aus derselben Anordnung"""
 from geo import *
+from geo import _z
 import cv2
 from PIL import Image, ImageDraw, ImageFont
 FD='/home/claude/fg-repo/assets/fonts/'; import glob
@@ -26,6 +27,14 @@ ROT=mat((.55,.018,.012),0,.38); ORANGE=mat((.62,.135,.012),0,.42); GELB=mat((.70
 def LAMPE(c,e): return mat(c,0,.3,5,e)
 L_ROT=LAMPE((1.0,.07,.03),1.); L_ROTB=LAMPE((1.0,.07,.03),.5); L_GELB=LAMPE((1.0,.42,.05),.72); L_WEISS=LAMPE((.85,.92,1.0),.30); L_CYAN=LAMPE((.25,.85,1.0),.42); L_GRUEN=LAMPE((.25,1.0,.35),.42); AUS_=mat((.10,.095,.085),0,.28)
 G=(58,60,63)
+sys_=__import__('sys'); sys_.path.append('/home/claude/ship2'); import schrift as _sch
+_ZUG=Image.fromarray((_sch.zug(2)[:int(512*.82)]*255).astype(np.uint8)); _EMB=Image.fromarray((_sch.emblem(3)*255).astype(np.uint8))
+def marke(t,u,v,w):
+    """goldener Schriftzug mit Welle, erhaben: Bild plus Goldton"""
+    b=int(w*S); z=_ZUG.resize((b,int(b*_ZUG.height/_ZUG.width)),Image.LANCZOS); x,y=t.px(u,v); p=(int(x-b/2),int(y-z.height/2)); g=np.zeros((z.height,b,3),np.uint8); k=np.linspace(0,1,z.height)[:,None]; g[:]=(np.array([[236,196,120]])*(1-k)+np.array([[176,122,52]])*k)[:,None,:]; farbe.paste(Image.fromarray(g),p,z); hoehe.paste(170,(p[0],p[1],p[0]+b,p[1]+z.height),z)
+def emblem(nz,t,d):
+    """rundes Abzeichen"""
+    p=platz(d,d); b=int(d*S); e=_EMB.resize((b,b),Image.LANCZOS); farbe.paste(e,p,e); o=np.array([(math.cos(a)*d/2,math.sin(a)*d/2) for a in np.linspace(0,2*PI,48,endpoint=False)]); m=ringe([_z(o*.99,-.004),_z(o*.99,.003),_z(o*.965,.0045)],kappe=(0,0,1)); v,n,uv,f=m; uv=np.stack([(p[0]+(v[:,0]/d+.5)*b)/W,(p[1]+(.5-v[:,1]/d)*b)/H],1); nz.add((v,n,uv,f),TAFEL,t)
 class Tafel:
     """Ebene Tafel: Ursprung oben links, u nach rechts, v nach unten (m), Vorderseite +n"""
     def __init__(s,netz,t,w,h,ton=(58,60,63),r=.006,d=.004,schrauben=True):

@@ -4,7 +4,7 @@ extends SceneTree
 func _init() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]
 	var out := Resource.new()
-	for t in 4:
+	for t in 5:
 		var rd := func(k: String) -> PackedByteArray: return FileAccess.get_file_as_bytes("%s/%s%d" % [dir, k, t])
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
@@ -30,7 +30,7 @@ func _init() -> void:
 			flags = 0
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
-		out.set_meta(["cockpit", "luke", "hebel", "schrift"][t], m)
+		out.set_meta(["cockpit", "luke", "hebel", "schrift", "glas"][t], m)
 		print("Teil ", t, " ", m.get_aabb())
 	var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/lage.json"))
 	var v3 := func(q) -> Vector3: return Vector3(q[0], q[1], q[2])
@@ -40,6 +40,5 @@ func _init() -> void:
 		var b := Basis(Vector3(r[0][0], r[1][0], r[2][0]), Vector3(r[0][1], r[1][1], r[2][1]), Vector3(r[0][2], r[1][2], r[2][2]))
 		sch.append([Transform3D(b, v3.call(s["t"])), Vector2(s["w"], s["h"])])
 	out.set_meta("schirme", sch)
-	out.set_meta("seitenfenster", PackedVector3Array(j["seitenfenster"].map(v3)))
 	print("gespeichert ", ResourceSaver.save(out, "res://assets/cockpit/cockpit.res", ResourceSaver.FLAG_COMPRESS))
 	quit()

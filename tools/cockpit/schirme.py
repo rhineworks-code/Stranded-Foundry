@@ -86,15 +86,16 @@ A=Image.new('RGB',(B*2,H*3));
 for k,f in enumerate((antrieb,nav,lage,warn,leben)): i=f(); g=i.filter(ImageFilter.GaussianBlur(9)); i=Image.fromarray(np.clip(np.asarray(i,np.float32)+np.asarray(g,np.float32)*.30,0,255).astype(np.uint8)); A.paste(i,((k%2)*B,(k//2)*H))
 A.save('schirme.png'); print(A.size)
 # ---------------------------------------------------------------- Risse im Glas: r = Bruchkante, g = Staub/Schlieren, b = Scherbennummer
-W_,H_=2048,1024; ri=np.zeros((H_*2,W_*2),np.uint8); st=np.zeros((H_,W_),np.float32)
+W_,H_=3072,2048; ri=np.zeros((H_*2,W_*2),np.uint8); st=np.zeros((H_,W_),np.float32)
 # jede der drei Scheiben (Pfosten bei u = .32 und .68) hat ihre eigenen Risse
-for (x0,y0,n,L,u0,u1) in((.205,.56,30,1100,.0,.325),(.565,.27,17,420,.325,.675),(.90,.74,24,760,.675,1.)):
+for (zelle,x0,y0,n,L) in((1,.46,.56,32,860),(0,.66,.36,17,300),(3,.40,.60,25,620),(2,.62,.30,13,210),(4,.52,.48,21,430)):
+    u0,u1,v0,v1=(zelle%3)/3,(zelle%3+1)/3,(zelle//3)/2,(zelle//3+1)/2; x0=u0+x0/3;y0=v0+y0/2
     c=np.array([x0*W_*2,y0*H_*2]); S_=[]; an=np.sort(R.rand(n))*2*PI; an=an*.5+np.arange(n)*2*PI/n*.5
     for k in range(n):
         a=an[k]; p=c.copy(); l=L*2*(.10+.95*R.rand()**2.2); P=[p.copy()]; s=0
         while s<l:
             d=10+R.rand()*26; a+=R.randn()*.075+(R.rand()<.07)*R.randn()*.5; p=p+np.array([math.cos(a),math.sin(a)])*d; P.append(p.copy()); s+=d
-            if not(u0*W_*2<p[0]<u1*W_*2 and 0<p[1]<H_*2): break
+            if not(u0*W_*2+4<p[0]<u1*W_*2-4 and v0*H_*2+4<p[1]<v1*H_*2-4): break
         P=np.array(P); S_.append(P); m=len(P); he=.45+.55*R.rand()
         for i in range(m-1):
             t=1-i/m; cv2.line(ri,tuple(P[i].astype(int)),tuple(P[i+1].astype(int)),int((55+190*t*(.4+.6*R.rand()))*he),2 if t>.75 and he>.7 else 1,cv2.LINE_AA)

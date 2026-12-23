@@ -233,12 +233,15 @@ func _build_ship() -> void:
 	Aurora.build(r, parts)
 	for n in r.get_children():
 		n.visible = n == parts["body"]            # Fahrwerk eingefahren
+	var glas := ShaderMaterial.new()              # im Weltraum gibt es keinen hellen Himmel, der sich im Visier spiegelt
+	glas.shader = preload("res://scripts/view3d/aurora_glas.gdshader")
+	(parts["body"].get_node("Scheiben") as MeshInstance3D).material_override = glas
 	for e in parts["exhaust"]:
 		e.emitting = false
 		e.visible = false
 	# Triebwerksstrahlen
 	var i := 0
-	for e in [Vector3(-2.86, 0.23, 0), Vector3(-2.86, -0.093, -0.212), Vector3(-2.86, -0.093, 0.212)]:
+	for e in [Vector3(-2.99, 0.183, 0), Vector3(-2.99, -0.109, -0.204), Vector3(-2.99, -0.109, 0.204)]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _plume_mesh()
 		var m := ShaderMaterial.new()

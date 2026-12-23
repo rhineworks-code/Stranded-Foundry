@@ -4,7 +4,7 @@ import numpy as np, cv2, sys, time
 from sdf import *
 from asm import place, rot
 from numba import njit, prange
-B=lambda a:np.stack([a[:,0],-a[:,2],a[:,1]],1); OUT='/home/claude/fg-repo/assets/aurora/'; os.makedirs(OUT,exist_ok=True)
+B=lambda a:np.stack([a[:,0],-a[:,2],a[:,1]],1); OUT='/home/claude/ship2/neu/'; os.makedirs(OUT,exist_ok=True)
 @njit(parallel=True)
 def innen(P,part):
     o=np.zeros((len(P),5))
@@ -31,16 +31,26 @@ def tosc(d,wr=False):
         for q in range(4): v[p==q]=place(q,v[p==q]); n[p==q]=rot(q,n[p==q])
     return v,n
 def glas(wr=False):
-    V=[];F=[];N=[];k=0
-    for s in(1,-1):
-        for i in range(3):
-            if wr and (s,i) in((-1,0),(1,2)): continue
-            nn=PL[i,:3];o=PL[i,4:7]-nn*.0085;u=PL[i,7:10];v=np.cross(nn,u); a0,a1,b0,b1,v0,v1=PL[i,10:16]; P=[]
-            for (cu,cv) in((a0,v0),(a1,v0),(b1,v1),(b0,v1)): P.append(o+u*cu*1.04+v*cv*1.04)
-            P=np.array(P)*[1,1,s]; m=nn*[1,1,s]; V+=list(P);N+=[m]*4; f=[[k,k+1,k+2],[k,k+2,k+3]]; F+=f if s>0 else [q[::-1] for q in f]; k+=4
-    V=np.array(V);N=np.array(N)
-    if wr: V=place(0,V);N=rot(0,N)
-    return V,np.array(F),N
+    """Visier aus einem Stück, minimal unter der Haut; im Wrack zersprungen, große Teile fehlen"""
+    from skimage.measure import marching_cubes
+    import fast_simplification
+    H=.0085; xs=np.arange(.86,2.24,H);ys=np.arange(.10,.60,H);zs=np.arange(-.50,.50,H); X,Y,Z=np.meshgrid(xs,ys,zs,indexing='ij'); q=np.array(_outn(X.ravel(),Y.ravel(),Z.ravel())).reshape(X.shape)+.0028
+    v,f,_,_=marching_cubes(q,0.,spacing=(H,)*3); v+=[xs[0],ys[0],zs[0]]; vs=np.array([visor(*p) for p in v]); f=f[(vs[f]<.0075).all(1)]; us,inv=np.unique(f,return_inverse=True); v=v[us]; f=inv.reshape(-1,3)
+    if wr:
+        c=v[f].mean(1); n=np.array([fbm(p[0]*7+3,p[1]*7,p[2]*7,3) for p in c]); zell=np.array([vn(p[0]*23,p[1]*23,p[2]*23) for p in c]); rand=np.array([visor(*p) for p in c]); f=f[(n+zell*.10+np.clip((rand+.05)/.05,0,1)*.13)>.56]; us,inv=np.unique(f,return_inverse=True); v=v[us]; f=inv.reshape(-1,3)
+    v,f=fast_simplification.simplify(v.astype(np.float32),f.astype(np.int32),target_count=min(len(f),5200),agg=3); v=v.astype(np.float64); g=grad_o(v,.004); v-=g[:,:3]*(g[:,3:]+.0028); n=g[:,:3]/np.linalg.norm(g[:,:3],axis=1,keepdims=True); fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]); fl=(fn*n[f].sum(1)).sum(1)<0; f[fl]=f[fl][:,::-1]
+    if wr: v=place(0,v);n=rot(0,n)
+    return v,f,n
+@njit(parallel=True)
+def _outn(x,y,z):
+    o=np.empty(len(x))
+    for i in prange(len(x)): o[i]=outer(x[i],y[i],z[i])
+    return o
+@njit(parallel=True)
+def grad_o(P,e):
+    G=np.empty((len(P),4))
+    for i in prange(len(P)): x,y,z=P[i]; G[i,0]=(outer(x+e,y,z)-outer(x-e,y,z))/(2*e);G[i,1]=(outer(x,y+e,z)-outer(x,y-e,z))/(2*e);G[i,2]=(outer(x,y,z+e)-outer(x,y,z-e))/(2*e);G[i,3]=outer(x,y,z)
+    return G
 def aoimg(o,others,name,res=1024,sp=40):
     s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=sp; s.world=s.world or bpy.data.worlds.new('w'); s.world.light_settings.distance=.35
     for x in bpy.data.objects: x.hide_render=x is not o and x not in others

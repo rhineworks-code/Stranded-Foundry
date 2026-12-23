@@ -11,12 +11,12 @@ uniform float damage : hint_range(0.0, 1.0) = 0.0;
 uniform float wing_bend : hint_range(0.0, 1.0) = 0.0;
 uniform float staub = 0.0;                 // Staub vom Boden: Stärke
 uniform vec3 staub_farbe : source_color = vec3(0.42, 0.26, 0.18);
-uniform float hell = 1.0;
+uniform float hell = 0.90;
 varying vec3 WP;
 varying float UPW;
 varying vec3 OP;
 // Treffer: Ort und Größe; der Ruß zieht nach hinten weg
-const vec4 HITS[6] = {vec4(-0.60, 0.35, 0.12, 0.60), vec4(-1.95, 0.15, 0.42, 0.50), vec4(1.05, 0.02, 0.45, 0.34), vec4(0.20, -0.15, -0.50, 0.46), vec4(1.95, 0.05, -0.28, 0.32), vec4(-1.45, -0.20, 1.15, 0.46)};
+const vec4 HITS[6] = {vec4(-0.60, 0.35, 0.12, 0.60), vec4(-1.95, 0.15, 0.42, 0.50), vec4(1.62, 0.02, 0.38, 0.28), vec4(0.20, -0.15, -0.50, 0.46), vec4(1.95, 0.05, -0.28, 0.32), vec4(-1.45, -0.20, 1.15, 0.46)};
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -41,6 +41,11 @@ void fragment() {
 	float rough = o.g;
 	float metal = o.b;
 	float spec = 0.5;
+	// Gold (Schriftzug, Linie, Zierleisten): satter Ton und etwas Eigenfarbe, damit es auch vor hellem Himmel lesbar bleibt
+	float gold = metal * smoothstep(0.12, 0.35, col.r - col.b);
+	col = mix(col, vec3(0.62, 0.315, 0.062), gold * 0.9);
+	metal *= 1.0 - 0.30 * gold;
+	rough = mix(rough, 0.34, gold * 0.6);
 	if (damage > 0.001) {
 		vec2 d = texture(schaden, UV).rg;
 		float nah = 0.0;

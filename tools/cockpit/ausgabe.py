@@ -43,4 +43,5 @@ for (p,u,v,t,c),z in zip(J['schrift'],G):
     for a,b_ in((-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5)): V.append(p+u*a*B+v*b_*H+n*.0); UV.append(((x0+(a+.5)*w)/W,(y0+(.5-b_)*hh)/512)); CO.append([*c,1])
     I+=[[k,k+2,k+1],[k,k+3,k+2]]
 np.array(V,'<f4').tofile('roh/p3'); np.array(UV,'<f4').tofile('roh/u3'); u8(srgb(np.array(CO))).tofile('roh/c3'); np.array(I,'<i4').tofile('roh/i3'); im.save('schrift.png'); print('Schrift',len(G),y)
-json.dump(dict(schirme=J['schirme'],seitenfenster=J['seitenfenster']),open('roh/lage.json','w'))
+g=np.load('glas.npz'); g['P'].astype('<f4').tofile('roh/p4'); g['U'].astype('<f4').tofile('roh/u4'); np.full((len(g['P']),4),255,np.uint8).tofile('roh/c4'); g['F'].astype('<i4').tofile('roh/i4')
+json.dump(dict(schirme=J['schirme']),open('roh/lage.json','w'))

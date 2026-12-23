@@ -109,37 +109,12 @@ func _build_pit() -> void:
 		mi.transform = e[0]
 		screens.append(m)
 		i += 1
-	# geborstene Scheibe als gebogene Fläche, Seitenscheiben nur staubig
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var prof := [Vector2(1.42, 0.82), Vector2(1.34, 0.96), Vector2(1.22, 1.13), Vector2(1.07, 1.31), Vector2(0.90, 1.47), Vector2(0.68, 1.60), Vector2(0.44, 1.69)]
-	for j in prof.size():
-		for k in 13:
-			var u := k / 12.0
-			st.set_uv(Vector2(u, 1.0 - float(j) / (prof.size() - 1)))
-			st.set_normal(Vector3(-0.7, -0.7, 0))
-			st.add_vertex(Vector3(prof[j].x, prof[j].y, lerpf(-1.0, 1.0, u) * lerpf(1.0, 0.86, float(j) / 6.0)))
-	for j in prof.size() - 1:
-		for k in 12:
-			var a := j * 13 + k
-			for q in [a, a + 1, a + 14, a, a + 14, a + 13]:
-				st.add_index(q)
-	var side := SurfaceTool.new()
-	side.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rim: PackedVector3Array = res.get_meta("seitenfenster")
-	for s in [-1.0, 1.0]:
-		for k in range(1, rim.size() - 1):
-			for q in [rim[0], rim[k], rim[k + 1]]:
-				side.set_uv(Vector2(q.x * 0.8 + s, q.y * 0.8))
-				side.set_normal(Vector3(0, 0, -s))
-				side.add_vertex(Vector3(q.x, q.y, q.z * s))
-	for e in [[st, 0.0], [side, 1.0]]:
-		var gm := ShaderMaterial.new()
-		gm.shader = preload("res://scripts/intro/scheibe.gdshader")
-		gm.set_shader_parameter("scheibe", load("res://assets/cockpit/scheibe.png"))
-		gm.set_shader_parameter("sonne", stage.site_sun.normalized())
-		gm.set_shader_parameter("klar", e[1])
-		_teil(pit, e[0].commit(), gm).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# geborstenes Visier: ein Feld im Rissbild je Scheibe
+	var gm := ShaderMaterial.new()
+	gm.shader = preload("res://scripts/intro/scheibe.gdshader")
+	gm.set_shader_parameter("scheibe", load("res://assets/cockpit/scheibe.png"))
+	gm.set_shader_parameter("sonne", stage.site_sun.normalized())
+	_teil(pit, res.get_meta("glas"), gm).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Funken aus Pult und Decke
 	spark_l = M.light(pit, Vector3(0.7, 0.9, 0.6), Color(0.75, 0.85, 1.0), 3.0)
 	spark_l.light_energy = 0.0

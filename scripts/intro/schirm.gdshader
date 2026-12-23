@@ -30,7 +30,7 @@ void fragment() {
 	c *= 1.0 - 0.35 * pow(length(UV - 0.5) * 1.35, 3.0);
 	float riss = 0.0;
 	if (nr == 1) {                    // Sprung im Glas, dahinter tote Zeilen
-		vec2 s = texture(scheibe, vec2(0.60, 0.30) + (UV - vec2(0.70, 0.26)) * vec2(0.24, 0.34)).rb;
+		vec2 s = texture(scheibe, vec2(0.1333, 0.80) + (UV - vec2(0.70, 0.26)) * vec2(0.16, 0.17)).rb;
 		riss = s.x;
 		c *= 1.0 - 0.55 * step(0.86, s.y);
 		c = mix(c, c.brg * 1.4, step(0.92, fract(s.y * 7.0)));

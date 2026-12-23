@@ -2,6 +2,8 @@
 from parts import *
 import numpy as np, random
 from asm import POSE, place
+from sdf import outer, visor, fus, PchipInterpolator
+GOLD=(1.0,.70,.32)
 g2b=lambda p:Vector((p[0],-p[2],p[1])); b2g=lambda v:np.array([v[0],v[2],-v[1]])
 rnd=random.Random(7)
 class Set:
@@ -21,9 +23,9 @@ class Set:
             for t in me.loop_triangles: pass
             tv=np.array([t.vertices for t in me.loop_triangles]); tl=np.array([t.loops for t in me.loop_triangles]); n=len(tv)
             v=co[tv].reshape(-1,3); nn=cn[tl].reshape(-1,3); cc=c[tv].reshape(-1,5); key=np.round(np.concatenate([v*1e4,nn*50],1)).astype(np.int64); _,fi,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); V.append(v[fi]);N.append(nn[fi]);C5.append(cc[fi]);F.append(inv.reshape(-1,3)+k);k+=len(fi)
-        return dict(v=np.concatenate(V),n=np.concatenate(N),c=np.concatenate(C5),f=np.concatenate(F))
+        F=np.concatenate(F); F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]; return dict(v=np.concatenate(V),n=np.concatenate(N),c=np.concatenate(C5),f=F)
 STEEL=(.42,.41,.40); DARK=(.045,.046,.05)
-def bell(S,at,ax,L=.40,r0=.050,r1=.150,ribs=72,dent=0.,soot=0.):
+def bell(S,at,ax,L=.46,r0=.058,r1=.162,ribs=72,dent=0.,soot=0.):
     """Glocke mit Kühlrohren, Spannringen und heißer Verfärbung; at/ax in Godot-Achsen"""
     a=g2b(at); ax=g2b(ax).normalized(); e1=ax.orthogonal().normalized(); e2=ax.cross(e1); nu=ribs*2; nv=18; V=[];F=[]
     rad=lambda t:r0+(r1-r0)*(1-(1-t)**2.1)**.92
@@ -41,37 +43,88 @@ def bell(S,at,ax,L=.40,r0=.050,r1=.150,ribs=72,dent=0.,soot=0.):
     for i in range(nu): k=(i+1)%nu; F.append([nv*nu+i,nv*nu+k,m+nv*nu+k,m+nv*nu+i][::-1])
     o=obj('Glocke',V,F,None); o.data.set_sharp_from_angle(angle=math.radians(60))
     def col(p,c,mm,r):
-        t=((p-a).dot(ax))/L; inn=((p-a)-ax*((p-a).dot(ax))).length<rad(min(max(t,0),1))-.004; h=max(0,1-abs(t-.55)/.5); c=np.array(STEEL)*.62*(1-h*.6)+np.array([.32,.17,.09])*h*.45+np.array([.10,.12,.22])*max(0,1-abs(t-.86)/.16)*.5
+        t=((p-a).dot(ax))/L; inn=((p-a)-ax*((p-a).dot(ax))).length<rad(min(max(t,0),1))-.004; h=max(0,1-abs(t-.55)/.5); c=np.array((.26,.25,.245))*(1-h*.35)+np.array([.16,.10,.06])*h*.30+np.array([.06,.07,.20])*max(0,1-abs(t-.88)/.20)*.55
         if inn: c=np.array([.075,.068,.062])*(1.2-t*.5)
         return c*(1-soot*.72),.92 if not inn else .5,(.34 if not inn else .62)+soot*.25
     S.add(o,STEEL,.9,.35,col)
     for t in (.10,.22,.36,.52,.70,.88): S.add(tube('Band',[a+ax*(t*L)+(e1*C(q)+e2*Sn(q))*(rad(t)*(1-dent*max(0,Sn(q+1.2))**3*t*t*(1+.4*Sn(q*5)))+.0045) for q in [2*PI*i/48 for i in range(49)]],.0046,None,1,6),(.30,.29,.28),.9,.4)
     t=1.; S.add(tube('Sammler',[a+ax*L+(e1*C(q)+e2*Sn(q))*(rad(1)*(1-dent*max(0,Sn(q+1.2))**3*(1+.4*Sn(q*5)))+.002) for q in [2*PI*i/64 for i in range(65)]],.0085,None,1,8),(.36,.33,.30),.9,.35)
+    if soot<.3 and L>.3: S.add(lathe('Goldring',[(rad(.06)+.004,L*.030),(rad(.06)+.016,L*.036),(rad(.06)+.018,L*.060),(rad(.06)+.016,L*.084),(rad(.06)+.004,L*.090)],None,a,ax,56),GOLD,1.,.22,None,.04)
     # Brennkammer, Pumpen, Leitungen
     S.add(lathe('Kammer',[(0,-.12),(.045,-.118),(.066,-.10),(.070,-.05),(.060,-.015),(.052,0.),(.056,.01)],None,a,ax,40),(.34,.33,.33),.9,.38)
     for k in range(5):
         q=2*PI*k/5+.4; d=e1*C(q)+e2*Sn(q); d2=e1*C(q+.7)+e2*Sn(q+.7); S.add(tube('Leitung',[a-ax*.10+d*.055,a-ax*.03+d*.105,a+ax*.05+d2*.100,a+ax*(.10*L/.4)+d2*(rad(.25)+.008)],.0125 if k%2 else .0095,None,10,10),((.40,.39,.38) if k%2 else (.50,.36,.20)),.9,.34)
     for k in (0,1): q=PI*k+.9; d=e1*C(q)+e2*Sn(q); S.add(lathe('Pumpe',[(0,-.055),(.022,-.053),(.032,-.035),(.032,.035),(.022,.053),(0,.055)],None,a-ax*.045+d*.098,ax,28),(.30,.30,.31),.9,.36)
-ENG=[((-2.47,.175,0),(-1,.14,0)),((-2.47,-.105,.192),(-1,.03,.05)),((-2.47,-.105,-.192),(-1,.03,-.05))]
+ENG=[((-2.53,.16,0),(-1,.05,0)),((-2.53,-.10,.19),(-1,-.02,.03)),((-2.53,-.10,-.19),(-1,-.02,-.03))]
 def small(S,flap=True,oms=True,soot=0.,pod=(1,-1)):
     if oms:
-        for s in pod: bell(S,(-2.60,.335,s*.262),(-1,.18,s*.06),.165,.022,.074,28,soot=soot)
-    if flap: 
-        o=box('Klappe',g2b((-2.70,-.302,0)),(.30,.66,.045),None,.014,(0,math.radians(-3),0)); S.add(o,(.032,.033,.036),0,.6)
-def rcsr(S,wreck=False):
-    """Düsenränder"""
-    from sdf import outer
-    def rim(p,n,r):
-        n=np.array(n,float); n/=np.linalg.norm(n); p=np.array(p,float)
-        for _ in range(12): p=p-n*outer(*p)
-        S.add(lathe('Duese',[(r*1.16,-.004),(r*1.16,.0022),(r*1.02,.0028),(r*.86,-.003),(r*.55,-.024),(0,-.026)],None,g2b(p),g2b(n),18),(.20,.17,.15),.85,.42)
+        for s in pod: bell(S,(-2.56,.335,s*.265),(-1,.06,s*.03),.155,.030,.083,28,soot=soot)
+    if flap:
+        o=box('Klappe',g2b((-2.70,-.300,0)),(.36,.70,.055),None,.022,(0,math.radians(-2),0)); S.add(o,(.026,.027,.030),0,.5)
+def rcsr(S):
+    """Düsenränder an der Nase"""
+    from sdf import RCS
     for s in(1,-1):
-        for k in range(3): rim((2.10+k*.085,.18,s*.050),(.28,1,0),.018)
-        for k in range(2):
-            for m in range(2): rim((2.03+k*.075,-.02+m*.062,s*.28),(.35,.1,s),.0165)
-        for k in range(3):
-            for m in range(2): rim((-2.50+k*.075,.29+m*.068,s*.42),(0,.1,s),.0165)
-        for k in range(2): rim((-2.47+k*.09,.49,s*.30),(0,1,s*.2),.0175)
+        for (cx,cy) in RCS:
+            lo,hi=0.,.5
+            for _ in range(50):
+                m=(lo+hi)/2
+                if outer(cx,cy,m)<0: lo=m
+                else: hi=m
+            e=.004; n=np.array([outer(cx+e,cy,lo)-outer(cx-e,cy,lo),outer(cx,cy+e,lo)-outer(cx,cy-e,lo),outer(cx,cy,lo+e)-outer(cx,cy,lo-e)]); n/=np.linalg.norm(n); r=.0165
+            S.add(lathe('Duese',[(r*1.22,-.004),(r*1.22,.0016),(r*1.06,.0026),(r*.86,-.003),(r*.55,-.024),(0,-.026)],None,g2b((cx,cy,s*lo)),g2b((n[0],n[1],s*n[2])),22),(.16,.15,.145),.9,.36)
+def flz(x,y,tief=0.):
+    """z der Haut an x,y (None, wenn keine)"""
+    if outer(x,y,0.)>-tief: return None
+    lo,hi=0.,.6
+    for _ in range(46):
+        m=(lo+hi)/2
+        if outer(x,y,m)<-tief: lo=m
+        else: hi=m
+    return lo
+def fly(x,z,tief=0.):
+    lo,hi=0.05,.7
+    for _ in range(46):
+        m=(lo+hi)/2
+        if outer(x,m,z)<-tief: lo=m
+        else: hi=m
+    return lo
+def umriss(c,tief=0.):
+    """geschlossene Linie visor = c auf der Haut (Godot-Punkte)"""
+    from skimage.measure import find_contours
+    X=np.linspace(.85,2.3,730);Y=np.linspace(.05,.62,290); V=np.array([[visor(x,y,0.) for y in Y] for x in X]); L=max(find_contours(V,c),key=len); P=[]
+    for i,j in L: x=np.interp(i,range(len(X)),X);y=np.interp(j,range(len(Y)),Y); z=flz(x,y,tief); P.append((x,y,z) if z is not None else None)
+    k=[i for i,p in enumerate(P) if p is not None]; P=[P[i] for i in k]; P=np.array(P)
+    # Enden genau auf die Mittelebene
+    d=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]); t=np.linspace(0,d[-1],110); Q=np.stack([np.interp(t,d,P[:,q]) for q in range(3)],1); Q[0,2]=0;Q[-1,2]=0; return np.concatenate([Q,(Q[1:-1]*[1,1,-1])[::-1]])
+def rohr(S,P,r,col,me,ro,zu=True,vary=.05):
+    P=[g2b(p) for p in P]; P=P+[P[0],P[1]] if zu else P; S.add(tube('Leiste',P,r,None,1,8),col,me,ro,None,vary)
+def rahmen(S):
+    """Dichtung, Goldleiste, Pfosten hinter dem Glas"""
+    rohr(S,umriss(-.001,.0015),.0048,(.012,.012,.013),0,.55); rohr(S,umriss(.0240,-.0006),.0042,GOLD,1.,.20)
+    t=.016; ff=lambda x,y,z:(x,y,z)
+    def pf(P,r=.0072): rohr(S,P,r,(.022,.023,.026),.3,.38,False)
+    x=np.linspace(1.0,2.1,60); P=[(a,fly(a,0.,t),0.) for a in x]; pf([p for p in P if visor(*p)<.012],.0066)
+    for s in(1,-1):
+        P=[]
+        for a in np.linspace(1.02,2.05,90):
+            z=.165+.20*(1.95-a); y=fly(a,z,t)
+            if y>.06 and outer(a,y,z)<0 and visor(a,y,z)<.012: P.append((a,y,s*z))
+        pf(P); P=[]
+        for y in np.linspace(.12,.46,60):
+            a=.62*y+1.335; z=flz(a,y,t)
+            if z and z>.165+.20*(1.95-a)-.01 and visor(a,y,z)<.012: P.append((a,y,s*z))
+        pf(P)
+def kabine(S):
+    """Innenraum hinter dem Visier: Pult, Bildschirme, zwei Sitze, Rückwand"""
+    WS=(.50,.49,.46);DK=(.030,.031,.034);LE=(.40,.36,.29)
+    S.add(box('Boden',g2b((1.36,.060,0)),(.70,.56,.02),None,.004),DK,0,.7)
+    S.add(box('Pult',g2b((1.70,.125,0)),(.20,.40,.070),None,.022,(0,math.radians(10),0)),DK,0,.55); S.add(box('Blende',g2b((1.665,.170,0)),(.17,.38,.013),None,.006,(0,math.radians(13),0)),(.022,.022,.024),0,.7)
+    S.add(box('Goldkante',g2b((1.582,.152,0)),(.006,.36,.006),None,.002),GOLD,1,.25)
+    S.add(box('Sitz',g2b((1.30,.125,0)),(.17,.150,.055),None,.022),LE,0,.6); S.add(box('Lehne',g2b((1.195,.215,0)),(.050,.150,.20),None,.024,(0,math.radians(-14),0)),LE,0,.6); S.add(box('Kopf',g2b((1.160,.330,0)),(.040,.095,.065),None,.018,(0,math.radians(-14),0)),LE,0,.6); S.add(box('Schale',g2b((1.168,.212,0)),(.030,.165,.23),None,.014,(0,math.radians(-14),0)),(.05,.05,.055),0,.4)
+    for s in(1,-1):
+        S.add(box('Wange',g2b((1.30,.140,s*.085)),(.15,.028,.045),None,.012),LE,0,.6); S.add(box('Seitenpult',g2b((1.44,.110,s*.180)),(.30,.090,.080),None,.014),WS,0,.42); S.add(box('Platte',g2b((1.44,.1515,s*.180)),(.27,.070,.004),None,.0015),DK,0,.5); S.add(box('Bord',g2b((1.30,.115,s*.285)),(.52,.050,.075),None,.014),WS,0,.45)
+        S.add(tube('Knueppel',[g2b((1.40,.15,s*.180)),g2b((1.392,.185,s*.180)),g2b((1.398,.205,s*.180))],.0085,None,4,8),DK if s>0 else (.55,.13,.01),0,.45)
 def gear():
     """Fahrwerk (Godot: Boden bei -0.85)"""
     S=Set(); ch=(.62,.62,.63)
@@ -84,18 +137,18 @@ def gear():
         for s in(1,-1): wheel((x,y0,z+s*w*.72),r,w)
         S.add(lathe('Achse',[(0,-w*1.1),(.016,-w*1.1),(.016,w*1.1),(0,w*1.1)],None,g2b((x,y0,z)),g2b((0,0,1)),16),ch,.9,.25)
         S.add(lathe('Kolben',[(.019,0),(.019,.30)],None,g2b((x,y0,z)),g2b((0,1,0)),24),(.75,.75,.77),1,.10)
-        S.add(lathe('Federbein',[(.021,.0),(.034,.0),(.036,.012),(.036,top-y0-.20),(.030,top-y0-.19),(.030,top-y0)],None,g2b((x,y0+.20,z)),g2b((0,1,0)),28),(.66,.66,.65),.1,.38)
+        S.add(lathe('Federbein',[(.021,.0),(.034,.0),(.036,.012),(.036,top-y0-.36),(.030,top-y0-.35),(.030,top-y0-.205)],None,g2b((x,y0+.20,z)),g2b((0,1,0)),28),(.66,.66,.65),.1,.38)
         # Schere, Streben, Leitungen
         for s in(1,-1): S.add(tube('Schere',[g2b((x-.03,y0+.03,z+s*.012)),g2b((x-.085,y0+.12,z+s*.012)),g2b((x-.034,y0+.215,z+s*.012))],.0075,None,1,8),(.6,.6,.6),.2,.4)
-        S.add(tube('Strebe',[g2b((x+.02,y0+.24,z)),g2b((x+(.32 if main else -.32),top-.01,z))],.0145,None,1,14),(.64,.64,.63),.1,.4)
-        if main: S.add(tube('Seitenstrebe',[g2b((x,y0+.26,z)),g2b((x+.02,top-.01,z-math.copysign(.20,z)))],.0135,None,1,14),(.64,.64,.63),.1,.4)
+        S.add(tube('Strebe',[g2b((x+.02,y0+.24,z)),g2b((x+(.32 if main else -.32),top-.030,z))],.0145,None,1,14),(.64,.64,.63),.1,.4)
+        if main: S.add(tube('Seitenstrebe',[g2b((x,y0+.26,z)),g2b((x+.02,top-.045,z-math.copysign(.20,z)))],.0135,None,1,14),(.64,.64,.63),.1,.4)
         S.add(tube('Schlauch',[g2b((x+.03,top-.02,z+.02)),g2b((x+.048,y0+.32,z+.022)),g2b((x+.05,y0+.16,z+.02)),g2b((x+.02,y0+.03,z+.025))],.0045,None,10,6),(.05,.05,.05),0,.6)
         S.add(lathe('Scheinwerfer',[(0,.012),(.018,.010),(.022,0),(.016,-.02),(0,-.024)],None,g2b((x+.045,y0+.30,z)),g2b((1,-.12,0)),20),(.85,.85,.82),.6,.15) if not main else None
         # Klappen
         L=.30 if not main else .44; wd=.095 if not main else .15
         for s in((1,-1) if not main else (math.copysign(1,z),)):
             zc=z+s*(wd+.012); o=box('Klappe',g2b((x+(0.0 if main else .02),top-.075 if not main else top-.115,zc)),(L,.012,.15 if not main else .23),None,.004,(math.radians(10*s),0,0)); S.add(o,(.60,.60,.585),0,.5)
-    leg(1.62,0,-.305,.105,.070,False); [leg(-.72,s*.60,-.285,.130,.085,True) for s in(1,-1)]
+    leg(1.70,0,-.285,.105,.070,False); [leg(-.70,s*.62,-.262,.130,.085,True) for s in(1,-1)]
     return S
 def cable(S,a,b,sag,r,col,n=5,wob=.05):
     a,b=np.array(a,float),np.array(b,float); P=[g2b(a+(b-a)*t+np.array([rnd.uniform(-wob,wob),-sag*4*t*(1-t)+rnd.uniform(-wob,wob)*.4,rnd.uniform(-wob,wob)])*(0<t<1)) for t in [i/n for i in range(n+1)]]; S.add(tube('Kabel',P,r,None,8,7),col,0 if max(col)<.3 else .1,.55)
@@ -121,11 +174,15 @@ def junk(S):
         x=rnd.uniform(-1.9,.6); p=0 if x>-.6 else 1; 
 if __name__=='__main__':
     import sys
-    reset(); S=Set(); [bell(S,a,x) for a,x in ENG]; small(S); rcsr(S); np.savez('technik.npz',**S.arrays()); G=gear(); np.savez('fahrwerk.npz',**G.arrays())
+    reset(); S=Set(); [bell(S,a,x) for a,x in ENG]; small(S); rcsr(S); rahmen(S); kabine(S); np.savez('technik.npz',**S.arrays()); G=gear(); np.savez('fahrwerk.npz',**G.arrays())
     W=Set(); T=lambda p,v:place(p,np.array([v],float))[0]
     def eng(i,dent):
         a,x=ENG[i]; a2=T(1,a); x2=T(1,np.array(a)+np.array(x))-a2; bell(W,a2,x2,dent=dent,soot=.55)
     eng(0,.10); eng(2,.28); bell(W,(-3.75,.13,.95),(-.55,.05,.75),dent=.16,soot=.4)
-    for s in(1,-1): a=np.array((-2.60,.335,s*.262)); a2=T(1,a); bell(W,a2,T(1,a+np.array((-1,.18,s*.06)))-a2,.165,.022,.074,28,soot=.4)
+    for s in(1,-1): a=np.array((-2.56,.335,s*.265)); a2=T(1,a); bell(W,a2,T(1,a+np.array((-1,.06,s*.03)))-a2,.155,.030,.083,28,soot=.4)
+    Z=Set(); rahmen(Z); kabine(Z)                         # Visierrahmen und Kabine liegen mit dem Vorderteil
+    for me,c in Z.o:
+        for v in me.vertices: v.co=g2b(T(0,b2g(v.co)))
+        c[:,:3]=c[:,:3]*.62+.02; W.o.append((me,c))
     junk(W); np.savez('technik_wrack.npz',**W.arrays())
     for n in('technik','fahrwerk','technik_wrack'): d=np.load(n+'.npz'); print(n,len(d['v']),len(d['f']))
