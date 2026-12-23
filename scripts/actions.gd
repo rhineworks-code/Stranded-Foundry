@@ -38,7 +38,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if dv == world.NO_DECO:
 				return {}
 			world.remove_deco(t)
-			return {"inv": {"wood": 4} if dv < 4 else {"stone": 20}}
+			return {"inv": Data.deco_yield(dv)}
 		"mine":
 			var t := Vector2i(p[0], p[1])
 			var rt: int = world.resource_type(t)

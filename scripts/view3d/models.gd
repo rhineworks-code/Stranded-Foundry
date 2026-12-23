@@ -21,13 +21,34 @@ const WHITE := Color(0.88, 0.89, 0.9)
 
 
 ## Fertiges Modell: beim ersten Mal bauen und zusammenfassen, danach nur noch kopieren
+## Größere Gebäude (Weltgenerator 3): Modelle werden mitskaliert
+const POLE_K := 1.35
+
+static func vis_scale(type: String) -> Vector3:
+	if not Data.big:
+		return Vector3.ONE
+	if type == "ship":
+		return Vector3.ONE * 1.75
+	if type in ["pole", "lightning_rod"]:
+		return Vector3(1.15, POLE_K, 1.15)
+	if type == "wall":
+		return Vector3(1.0, 1.35, 1.0)
+	if Data.orig_size(type) == Vector2i.ONE or type == "splitter":
+		return Vector3.ONE
+	return Vector3.ONE * (1.4 if type == "oil_refinery" else 1.5)
+
+
 static func build(type: String, b = null) -> Dictionary:
 	if type == "ship":
-		return _build(type, b)
-	var key := type + (str(b.mode) if type == "underground_belt" and b != null else "")
+		var sp := _build(type, b)
+		sp["root"].scale = vis_scale(type)
+		return sp
+	var key := ("B_" if Data.big else "") + type + (str(b.mode) if type == "underground_belt" and b != null else "")
 	if not BK.has(key):
 		BK.store(key, _build(type, b))
-	return BK.instance(key)
+	var p := BK.instance(key)
+	p["root"].scale = vis_scale(type)
+	return p
 
 
 static func _build(type: String, b = null) -> Dictionary:
@@ -371,6 +392,11 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 		sp.emitting = dmg > 0.05 and not s.launching
 	var l: OmniLight3D = p["light"]
 	l.light_energy = (0.6 + 0.4 * sin(s.anim * 9.0)) * dmg * (0.6 + 2.0 * night)
+	# Glut in den Düsen erst, wenn das Schiff wieder flugfähig ist
+	if not p.has("glut"):
+		p["glut"] = p["root"].find_children("glut*", "", true, false)
+	for gl in p["glut"]:
+		gl.visible = s.launching or f >= 1.0
 	# Start
 	for e in p["exhaust"]:
 		e.emitting = s.launching and s.launch_t > 0.5

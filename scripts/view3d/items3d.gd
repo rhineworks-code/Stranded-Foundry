@@ -146,7 +146,31 @@ static func _make(b: B, id: String) -> void:
 		"iron_ore": _ore(b, Color(0.36, 0.33, 0.32), Color(0.56, 0.64, 0.75), METAL, 1)
 		"copper_ore": _ore(b, Color(0.38, 0.32, 0.28), Color(0.9, 0.47, 0.24), METAL, 5)
 		"uranium_ore": _ore(b, Color(0.3, 0.33, 0.27), Color(0.35, 0.95, 0.2), GLOW, 9)
-		"stone": 
+		"titanium_ore": _ore(b, Color(0.40, 0.36, 0.38), Color(0.86, 0.84, 0.95), METAL, 13)
+		"cryo_ice":
+			for i in 6:
+				b.put(G.crystal([0.052, 0.040, 0.036, 0.034, 0.030, 0.026][i], [0.19, 0.14, 0.12, 0.13, 0.10, 0.09][i], 80 + i), Color(0.50, 0.86, 0.98), GLOW if i % 2 == 1 else GLOSS, Vector3(cos(i * 1.26), 0, sin(i * 1.26)) * (0.0 if i == 0 else 0.06) + Vector3(0, 0.01, 0), Vector3(sin(i * 1.26) * 0.55, 0, -cos(i * 1.26) * 0.55) * (0.0 if i == 0 else 1.0))
+		"glow_spore":
+			for i in 7:
+				var a := i * 2.4
+				var r := 0.0 if i == 0 else 0.075
+				b.put(G.blob(Vector3.ONE * (0.062 - 0.005 * i), 8, 0.06, 1.0, 90 + i), Color(0.08, 0.85, 0.62) if i % 3 != 1 else Color(0.12, 0.45, 0.42), GLOW if i % 3 != 1 else MATT, Vector3(cos(a) * r, 0.055 + (0.05 if i == 0 else 0.0), sin(a) * r))
+		"titanium_plate": _plate(b, Color(0.80, 0.80, 0.92))
+		"titanium_armor":
+			# Brustpanzer aus gewölbten Platten
+			for i in 4:
+				b.put(G.cached("i_ta%d" % i, func():
+					var rg := []
+					for k in 13:
+						var a := lerpf(-0.95, 0.95, k / 12.0)
+						var rr := 0.135 - i * 0.012
+						rg.append([Vector3(sin(a) * rr, cos(a) * rr * 0.62, 0), Vector3(sin(a), cos(a), 0) * 0.011, Vector3(0, 0, 0.034), 5.0])
+					return G.loft(rg, 20)), Color(0.78, 0.79, 0.90) if i % 2 == 0 else Color(0.62, 0.64, 0.74), METAL, Vector3(0, 0.27 - i * 0.066, -0.02), Vector3(PI * 0.5, 0, 0))
+			b.put(_cyl(0.026, 0.026, 0.02), Color(0.25, 0.75, 1.0), GLOW, Vector3(0, 0.24, 0.068), Vector3(PI * 0.5, 0, 0))
+			for q in [-1.0, 1.0]:
+				b.put(G.blob(Vector3(0.052, 0.036, 0.055), 8, 0.0, 1.0, 1), Color(0.86, 0.87, 0.95), METAL, Vector3(0.135 * q, 0.31, -0.01), Vector3(0, 0, -0.35 * q))
+				b.put(_rbox(0.022, 0.10, 0.022, 0.006), dk, MATT, Vector3(0.07 * q, 0.33, 0.0), Vector3(0.0, 0, 0.3 * q))
+		"stone":
 			b.put(G.blob(Vector3(0.12, 0.09, 0.1), 8, 0.4, 0.9, 13, 0.4), Color(0.66, 0.62, 0.54), MATT, Vector3(-0.02, 0.07, 0))
 			b.put(G.blob(Vector3(0.06, 0.05, 0.06), 5, 0.4, 0.9, 14, 0.4), Color(0.6, 0.56, 0.49), MATT, Vector3(0.1, 0.04, 0.07))
 		"coal":
@@ -289,9 +313,13 @@ static func _make(b: B, id: String) -> void:
 				var fq: Array = G.smooth([d * 0.03 + Vector3(0, 0.14, 0), d * 0.1 + Vector3(0, 0.2, 0), d * 0.095 + Vector3(0, 0.27, 0), d * 0.035 + Vector3(0, 0.32, 0)], [1.2, 1.1, 0.9, 0.4], 5)
 				b.put(G.cached("i_rm%d" % i, func(): return G.sweep(fq[0], 0.018, 10, fq[1])), st, METAL)
 				b.put(_cyl(0.022, 0.022, 0.034), dk, METAL, d * 0.1 + Vector3(0, 0.2, 0), Vector3(PI * 0.5, -a, 0))
-		"speed_module":
-			b.put(_slab(0.24, 0.045, 0.24, 0.03, 0.012), Color(0.13, 0.32, 0.75), GLOSS, Vector3(0, 0.03, 0))
+		"speed_module", "speed_module_2":
+			var s2: bool = id == "speed_module_2"
+			b.put(_slab(0.24, 0.045, 0.24, 0.03, 0.012), Color(0.82, 0.85, 0.92) if s2 else Color(0.13, 0.32, 0.75), GLOSS, Vector3(0, 0.03, 0))
 			b.put(_slab(0.18, 0.02, 0.18, 0.022, 0.006), dk, GLOSS, Vector3(0, 0.058, 0))
+			if s2:
+				for i in 3:
+					b.put(G.crystal(0.018, 0.075 - i * 0.012, 70 + i), Color(0.45, 0.88, 1.0), GLOW, Vector3(0.085 - i * 0.004, 0.05, -0.06 + i * 0.05), Vector3(0, 0, -0.25))
 			for i in 2:
 				var ch := [Vector3(-0.045 + i * 0.055, 0.07, -0.05), Vector3(0.0 + i * 0.055, 0.07, 0), Vector3(-0.045 + i * 0.055, 0.07, 0.05)]
 				b.put(G.cached("i_sm%d" % i, func(): return G.sweep(ch, 0.012, 8)), Color(0.3, 0.75, 1.0), GLOW)

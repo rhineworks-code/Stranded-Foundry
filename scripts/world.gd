@@ -70,14 +70,18 @@ var belt_version := 0
 
 var seed_value := 0
 # Spieleinstellungen (beim Start gewählt, im Spielstand gespeichert)
-## gen = Fassung des Weltgenerators: 1 = kleine Karte (Spielstände bis Dezember 2026), 2 = große Karte mit Gebirgen
-var opts := {"mode": "normal", "map": "large", "res": "normal", "gen": 2}
-var gen := 2
+## gen = Fassung des Weltgenerators: 1 = kleine Karte, 2 = große Karte mit Gebirgen, 3 = dazu Höhenebenen und Landschaften
+var opts := {"mode": "normal", "map": "large", "res": "normal", "gen": 3}
+var gen := 3
 const MAP_LIMIT := {"small": 176, "medium": 272, "large": 372}       # Kacheln ab Mitte (gen 1)
 const MAP_LIMIT2 := {"small": 556, "medium": 860, "large": 1176}     # zehnfache Fläche (gen 2)
 const MAP_SIZE2 := {"small": 1216, "medium": 1824, "large": 2432}
 var relief := PackedByteArray()         # je Kachel: 0 Ebene, 1 Fels, 2 Höhle
 var mountains = null                    # mountains.gd
+var land = null                         # terrain.gd (Höhenebenen, Landschaften)
+var hc := PackedFloat32Array()          # Höhe der Kachelecke (x, y) in Kacheln
+var slope := PackedByteArray()          # je Kachel: 0 eben, 1 Rampe, 2 Klippe
+var bmask := PackedByteArray()          # je Kachel: Landschaft (terrain.gd)
 const RES_MULT := {"low": 0.6, "normal": 1.0, "high": 1.6}
 const MODE_NAMES := {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}
 
@@ -96,11 +100,11 @@ func center() -> Vector2:
 
 ## abgebrochenes Metall neben der Absturzstelle: erstes Ziel von AURA
 func scrap_pos() -> Vector2i:
-	return Vector2i(W / 2 - 8, H / 2 + 6)
+	return Vector2i(W / 2 - 8, H / 2 + 6) if gen < 3 else Vector2i(W / 2 - 9, H / 2 + 8)
 
 
 func ship_pos() -> Vector2i:
-	return Vector2i(W / 2 - 3, H / 2 - 2)
+	return Vector2i(W / 2 - 3, H / 2 - 2) if gen < 3 else Vector2i(W / 2 - 5, H / 2 - 3)
 
 
 func res_mult() -> float:
@@ -142,6 +146,8 @@ var water_tex: ImageTexture
 var water_img: Image
 var ground_img: Image
 var ground_tex: ImageTexture
+var bio_img: Image                      # Anteile Rostwüste, Eis, Vulkan, Pilzwald
+var bio_tex: ImageTexture
 var fog_img: Image
 var fog_tex: ImageTexture
 var tex_dirty := false
@@ -206,6 +212,15 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	mountains = preload("res://scripts/mountains.gd").new()     # neu: laufende Hintergrundaufgaben behalten die alte Fassung
 	mountains.world = self
 	mountains.setup(p_seed)
+	Data.set_scale(gen)
+	land = preload("res://scripts/terrain.gd").new()
+	land.world = self
+	hc.resize(n if gen >= 3 else 0)
+	hc.fill(0.0)
+	slope.resize(n if gen >= 3 else 0)
+	slope.fill(0)
+	bmask.resize(n if gen >= 3 else 0)
+	bmask.fill(0)
 	res_type.resize(n)
 	res_type.fill(0)
 	res_amount.resize(n)
@@ -228,6 +243,7 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	_region_cache = {}
 	_chart_t = 0.0
 	_mk_noise(p_seed)
+	land.setup(p_seed)
 	if not _keep_hz:
 		hz.setup()
 	hz.fit_map()
@@ -245,10 +261,11 @@ func generate(p_seed: int, _build_tex := true) -> void:
 		_start_patches.append({"c": c, "r": (6.5 if types[i] != Data.RES_STONE else 5.0) * (1.0 if gen < 2 else 1.15), "t": types[i], "rich": res_mult()})
 	if gen >= 2:
 		# kleiner Eisenfels gleich neben dem Wrack: das Erste, was der Scanner meldet
-		_start_patches.append({"c": center + Vector2(6.5, 7.5), "r": 2.2, "t": Data.RES_IRON, "rich": 0.6 * res_mult()})
+		_start_patches.append({"c": center + (Vector2(6.5, 7.5) if gen < 3 else Vector2(8.5, 9.5)), "r": 2.4, "t": Data.RES_IRON, "rich": 0.6 * res_mult()})
 	map_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_RGBA8)
 	water_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_L8)
 	ground_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_RGBA8)
+	bio_img = Image.create_empty(WIN, WIN, false, Image.FORMAT_RGBA8)
 	fog_img = Image.create_empty(CW, CW, false, Image.FORMAT_L8)
 	# Startgebiet in der Größe der bisherigen Karte, aber noch verdeckt
 	var s0 := (CW - START_SIZE) / 2
@@ -258,6 +275,7 @@ func generate(p_seed: int, _build_tex := true) -> void:
 	map_tex = ImageTexture.create_from_image(map_img)
 	water_tex = ImageTexture.create_from_image(water_img)
 	ground_tex = ImageTexture.create_from_image(ground_img)
+	bio_tex = ImageTexture.create_from_image(bio_img)
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	survey_circle(center, START_SURVEY_R if gen < 2 else 46.0, false)
 	map_tex.update(map_img)
@@ -305,7 +323,7 @@ func _calc_water(x: int, y: int) -> bool:
 	var dy := y - H / 2.0
 	if dx * dx + dy * dy < 196.0:
 		return false
-	return _wn.get_noise_2d(x, y) > 0.32
+	return _wn.get_noise_2d(x, y) > (0.32 if gen < 3 else 0.36)
 
 
 ## Generator 2: je 72er-Region höchstens ein Feld, dafür größer und ergiebiger. Zwischen den Feldern liegt viel Land.
@@ -343,7 +361,22 @@ func _region_patches2(r: Vector2i) -> Array:
 				rad = 6.0 + float(hx % 400) / 100.0
 			elif t >= Data.RES_URANIUM:
 				rad *= 0.65
-			arr.append({"c": c, "r": rad, "t": t, "rich": (1.5 + minf(d / 90.0, 9.0)) * res_mult()})
+			var rich := 1.5 + minf(d / 90.0, 9.0)
+			if gen >= 3:
+				# jede Landschaft hat einen eigenen Rohstoff und eine Vorliebe
+				var bk: int = land.biome_at(c.x, c.y)
+				var hb := _hash(r.x + 1000, r.y + 1000, 98 + s) % 100
+				if bk != 0 and hb < 38:
+					t = [0, Data.RES_TITANIUM, Data.RES_CRYO, Data.RES_SULFUR, Data.RES_SPORE][bk]
+					rad = minf(rad, 11.0)
+				elif bk == 1 and hb < 70:
+					t = Data.RES_IRON
+					rich *= 1.6
+				elif bk == 3 and hb < 62:
+					t = Data.RES_COAL
+				elif bk == 4 and hb < 58:
+					t = Data.RES_COPPER
+			arr.append({"c": c, "r": rad, "t": t, "rich": rich * res_mult()})
 	_region_cache[r] = arr
 	return arr
 
@@ -445,6 +478,32 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				var np: Vector2 = nd["p"]
 				if np.x > x0 - 9 and np.x < x0 + CHUNK + 9 and np.y > y0 - 9 and np.y < y0 + CHUNK + 9:
 					cave_pats.append({"c": np + Vector2(1.2, 0.8), "r": float(nd["r"]) * 0.62, "t": nd["t"], "rich": float(nd["rich"]) * res_mult(), "cave": true})
+	# Höhenebenen und Landschaft
+	var bw: Array = []
+	var bio := 0
+	if gen >= 3:
+		land.fill_chunk(c)
+		land.warm(x0 + 8, y0 + 8)
+		bw.resize(CHUNK * CHUNK)
+		# auf 4er-Raster rechnen und dazwischen mitteln (Ränder sind ohnehin weich)
+		var cg := []
+		for gy in 5:
+			for gx in 5:
+				cg.append(land.biome(x0 + gx * 4, y0 + gy * 4))
+		for y in CHUNK:
+			for x in CHUNK:
+				var gx := x / 4
+				var gy := y / 4
+				var fx := (x % 4 + 0.5) / 4.0
+				var fy := (y % 4 + 0.5) / 4.0
+				var q: int = gy * 5 + gx
+				var v: Vector4 = (cg[q] as Vector4).lerp(cg[q + 1], fx).lerp((cg[q + 5] as Vector4).lerp(cg[q + 6], fx), fy)
+				bw[y * CHUNK + x] = v
+				bmask[(y0 + y) * W + x0 + x] = land.main_of(v)
+				if v.x > 0.5 and water[(y0 + y) * W + x0 + x] == 1:
+					# in der Rostwüste gibt es nur wenige, kleine Wasserstellen
+					if _wn.get_noise_2d(x0 + x, y0 + y) < 0.50 and maxf(absf(x0 + x - center.x), absf(y0 + y - center.y)) < map_limit() - 20.0:
+						water[(y0 + y) * W + x0 + x] = 0
 	var pats := _patches_for(c)
 	pats.append_array(cave_pats)
 	var list := []
@@ -461,7 +520,7 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				var in_cave: bool = p.has("cave")
 				if in_cave != (relief[i] == 2) or relief[i] == 1:
 					continue
-				if d < lim and not wet and res_type[i] == 0:
+				if d < lim and not wet and res_type[i] == 0 and (gen < 3 or slope[i] != 2):
 					if p["t"] == Data.RES_OIL:
 						# Öl: einzelne Quellen statt geschlossener Felder
 						if _hash(x, y, 17) % 7 == 0:
@@ -496,6 +555,25 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 					if relief[i] == 2:
 						dirt = maxf(dirt, 0.35 + g2 * 0.6)
 						grav = 0.75
+			if gen >= 3:
+				bio = bmask[i]
+				var bv: Vector4 = bw[(y - y0) * CHUNK + x - x0]
+				# Rostwüste: Sand und Geröll statt Wiese; Vulkan: Asche und Schlacke
+				if bv.x > 0.01:
+					sand = maxf(sand, bv.x * smoothstep(-0.35, 0.15, g1 + g2 * 0.5))
+					dirt = maxf(dirt, bv.x)
+					grav = maxf(grav, bv.x * smoothstep(0.05, 0.4, rk + g2 * 0.4))
+				if bv.z > 0.01:
+					dirt = maxf(dirt, bv.z)
+					sand *= 1.0 - bv.z
+					grav = maxf(grav, bv.z * smoothstep(-0.25, 0.25, rk + g2 * 0.5))
+				if bv.w > 0.01:
+					sand *= 1.0 - bv.w
+					dirt = maxf(dirt, bv.w * 0.5)
+				if bv.y > 0.01:
+					sand *= 1.0 - bv.y * 0.6
+				if slope[i] == 2:
+					grav = maxf(grav, 0.75)
 			var gi := i * 4
 			gmask[gi] = int(dry * 255.0)
 			gmask[gi + 1] = int(dirt * 255.0)
@@ -512,6 +590,15 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 			if near_water:
 				continue
 			var h := float(_hash(x, y, 3) % 10000) / 10000.0
+			if gen >= 3:
+				if slope[i] == 2:
+					continue
+				if bio != 0:
+					var bd := _biome_deco(bio, h, x, y)
+					if bd != NO_DECO:
+						deco[i] = bd
+						list.append(Vector2i(x, y))
+					continue
 			if grav > 0.55:
 				if h > 0.965:
 					deco[i] = 4 + _hash(x, y, 5) % 2
@@ -591,6 +678,65 @@ func focus_window(pos_tiles: Vector2) -> void:
 		_write_chunk_pixels(_win_queue.pop_back())
 
 
+## Pflanzen und Felsen der Landschaften
+func _biome_deco(b: int, h: float, x: int, y: int) -> int:
+	var f := _fn.get_noise_2d(x, y)
+	var r := _hash(x, y, 5) % 100
+	match b:
+		1:      # Rostwüste: vereinzelte Dornenbäume, viele Felsen
+			if h < 0.012 + clampf((f - 0.30) * 0.35, 0.0, 0.10):
+				return 6 if r < 60 else 7
+			if h > 0.978:
+				return 8
+		2:      # Eis: gefrorene Haine, Eiskristalle
+			if h < 0.010 + clampf((f - 0.18) * 0.9, 0.0, 0.30):
+				return 9 if r < 65 else 10
+			if h > 0.982:
+				return 11
+		3:      # Vulkan: verkohlte Stämme, Basaltsäulen
+			if h < 0.008 + clampf((f - 0.32) * 0.4, 0.0, 0.10):
+				return 12
+			if h > 0.972:
+				return 13
+		4:      # Pilzwald: dicht
+			if h < 0.030 + clampf((f + 0.05) * 0.85, 0.0, 0.34):
+				return 14 if r < 45 else (15 if r < 78 else 16)
+			if h > 0.994:
+				return 4
+	return NO_DECO
+
+
+## Bodenhöhe an einem Punkt (Kacheln)
+func height_at(p: Vector2) -> float:
+	if gen < 3:
+		return 0.0
+	var x := clampi(floori(p.x), 0, W - 2)
+	var y := clampi(floori(p.y), 0, H - 2)
+	var i := y * W + x
+	var a := hc[i]
+	var b := hc[i + 1]
+	var c := hc[i + W]
+	var d := hc[i + W + 1]
+	if a == b and a == c and a == d:
+		return a
+	var fx := p.x - x
+	var fy := p.y - y
+	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+
+
+func slope_at(t: Vector2i) -> int:
+	return slope[t.y * W + t.x] if gen >= 3 and in_bounds(t) else 0
+
+
+## Landschaft einer Kachel (terrain.gd: 0 Grasland, 1 Rost, 2 Eis, 3 Vulkan, 4 Pilze)
+func biome_at(t: Vector2i) -> int:
+	return bmask[t.y * W + t.x] if gen >= 3 and in_bounds(t) else 0
+
+
+func is_lava(t: Vector2i) -> bool:
+	return gen >= 3 and in_bounds(t) and water[t.y * W + t.x] == 1 and bmask[t.y * W + t.x] == 3
+
+
 func _write_chunk_pixels(c: Vector2i) -> void:
 	if not _in_window(c):
 		return
@@ -602,6 +748,9 @@ func _write_chunk_pixels(c: Vector2i) -> void:
 			water_img.set_pixel(x % WIN, y % WIN, Color(1, 1, 1) if water[i] == 1 else Color(0, 0, 0))
 			var gi := i * 4
 			ground_img.set_pixel(x % WIN, y % WIN, Color8(gmask[gi], gmask[gi + 1], gmask[gi + 2], gmask[gi + 3]))
+			if gen >= 3:
+				var bk := bmask[i]
+				bio_img.set_pixel(x % WIN, y % WIN, Color(1.0 if bk == 1 else 0.0, 1.0 if bk == 2 else 0.0, 1.0 if bk == 3 else 0.0, 1.0 if bk == 4 else 0.0))
 	tex_dirty = true
 
 
@@ -897,15 +1046,25 @@ func footprint(type: String, p: Vector2i, d: int) -> Array:
 
 func can_place(type: String, p: Vector2i, d: int) -> String:
 	var fp := footprint(type, p, d)
+	if gen >= 3 and fp.size() > 1:
+		var h0 := height_at(Vector2(fp[0]) + Vector2(0.5, 0.5))
+		for t in fp:
+			if absf(height_at(Vector2(t) + Vector2(0.5, 0.5)) - h0) > 0.3:
+				return "Muss auf einer Ebene stehen"
 	for t in fp:
 		if not is_charted(t):
 			return "Unerforschtes Gebiet"
 		if is_water(t):
-			return "Hier ist Wasser"
+			return "Hier ist Lava" if is_lava(t) else "Hier ist Wasser"
 		if is_rock(t):
 			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
+		if gen >= 3 and slope[t.y * W + t.x] != 0:
+			if slope[t.y * W + t.x] == 2:
+				return "Zu steil – hier ist eine Klippe"
+			if not (Data.is_belt(type) or type in ["pole", "pipe", "wall", "lightning_rod"]):
+				return "Hier ist eine Rampe – nur Bänder, Rohre, Masten und Mauern"
 		if deco_at(t) != NO_DECO:
 			return "Baum oder Fels im Weg – mit Rechtsklick entfernen"
 		var ft: String = hz.blocked_text(t)
@@ -915,6 +1074,8 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		var front: Vector2i = p + Data.DIRS[d]
 		if not is_water(front) or not in_bounds(front):
 			return "Muss mit der Vorderseite am Wasser stehen"
+		if is_lava(front):
+			return "Das ist Lava, kein Wasser"
 	if type == "pumpjack":
 		var oil := false
 		for t in fp:
@@ -926,10 +1087,10 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		var area := fp
 		if type == "electric_drill":
 			area = []
-			var c := p + Vector2i(1, 1)
-			for x in range(-2, 3):
-				for y in range(-2, 3):
-					area.append(c + Vector2i(x, y))
+			var ds := Data.building_size(type, d)
+			for x in range(-1, ds.x + 1):
+				for y in range(-1, ds.y + 1):
+					area.append(p + Vector2i(x, y))
 		var ok := false
 		for t in area:
 			if Data.res_minable(resource_type(t), "electric" if type == "electric_drill" else "burner"):
@@ -1208,6 +1369,7 @@ func simulate(dt: float) -> void:
 		elif b.hp < b.max_hp() and b.hp > 0.0:
 			b.hp = minf(b.max_hp(), b.hp + dt * 2.0)
 		b.tick(dt)
+		b.wear = minf(1.0, b.wear + dt * (1.0 if b.working else 0.15) / 2700.0)
 	hz.simulate(dt, not Net.is_client())
 
 
@@ -1223,6 +1385,7 @@ func _process(delta: float) -> void:
 		tex_dirty = false
 		water_tex.update(water_img)
 		ground_tex.update(ground_img)
+		bio_tex.update(bio_img)
 		fog_tex.update(fog_img)
 
 
@@ -1349,6 +1512,8 @@ func to_dict() -> Dictionary:
 		var sd: Dictionary = b.save_state()
 		if b.hp < b.max_hp():
 			sd["_hp"] = b.hp
+		if b.wear > 0.01:
+			sd["_wear"] = snappedf(b.wear, 0.001)
 		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
 	return {
 		"version": 3,
@@ -1409,7 +1574,7 @@ func from_dict(d: Dictionary) -> bool:
 		return false
 	clear_buildings()
 	var o: Dictionary = d.get("opts", {})
-	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99))}
+	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99)), "seen_bio": int(o.get("seen_bio", 0))}
 	hz.from_dict_pre(d.get("hazards", {}))
 	_keep_hz = true
 	generate(int(d["seed"]), false)
@@ -1450,6 +1615,7 @@ func from_dict(d: Dictionary) -> bool:
 	map_tex.update(map_img)
 	water_tex.update(water_img)
 	ground_tex.update(ground_img)
+	bio_tex.update(bio_img)
 	fog_tex.update(fog_img)
 	inventory = {}
 	for k in d.get("inventory", {}):
@@ -1484,6 +1650,8 @@ func from_dict(d: Dictionary) -> bool:
 		b.load_state(sd)
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
+		if sd.has("_wear"):
+			b.wear = float(sd["_wear"])
 	hz.from_dict_post(d.get("hazards", {}))
 	suit = ["", "", "", ""]
 	var su: Array = d.get("suit", [])

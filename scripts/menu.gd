@@ -1,31 +1,48 @@
 extends Control
-## Hauptmenü mit Weltraum-Hintergrund.
+## Hauptmenü: Kamerafahrt um das Wrack der AURORA bei Sonnenuntergang.
 
 const UITheme := preload("res://scripts/ui_theme.gd")
-const SpaceView := preload("res://scripts/space_view.gd")
+const Stage := preload("res://scripts/intro/stage.gd")
 const SettingsPanel := preload("res://scripts/settings_panel.gd")
 
-var space
-var ship_x := -0.3
+var stage
+var curtain: ColorRect
 var buttons: VBoxContainer
 var settings_panel
 var title: TextureRect
 var t := 0.0
-var ship_layer: Control
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Sfx.stop_loops()
-	Sfx.set_loop("loop_engine", 0.25)
+	Sfx.set_loop("loop_fire", 0.22)
+	Sfx.set_loop("amb_wind", 0.30)
 	theme = UITheme.build()
-	space = SpaceView.new()
-	add_child(space)
-	ship_layer = Control.new()
-	ship_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ship_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ship_layer.draw.connect(_draw_ship)
-	add_child(ship_layer)
+	stage = Stage.new()
+	stage.site_only = true
+	add_child(stage)
+	stage.menu_update(0.0)
+	# weicher dunkler Verlauf links, damit Logo und Knöpfe gut lesbar bleiben
+	var gt := GradientTexture2D.new()
+	gt.gradient = Gradient.new()
+	gt.gradient.set_color(0, Color(0.012, 0.010, 0.018, 0.86))
+	gt.gradient.set_color(1, Color(0.012, 0.010, 0.018, 0.0))
+	gt.gradient.add_point(0.55, Color(0.012, 0.010, 0.018, 0.50))
+	gt.fill_to = Vector2(1, 0)
+	var shade := TextureRect.new()
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.anchor_right = 0.56
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	curtain = ColorRect.new()
+	curtain.color = Color(0, 0, 0, 1)
+	curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(curtain)
 
 	var left := VBoxContainer.new()
 	left.position = Vector2(80, 36)
@@ -558,31 +575,27 @@ func _button(text: String, cb: Callable) -> void:
 	b.custom_minimum_size = Vector2(320, 46)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 20)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = {"normal": Color(0.05, 0.045, 0.055, 0.62), "hover": Color(0.55, 0.23, 0.05, 0.78), "pressed": Color(0.75, 0.33, 0.08, 0.9)}[st]
+		sb.border_width_left = 4 if st == "normal" else 8
+		sb.border_color = Color(1.0, 0.58, 0.18)
+		sb.set_corner_radius_all(3)
+		sb.content_margin_left = 24.0 if st == "normal" else 30.0
+		b.add_theme_stylebox_override(st, sb)
 	b.pressed.connect(cb)
 	buttons.add_child(b)
 
 
 func _process(delta: float) -> void:
-	t += delta
+	t += minf(delta, 0.1)
 	_poll_probes(delta)
-	space.scroll += Vector2(18, 4) * delta
-	ship_x += delta * 0.035
-	if ship_x > 1.4:
-		ship_x = -0.4
-	ship_layer.queue_redraw()
+	stage.menu_update(t)
+	if curtain.visible:
+		curtain.color.a = clampf(1.0 - (t - 0.25) / 1.4, 0.0, 1.0)      # langsam aufblenden
+		curtain.visible = curtain.color.a > 0.0
 	title.modulate = Color(1, 1, 1, 0.9 + 0.1 * sin(t * 1.5))
-
-
-func _draw_ship() -> void:
-	var sz := ship_layer.size
-	var p := Vector2(ship_x * sz.x, sz.y * (0.42 + 0.03 * sin(t * 0.7)))
-	var s := Vector2(150, 100)
-	ship_layer.draw_set_transform(p, -0.08, Vector2.ONE)
-	for y in [-26.0, 26.0]:
-		var fl := 34.0 + 6.0 * sin(t * 30.0 + y)
-		ship_layer.draw_texture_rect(Gfx.glow, Rect2(Vector2(-s.x * 0.5 - fl * 1.6, y * 0.78 - 9), Vector2(fl * 1.9, 18)), false, Color(0.5, 0.75, 1.0, 0.85))
-	ship_layer.draw_texture_rect(Gfx.story["ship"], Rect2(-s * 0.5, s), false)
-	ship_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # ---------------------------------------------------------------- Update-Anzeige (Windows)

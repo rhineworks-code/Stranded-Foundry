@@ -208,39 +208,7 @@ func _stalagmite() -> ArrayMesh:
 
 
 func _shroom() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var base := 0
-	for k in 7:
-		var o := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
-		var h := rng.randf_range(0.10, 0.34)
-		var r := h * rng.randf_range(0.30, 0.45)
-		var prof := [[r * 0.22, 0.0, 0.0], [r * 0.16, h * 0.55, 0.15], [r * 0.18, h * 0.8, 0.3], [r, h * 0.78, 1.0], [r * 0.86, h * 0.92, 0.9], [r * 0.45, h * 1.05, 0.7], [0.002, h * 1.09, 0.6]]
-		for j in prof.size():
-			for i in 9:
-				var a := i * TAU / 8.0
-				st.set_color(Color(1, 1, 1) * prof[j][2])
-				st.add_vertex(o + Vector3(cos(a) * prof[j][0], prof[j][1], sin(a) * prof[j][0]))
-		for j in prof.size() - 1:
-			for i in 8:
-				var a := base + j * 9 + i
-				for q in [a, a + 1, a + 10, a, a + 10, a + 9]:
-					st.add_index(q)
-		base += prof.size() * 9
-	st.generate_normals()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.20, 0.55, 0.50)
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.5
-	m.emission_enabled = true
-	m.emission = Color(0.16, 0.95, 0.75)
-	m.emission_energy_multiplier = 0.32
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mesh := st.commit()
-	mesh.surface_set_material(0, m)
-	return mesh
+	return preload("res://scripts/view3d/flora.gd").shroom_small()
 
 
 func _decorate(c: Vector2i, out: Array) -> void:
@@ -256,7 +224,7 @@ func _decorate(c: Vector2i, out: Array) -> void:
 			if not world.is_cave(t):
 				continue
 			var rt: int = world.raw_resource_type(t)
-			if rt >= Data.RES_URANIUM and not glow_at.has(rt):
+			if rt in [Data.RES_URANIUM, Data.RES_CRYSTAL] and not glow_at.has(rt):
 				glow_at[rt] = Vector3(x + 0.5, 1.0, y + 0.5)
 			var h: float = view._h(x, y, 701)
 			var p := Vector2(x + 0.2 + view._h(x, y, 702) * 0.6, y + 0.2 + view._h(x, y, 703) * 0.6)

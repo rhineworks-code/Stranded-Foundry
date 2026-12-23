@@ -33,6 +33,23 @@ Weitere Roboter: Forschung **Geologie** → „Sonar-Roboter“ bauen und im AUR
 **Tiefensonar** → „Sonar-Roboter Mk2“: doppelt so schnell, größerer Suchradius, doppelte Reichweite.
 Spielstände von vor dem Sonar behalten ihre sichtbaren Bodenschätze.
 
+## Landschaften, Ebenen und Wetter
+Neue Welten bestehen aus fünf Landschaften mit eigenen Pflanzen und Rohstoffen:
+
+| Landschaft | Besonderer Rohstoff | Wofür |
+|---|---|---|
+| Grasland (Start) | Eisen, Kupfer, Kohle, Stein | Grundausstattung |
+| Rostwüste | Titanerz | Titanplatten (Ofen), Titanpanzerung: 40 % weniger Schaden |
+| Eisregion | Kryo-Eis | Tempo-Modul 2: +60 % Labortempo |
+| Vulkangebiet | Schwefel | Batterien ohne Umweg über Öl. Lava ist nicht begehbar |
+| Pilzwald | Leuchtsporen | Brennstoff, fast doppelt so gut wie Kohle |
+
+Das Gelände hat mehrere Ebenen. Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf.
+Über Rampen laufen Förderbänder, Rohre und Masten. Größere Gebäude müssen ganz auf einer Ebene stehen.
+Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm, Gewitter, Meteoriten.
+
+Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Karte und ihre Gebäudegrößen.
+
 ## Grafik & Leistung
 Einstellungen → **Grafik**: Voreinstellungen Niedrig / Mittel / Hoch / Ultra (beim ersten Start automatisch nach Grafikkarte gewählt),
 Render-Auflösung (50–100 %, mit FSR-Hochskalierung), Schatten, Kantenglättung, Gras & Pflanzen, Sichtweite, SSAO, Glow, Wolken
@@ -111,7 +128,7 @@ K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 
 ## Inhalt
 - Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
-- Zufällig generierte Karte (256×256) mit Seen und Erzfeldern: Eisen, Kupfer, Kohle, Stein
+- Zufällig generierte Karte (2432×2432 Felder) mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
 - Förderbänder (Ziehen zum Verlegen, Seiteneinspeisung), Greifarme, Kisten
 - Brenner-Bohrer, Elektro-Bohrer (5×5 Abbaubereich), Steinöfen (Eisen, Kupfer, Ziegel, Stahl)
@@ -125,9 +142,9 @@ K Kartenmarkierung · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
-- Wetter: Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
+- Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
-- Raumanzug-Module (Exoskelett, Schild, Nachtsicht, Greifverstärker) und ein Rover
+- Raumanzug-Module (Exoskelett, Schild, Titanpanzerung, Nachtsicht, Greifverstärker) und ein Rover
 - Mehrspieler: Kartenmarkierungen, Ping, Rollen, gemeinsame Aufgabenliste
 
 ## Grafiken neu erzeugen

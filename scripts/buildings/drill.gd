@@ -18,10 +18,9 @@ func _init_building() -> void:
 	fuel_kw = def.get("fuel_kw", 0.0)
 	area = []
 	if electric:
-		var c := pos + Vector2i(1, 1)
-		for x in range(-2, 3):
-			for y in range(-2, 3):
-				area.append(c + Vector2i(x, y))
+		for x in range(-1, size.x + 1):
+			for y in range(-1, size.y + 1):
+				area.append(pos + Vector2i(x, y))
 	else:
 		area = tiles()
 

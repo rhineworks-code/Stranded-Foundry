@@ -3,10 +3,11 @@ extends "res://scripts/buildings/building.gd"
 
 const PACK_MAX := 200
 const MODULE_SLOTS := 2
-const MODULE_BONUS := 0.3
+const MODULE_BONUS := {"speed_module": 0.3, "speed_module_2": 0.6}
 
 var packs := {}
-var modules := 0
+var modules := 0            # Tempo-Module (Stufe 1)
+var modules2 := 0           # gekühlte Tempo-Module (Stufe 2)
 var unit_active := false
 var unit_tech := ""
 var progress := 0.0
@@ -27,7 +28,7 @@ func _has_packs(t: Dictionary) -> bool:
 
 
 func speed_factor() -> float:
-	return world.research_speed() * (1.0 + modules * MODULE_BONUS)
+	return world.research_speed() * (1.0 + modules * MODULE_BONUS["speed_module"] + modules2 * MODULE_BONUS["speed_module_2"])
 
 
 func wants_power() -> bool:
@@ -36,8 +37,8 @@ func wants_power() -> bool:
 
 
 func accepts(item: String) -> bool:
-	if item == "speed_module":
-		return modules < MODULE_SLOTS
+	if MODULE_BONUS.has(item):
+		return modules + modules2 < MODULE_SLOTS
 	return item in Data.PACKS and packs.get(item, 0) < PACK_MAX
 
 
@@ -46,6 +47,8 @@ func insert(item: String) -> bool:
 		return false
 	if item == "speed_module":
 		modules += 1
+	elif item == "speed_module_2":
+		modules2 += 1
 	else:
 		add_to(packs, item, 1)
 	return true
@@ -55,6 +58,8 @@ func contents() -> Dictionary:
 	var d := packs.duplicate()
 	if modules > 0:
 		d["speed_module"] = modules
+	if modules2 > 0:
+		d["speed_module_2"] = modules2
 	return d
 
 
@@ -120,6 +125,8 @@ func ui_slots() -> Array:
 	for p in Data.PACKS:
 		r.append(["", p, packs.get(p, 0)])
 	r.append(["Module", "speed_module", modules])
+	if modules2 > 0:
+		r.append(["Kryo", "speed_module_2", modules2])
 	return r
 
 
@@ -136,12 +143,12 @@ func info() -> String:
 		s = "Forscht: %s\nBenötigt je Einheit: %s\n" % [t["name"], ", ".join(names)]
 		if not unit_active and not _has_packs(t):
 			s += "⚠ Es fehlen Forschungspakete!\n"
-	s += "Tempo dieses Labors: %d %%  (Module: %d/%d)" % [int(speed_factor() * 100), modules, MODULE_SLOTS]
+	s += "Tempo dieses Labors: %d %%  (Module: %d/%d)" % [int(speed_factor() * 100), modules + modules2, MODULE_SLOTS]
 	return s
 
 
 func save_state() -> Dictionary:
-	return {"packs": packs, "modules": modules, "active": unit_active, "progress": progress}
+	return {"packs": packs, "modules": modules, "modules2": modules2, "active": unit_active, "progress": progress}
 
 
 func load_state(d: Dictionary) -> void:
@@ -150,6 +157,7 @@ func load_state(d: Dictionary) -> void:
 	for k in pp:
 		packs[str(k)] = int(pp[k])
 	modules = int(d.get("modules", 0))
+	modules2 = int(d.get("modules2", 0))
 	unit_active = bool(d.get("active", false))
 	unit_tech = ""
 	progress = float(d.get("progress", 0.0))

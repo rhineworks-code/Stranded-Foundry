@@ -11,6 +11,8 @@ const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
 const GroundN := preload("res://assets/terrain/ground_n.res")
+const Flora := preload("res://scripts/view3d/flora.gd")
+const MFX := preload("res://scripts/view3d/machine_fx.gd")
 const CloudShader := preload("res://scripts/view3d/clouds.gdshader")
 const HazardView := preload("res://scripts/view3d/hazard_view.gd")
 const T := 32.0
@@ -19,6 +21,7 @@ const CHUNK := 16
 var main = null
 var world = null
 var mv = null            # Gebirge und Höhlen
+var lv = null            # Boden mit Höhenebenen
 var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
 
 # Kamera
@@ -36,7 +39,8 @@ const EYE_H := 0.86
 var fp := false                # Ego-Ansicht
 var fp_pitch := -0.15
 var fp_bob := 0.0
-var sky_mat: ProceduralSkyMaterial
+var fp_ground := 0.0           # geglättete Bodenhöhe unter den Füßen
+var atm = null                 # Himmel, Nebel, Nässe, Luft der Landschaften
 
 var sun: DirectionalLight3D
 var env: Environment
@@ -88,16 +92,13 @@ func setup(p_main) -> void:
 	world = main.world
 	# Umgebung
 	env = Environment.new()
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.32, 0.47, 0.68)
-	sky_mat.sky_horizon_color = Color(0.68, 0.74, 0.78)
-	sky_mat.ground_bottom_color = Color(0.18, 0.17, 0.15)
-	sky_mat.ground_horizon_color = Color(0.6, 0.64, 0.66)
-	sky_mat.sky_curve = 0.12
-	sky_mat.sun_angle_max = 18.0
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	atm = preload("res://scripts/view3d/atmosphere.gd").new()
+	add_child(atm)
+	atm.setup(self, world)
+	sky.sky_material = atm.sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -154,6 +155,7 @@ func setup(p_main) -> void:
 	terrain_mat.set_shader_parameter("ground_a", GroundA)
 	terrain_mat.set_shader_parameter("ground_n", GroundN)
 	terrain_mat.set_shader_parameter("water_n", Gfx.terrain("water_n"))
+	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
 	terrain_mat.set_shader_parameter("macro", Gfx.terrain("macro"))
 	terrain_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
 	terrain.material_override = terrain_mat
@@ -172,7 +174,7 @@ func setup(p_main) -> void:
 	clouds.material_override = cloud_mat
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clouds)
-	tree_meshes = [Nature.tree(0), Nature.tree(1), Nature.tree(2), Nature.pine(), Nature.rock(0), Nature.rock(1)]
+	tree_meshes = Flora.all()
 	cover_meshes = [Nature.turf(0, false), Nature.turf(1, false), Nature.turf(0, true), Nature.turf(1, true),
 		Nature.herb(0), Nature.herb(1), Nature.herb(2), Nature.herb(3), Nature.herb(4),
 		Nature.pebble(0), Nature.pebble(1), Nature.pebble(2), Nature.pebble(3)]
@@ -200,6 +202,9 @@ func setup(p_main) -> void:
 	mv = preload("res://scripts/view3d/mountain_view.gd").new()
 	add_child(mv)
 	mv.setup(self, world)
+	lv = preload("res://scripts/view3d/land_view.gd").new()
+	add_child(lv)
+	lv.setup(self, world)
 	world.tiles_changed.connect(_on_tiles_changed)
 	world.surveyed_area.connect(_on_surveyed)
 
@@ -244,6 +249,22 @@ func on_new_world() -> void:
 	terrain_mat.set_shader_parameter("rust", 1.0 if world.gen >= 2 else 0.0)
 	cloud_mat.set_shader_parameter("map_size", ms)
 	mv.on_new_world()
+	lv.on_new_world()
+	atm.on_new_world()
+	terrain.position.y = -0.35 if lv.active() else 0.0
+	clouds.position.y = 10.5 if lv.active() else 6.5
+	terrain_mat.set_shader_parameter("land", 1.0 if lv.active() else 0.0)
+	terrain_mat.set_shader_parameter("bio_tex", world.bio_tex)
+	while cover_meshes.size() < 13:
+		cover_meshes.append(cover_meshes[-1])
+	if cover_meshes.size() == 13:
+		cover_meshes.append(mv.shroom_mesh)
+		cover_meshes.append(tree_meshes[11])
+	for cm in cover_meshes:
+		var gm := cm.surface_get_material(0) as ShaderMaterial
+		if gm != null:
+			gm.set_shader_parameter("bio_tex", world.bio_tex)
+			gm.set_shader_parameter("land", 1.0 if lv.active() else 0.0)
 	terrain_mat.set_shader_parameter("map_tex", world.map_tex)
 	terrain_mat.set_shader_parameter("water_mask", world.water_tex)
 	terrain_mat.set_shader_parameter("ground_tex", world.ground_tex)
@@ -278,6 +299,7 @@ func _stream_chunks(budget: int) -> void:
 	var rad: float = clampf(dist * 1.7 + 26.0, 40.0, 150.0) / CHUNK
 	var crad: float = minf(rad, 4.3)
 	mv.stream(ctr, minf(rad, 6.5))
+	lv.stream(ctr, maxf(rad, 8.0) if fp else rad + 1.0, budget > 1000)
 	var cand := []
 	var r := int(ceil(rad)) + 1
 	for dy in range(-r, r + 1):
@@ -324,7 +346,8 @@ func _warmup() -> void:
 		mi.material_override = mv.mats[k]
 		root.add_child(mi)
 	var list := [[mv.stal_mesh, mv.mats[4], false], [mv.shroom_mesh, null, false]]
-	for rt in [Data.RES_IRON, Data.RES_COPPER, Data.RES_COAL, Data.RES_STONE, Data.RES_OIL, Data.RES_URANIUM, Data.RES_CRYSTAL]:
+	for rt in [Data.RES_IRON, Data.RES_COPPER, Data.RES_COAL, Data.RES_STONE, Data.RES_OIL, Data.RES_URANIUM, Data.RES_CRYSTAL,
+			Data.RES_TITANIUM, Data.RES_CRYO, Data.RES_SULFUR, Data.RES_SPORE]:
 		var key := Vector2i(rt, 2)
 		if not ore_meshes.has(key):
 			ore_meshes[key] = Nature.oil_seep(key.y) if rt == Data.RES_OIL else Nature.ore_deposit(rt, 0, true)
@@ -372,12 +395,14 @@ func _mmi(mm: MultiMesh, vis: float, shadows: bool) -> MultiMeshInstance3D:
 
 
 const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Color(0.1, 0.1, 0.11), 4: Color(0.7, 0.64, 0.54),
-	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9)}
+	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9),
+	8: Color(0.80, 0.78, 0.90), 9: Color(0.45, 0.85, 1.0), 10: Color(0.92, 0.78, 0.12), 11: Color(0.10, 0.85, 0.62)}
 
 
 ## Farbe der Bruchstücke rund um die Vorkommen (rostig, kupfrig, schwarz ...)
 const ORE_PEB := {1: Color(0.60, 0.74, 0.95), 2: Color(1.15, 0.52, 0.24), 3: Color(0.10, 0.10, 0.11), 4: Color(1.25, 1.14, 0.92),
-	5: Color(0.10, 0.09, 0.09), 6: Color(0.48, 0.90, 0.30), 7: Color(0.70, 0.44, 1.05)}
+	5: Color(0.10, 0.09, 0.09), 6: Color(0.48, 0.90, 0.30), 7: Color(0.70, 0.44, 1.05),
+	8: Color(0.88, 0.84, 1.0), 9: Color(0.55, 1.0, 1.2), 10: Color(1.25, 1.02, 0.18), 11: Color(0.18, 0.80, 0.62)}
 
 
 func _build_vchunk(c: Vector2i) -> void:
@@ -399,17 +424,22 @@ func _build_vchunk(c: Vector2i) -> void:
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
 			var s := 0.8 + _h(t.x, t.y, 9) * 0.55
-			if v >= 4:
-				s = 0.8 + _h(t.x, t.y, 9) * 0.6
+			if v in Data.DECO_ROCKS:
+				s = 0.9 + _h(t.x, t.y, 9) * 0.7
 			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(s, s * (0.9 + _h(t.x, t.y, 4) * 0.25), s))
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
+			pos.y = gy(pos.x, pos.z)
 			mm.set_instance_transform(i, Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
-			mm.set_instance_color(i, Color(cv, cv, cv * 0.95))
+			var rc := Color(cv, cv, cv * 0.95)
+			if world.gen >= 3 and v in [4, 5]:
+				rc *= PEB_TINT[world.biome_at(t)]
+			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
 			var k: int = t.y * W + t.x
 			deco_inst[k] = [mm, i]
 			e["tiles"].append(k)
 		e["nodes"].append(_mmi(mm, 160.0, true))
+	_cliff_rocks(c, e)
 	# Erzvorkommen
 	var by_k := {}
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
@@ -437,6 +467,7 @@ func _build_vchunk(c: Vector2i) -> void:
 					var dd := 0.18 + _h(x, y, 60 + k) * 0.42
 					s = (0.26 + pow(_h(x, y, 30 + k), 1.5) * 0.50) * (0.6 + amt * 0.4)
 					pos = Vector3(hp.x + cos(dir) * dd, -0.03 * s, hp.y + sin(dir) * dd)
+				pos.y += gy(pos.x, pos.z)
 				var tilt := Basis(Vector3(_h(x, y, 90 + k) - 0.5, 0, _h(x, y, 95 + k) - 0.5).normalized() if k > 0 else Vector3.UP, 0.15 if k > 0 else 0.0)
 				var basis := (tilt * Basis(Vector3.UP, _h(x, y, 40 + k) * TAU)).scaled(Vector3(s, s * (0.85 + _h(x, y, 70 + k) * 0.35), s))
 				var cv := 0.85 + _h(x, y, 75 + k) * 0.3
@@ -460,6 +491,62 @@ func _build_vchunk(c: Vector2i) -> void:
 		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
 
 
+## Gesteinston der Klippen je Landschaft (a: 0 kahl, 0.5 bewachsen, 1 verschneit)
+const CLIFF_TINT := [Color(1.22, 1.10, 0.98, 0.5), Color(2.10, 0.92, 0.50, 0.0), Color(0.95, 1.12, 1.32, 1.0), Color(0.21, 0.19, 0.19, 0.0), Color(0.50, 0.55, 0.82, 0.5)]
+var cliff_meshes: Array = []
+
+func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
+	if world.gen < 3:
+		return
+	if cliff_meshes.is_empty():
+		for v in 3:
+			cliff_meshes.append(Nature.cliff(v))
+	var lists := [[], [], []]
+	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
+			var t := Vector2i(x, y)
+			if world.slope_at(t) != 2:
+				continue
+			var gx: float = gy(x + 1.0, y + 0.5) - gy(x, y + 0.5)
+			var gz: float = gy(x + 0.5, y + 1.0) - gy(x + 0.5, y)
+			var g := Vector2(gx, gz)
+			if g.length() < 0.35:
+				continue
+			var up := g.normalized()                     # bergauf
+			var col: Color = CLIFF_TINT[world.biome_at(t)]
+			for k in 2:
+				if _h(x, y, 401 + k) > (0.80 if k == 0 else 0.42):
+					continue
+				var along := (_h(x, y, 405 + k) - 0.5) * 1.0
+				var p := Vector2(x + 0.5, y + 0.5) + up.orthogonal() * along + up * (0.10 + (_h(x, y, 409 + k) - 0.5) * 0.24)
+				# bergab bis zum Fuß der Wand gehen: Blöcke stehen unten, nichts schwebt
+				var low: float = gy(p.x, p.y)
+				var at := p
+				for st in range(1, 9):
+					var q := p - up * st * 0.4
+					var hq := gy(q.x, q.y)
+					if hq < low - 0.02:
+						low = hq
+						at = q
+					elif st > 2:
+						break
+				p = at + up * 0.42
+				var s := (0.72 + _h(x, y, 413 + k) * 0.50) * (1.0 if k == 0 else 0.62)
+				var ang := atan2(up.x, up.y) + PI + (_h(x, y, 417 + k) - 0.5) * 0.9      # Vorderseite zeigt bergab
+				var b := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, -0.10 - _h(x, y, 421 + k) * 0.22)
+				var v := int(_h(x, y, 425 + k) * 3.0)
+				var cv := 0.82 + _h(x, y, 429 + k) * 0.34
+				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low + 0.42 * s, p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
+	for v in 3:
+		if lists[v].is_empty():
+			continue
+		var mm := _mm(cliff_meshes[v], lists[v].size())
+		for i in lists[v].size():
+			mm.set_instance_transform(i, lists[v][i][0])
+			mm.set_instance_color(i, lists[v][i][1])
+		e["nodes"].append(_mmi(mm, 150.0, true))
+
+
 func _free_vchunk(c: Vector2i) -> void:
 	var e: Dictionary = vchunks[c]
 	for n in e["nodes"]:
@@ -470,6 +557,8 @@ func _free_vchunk(c: Vector2i) -> void:
 	vchunks.erase(c)
 
 
+const BIO_GRASS := [1.0, 0.16, 0.06, 0.0, 0.75]
+const PEB_TINT := [Color.WHITE, Color(1.45, 0.72, 0.45), Color(1.15, 1.3, 1.5), Color(0.38, 0.35, 0.36), Color(0.62, 0.72, 0.95)]
 const HERB0 := 4
 const PEB0 := 9
 
@@ -494,6 +583,16 @@ func _build_cchunk(c: Vector2i) -> void:
 				open_g = 0.0
 				if world.relief[ti] == 1:
 					continue
+			var bio: int = world.biome_at(Vector2i(x, y))
+			if world.slope_at(Vector2i(x, y)) == 2:
+				continue
+			open_g *= BIO_GRASS[bio]
+			if bio == 4 and world.relief[ti] == 0 and _h(x, y, 371) < 0.16 * minf(1.0, _veg + 0.3):
+				var s := 0.5 + _h(x, y, 372) * 0.9
+				_put(lists, 13, Vector3(x + _h(x, y, 373), 0, y + _h(x, y, 374)), _h(x, y, 375) * TAU, Vector3(s, s, s), Color.WHITE)
+			elif bio == 2 and world.relief[ti] == 0 and _h(x, y, 371) < 0.045:
+				var s := 0.18 + _h(x, y, 372) * 0.28
+				_put(lists, 14, Vector3(x + _h(x, y, 373), 0, y + _h(x, y, 374)), _h(x, y, 375) * TAU, Vector3(s, s, s), Color.WHITE)
 			var patchy: float = clampf(0.62 + world._wn.get_noise_2d(x * 3.1 + 400.0, y * 3.1) * 1.5, 0.12, 1.15)
 			var dens := clampf(open_g * patchy, 0.0, 1.0)
 			if _veg > 0.0 and dens > 0.03:
@@ -503,12 +602,18 @@ func _build_cchunk(c: Vector2i) -> void:
 				var hs := (0.8 + _h(x, y, 242) * 0.45) * (0.78 + patchy * 0.3)
 				var cs := cos(rot)
 				var sn := sin(rot)
+				var ty := gy(x + 0.5, y + 0.5)
+				var tx := 0.0
+				var tz := 0.0
+				if world.slope_at(Vector2i(x, y)) == 1:
+					tx = gy(x + 1.0, y + 0.5) - gy(x, y + 0.5)
+					tz = gy(x + 0.5, y + 1.0) - gy(x + 0.5, y)
 				turf[int(_h(x, y, 243) * 2.0)].append_array(PackedFloat32Array([
-					cs * mir, 0.0, sn, x + 0.5, 0.0, 1.0, 0.0, 0.0, -sn * mir, 0.0, cs, y + 0.5,
+					cs * mir, 0.0, sn, x + 0.5, tx * cs * mir - tz * sn * mir, 1.0, tx * sn + tz * cs, ty, -sn * mir, 0.0, cs, y + 0.5,
 					clampf(g.x + g.y * 0.35, 0.0, 1.0), 0.86 + _h(x, y, 244) * 0.28, hs, dens * minf(_veg, 1.0)]))
 				# Kräuter und Blumen in Gruppen
 				var fl: float = world._wn.get_noise_2d(x * 2.3 - 900.0, y * 2.3 + 300.0)
-				for k in 2:
+				for k in (2 if bio == 0 else 0):
 					var r := _h(x, y, 270 + k)
 					if r > 0.30 * dens * minf(_veg, 1.2):
 						continue
@@ -540,6 +645,8 @@ func _build_cchunk(c: Vector2i) -> void:
 				var col := Color(cv, cv * 0.97, cv * 0.92)
 				if ore:
 					col = col.lerp(ORE_PEB[world.res_type[ti]], 0.65 + _h(x, y, 365 + k) * 0.35)
+				elif bio != 0:
+					col = Color(col.r * PEB_TINT[bio].r, col.g * PEB_TINT[bio].g, col.b * PEB_TINT[bio].b)
 				elif g.z > 0.4 or shore > 0.4:
 					col = col.lerp(Color(0.95, 0.86, 0.70), 0.4)
 				_put(lists, PEB0 + v, Vector3(x + p.x, -0.006 * sz, y + p.y), _h(x, y, 350 + k) * TAU, Vector3(sz, sz * (0.75 + _h(x, y, 355 + k) * 0.4), sz), col)
@@ -552,7 +659,7 @@ func _build_cchunk(c: Vector2i) -> void:
 			var mm := _mm(cover_meshes[far * 2 + v], n)
 			mm.buffer = turf[v]
 			var mi := _mmi(mm, 82.0 if far == 1 else 32.0, false)
-			mi.custom_aabb = AABB(Vector3(c.x * CHUNK - 0.3, -0.1, c.y * CHUNK - 0.3), Vector3(CHUNK + 0.6, 0.7, CHUNK + 0.6))
+			mi.custom_aabb = AABB(Vector3(c.x * CHUNK - 0.3, -0.1, c.y * CHUNK - 0.3), Vector3(CHUNK + 0.6, 5.5, CHUNK + 0.6))
 			nodes.append(mi)
 	for li in lists:
 		var list: Array = lists[li]
@@ -567,6 +674,7 @@ func _build_cchunk(c: Vector2i) -> void:
 func _put(lists: Dictionary, li: int, pos: Vector3, rot: float, scl: Vector3, col: Color) -> void:
 	if not lists.has(li):
 		lists[li] = []
+	pos.y += gy(pos.x, pos.z)
 	lists[li].append([Transform3D(Basis(Vector3.UP, rot).scaled(scl), pos), col])
 
 
@@ -712,7 +820,19 @@ func _rebuild_belts() -> void:
 			var basis := Basis(Vector3.UP, -b.dir * PI * 0.5)
 			if b.curve == -1:
 				basis = basis * Basis.from_scale(Vector3(1, 1, -1))
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(b.pos.x + 0.5, 0, b.pos.y + 0.5)))
+			var bp := Vector2(b.pos) + Vector2(0.5, 0.5)
+			var dv := Vector2(b.dir_vec()) * 0.5
+			if world.slope_at(b.pos) == 1:
+				# auf der Rampe liegt das Band schräg
+				var up0 := gy(bp.x - dv.x, bp.y - dv.y)
+				var up1 := gy(bp.x + dv.x, bp.y + dv.y)
+				var sd := Vector2(-dv.y, dv.x)
+				var s0 := gy(bp.x - sd.x, bp.y - sd.y)
+				var s1 := gy(bp.x + sd.x, bp.y + sd.y)
+				basis = Basis(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)) * basis
+				basis.x.y = up1 - up0
+				basis.z.y = (s1 - s0) * (-1.0 if b.curve == -1 else 1.0)
+			mm.set_instance_transform(i, Transform3D(basis, Vector3(bp.x, gy(bp.x, bp.y), bp.y)))
 
 
 ## Je Gegenstandsart ein MultiMesh mit echtem 3D-Modell (wird erst bei Bedarf angelegt)
@@ -749,7 +869,7 @@ func _update_items(center: Vector2, radius: float) -> void:
 			if b.curve != 0:
 				# in der Kurve mitdrehen
 				a += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
-			lists[id].append(Transform3D(Basis(Vector3.UP, a), Vector3(p.x, 0.12, p.y)))
+			lists[id].append(Transform3D(Basis(Vector3.UP, a), Vector3(p.x, 0.12 + gy(p.x, p.y), p.y)))
 	for id in lists:
 		var mm := _item_mm(id)
 		var arr: Array = lists[id]
@@ -780,8 +900,9 @@ func _rebuild_wires() -> void:
 	wires_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for l in links:
 		for side in [-0.36, 0.36]:
-			var a := Vector3(l[0].pos.x + 0.5 + side, 2.33, l[0].pos.y + 0.5)
-			var b := Vector3(l[1].pos.x + 0.5 + side, 2.33, l[1].pos.y + 0.5)
+			var wh := 2.33 * Models.POLE_K if Data.big else 2.33
+			var a := Vector3(l[0].pos.x + 0.5 + side, wh + gy(l[0].pos.x + 0.5, l[0].pos.y + 0.5), l[0].pos.y + 0.5)
+			var b := Vector3(l[1].pos.x + 0.5 + side, wh + gy(l[1].pos.x + 0.5, l[1].pos.y + 0.5), l[1].pos.y + 0.5)
 			var sag := a.distance_to(b) * 0.06
 			var prev := a
 			for i in range(1, 13):
@@ -813,6 +934,8 @@ func update(dt: float) -> void:
 	var night: float = 1.0 - world.daylight()
 	_update_light(night)
 	hv.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
+	atm.update(dt, world.daylight(), fp, Vector3(main.player_vis().x / T, 0, main.player_vis().y / T) if fp else target)
+	lv.collect(3)
 	mv.update(dt, main.player_vis() / T, cam, fp)
 	var ck: float = mv.cave_k
 	if ck > 0.001:
@@ -831,13 +954,18 @@ func update(dt: float) -> void:
 		env.ambient_light_energy += night * 1.1
 	cloud_mat.set_shader_parameter("light", lerpf(1.0, 0.15, night))
 	var pv3: Vector2 = main.player_vis() / T
-	for fm in Nature.card_mats:
-		fm.set_shader_parameter("player_pos", Vector3(pv3.x, 0.0, pv3.y))
+	var gust: float = {"storm": 2.6, "sandstorm": 3.2}.get(world.hz.weather, 1.0)
+	_wind = lerpf(_wind, lerpf(1.0, gust, world.hz.weather_k), minf(1.0, dt * 0.6))
+	var pp := Vector3(pv3.x, gy(pv3.x, pv3.y), pv3.y)
+	for fm in Flora.mats:
+		fm.set_shader_parameter("player_pos", pp)
 		fm.set_shader_parameter("fade_r", 0.0 if fp else 2.6)
+		fm.set_shader_parameter("wind", _wind)
 	_stream_t -= dt
 	if _stream_t <= 0.0:
 		_stream_t = 0.03
 		_stream_chunks(5)
+	MFX.night(night)
 	# Gebäude synchronisieren
 	var seen := {}
 	for b in world.buildings:
@@ -849,11 +977,13 @@ func update(dt: float) -> void:
 			var p := Models.build(b.type, b)
 			var root: Node3D = p["root"]
 			var c: Vector2 = b.center_px() / T
-			root.position = Vector3(c.x, 0, c.y)
+			root.position = Vector3(c.x, gy(c.x, c.y), c.y)
 			root.rotation.y = -b.dir * PI * 0.5
 			p["base"] = root.position
 			p["b"] = b
 			add_child(root)
+			if b.type != "ship":
+				MFX.attach(p, b.type)
 			bnodes[id] = p
 	for id in bnodes.keys():
 		if not seen.has(id):
@@ -868,12 +998,14 @@ func update(dt: float) -> void:
 			p["root"].position = p["base"]
 		if b.type == "ship" or Vector2(b.pos).distance_to(center) < vr:
 			Models.update(p, b, dt, night)
+			if p.has("fx"):
+				MFX.update(p, b, dt, night, Vector2(b.pos).distance_squared_to(center) < 1900.0)
 			if b.type == "gun_turret" or b.type == "laser_turret":
 				if int(p.get("shots", 0)) != b.shots:
 					p["shots"] = b.shots
 					if not b.target.is_empty():
 						var dirv: Vector2 = Vector2.from_angle(b.aim)
-						hv.shot(b.center_px() + dirv * 26.0, b.target["pos"], b.laser, 1.05)
+						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, 1.55 if Data.big else 1.05)
 						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
 	if world.belt_version != belt_version:
 		belt_version = world.belt_version
@@ -883,7 +1015,7 @@ func update(dt: float) -> void:
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()
-	pr.position = Vector3(pv.x / T, 0, pv.y / T)
+	pr.position = Vector3(pv.x / T, gy(pv.x / T, pv.y / T), pv.y / T)
 	pr.rotation.y = -main.facing
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
@@ -972,7 +1104,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 		vp = vp.lerp(target, minf(1.0, dt * 12.0))
 		rp["vis_pos"] = vp
 		var root: Node3D = rp["root"]
-		root.position = Vector3(vp.x / T, 0, vp.y / T)
+		root.position = Vector3(vp.x / T, gy(vp.x / T, vp.y / T), vp.y / T)
 		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
 		rp["walk_vis"] = float(rp.get("walk_vis", 0.0)) + (dt * 11.0 if pl["moving"] else 0.0)
 		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * 6.0 if pl["mining"] else 0.0)
@@ -1006,6 +1138,7 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 
 
 var _ore_night := -1.0
+var _wind := 1.0
 
 ## schwaches Eigenlicht der Erzbrocken in der Nacht
 func _ore_glow(m: Mesh) -> void:
@@ -1026,17 +1159,16 @@ func _update_light(night: float) -> void:
 	env.ambient_light_energy = lerpf(1.35, 0.95, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
-	sky_mat.sky_top_color = Color(0.05, 0.075, 0.16).lerp(Color(0.3, 0.46, 0.68), day)
-	sky_mat.sky_horizon_color = Color(0.17, 0.21, 0.33).lerp(Color(0.7, 0.74, 0.76), day)
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.1)
-	sky_mat.ground_bottom_color = Color(0.02, 0.02, 0.03).lerp(Color(0.2, 0.19, 0.16), day)
-	sky_mat.sky_energy_multiplier = lerpf(0.6, 1.0, day)
 	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel
 	env.ambient_light_sky_contribution = lerpf(0.0, 0.75, day)
 	night = maxf(night, mv.cave_k if mv != null else 0.0)
 	if absf(night - _ore_night) > 0.01:
+		if mv != null:
+			(mv.shroom_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("night", lerpf(0.45, 1.0, night))
 		_ore_night = night
 		terrain_mat.set_shader_parameter("night", night)
+		for fm in Flora.mats:
+			fm.set_shader_parameter("night", night)
 		for m in ore_meshes.values():
 			_ore_glow(m)
 	if fp:
@@ -1207,7 +1339,9 @@ func _update_fp_camera(_dt: float) -> void:
 	var bob := 0.0
 	if main.moving and not main.riding:
 		bob = abs(sin(fp_bob * 0.75)) * 0.025
-	cam.position = Vector3(pv.x, eye + bob, pv.y)
+	var gh := gy(pv.x, pv.y)
+	fp_ground = gh if absf(gh - fp_ground) > 2.0 else lerpf(fp_ground, gh, minf(1.0, _dt * 14.0))
+	cam.position = Vector3(pv.x, fp_ground + eye + bob, pv.y)
 	cam.rotation = Vector3(fp_pitch, yaw, 0.0)
 	_update_viewmodel(_dt)
 	world.view_rect = Rect2((pv - Vector2(48, 48)) * T, Vector2(96, 96) * T)
@@ -1221,8 +1355,10 @@ func fp_hit() -> Vector2:
 	var t := 0.0
 	while t < 40.0:
 		var p := ro + rn * t
-		if p.y <= 0.0:
-			break
+		var gh := gy(p.x, p.z)
+		if p.y <= gh:
+			return Vector2(p.x, p.z)
+		p.y -= gh
 		var tile := Vector2i(floori(p.x), floori(p.z))
 		var b = world.building_at(tile)
 		if b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
@@ -1232,10 +1368,11 @@ func fp_hit() -> Vector2:
 		if world.in_bounds(tile) and world.deco_at(tile) != world.NO_DECO:
 			var dv: int = world.deco_at(tile)
 			var dc := Vector2(tile) + Vector2(0.5, 0.5)
-			if Vector2(p.x, p.z).distance_to(dc) < (0.45 if dv >= 4 else 0.3) and p.y < (0.8 if dv >= 4 else 6.0):
+			var tree := Data.deco_is_tree(dv)
+			if Vector2(p.x, p.z).distance_to(dc) < (0.3 if tree else 0.45) and p.y < (6.0 if tree else 0.8):
 				return Vector2(p.x, p.z)
 		t += 0.08
-	if rn.y > -1e-4:
+	if rn.y > -1e-4 or lv.active():
 		return Vector2(ro.x, ro.z) + Vector2(rn.x, rn.z).normalized() * 30.0
 	t = -ro.y / rn.y
 	var g := ro + rn * minf(t, 60.0)
@@ -1247,8 +1384,8 @@ func _bheight(type: String) -> float:
 		"pole", "inserter", "burner_inserter", "fast_inserter", "long_inserter", "pipe", "wall", "solar_panel":
 			return 1.0
 		"ship":
-			return 3.0
-	return 2.5
+			return 5.0 if Data.big else 3.0
+	return 3.6 if Data.big else 2.5
 
 
 ## Bildschirm -> Bodenpunkt (in Kacheln)
@@ -1257,10 +1394,34 @@ func ground_hit(screen: Vector2) -> Vector2:
 	var rn := cam.project_ray_normal(screen)
 	if rn.y > -1e-4:
 		rn.y = -1e-4
-	var t := -ro.y / rn.y
-	t = minf(t, 400.0)
+	var t := minf(-ro.y / rn.y, 400.0)
 	var p := ro + rn * t
+	if lv.active() and ro.y > 0.0:
+		# von oben an das Höhenfeld herantasten
+		var top := 4.2
+		var ta := minf(maxf(0.0, (top - ro.y) / rn.y), t)
+		var n := clampi(int((t - ta) * 3.0), 6, 90)
+		var prev := ta
+		for i in range(1, n + 1):
+			var q := lerpf(ta, t, float(i) / n)
+			var h := ro + rn * q
+			if h.y <= gy(h.x, h.z):
+				for k in 5:
+					var m := (prev + q) * 0.5
+					var hm := ro + rn * m
+					if hm.y <= gy(hm.x, hm.z):
+						q = m
+					else:
+						prev = m
+				p = ro + rn * q
+				break
+			prev = q
 	return Vector2(p.x, p.z)
+
+
+## Bodenhöhe an einem Punkt der 3D-Welt
+func gy(x: float, z: float) -> float:
+	return world.height_at(Vector2(x, z)) if world.gen >= 3 else 0.0
 
 
 func mouse_world() -> Vector2:
@@ -1270,7 +1431,7 @@ func mouse_world() -> Vector2:
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:
-	return cam.unproject_position(Vector3(world_px.x / T, h, world_px.y / T))
+	return cam.unproject_position(Vector3(world_px.x / T, h + gy(world_px.x / T, world_px.y / T), world_px.y / T))
 
 
 ## Karte um 90° weiterdrehen: step +1 = N → W → S → O, -1 rückwärts
@@ -1339,7 +1500,7 @@ func ov_rect(r: Rect2, col: Color, h := 0.03) -> void:
 	m.visible = true
 	m.material_override.albedo_color = col
 	var c := r.get_center() / T
-	m.position = Vector3(c.x, h, c.y)
+	m.position = Vector3(c.x, h + gy(c.x, c.y), c.y)
 	m.scale = Vector3(r.size.x / T, 1, r.size.y / T)
 
 
@@ -1350,14 +1511,14 @@ func ov_frame(r: Rect2, col: Color, w := 0.07, h := 0.06) -> void:
 	var ln := clampf(minf(b.x - a.x, b.y - a.y) * 0.28, 0.12, 0.6)
 	h = maxf(h, 0.06)
 	for c in [[a.x, a.y, 1.0, 1.0], [b.x, a.y, -1.0, 1.0], [a.x, b.y, 1.0, -1.0], [b.x, b.y, -1.0, -1.0]]:
-		var o := Vector3(c[0], h, c[1])
+		var o := Vector3(c[0], h + gy(c[0] + c[2] * 0.3, c[1] + c[3] * 0.3), c[1])
 		_bar(o, o + Vector3(c[2] * ln, 0, 0), col, w)
 		_bar(o, o + Vector3(0, 0, c[3] * ln), col, w)
 
 
 ## Richtungspfeil (immer sichtbar), z. B. für Förderbänder beim Platzieren
 func ov_arrow(center_px: Vector2, dir: Vector2, len_tiles: float, col: Color, h := 0.12) -> void:
-	var c := Vector3(center_px.x / T, h, center_px.y / T)
+	var c := Vector3(center_px.x / T, h + gy(center_px.x / T, center_px.y / T), center_px.y / T)
 	var d := Vector3(dir.x, 0, dir.y).normalized()
 	var tail := c - d * len_tiles * 0.5
 	var tip := c + d * len_tiles * 0.5
@@ -1408,7 +1569,7 @@ func ov_ring(center_px: Vector2, radius_px: float, col: Color) -> void:
 	mi.material_override.albedo_color = col
 	var c := center_px / T
 	var r := radius_px / T * (128.0 / 120.0)
-	mi.position = Vector3(c.x, 0.06, c.y)
+	mi.position = Vector3(c.x, 0.06 + gy(c.x, c.y), c.y)
 	mi.scale = Vector3(r, 1, r)
 
 
@@ -1448,6 +1609,6 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 	var p: Dictionary = ghost_cache[type]
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
-	p["root"].position = Vector3(c.x, 0.01, c.y)
+	p["root"].position = Vector3(c.x, 0.01 + gy(c.x, c.y), c.y)
 	p["root"].rotation.y = -dir * PI * 0.5
 	p["root"].visible = true

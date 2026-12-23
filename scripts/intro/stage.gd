@@ -5,6 +5,7 @@ extends Node3D
 const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
+const Flora := preload("res://scripts/view3d/flora.gd")
 const Aurora := preload("res://scripts/view3d/aurora.gd")
 const HullMesh := preload("res://assets/models/aurora_hull.res")
 
@@ -49,6 +50,7 @@ var sun_dir := Vector3(0.78, 0.42, 0.46).normalized()
 var rng := RandomNumberGenerator.new()
 var low := false
 var mode := ""
+var site_only := false            # Hauptmenü: nur die Absturzstelle, ohne Weltraum und Cockpit
 
 
 func _ready() -> void:
@@ -62,6 +64,12 @@ func _ready() -> void:
 	_build_env()
 	space = Node3D.new()
 	add_child(space)
+	if site_only:
+		site = Node3D.new()
+		add_child(site)
+		_build_site()
+		_set_mode("site")
+		return
 	_build_ship()
 	_build_planet()
 	_build_rocks()
@@ -548,6 +556,8 @@ func _build_site() -> void:
 		e.visible = false
 	body.rotation = Vector3(-0.13, 0.0, -0.07)
 	body.position = Vector3(0, 0.33, 0)
+	for g2 in body.find_children("glut*", "", true, false):
+		g2.visible = false                      # die Triebwerke sind aus
 	site_parts["hull_mat"].set_shader_parameter("damage", 1.0)
 	site_parts["hull_mat"].set_shader_parameter("wing_bend", 0.7)
 	site_parts["hull_mat"].set_shader_parameter("gutted", 1.0)
@@ -586,7 +596,10 @@ func _build_site() -> void:
 		var s := rng.randf_range(0.8, 1.5)
 		spots[i % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), p))
 	for k in 3:
-		_mm(Nature.pine() if k > 0 else Nature.tree(1), spots[k], true)
+		var tc := []
+		for q in spots[k]:
+			tc.append(Color(1.0, 1.0, rng.randf()))
+		_mm([Flora.umbrella(0), Flora.tower(), Flora.broad(true, 431)][k], spots[k], true, tc)
 	# Gras rund ums Wrack
 	for v in 2:
 		var tf := []
@@ -634,6 +647,8 @@ func _build_site() -> void:
 	em.emission_box_extents = Vector3(1.8, 0.2, 0.6)
 	em.preprocess = 3.0
 	em.emitting = true
+	if site_only:
+		return
 	crash = preload("res://scripts/intro/crash.gd").new()
 	site.add_child(crash)
 	crash.setup(self)
@@ -826,10 +841,27 @@ func _shake_cam(a: float) -> void:
 		cam.rotate_object_local(Vector3.FORWARD, sin(q * 0.9) * a * 0.12)
 
 
-func _update_site(dt: float) -> void:
+## Hauptmenü: ruhige Kamerafahrt rund um das Wrack. Das Schiff steht rechts im Bild, links ist Platz für das Menü.
+func menu_update(t: float) -> void:
+	_time = t
+	var a := 1.05 + t * TAU / 170.0
+	var r := 8.6 + 1.7 * sin(t * TAU / 97.0)
+	var h := 1.75 + 1.05 * sin(t * TAU / 61.0 + 0.6)
+	var from := Vector3(cos(a) * r - 0.4, h, sin(a) * r)
+	var to := Vector3(-0.4, 0.75, 0.0)
+	var side := (to - from).cross(Vector3.UP).normalized()
+	_look(from, to - side * r * 0.20, 40.0)
+	_fires()
+
+
+func _fires() -> void:
 	for i in fire_lights.size():
 		var e: Array = fire_lights[i]
 		e[0].light_energy = (1.15 + 0.35 * sin(_time * 13.0 + i * 3.0) + 0.25 * sin(_time * 29.0 + i)) * e[1]
+
+
+func _update_site(dt: float) -> void:
+	_fires()
 	crash.update(_time, dt)
 
 

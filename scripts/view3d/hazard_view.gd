@@ -32,7 +32,7 @@ func setup(p_view, p_world) -> void:
 	_tracer_mat = M.emissive(Color(1.0, 0.85, 0.4), 4.0)
 	_laser_mat = M.emissive(Color(1.0, 0.15, 0.1), 6.0)
 	_bolt_mat = M.emissive(Color(0.75, 0.85, 1.0), 8.0)
-	rain = _mk_weather_particles(Color(0.7, 0.8, 0.95, 0.55), Vector3(0, -1, 0.15), 22.0, 900, Vector2(0.03, 0.6))
+	rain = _mk_weather_particles(Color(0.72, 0.80, 0.92, 0.34), Vector3(0, -1, 0.12), 24.0, 2600, Vector2(0.013, 0.42))
 	dust = _mk_weather_particles(Color(0.78, 0.66, 0.45, 0.35), Vector3(1, -0.1, 0.3), 9.0, 500, Vector2(1.6, 1.6))
 	var cl := CanvasLayer.new()
 	cl.layer = 5
@@ -74,7 +74,7 @@ func _mk_weather_particles(col: Color, dir: Vector3, speed: float, n: int, sz: V
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	p.material_override = m
 	p.amount = n
-	p.lifetime = 1.6
+	p.lifetime = 1.6 if sz.x > 0.5 else 0.9
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(32, 2, 26)
@@ -112,7 +112,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		var id: int = int(cr["id"])
 		seen[id] = true
 		var pos: Vector2 = cr["pos"]
-		var tp := Vector3(pos.x / T, 0, pos.y / T)
+		var tp := Vector3(pos.x / T, view.gy(pos.x / T, pos.y / T), pos.y / T)
 		if not cr_nodes.has(id):
 			var m: Dictionary = HM.creature(str(cr["kind"]))
 			m["vis"] = tp
@@ -156,7 +156,7 @@ func _update_bots(dt: float, center: Vector2, vr: float) -> void:
 		var id: int = int(b["id"])
 		seen[id] = true
 		var pos: Vector2 = b["pos"]
-		var tp := Vector3(pos.x / T, 0, pos.y / T)
+		var tp := Vector3(pos.x / T, view.gy(pos.x / T, pos.y / T), pos.y / T)
 		if not bot_nodes.has(id):
 			var m := _bot_model(b["kind"] == "mk2")
 			m["vis"] = tp
@@ -213,7 +213,7 @@ func _update_markers() -> void:
 		if marker_nodes.has(k):
 			continue
 		var r := Node3D.new()
-		r.position = Vector3(m["x"] + 0.5, 0, m["y"] + 0.5)
+		r.position = Vector3(m["x"] + 0.5, view.gy(m["x"] + 0.5, m["y"] + 0.5), m["y"] + 0.5)
 		M.cyl(r, 0.03, 0.04, 2.2, M.metal(Color(0.8, 0.8, 0.82)), Vector3(0, 1.1, 0), Vector3.ZERO, 6)
 		var flag := M.box(r, Vector3(0.6, 0.38, 0.02), M.emissive(Color(1.0, 0.75, 0.2), 1.2), Vector3(0.32, 1.95, 0))
 		flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -261,7 +261,7 @@ func _sync_features(src: Dictionary, nodes: Dictionary, center: Vector2, vr: flo
 		var near: bool = c.distance_to(center) < vr and world.is_charted(p)
 		if near and not nodes.has(p):
 			var n: Node3D = HM.wreck(p.x * 7 + p.y) if is_wreck else HM.nest(p.x + p.y * 3)
-			n.position = Vector3(c.x, 0, c.y)
+			n.position = Vector3(c.x, view.gy(c.x, c.y), c.y)
 			add_child(n)
 			if n.has_meta("smoke"):
 				n.get_meta("smoke").emitting = true
@@ -282,9 +282,11 @@ func _update_weather(dt: float, night: float, center: Vector2) -> void:
 	var hz = world.hz
 	var k: float = hz.weather_k
 	var cpos := Vector3(center.x, 18.0, center.y)
+	cpos.y = (9.0 if view.fp else 18.0) + view.gy(center.x, center.y)
 	rain.position = cpos
+	rain.emission_box_extents = Vector3(15, 2, 15) if view.fp else Vector3(32, 2, 26)
 	dust.position = Vector3(center.x - 8.0, 3.0, center.y)
-	rain.emitting = hz.weather == "storm" and k > 0.2
+	rain.emitting = hz.weather in ["storm", "rain"] and k > 0.2
 	dust.emitting = hz.weather == "sandstorm" and k > 0.2
 	flash = maxf(0.0, flash - dt * 3.5)
 	var env: Environment = view.env
@@ -301,6 +303,11 @@ func _update_weather(dt: float, night: float, center: Vector2) -> void:
 			sun.light_energy *= lerpf(1.0, 0.4, k)
 			env.ambient_light_energy *= lerpf(1.0, 0.75, k)
 			env.background_color = env.background_color.lerp(Color(0.2, 0.22, 0.26) * lerpf(1.0, 0.3, night), k)
+		"rain":
+			env.fog_density = lerpf(0.0018, 0.007, k)
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.42, 0.47, 0.53) * lerpf(1.0, 0.3, night), k)
+			sun.light_energy *= lerpf(1.0, 0.55, k)
+			env.ambient_light_energy *= lerpf(1.0, 0.9, k)
 		"meteors":
 			env.fog_light_color = env.fog_light_color.lerp(Color(0.6, 0.45, 0.4) * lerpf(1.0, 0.3, night), k * 0.5)
 			env.fog_density = lerpf(0.0018, 0.005, k)
@@ -319,7 +326,7 @@ func fx_hurt() -> void:
 
 
 func _v3(px: Vector2, y := 0.6) -> Vector3:
-	return Vector3(px.x / T, y, px.y / T)
+	return Vector3(px.x / T, y + view.gy(px.x / T, px.y / T), px.y / T)
 
 
 func shot(from_px: Vector2, to_px: Vector2, laser: bool, y0 := 0.9) -> void:

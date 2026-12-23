@@ -238,11 +238,15 @@ void fragment() {
 		vec3 q = P * vec3(1.1, 3.4, 3.4);
 		float so = noise(q) * 0.5 + noise(q * 2.7 + 5.0) * 0.27 + noise(P * vec3(9.0, 21.0, 21.0)) * 0.15 + noise(P * 55.0) * 0.08;
 		float soot = smoothstep(0.80 - damage * 0.50, 1.12 - damage * 0.50, so);
-		vec2 tc2 = tc * 2.2;
+		float patchy = noise(P * vec3(2.1, 5.0, 5.0) + 31.0);
+		vec2 tc2 = tc * 3.6;
 		vec2 id = floor(tc2);
 		float cell = hash(id + 3.7);
 		vec2 f2 = abs(fract(tc2) - 0.5);
-		float lost = step(1.0 - damage * 0.30 * smoothstep(0.1, 0.6, soot), cell) * smoothstep(0.5, 0.46, max(f2.x, f2.y)) * (1.0 - surround);
+		// Kacheln fehlen in zusammenhängenden Feldern mit ausgefransten Rändern, nicht gleichmäßig gestreut
+		float chip = noise(P * 60.0) * 0.5 + noise(P * 130.0) * 0.25;
+		float lost = smoothstep(0.03, 0.10, patchy + (cell - 0.5) * 0.10 + (chip - 0.37) * 0.24 - (1.0 - damage * 0.36)) * smoothstep(0.05, 0.4, soot) * (1.0 - surround);
+		lost *= 0.55 + 0.45 * smoothstep(0.5, 0.42, max(f2.x, f2.y));
 		vec3 grime = mix(vec3(0.16, 0.13, 0.10), vec3(0.022, 0.020, 0.019), smoothstep(0.15, 0.8, soot));
 		col = mix(col, grime, soot * 0.93);
 		col = mix(col, vec3(0.075, 0.062, 0.045) * (0.5 + hash(id + 9.1)), lost);

@@ -191,6 +191,30 @@ static func billboard(t: Texture2D, additive := false) -> StandardMaterial3D:
 	return _cache[key]
 
 
+## Rauch- und Feuerballen aus 16 gemalten Schwaden (wie im Intro), Tönung nachts über puff_night()
+static func puff(additive := false) -> StandardMaterial3D:
+	var key := "puff_%s" % str(additive)
+	if not _cache.has(key):
+		var m := billboard(Gfx.soft, additive).duplicate() as StandardMaterial3D
+		m.albedo_texture = load("res://assets/intro/puff.png")
+		m.billboard_keep_scale = true
+		m.particles_anim_h_frames = 4
+		m.particles_anim_v_frames = 4
+		m.disable_receive_shadows = true
+		if additive:
+			m.albedo_color = Color(1.5, 1.5, 1.5)
+		else:
+			m.proximity_fade_enabled = Settings.quality >= 1 and not Settings.is_compat()
+			m.proximity_fade_distance = 0.3
+		_cache[key] = m
+	return _cache[key]
+
+
+## Rauch leuchtet nicht: nachts dunkler
+static func puff_night(n: float) -> void:
+	puff().albedo_color = Color(1, 1, 1).lerp(Color(0.32, 0.34, 0.41), n)
+
+
 # ---------------------------------------------------------------- Bausteine
 static func add(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -284,6 +308,16 @@ static func masonry() -> StandardMaterial3D:
 	return _cache["masonry"]
 
 
+static func _puff_turn(p: CPUParticles3D) -> void:
+	p.lifetime_randomness = 0.25
+	p.angle_min = -40.0
+	p.angle_max = 40.0
+	p.angular_velocity_min = -26.0
+	p.angular_velocity_max = 26.0
+	p.anim_offset_min = 0.0
+	p.anim_offset_max = 1.0
+
+
 static func particles(parent: Node3D, pos: Vector3, kind: String) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.position = pos
@@ -294,40 +328,59 @@ static func particles(parent: Node3D, pos: Vector3, kind: String) -> CPUParticle
 	var sc := Curve.new()
 	match kind:
 		"smoke":
-			q.size = Vector2(0.5, 0.5)
-			p.material_override = billboard(Gfx.soft)
-			p.amount = 14
-			p.lifetime = 3.2
+			p.material_override = puff()
+			p.amount = 24
+			p.lifetime = 4.4
 			p.direction = Vector3(0.25, 1, 0.1)
-			p.spread = 14.0
-			p.initial_velocity_min = 0.5
-			p.initial_velocity_max = 0.9
-			p.gravity = Vector3(0.25, 0.08, 0.05)
-			p.scale_amount_min = 0.8
-			p.scale_amount_max = 1.4
-			sc.add_point(Vector2(0, 0.4))
-			sc.add_point(Vector2(1, 2.6))
-			g.set_color(0, Color(0.7, 0.68, 0.66, 0.0))
-			g.set_color(1, Color(0.8, 0.8, 0.8, 0.0))
-			g.add_point(0.12, Color(0.62, 0.6, 0.58, 0.4))
-			g.add_point(0.6, Color(0.75, 0.75, 0.75, 0.22))
+			p.spread = 9.0
+			p.initial_velocity_min = 0.55
+			p.initial_velocity_max = 0.95
+			p.gravity = Vector3(0.22, 0.04, 0.05)
+			p.scale_amount_min = 0.7
+			p.scale_amount_max = 1.2
+			_puff_turn(p)
+			sc.max_value = 3.0
+			sc.add_point(Vector2(0, 0.34))
+			sc.add_point(Vector2(1, 2.3))
+			g.offsets = PackedFloat32Array([0.0, 0.07, 0.4, 1.0])
+			g.colors = PackedColorArray([Color(0.40, 0.38, 0.36, 0.0), Color(0.42, 0.40, 0.385, 0.62), Color(0.56, 0.55, 0.545, 0.34), Color(0.70, 0.70, 0.70, 0.0)])
+		"steam":
+			p.material_override = puff()
+			p.amount = 14
+			p.lifetime = 1.8
+			p.direction = Vector3(0.1, 1, 0.05)
+			p.spread = 9.0
+			p.initial_velocity_min = 1.3
+			p.initial_velocity_max = 2.0
+			p.gravity = Vector3(0.35, -0.25, 0.1)
+			p.scale_amount_min = 0.6
+			p.scale_amount_max = 1.0
+			_puff_turn(p)
+			sc.max_value = 3.0
+			sc.add_point(Vector2(0, 0.20))
+			sc.add_point(Vector2(1, 1.9))
+			g.offsets = PackedFloat32Array([0.0, 0.06, 0.45, 1.0])
+			g.colors = PackedColorArray([Color(0.92, 0.94, 0.96, 0.0), Color(0.93, 0.95, 0.97, 0.60), Color(0.95, 0.96, 0.98, 0.26), Color(1, 1, 1, 0.0)])
 		"fire":
-			q.size = Vector2(0.35, 0.35)
-			p.material_override = billboard(Gfx.glow, true)
+			p.material_override = puff(true)
 			p.amount = 18
-			p.lifetime = 0.7
+			p.lifetime = 0.8
 			p.direction = Vector3(0, 1, 0)
-			p.spread = 20.0
-			p.initial_velocity_min = 0.4
-			p.initial_velocity_max = 1.0
+			p.spread = 12.0
+			p.initial_velocity_min = 0.7
+			p.initial_velocity_max = 1.4
 			p.gravity = Vector3(0, 0.6, 0)
 			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-			p.emission_sphere_radius = 0.15
-			sc.add_point(Vector2(0, 1.0))
-			sc.add_point(Vector2(1, 0.2))
-			g.set_color(0, Color(1.0, 0.85, 0.4, 1))
-			g.set_color(1, Color(0.8, 0.15, 0.0, 0))
-			g.add_point(0.4, Color(1.0, 0.45, 0.1, 0.8))
+			p.emission_sphere_radius = 0.10
+			p.scale_amount_min = 0.42
+			p.scale_amount_max = 0.70
+			_puff_turn(p)
+			p.angle_min = -180.0
+			p.angle_max = 180.0
+			sc.add_point(Vector2(0, 0.9))
+			sc.add_point(Vector2(1, 0.22))
+			g.offsets = PackedFloat32Array([0.0, 0.12, 0.55, 1.0])
+			g.colors = PackedColorArray([Color(1.0, 0.80, 0.42, 0.0), Color(1.0, 0.62, 0.22, 0.75), Color(0.95, 0.26, 0.05, 0.5), Color(0.4, 0.04, 0.0, 0.0)])
 		"exhaust":
 			q.size = Vector2(0.7, 0.7)
 			p.material_override = billboard(Gfx.glow, true)

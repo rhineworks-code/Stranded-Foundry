@@ -89,7 +89,7 @@ static func build(r: Node3D, p: Dictionary) -> void:
 	for e in [Vector3(-2.6, 0.16, 0), Vector3(-2.6, -0.1, -0.19), Vector3(-2.6, -0.1, 0.19)]:
 		add(body, mesh("bell", func(): return engine_bell()), bell, e)
 		add(body, mesh("bell_rib", func(): return G.tube_x([[0.0, 0.08, 0.08], [-0.02, 0.08, 0.08]], 32, false, false)), steel, e + Vector3(-0.02, 0, 0))
-		add(body, mesh("bell_glow", func(): return G.tube_x([[0.0, 0.13, 0.13], [-0.005, 0.13, 0.13]], 32, true, true)), M.emissive(Color(0.5, 0.35, 1.0), 0.7), e + Vector3(-0.32, 0, 0))
+		add(body, mesh("bell_glow", func(): return G.tube_x([[0.0, 0.13, 0.13], [-0.005, 0.13, 0.13]], 32, true, true)), M.emissive(Color(0.5, 0.35, 1.0), 0.7), e + Vector3(-0.32, 0, 0)).name = "glut%d" % exh.size()
 		var er := TorusMesh.new()
 		er.inner_radius = 0.145
 		er.outer_radius = 0.165

@@ -205,6 +205,38 @@ static func rock(variant: int) -> ArrayMesh:
 	return mesh
 
 
+## Felsblock für Klippen: hoch und kantig, mit Bruchflächen; Farbe je Instanz
+## Gröbere Stufen für die Ferne erzeugen (Godot wählt sie je nach Bildgröße selbst)
+static func with_lods(src: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	for s in src.get_surface_count():
+		var st := SurfaceTool.new()
+		st.create_from(src, s)
+		st.index()
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, src.surface_get_material(s))
+	im.generate_lods(40.0, 60.0, [])
+	return im.get_mesh()
+
+
+static func cliff(variant: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90 + variant * 11
+	st.append_from(G.boulder(Vector3(0.62, 0.78, 0.40), 11, 17 + variant * 2, 0.05, 0.12, 200 + variant * 7), 0, Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12)), Vector3(0, 0.0, 0)))
+	st.append_from(G.boulder(Vector3(0.40, 0.52, 0.34), 7, 15, 0.05, 0.12, 231 + variant * 5), 0, Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.3, 0.3)), Vector3(0.48, -0.22, 0.14)))
+	st.append_from(G.boulder(Vector3(0.30, 0.30, 0.28), 5, 13, 0.06, 0.10, 260 + variant * 3), 0, Transform3D(Basis(Vector3.UP, rng.randf() * 3.0), Vector3(-0.46, -0.42, 0.20)))
+	var mesh := st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/view3d/cliffrock.gdshader")
+	m.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
+	m.set_shader_parameter("rock_n", M.tex("res://assets/tex3d/rock2_n.png"))
+	m.set_shader_parameter("ground_a", load("res://assets/terrain/ground_a.res"))
+	m.set_shader_parameter("macro", Gfx.terrain("macro"))
+	mesh.surface_set_material(0, m)
+	return with_lods(mesh)
+
+
 ## Kleiner Erzbrocken; Farbe kommt pro Instanz (MultiMesh-Farbe)
 static func ore_chunk() -> ArrayMesh:
 	var mesh := _blob(0.16, 8, 5, 0.5, 7.0, 0.65)
@@ -230,6 +262,10 @@ const ORE_STYLE := {
 	3: {"host": Vector3(0.15, 0.15, 0.16), "vein": Vector3(0.010, 0.010, 0.012), "metal": 0.0, "rough": 0.16, "rich": 0.8, "hrough": 0.32},
 	4: {"host": Vector3(2.20, 2.00, 1.64), "vein": Vector3(0.78, 0.72, 0.58), "metal": 0.0, "rough": 0.75, "rich": 0.45},
 	6: {"host": Vector3(0.72, 1.25, 0.46), "vein": Vector3(0.24, 0.74, 0.08), "metal": 0.0, "rough": 0.35, "rich": 0.55, "glow": 0.5, "crystal": [Color(0.4, 0.95, 0.3), 0.1, 0.3, 1.6]},
+	8: {"host": Vector3(1.05, 0.92, 1.05), "vein": Vector3(0.80, 0.78, 0.92), "metal": 0.55, "rough": 0.24, "rich": 0.8, "crystal": [Color(0.84, 0.86, 0.95), 0.85, 0.2, 0.0]},
+	9: {"host": Vector3(0.75, 1.25, 1.55), "vein": Vector3(0.30, 0.80, 0.95), "metal": 0.0, "rough": 0.12, "rich": 0.6, "glow": 0.10, "crystal": [Color(0.42, 0.82, 0.98), 0.0, 0.06, 0.35]},
+	10: {"host": Vector3(1.75, 1.45, 0.50), "vein": Vector3(0.90, 0.72, 0.06), "metal": 0.0, "rough": 0.55, "rich": 0.95, "crystal": [Color(0.95, 0.80, 0.10), 0.0, 0.30, 0.0]},
+	11: {"host": Vector3(0.45, 0.60, 0.70), "vein": Vector3(0.06, 0.75, 0.52), "metal": 0.0, "rough": 0.40, "rich": 0.6, "glow": 0.55, "crystal": [Color(0.10, 0.90, 0.65), 0.0, 0.35, 1.3]},
 	7: {"host": Vector3(0.95, 0.64, 1.35), "vein": Vector3(0.48, 0.19, 0.86), "metal": 0.0, "rough": 0.16, "rich": 0.5, "glow": 0.35, "crystal": [Color(0.72, 0.38, 1.0), 0.1, 0.1, 2.2]},
 }
 
@@ -371,7 +407,7 @@ static func ore_deposit(kind: int, variant: int, small := false) -> ArrayMesh:
 		st.commit(mesh)
 		var c: Array = sty["crystal"]
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _ore_mat(c[0], c[1], c[2], c[3]))
-	return mesh
+	return with_lods(mesh)
 
 
 # ======================================================================

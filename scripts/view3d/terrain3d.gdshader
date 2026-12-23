@@ -12,19 +12,35 @@ uniform sampler2D fog_tex : filter_linear;
 uniform sampler2DArray ground_a : repeat_enable, filter_linear_mipmap_anisotropic;   // Farbe + Höhe
 uniform sampler2DArray ground_n : repeat_enable, filter_linear_mipmap_anisotropic;                  // Normale, Rauheit, Schatten/Ader
 uniform sampler2D water_n : repeat_enable, filter_linear_mipmap;
-uniform sampler2D macro : repeat_enable, filter_linear;
+uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 uniform vec2 map_size = vec2(768.0, 768.0);
 uniform float night = 0.0;         // Erz hebt sich nachts mit schwachem Eigenlicht ab
 uniform float rust = 0.0;          // rostrote Erde an der Absturzstelle
+uniform float land = 0.0;          // 1 = Welt mit Höhenebenen und Landschaften
+uniform sampler2D bio_tex : filter_linear, repeat_enable;     // Anteile Rostwüste, Eis, Vulkan, Pilzwald
+uniform sampler2D rock_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float rain_wet = 0.0;           // Regen: dunkler, glänzender Boden mit Pfützen
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
 const float WIN = 768.0;
 const float SCALE = 0.32;          // 1 / Kachelbreite der Texturen
 
 varying vec2 tp_v;
+varying vec3 wp;
+varying vec3 gn;
 
 void vertex() {
-	tp_v = UV * map_size;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	gn = NORMAL;
+	tp_v = wp.xz;
+	TANGENT = normalize(vec3(1.0, 0.0, 0.0) - NORMAL * NORMAL.x);
+	BINORMAL = normalize(cross(NORMAL, TANGENT));
+}
+
+vec3 tri_rock(vec3 p, vec3 n, float s) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	return HINTED(texture(rock_a, p.zy * s).rgb) * w.x + HINTED(texture(rock_a, p.xz * s).rgb) * w.y + HINTED(texture(rock_a, p.xy * s).rgb) * w.z;
 }
 
 vec4 lin(vec4 c) { return vec4(cs_lin(c.rgb), c.a); }
@@ -64,6 +80,10 @@ void ore_look(float k, out vec3 host, out vec3 vein, out vec3 mrl) {
 	if (k > 4.5) { host = vec3(0.26, 0.22, 0.20); vein = vec3(0.006, 0.005, 0.007); mrl = vec3(0.0, 0.08, 0.0); }  // Öl
 	if (k > 5.5) { host = vec3(0.70, 1.20, 0.45); vein = vec3(0.24, 0.72, 0.08); mrl = vec3(0.0, 0.4, 0.35); }     // Uran: grün
 	if (k > 6.5) { host = vec3(0.92, 0.62, 1.30); vein = vec3(0.46, 0.18, 0.84); mrl = vec3(0.0, 0.14, 0.3); }     // Kristall: violett
+	if (k > 7.5) { host = vec3(1.25, 0.72, 0.50); vein = vec3(0.70, 0.68, 0.80); mrl = vec3(0.55, 0.26, 0.0); }    // Titan: silbern im Rostgestein
+	if (k > 8.5) { host = vec3(1.35, 1.65, 1.95); vein = vec3(0.20, 0.72, 0.95); mrl = vec3(0.0, 0.06, 0.28); }    // Kryo-Eis: türkis
+	if (k > 9.5) { host = vec3(0.42, 0.38, 0.30); vein = vec3(0.90, 0.72, 0.05); mrl = vec3(0.0, 0.5, 0.06); }     // Schwefel: gelb
+	if (k > 10.5) { host = vec3(0.24, 0.30, 0.34); vein = vec3(0.04, 0.85, 0.58); mrl = vec3(0.0, 0.4, 0.55); }    // Leuchtsporen
 }
 
 void fragment() {
@@ -86,6 +106,17 @@ void fragment() {
 	float w_grav = smoothstep(0.10, 0.80, g.a + edge) * (1.0 - 0.55 * smoothstep(0.50, 0.72, macf.g));
 	// kahle Stellen in der Wiese
 	w_dirt = max(w_dirt, smoothstep(0.66, 0.80, macf.g * 0.55 + mac2.r * 0.45) * 0.72);
+
+	// Landschaften: weiche, ausgefranste Übergänge
+	vec4 bio = vec4(0.0);
+	if (land > 0.5) {
+		vec2 bw = (mac.rg - 0.5) * 9.0 + (mac2.gb - 0.5) * 5.0 + (macf.rb - 0.5) * 2.0;
+		vec2 bp = tp + bw;
+		bio = texture(bio_tex, bp / WIN) * 0.4;
+		bio += texture(bio_tex, (bp + vec2(2.2, 0.7)) / WIN) * 0.15 + texture(bio_tex, (bp - vec2(2.2, 0.7)) / WIN) * 0.15;
+		bio += texture(bio_tex, (bp + vec2(-0.7, 2.2)) / WIN) * 0.15 + texture(bio_tex, (bp - vec2(-0.7, 2.2)) / WIN) * 0.15;
+	}
+	float flat_k = smoothstep(0.80, 0.93, gn.y);
 
 	// Ufer
 	float wmask = texture(water_mask, tp / WIN).r;
@@ -153,8 +184,54 @@ void fragment() {
 		b.rgb *= mix(0.82, 1.12, mac2.r);
 		over(a, n, b, m, w_grav);
 	}
+	// ---------------------------------------------------------------- Landschaften einfärben
 	float metal = 0.0;
 	float glow = 0.0;
+	vec3 emit = vec3(0.0);
+	float lum = dot(a.rgb, vec3(0.30, 0.55, 0.15));
+	if (bio.x > 0.01) {
+		// Rostwüste: eisenrote Dünen, dunkle Kruste in den Senken
+		vec3 rc = mix(vec3(2.60, 0.92, 0.36), vec3(2.05, 1.05, 0.62), smoothstep(0.35, 0.65, mac2.r)) * (lum * 0.95 + 0.012);
+		rc = mix(rc, rc * vec3(0.50, 0.42, 0.44), smoothstep(0.56, 0.74, mac.b * 0.6 + macf.g * 0.4) * 0.75);
+		float rip = sin(dot(tp + (mac2.rg - 0.5) * 7.0, vec2(1.9, 0.75)) * 2.1) * 0.5 + 0.5;
+		rc *= mix(1.0, 0.86 + 0.22 * rip, w_sand);
+		a.rgb = mix(a.rgb, rc, bio.x);
+	}
+	if (bio.y > 0.01) {
+		// Eis: verwehter Schnee, an Kuppen blankes Eis, dunkler Fels schaut heraus
+		float drift = smoothstep(0.30, 0.52, mac2.g * 0.45 + macf.r * 0.25 + mac.r * 0.3 + (0.5 - a.a) * 0.22 + 0.10);
+		vec3 snow = mix(vec3(0.60, 0.70, 0.84), vec3(0.84, 0.88, 0.93), smoothstep(0.3, 0.75, macf.b + (mac2.b - 0.5) * 0.5));
+		vec3 ice = mix(vec3(0.14, 0.34, 0.46), vec3(0.36, 0.60, 0.70), a.a) ;
+		float blank = smoothstep(0.60, 0.72, mac.g * 0.6 + macf.g * 0.4);
+		vec3 ic = mix(vec3(lum) * vec3(0.75, 0.88, 1.05) + 0.02, mix(snow, ice, blank * 0.8), drift);
+		a.rgb = mix(a.rgb, ic, bio.y);
+		n.b = mix(n.b, mix(0.62, 0.16, blank * drift), bio.y);
+		n.rg = mix(n.rg, mix(n.rg, vec2(0.5) + (macf.rg - 0.5) * 0.35, 0.88 * drift), bio.y);
+	}
+	if (bio.z > 0.01) {
+		// Vulkan: schwarze Schlacke, in den Rissen glüht es
+		vec3 vc = vec3(lum) * mix(vec3(0.34, 0.31, 0.31), vec3(0.56, 0.47, 0.43), smoothstep(0.4, 0.7, mac2.r));
+		vc = mix(vc, vec3(0.20, 0.17, 0.15), smoothstep(0.62, 0.78, mac.r) * 0.6);
+		a.rgb = mix(a.rgb, vc, bio.z);
+		n.b = mix(n.b, 0.72, bio.z * 0.5);
+		vec2 cw = tp + (mac2.rg - 0.5) * 5.0;
+		float c1 = abs(textureLod(macro, cw / 34.0, 3.0).r + (macf.r - 0.5) * 0.05 - 0.5);
+		float c2 = abs(textureLod(macro, cw / 15.0 + 0.3, 3.0).g + (macf.g - 0.5) * 0.05 - 0.5);
+		float hot = smoothstep(0.55, 0.68, mac.g * 0.5 + mac2.b * 0.5);
+		float crack = max(smoothstep(0.020, 0.003, c1), smoothstep(0.022, 0.003, c2) * 0.7) * hot * bio.z * flat_k * (1.0 - w_ore);
+		float pul = 0.75 + 0.25 * sin(TIME * 0.8 + mac2.r * 30.0);
+		emit += mix(vec3(0.9, 0.10, 0.01), vec3(1.6, 0.55, 0.08), crack) * crack * crack * 1.7 * pul;
+		a.rgb = mix(a.rgb, vec3(0.012, 0.009, 0.008), smoothstep(0.06, 0.0, min(c1, c2)) * hot * bio.z * 0.8);
+	}
+	if (bio.w > 0.01) {
+		// Pilzwald: dunkles, violett-türkises Moos mit leuchtenden Adern
+		vec3 sc = mix(vec3(0.42, 0.78, 0.98), vec3(1.10, 0.52, 1.35), smoothstep(0.35, 0.65, mac2.r + (macf.g - 0.5) * 0.4)) * (lum * 0.62 + 0.008);
+		a.rgb = mix(a.rgb, sc, bio.w);
+		float net = smoothstep(0.022, 0.0, abs(texture(macro, (tp + (macf.rg - 0.5) * 2.0) / 8.0).b - 0.5)) * smoothstep(0.52, 0.66, mac2.g);
+		float dots = smoothstep(0.80, 0.93, texture(macro, tp / 1.7).r) * smoothstep(0.45, 0.62, mac.b);
+		float gl = (net * 0.55 + dots) * bio.w * flat_k * (1.0 - w_ore) * (0.35 + 0.65 * night) * (0.7 + 0.3 * sin(TIME * 0.7 + mac2.b * 25.0));
+		emit += vec3(0.03, 0.55, 0.42) * gl * 0.8;
+	}
 	float vm = 0.0;
 	float ot = 0.0;
 	if (w_ore > 0.01) {
@@ -187,14 +264,60 @@ void fragment() {
 	float ao = n.a;
 	vec2 nm = n.rg;
 
+	// Klippen und Rampen: anstehender Fels, von den Seiten projiziert, mit Schichtbändern
+	if (land > 0.5 && gn.y < 0.95) {
+		vec3 q = normalize(gn);
+		vec3 r1 = tri_rock(wp, q, 0.17);
+		vec3 r2 = tri_rock(wp + 3.7, q, 0.53);
+		float l1 = dot(r1, vec3(0.333));
+		float band = texture(macro, vec2((wp.y * 1.0 + wp.x * 0.05 - wp.z * 0.04 + mac.r * 1.5) * 0.13, 0.37)).g;
+		vec3 rk = (r1 * 0.42 + r2 * 0.34) * mix(vec3(0.70, 0.66, 0.64), vec3(1.22, 1.12, 1.00), smoothstep(0.3, 0.7, band)) * mix(0.55, 1.25, smoothstep(0.02, 0.30, l1));
+		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(3.10, 1.18, 0.55), bio.x * 0.9);
+		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(1.20, 1.55, 1.95) + vec3(0.02, 0.05, 0.08), bio.y * 0.85);
+		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(0.24, 0.215, 0.215), bio.z * 0.95);
+		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(0.50, 0.56, 0.86), bio.w * 0.85);
+		float ck = 1.0 - smoothstep(0.80, 0.92, q.y + (a.a - 0.5) * 0.10 + (macf.r - 0.5) * 0.12);
+		col = mix(col, rk, ck);
+		rough = mix(rough, 0.86, ck);
+		ao = mix(ao, mix(0.55, 1.0, smoothstep(0.0, 0.25, l1)), ck);
+		nm = mix(nm, vec2(0.5) + (r2.rg - r2.gb) * 1.5 + (vec2(l1) - 0.16) * 0.8, ck * 0.8);
+		glow *= 1.0 - ck;
+	}
+
+	// Regen: Pfützen in den Senken, darauf Tropfenringe
+	float pud = 0.0;
+	if (rain_wet > 0.01) {
+		float soak = rain_wet * (1.0 - bio.y) * (1.0 - bio.z * 0.6);
+		pud = smoothstep(0.50, 0.57, mac2.g * 0.50 + mac.b * 0.25 + macf.r * 0.18 + (0.5 - a.a) * 0.32 + rain_wet * 0.10 - 0.02) * flat_k * soak * (1.0 - bio.x * 0.6) * (1.0 - grass * 0.55);
+		col *= mix(1.0, 0.60, soak);
+		rough = mix(rough, 0.42, soak * 0.75);
+		col = mix(col, col * 0.42, pud);
+		rough = mix(rough, 0.03, pud);
+		vec2 rn = vec2(0.0);
+		for (int i = 0; i < 2; i++) {
+			vec2 rp = tp * (1.6 + float(i) * 0.7) + float(i) * 7.3;
+			vec2 rc = floor(rp);
+			vec2 rf = fract(rp) - 0.5;
+			float h0 = fract(sin(dot(rc, vec2(12.9898, 78.233))) * 43758.5453);
+			vec2 off = (vec2(h0, fract(h0 * 57.31)) - 0.5) * 0.5;
+			float tt = fract(TIME * 0.9 + h0 * 9.0);
+			vec2 dd = rf - off;
+			float l = length(dd) + 1e-4;
+			rn += dd / l * sin((l - tt * 0.42) * 46.0) * smoothstep(0.07, 0.0, abs(l - tt * 0.42)) * (1.0 - tt);
+		}
+		nm = mix(nm, vec2(0.5) + rn * 0.35 * smoothstep(0.4, 0.8, rain_wet), pud);
+		nm = mix(nm, mix(nm, vec2(0.5), 0.3), soak);
+		metal *= 1.0 - pud;
+	}
+
 	// nasser Saum am Ufer
 	float wm = smoothstep(0.475, 0.505, wv + (a.a - 0.5) * 0.05);
 	float wet = smoothstep(0.36, 0.47, wv);
-	col *= mix(1.0, 0.42, wet);
+	col *= mix(1.0, 0.42, wet * (1.0 - bio.z));
 	rough = mix(rough, 0.28, wet * 0.8);
 
 	// ---------------------------------------------------------------- Wasser
-	float spec = 0.35;
+	float spec = mix(0.35, 0.6, pud);
 	if (wv > 0.44) {
 		vec2 w1 = texture(water_n, tp * 0.23 + vec2(TIME * 0.018, TIME * 0.011)).rg - 0.5;
 		vec2 w2 = texture(water_n, tp.yx * 0.11 - vec2(TIME * 0.012, -TIME * 0.015)).rg - 0.5;
@@ -212,8 +335,32 @@ void fragment() {
 		float bub = texture(water_n, tp * 0.55 + wn * 0.25).b * 0.8 + texture(water_n, tp * 1.3).b * 0.5;
 		float foam = line * smoothstep(0.25, 0.75, bub + line * 0.25) * 0.75;
 		wc = mix(wc, vec3(0.62, 0.66, 0.66), foam);
+		float wr = mix(0.045, 0.6, foam);
+		if (land > 0.5) {
+			if (bio.y > 0.01) {
+				// Eisschollen auf dem Wasser
+				float fl1 = texture(macro, tp / 13.0 + 0.2).r;
+				float floe = smoothstep(0.010, 0.030, abs(fl1 - 0.5)) * smoothstep(0.010, 0.026, abs(texture(macro, tp / 9.0 - 0.4).g - 0.5));
+				vec3 ic = mix(vec3(0.20, 0.42, 0.54), vec3(0.66, 0.78, 0.86), smoothstep(0.35, 0.7, macf.r + mac2.g * 0.3));
+				wc = mix(wc, ic, floe * bio.y);
+				wr = mix(wr, 0.22, floe * bio.y);
+				wn *= 1.0 - floe * bio.y * 0.9;
+			}
+			if (bio.z > 0.01) {
+				// Lava: erstarrte Platten treiben auf der Glut
+				vec2 lp = tp + vec2(TIME * 0.05, TIME * 0.03) + (texture(macro, tp / 17.0 + TIME * 0.004).rg - 0.5) * 5.0;
+				float p1 = abs(textureLod(macro, lp / 26.0, 3.2).r + (textureLod(macro, lp / 5.0, 2.5).r - 0.5) * 0.05 - 0.5);
+				float p2 = abs(textureLod(macro, lp / 12.0 + 0.4, 3.2).g + (textureLod(macro, lp / 4.0, 2.5).b - 0.5) * 0.06 - 0.5);
+				float seam = max(smoothstep(0.085, 0.0, p1), smoothstep(0.070, 0.0, p2) * 0.85);
+				float heat = clamp(seam + smoothstep(0.58, 0.74, textureLod(macro, lp / 46.0, 3.5).b) * 0.6 + smoothstep(0.55, 0.49, wv) * 0.5, 0.0, 1.0);
+				wc = mix(wc, mix(vec3(0.016, 0.012, 0.012), vec3(0.25, 0.03, 0.0), heat), bio.z);
+				emit += mix(vec3(0.70, 0.04, 0.0), vec3(2.2, 0.46, 0.03), heat * heat) * heat * bio.z * wm;
+				wr = mix(wr, 0.8, bio.z);
+				wn *= 1.0 - bio.z;
+			}
+		}
 		col = mix(col, wc, wm);
-		rough = mix(rough, mix(0.045, 0.6, foam), wm);
+		rough = mix(rough, wr, wm);
 		nm = mix(nm, vec2(0.5) + wn * mix(0.30, 0.62, smoothstep(0.0, 0.8, depth)), wm);
 		ao = mix(ao, 1.0, wm);
 		spec = mix(spec, 0.6, wm);
@@ -228,7 +375,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = mix(spec, 0.5, max(vm * ot, wet));
 	METALLIC = metal * fv;
-	EMISSION = OUT((o_vein * glow + mix(a.rgb, vec3(0.05, 0.06, 0.08), 0.12) * ot * night * 0.16) * fv);
+	EMISSION = OUT((emit + o_vein * glow + mix(a.rgb, vec3(0.05, 0.06, 0.08), 0.12) * ot * night * 0.16) * fv);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL_MAP = vec3(nm, 1.0);

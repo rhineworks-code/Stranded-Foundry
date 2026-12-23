@@ -17,6 +17,8 @@ var _msg_len := 0.0
 var _delay := 0.0
 var _queue: Array = []
 var _was_cave := false
+var _last_weather := "clear"
+var _rain_said := false
 var _lamp_said := -999.0
 var _font: Font
 
@@ -112,6 +114,24 @@ func _progress() -> void:
 		_lamp_said = _t
 		say("aura_cave", "Kein Tageslicht. Helmlampe aktiv.", 4.5)
 	_was_cave = cave
+	# neue Landschaft: AURA meldet, was sie misst
+	var b: int = w.biome_at(_tile())
+	if b != 0 and not cave:
+		var seen := int(w.opts.get("seen_bio", 0))
+		if seen & (1 << b) == 0:
+			w.opts["seen_bio"] = seen | (1 << b)
+			var bt: Array = [["aura_rust", "Rostwüste. Hoher Eisenanteil im Boden."], ["aura_ice", "Eisregion erreicht. Außentemperatur: minus 40 Grad."],
+				["aura_lava", "Vulkangebiet. Vorsicht, der Boden ist hier flüssig."], ["aura_shroom", "Unbekannte Biolumineszenz. Der ganze Wald leuchtet."]][b - 1]
+			say(bt[0], bt[1], 5.5)
+	# Wetterwarnung
+	var wt: String = w.hz.weather
+	if wt != _last_weather:
+		_last_weather = wt
+		var wm: Array = {"storm": ["aura_storm", "Achtung. Eine Gewitterfront nähert sich.\nBlitzableiter prüfen."], "sandstorm": ["aura_sand", "Sandsturm voraus. Die Sicht wird schlecht."],
+			"meteors": ["aura_meteor", "Warnung! Meteoritenschauer. Bitte Deckung suchen."], "rain": ["aura_rain", "Regen setzt ein. Das Wasser ist unbedenklich."]}.get(wt, [])
+		if not wm.is_empty() and (wt != "rain" or not _rain_said):
+			_rain_said = _rain_said or wt == "rain"
+			say(wm[0], wm[1], 5.0)
 	if step == 99:
 		return
 	for i in range(targets.size() - 1, -1, -1):

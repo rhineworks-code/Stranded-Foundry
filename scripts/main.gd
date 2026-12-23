@@ -122,7 +122,7 @@ func _start_from_net() -> void:
 	craft_queue = []
 	selected = ""
 	_ensure_ship()
-	player_pos = pd.get("pos", ship.center_px() + Vector2(0, 3.4 * T))
+	player_pos = pd.get("pos", ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T))
 	player_prev = player_pos
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
@@ -143,7 +143,7 @@ func _on_net_failed(reason: String) -> void:
 
 ## Spawnpunkt für neue Mitspieler (Host)
 func spawn_pos(i: int) -> Vector2:
-	var base: Vector2 = ship.center_px() + Vector2(0, 3.4 * T)
+	var base: Vector2 = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 	return base + Vector2((i % 4) * 1.2 - 1.8, (i / 4) * 1.2) * T
 
 
@@ -219,6 +219,8 @@ func hurt(dmg: float) -> void:
 	if outro or cheat_god:
 		return
 	_hurt_t = 0.0
+	if has_module("titanium_armor"):
+		dmg *= 0.6
 	if shield_hp > 0.0:
 		var ab := minf(shield_hp, dmg)
 		shield_hp -= ab
@@ -228,7 +230,7 @@ func hurt(dmg: float) -> void:
 	Sfx.play("hurt", 0.8, 0.1)
 	if player_hp <= 0.0:
 		player_hp = MAX_HP
-		player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 		player_prev = player_pos
 		view_center = player_pos
 		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …", Color(1, 0.45, 0.4))
@@ -274,7 +276,7 @@ func on_building_destroyed(b) -> void:
 func new_game() -> void:
 	world.clear_buildings()
 	var o: Dictionary = Settings.new_opts
-	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": 2, "aura": 0}
+	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": 3, "aura": 0}
 	var sd := int(o.get("seed", 0))
 	world.generate(sd if sd != 0 else randi())
 	world.time = 30.0
@@ -287,7 +289,7 @@ func new_game() -> void:
 	play_time = 0.0
 	ui.close_building()
 	_ensure_ship()
-	player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+	player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 	player_prev = player_pos
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
@@ -307,7 +309,7 @@ func _ensure_ship() -> void:
 			ship = b
 			world.ship_ref = ship
 			return
-	world.clear_area(world.ship_pos() - Vector2i(3, 3), Vector2i(12, 10))
+	world.clear_area(world.ship_pos() - Vector2i(3, 3), Data.building_size("ship", 0) + Vector2i(6, 6))
 	ship = world.place("ship", world.ship_pos(), 0)
 	world.ship_ref = ship
 
@@ -372,8 +374,10 @@ func _physics_process(delta: float) -> void:
 
 
 # ---------------- Spielfigur ----------------
+var _view_h := 0.0
+
 func _solid_at(t: Vector2i) -> bool:
-	if world.is_water(t) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO:
+	if world.is_water(t) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO or (riding and world.slope_at(t) == 2):
 		return true
 	var b = world.building_at(t)
 	return b != null and not Data.is_belt(b.type)
@@ -398,6 +402,9 @@ func _move_player(delta: float) -> void:
 	mv = view.rotate_input(mv)
 	var vel := mv.normalized() * WALK_SPEED * speed_mult()
 	moving = mv != Vector2.ZERO
+	# Klippen lassen sich nur langsam erklettern
+	if world.slope_at(Vector2i((player_pos / T).floor())) == 2 and not riding:
+		vel *= 0.38
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var under = world.building_at(pt)
@@ -551,7 +558,7 @@ func mining_time(t: Vector2i) -> float:
 		return 0.0 if b.type == "ship" else DECON_TIME
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
-		return TREE_TIME if dv < 4 else ROCK_TIME
+		return TREE_TIME if Data.deco_is_tree(dv) else ROCK_TIME
 	if Data.res_minable(world.resource_type(t), "hand"):
 		return MINE_TIME
 	return 0.0
@@ -627,13 +634,13 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 	if dv != world.NO_DECO:
 		Net.request("deco", [t.x, t.y])
 		ui.refresh_minimap_tile(t)
-		Sfx.play_at("tree_fall" if dv < 4 else "rock_break", center)
-		if dv < 4:
-			_count_mined("wood", 4)
-			ui.toast("+4 Holz")
-		else:
-			_count_mined("stone", 20)
-			ui.toast("+20 Stein")
+		Sfx.play_at("tree_fall" if Data.deco_is_tree(dv) else "rock_break", center)
+		var got: Dictionary = Data.deco_yield(dv)
+		var msg := []
+		for k in got:
+			_count_mined(k, got[k])
+			msg.append("+%d %s" % [got[k], Data.item_name(k)])
+		ui.toast("  ".join(msg))
 		return
 	var rt: int = world.resource_type(t)
 	if Data.res_minable(rt, "hand"):
@@ -649,7 +656,7 @@ func _hit_sound(t: Vector2i) -> void:
 	var p := Vector2(t * T) + Vector2(16, 16)
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
-		Sfx.play_at("chop" if dv < 4 else "mine_stone", p, 0.9)
+		Sfx.play_at("chop" if Data.deco_is_tree(dv) else "mine_stone", p, 0.9)
 	elif world.resource_type(t) != 0:
 		var rt: int = world.resource_type(t)
 		Sfx.play_at("mine_stone" if rt == Data.RES_STONE or rt == Data.RES_COAL else "mine_ore", p, 0.9)
@@ -662,6 +669,10 @@ func _step_sound() -> void:
 	var kind := "step_grass"
 	if world.is_cave(t):
 		kind = "step_cave"
+	elif world.biome_at(t) == 2 and world.building_at(t) == null:
+		kind = "step_snow"
+	elif world.biome_at(t) == 4 and world.building_at(t) == null and g.w < 0.5:
+		kind = "step_leaves"
 	elif world.resource_type(t) != 0 or g.w > 0.5:
 		kind = "step_gravel"
 	elif g.z > 0.5 or world._wn.get_noise_2d(t.x, t.y) > 0.24:
@@ -697,12 +708,17 @@ func _update_sound(delta: float) -> void:
 	_snd_cave = move_toward(_snd_cave, 1.0 if cave else 0.0, 0.2)
 	var outd := 1.0 - _snd_cave * 0.94
 	Sfx.set_loop("amb_cave", _snd_cave * 0.8)
-	Sfx.set_loop("amb_wind", 0.30 * outd)
+	Sfx.set_loop("amb_wind", (0.30 + 0.25 * view.atm.bio.x) * outd)
 	Sfx.set_loop("loop_electric", 0.7 if riding else 0.0)
-	Sfx.set_loop("amb_rain", wk * 0.8 * outd if world.hz.weather == "storm" else 0.0)
+	Sfx.set_loop("amb_rain", wk * 0.8 * outd if world.hz.weather in ["storm", "rain"] and view.atm.bio.y < 0.5 else 0.0)
 	Sfx.set_loop("amb_storm", wk * 0.8 * outd if world.hz.weather == "sandstorm" else 0.0)
-	Sfx.set_loop("amb_birds", day * 0.55 * (1.0 - wk) * outd)
-	Sfx.set_loop("amb_night", (1.0 - day) * 0.5 * outd)
+	var bio: Vector4 = view.atm.bio
+	var green := clampf(1.0 - bio.x - bio.y - bio.z - bio.w, 0.0, 1.0)
+	Sfx.set_loop("amb_birds", day * 0.55 * (1.0 - wk) * outd * green)
+	Sfx.set_loop("amb_night", (1.0 - day) * 0.5 * outd * maxf(green, bio.w * 0.6))
+	Sfx.set_loop("amb_ice", bio.y * 0.65 * outd)
+	Sfx.set_loop("amb_lava", bio.z * 0.65 * outd)
+	Sfx.set_loop("amb_shroom", bio.w * 0.6 * outd)
 	var lv := {}
 	var belts := 0.0
 	var r := Sfx.hear_range
@@ -824,7 +840,9 @@ func _process(delta: float) -> void:
 		if outro_t > 7.5 and not ui.victory_visible():
 			ui.show_victory()
 	view_center = view_center.lerp(target, minf(1.0, delta * 8.0))
-	view.target = Vector3(view_center.x / T, 0.4, view_center.y / T)
+	var gh: float = world.height_at(view_center / T)
+	_view_h = gh if absf(gh - _view_h) > 3.0 else lerpf(_view_h, gh, minf(1.0, get_process_delta_time() * 5.0))
+	view.target = Vector3(view_center.x / T, 0.4 + _view_h, view_center.y / T)
 	if outro and ship != null:
 		view.target = ship.model_pos()
 	view.dist = 39.0 / zoom if not view.fp else 30.0
@@ -1193,7 +1211,7 @@ func _place_drag(p: Vector2i) -> void:
 func placement_error(type: String, p: Vector2i, d: int) -> String:
 	var s := Data.building_size(type, d)
 	var r := Rect2(Vector2(p * T), Vector2(s * T))
-	if not in_reach(r.get_center(), BUILD_REACH):
+	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		return "Außer Reichweite – lauf näher heran"
 	var err: String = world.can_place(type, p, d)
 	if err != "":
@@ -1386,7 +1404,7 @@ func load_game(id := "") -> void:
 	if d.has("player_x"):
 		player_pos = Vector2(float(d["player_x"]), float(d["player_y"]))
 	else:
-		player_pos = ship.center_px() + Vector2(0, 3.4 * T)
+		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 	player_prev = player_pos
 	play_time = float(d.get("play_time", 0.0))
 	view_center = player_pos
@@ -1494,7 +1512,7 @@ func _ghost(hb) -> void:
 		ok = true
 	view.ov_ghost(selected, r, rot, ok)
 	view.ov_rect(r, Color(0.4, 1.0, 0.5, 0.18) if ok else Color(1.0, 0.3, 0.25, 0.22), 0.025)
-	if not in_reach(r.get_center(), BUILD_REACH):
+	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		view.ov_ring(player_pos, BUILD_REACH * T, Color(1, 1, 1, 0.45))
 	var d := Vector2(Data.DIRS[rot])
 	var ctr := r.get_center()
@@ -1503,7 +1521,7 @@ func _ghost(hb) -> void:
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
 	if selected == "electric_drill":
-		view.ov_frame(Rect2(Vector2((p - Vector2i(1, 1)) * T), Vector2(5, 5) * T), Color(1, 0.85, 0.3, 0.8), 0.05)
+		view.ov_frame(Rect2(Vector2((p - Vector2i(1, 1)) * T), Vector2(s + Vector2i(2, 2)) * T), Color(1, 0.85, 0.3, 0.8), 0.05)
 	if selected == "radar":
 		view.ov_ring(ctr, 7.0 * 16.0 * T, Color(0.5, 0.9, 1.0, 0.5))
 	if selected == "underground_belt":

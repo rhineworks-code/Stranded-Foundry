@@ -13,8 +13,13 @@ const RES_STONE := 4
 const RES_OIL := 5
 const RES_URANIUM := 6
 const RES_CRYSTAL := 7
+const RES_TITANIUM := 8      # Rostwüste
+const RES_CRYO := 9          # Eisregion
+const RES_SULFUR := 10       # Vulkangebiet
+const RES_SPORE := 11        # Pilzwald
 
-const RES_ITEM := {1: "iron_ore", 2: "copper_ore", 3: "coal", 4: "stone", 5: "crude_oil", 6: "uranium_ore", 7: "xeno_crystal"}
+const RES_ITEM := {1: "iron_ore", 2: "copper_ore", 3: "coal", 4: "stone", 5: "crude_oil", 6: "uranium_ore", 7: "xeno_crystal",
+	8: "titanium_ore", 9: "cryo_ice", 10: "sulfur", 11: "glow_spore"}
 const RES_COLOR := {
 	1: Color(0.55, 0.62, 0.72),
 	2: Color(0.85, 0.45, 0.25),
@@ -23,6 +28,10 @@ const RES_COLOR := {
 	5: Color(0.05, 0.04, 0.06),
 	6: Color(0.45, 0.85, 0.25),
 	7: Color(0.7, 0.35, 0.95),
+	8: Color(0.86, 0.80, 0.90),
+	9: Color(0.45, 0.90, 1.0),
+	10: Color(0.95, 0.85, 0.15),
+	11: Color(0.10, 0.95, 0.70),
 }
 
 # Flüssigkeiten (keine Inventar-Gegenstände)
@@ -34,7 +43,7 @@ const FLUIDS := {
 }
 
 # Brennwert in kJ
-const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0}
+const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0, "glow_spore": 7000.0}
 
 var items := {
 	"iron_ore": {"name": "Eisenerz", "color": Color(0.55, 0.62, 0.72)},
@@ -73,6 +82,12 @@ var items := {
 	"nav_computer": {"name": "Navigationscomputer", "color": Color(0.3, 0.9, 0.5)},
 	"ship": {"name": "Raumfähre AURORA", "color": Color(0.8, 0.8, 0.85)},
 	"uranium_ore": {"name": "Uranerz", "color": Color(0.45, 0.85, 0.25)},
+	"titanium_ore": {"name": "Titanerz", "color": Color(0.86, 0.80, 0.90)},
+	"titanium_plate": {"name": "Titanplatte", "color": Color(0.78, 0.80, 0.88)},
+	"cryo_ice": {"name": "Kryo-Eis", "color": Color(0.45, 0.90, 1.0)},
+	"glow_spore": {"name": "Leuchtsporen", "color": Color(0.10, 0.95, 0.70)},
+	"titanium_armor": {"name": "Titanpanzerung", "color": Color(0.70, 0.74, 0.84)},
+	"speed_module_2": {"name": "Tempo-Modul 2", "color": Color(0.35, 0.90, 1.0)},
 	"xeno_crystal": {"name": "Xeno-Kristall", "color": Color(0.7, 0.35, 0.95)},
 	"plastic_bar": {"name": "Kunststoff", "color": Color(0.92, 0.92, 0.95)},
 	"sulfur": {"name": "Schwefel", "color": Color(0.95, 0.85, 0.2)},
@@ -167,9 +182,9 @@ const CRAFT_CATS := [
 	["Logistik", ["belt", "fast_belt", "splitter", "underground_belt", "burner_inserter", "inserter", "chest", "pole"]],
 	["Produktion", ["burner_drill", "electric_drill", "furnace", "assembler", "generator", "solar_panel", "lab", "radar"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
-	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "night_vision", "reach_module"]],
+	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "titanium_armor", "titanium_armor", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
-	["Forschung", ["red_science", "green_science", "blue_science", "speed_module"]],
+	["Forschung", ["red_science", "green_science", "blue_science", "speed_module", "speed_module_2"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
 	["AURORA", ["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"]],
 ]
@@ -206,6 +221,8 @@ const EXTRA_RECIPES := {
 	"green_science": {"in": {"inserter": 1, "belt": 1}, "out": 1, "time": 6.0},
 	"blue_science": {"in": {"advanced_circuit": 2, "engine_unit": 1, "battery": 1}, "out": 2, "time": 24.0, "hand": false},
 	"speed_module": {"in": {"circuit": 5, "advanced_circuit": 5}, "out": 1, "time": 15.0, "hand": false},
+	"speed_module_2": {"in": {"speed_module": 1, "cryo_ice": 10, "titanium_plate": 2, "advanced_circuit": 3}, "out": 1, "time": 20.0, "hand": false},
+	"titanium_armor": {"in": {"titanium_plate": 12, "steel_plate": 6, "battery": 2}, "out": 1, "time": 6.0},
 }
 
 const PACKS := ["red_science", "green_science", "blue_science"]
@@ -242,6 +259,8 @@ const TECHS := {
 	"inserter_speed": {"name": "Schnellere Greifarme", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science"], "unlocks": [], "bonus": {"inserter": 0.4}, "desc": "+40 % Tempo aller Greifarme."},
 	"mining_productivity": {"name": "Bergbau-Effizienz 1", "tier": 2, "cost": 75, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_mining", "logistic_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "+25 % Abbautempo aller Bohrer."},
 	"research_speed_2": {"name": "Forschungstempo 2", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["research_speed_1", "logistic_science"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit."},
+	"titanium_works": {"name": "Titanverarbeitung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["steel_processing", "logistic_science"], "unlocks": ["titanium_plate", "titanium_armor"], "desc": "Öfen schmelzen Titanerz aus der Rostwüste zu Platten. Daraus entsteht die Titanpanzerung (–40 % Schaden)."},
+	"cryo_modules": {"name": "Kryo-Module", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["modules", "titanium_works", "space_science"], "unlocks": ["speed_module_2"], "desc": "Mit Kryo-Eis aus der Eisregion gekühlte Module: +60 % Labortempo je Modul."},
 	"modules": {"name": "Tempo-Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics"], "unlocks": ["speed_module"], "desc": "Module beschleunigen Labore um je +30 % (2 Plätze)."},
 	"space_science": {"name": "Raumfahrt-Forschung", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "engines", "batteries"], "unlocks": ["blue_science"], "desc": "Schaltet das blaue Raumfahrt-Forschungspaket frei."},
 	# ---------- Stufe 3 ----------
@@ -273,6 +292,7 @@ var smelting := {
 	"iron_ore": {"in": 1, "out": "iron_plate", "time": 3.2},
 	"copper_ore": {"in": 1, "out": "copper_plate", "time": 3.2},
 	"stone": {"in": 2, "out": "stone_brick", "time": 3.2},
+	"titanium_ore": {"in": 2, "out": "titanium_plate", "time": 6.4},
 	"iron_plate": {"in": 5, "out": "steel_plate", "time": 16.0},
 }
 
@@ -323,7 +343,7 @@ const CRAFT_ORDER := ["belt", "fast_belt", "splitter", "underground_belt", "rada
 	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "chest",
 	"pole", "generator", "solar_panel", "iron_gear", "copper_cable", "circuit", "pipe",
-	"red_science", "green_science", "blue_science", "speed_module",
+	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
 	"thruster", "power_cell", "nav_computer"]
 
@@ -344,6 +364,7 @@ const SUIT_SLOTS := 4
 const SUIT_MODULES := {
 	"exoskeleton": "+35 % Lauftempo",
 	"shield_module": "Schild: fängt 60 Schaden ab, lädt sich wieder auf",
+	"titanium_armor": "Titanpanzerung: 40 % weniger Schaden",
 	"night_vision": "Nachts deutlich bessere Sicht",
 	"reach_module": "+3 Felder Bau- und Abbaureichweite",
 }
@@ -431,6 +452,47 @@ func fluid_name(f: String) -> String:
 
 func is_building(id: String) -> bool:
 	return buildings.has(id)
+
+
+## Felsige Deko (liefert Stein); alles andere sind Bäume und Pflanzen (Holz)
+const DECO_ROCKS := [4, 5, 8, 11, 13]
+
+func deco_yield(v: int) -> Dictionary:
+	if v == 11:
+		return {"cryo_ice": 3, "stone": 5}
+	if v >= 14:
+		return {"wood": 3, "glow_spore": 2}
+	return {"wood": 4} if deco_is_tree(v) else {"stone": 20}
+
+
+func deco_is_tree(v: int) -> bool:
+	return not (v in DECO_ROCKS)
+
+
+# Ab Weltgenerator 3 sind Gebäude rund 50 % und die AURORA 75 % größer. Alte Welten behalten ihre Maße.
+const BIG := {2: 3, 3: 5, 4: 7, 5: 7}
+const SHIP_BIG := Vector2i(11, 7)
+var big := false
+var _orig_size := {}
+
+
+func set_scale(gen: int) -> void:
+	if _orig_size.is_empty():
+		for id in buildings:
+			_orig_size[id] = buildings[id]["size"]
+	big = gen >= 3
+	for id in buildings:
+		var s: Vector2i = _orig_size[id]
+		if big:
+			if id == "ship":
+				s = SHIP_BIG
+			elif id != "splitter" and s != Vector2i.ONE:
+				s = Vector2i(BIG[s.x], BIG[s.y])
+		buildings[id]["size"] = s
+
+
+func orig_size(id: String) -> Vector2i:
+	return _orig_size.get(id, buildings[id]["size"])
 
 
 func building_size(id: String, dir: int) -> Vector2i:

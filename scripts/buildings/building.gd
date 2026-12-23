@@ -28,6 +28,7 @@ var fuel_max := 20
 # Zustand (Schaden durch Kreaturen, Blitze, Meteoriten)
 var hp := 100.0
 var stun := 0.0      # durch Blitz lahmgelegt (Sekunden)
+var wear := 0.0      # Alterung 0..1 (nur Optik): wächst mit der Betriebszeit
 var hit_t := 0.0     # kürzlich getroffen – keine Selbstreparatur
 
 

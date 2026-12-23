@@ -35,7 +35,7 @@ var _event_t := 0.0
 signal player_hit(peer: int, dmg: float)
 signal fx(kind: String, pos: Vector2, extra)
 
-const WEATHER_NAMES := {"clear": "Klar", "sandstorm": "Sandsturm", "storm": "Gewitter", "meteors": "Meteoritenschauer"}
+const WEATHER_NAMES := {"clear": "Klar", "sandstorm": "Sandsturm", "storm": "Gewitter", "rain": "Regen", "meteors": "Meteoritenschauer"}
 
 const LOGS := [
 	"Logbuch AURORA, Bordzeit 03:12 – Schilde bei 14 %. Der Asteroidengürtel war nicht in den Karten. Wir gehen runter.",
@@ -521,10 +521,12 @@ func _weather_step(dt: float) -> void:
 		if _next_weather <= 0.0:
 			var r := randf()
 			var w := "sandstorm"
-			if r > 0.66:
+			if r > 0.78:
 				w = "meteors"
-			elif r > 0.33:
+			elif r > 0.58:
 				w = "storm"
+			elif r > 0.20:
+				w = "rain"
 			Net.server_event("weather", [w, randf_range(70.0, 130.0)])
 		return
 	weather_t -= dt
@@ -574,8 +576,8 @@ func set_weather(w: String, dur: float) -> void:
 func solar_factor() -> float:
 	if weather == "sandstorm":
 		return lerpf(1.0, 0.3, weather_k)
-	if weather == "storm":
-		return lerpf(1.0, 0.6, weather_k)
+	if weather == "storm" or weather == "rain":
+		return lerpf(1.0, 0.6 if weather == "storm" else 0.75, weather_k)
 	return 1.0
 
 

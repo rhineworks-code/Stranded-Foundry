@@ -70,7 +70,7 @@ func _ready() -> void:
 
 func _new_world(seed_v: int) -> void:
 	world.clear_buildings()
-	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal"), "gen": 2}
+	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal"), "gen": 3}
 	world.generate(seed_v if seed_v != 0 else randi())
 	world.time = 30.0
 	world.inventory = {}
@@ -95,7 +95,7 @@ func _ensure_ship() -> void:
 
 
 func spawn_pos(i: int) -> Vector2:
-	var base: Vector2 = ship.center_px() + Vector2(0, 3.4 * T)
+	var base: Vector2 = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 	return base + Vector2((i % 4) * 1.2 - 1.8, (i / 4) * 1.2) * T
 
 

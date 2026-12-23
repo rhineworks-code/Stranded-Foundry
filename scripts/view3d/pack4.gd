@@ -130,6 +130,8 @@ static func icon(p: Node3D, y: float, d: Dictionary, px := 0.006) -> void:
 ## Ausgabe an der Vorderseite (+X): runder Tunnel mit Rutsche
 static func outlet(p: Node3D, size: int, edge: float, h := 0.32) -> void:
 	var z := float((size - 1) / 2) + 0.5 - size * 0.5
+	if Data.big:
+		z = 0.0                 # große Gebäude haben ungerade Kantenlängen: Ausgabe genau in der Mitte
 	var o := Node3D.new()
 	o.position = Vector3(edge, 0, z)
 	p.add_child(o)
@@ -348,7 +350,7 @@ static func boiler(r: Node3D, p: Dictionary) -> void:
 	p["glow_mat"] = fire
 	p["smoke"] = M.particles(r, Vector3(-0.68, 1.9, 0.62), "smoke")
 	p["light"] = M.light(r, Vector3(0.05, 0.5, 1.2), ORANGE, 3.0)
-	p["steam"] = M.particles(r, Vector3(0.05, 1.85, -0.12), "smoke")
+	p["steam"] = M.particles(r, Vector3(0.05, 1.85, -0.12), "steam")
 	var oz := -0.5
 	flange(r, Vector3(0.88, 0.4, oz), true, Color(0.85, 0.85, 0.88))
 	flange(r, Vector3(-0.88, 0.3, oz), true, Color(0.16, 0.34, 0.7))
@@ -394,7 +396,7 @@ static func steam_engine(r: Node3D, p: Dictionary) -> void:
 	cy(r, 0.018, 0.018, 0.14, steel(), c + Vector3(0.05, 0.88, 0))
 	console(r, Vector3(-0.55, 0.15, 0.62), 0.0)
 	gauge(r, c + Vector3(-0.3, 0.2, 0.56), 0.0, 0.07)
-	p["steam"] = M.particles(r, Vector3(-0.3, 1.3, -0.35), "smoke")
+	p["steam"] = M.particles(r, Vector3(-0.3, 1.3, -0.35), "steam")
 	p["light"] = M.light(r, Vector3(0, 1.5, 0), Color(0.6, 0.8, 1.0), 3.0)
 	flange(r, Vector3(1.38, 0.5, -0.5), true, Color(0.85, 0.85, 0.88))
 	flange(r, Vector3(-1.38, 0.5, -0.5), true, Color(0.85, 0.85, 0.88))

@@ -561,6 +561,12 @@ func _mini_color(t: Vector2i) -> Color:
 	if not w.is_charted(t):
 		return MINI_FOG
 	if w.is_water(t):
+		if w.gen >= 3:
+			var wb: int = w.biome_at(t)
+			if wb == 3:
+				return Color(0.95, 0.36, 0.06)      # Lava
+			if wb == 2:
+				return Color(0.42, 0.62, 0.74)
 		return Color(0.12, 0.25, 0.33)
 	if w.is_rock(t) or (w.is_cave(t) and not w.is_surveyed(t)):
 		var lit := 0.30 + 0.10 * (float(w._hash(t.x / 3, t.y / 3, 9) % 100) / 100.0)
@@ -574,13 +580,23 @@ func _mini_color(t: Vector2i) -> Color:
 		return Data.RES_COLOR[rt].darkened(0.1) if rt != 3 else Color(0.1, 0.1, 0.1)
 	var dv: int = w.deco_at(t)
 	if dv != w.NO_DECO:
-		return Color(0.13, 0.22, 0.08) if dv < 4 else Color(0.45, 0.43, 0.4)
+		if w.gen >= 3 and w.biome_at(t) > 0 and Data.deco_is_tree(dv):
+			return [Color.BLACK, Color(0.60, 0.20, 0.12), Color(0.52, 0.64, 0.74), Color(0.07, 0.06, 0.06), Color(0.10, 0.62, 0.55)][w.biome_at(t)]
+		return Color(0.13, 0.22, 0.08) if Data.deco_is_tree(dv) else Color(0.45, 0.43, 0.4)
 	var g: Vector4 = w.ground_at(t.x, t.y)
 	var col := Color(0.25, 0.33, 0.14)
 	col = col.lerp(Color(0.38, 0.37, 0.17), g.x * 0.8)
 	col = col.lerp(Color(0.33, 0.27, 0.18), g.y * 0.8)
 	col = col.lerp(Color(0.6, 0.54, 0.38), g.z * 0.9)
 	col = col.lerp(Color(0.4, 0.38, 0.35), g.w * 0.8)
+	if w.gen >= 3:
+		var bk: int = w.biome_at(t)
+		if bk > 0:
+			col = col.lerp([Color.BLACK, Color(0.52, 0.27, 0.13), Color(0.72, 0.80, 0.88), Color(0.13, 0.11, 0.11), Color(0.15, 0.24, 0.33)][bk], 0.85)
+		# Höhenstufen heller, Klippen als dunkle Linie
+		col = col.lightened(clampf(w.height_at(Vector2(t) + Vector2(0.5, 0.5)) * 0.045, 0.0, 0.25))
+		if w.slope_at(t) == 2:
+			col = col.darkened(0.42)
 	return col
 
 
@@ -1959,7 +1975,7 @@ func refresh(force: bool) -> void:
 	var hour := int(fmod(w.time / w.DAY_LENGTH * 24.0 + 12.0, 24.0))
 	time_label.text = "%s  %02d:00" % ["☀ Tag" if l > 0.6 else ("☾ Nacht" if l < 0.1 else "◐ Dämmerung"), hour]
 	if w.hz.weather != "clear":
-		time_label.text += "   ·   " + {"sandstorm": "≋ Sandsturm", "storm": "⚡ Gewitter", "meteors": "☄ Meteoriten"}.get(w.hz.weather, "")
+		time_label.text += "   ·   " + {"sandstorm": "≋ Sandsturm", "storm": "⚡ Gewitter", "rain": "☂ Regen", "meteors": "☄ Meteoriten"}.get(w.hz.weather, "")
 	# Lebenspunkte
 	if hp_bar != null:
 		var sm: float = main.shield_max()
@@ -2097,7 +2113,7 @@ func _update_tip() -> void:
 	elif w.is_water(t):
 		txt = "Wasser"
 	elif w.deco_at(t) != w.NO_DECO:
-		txt = ("Baum – Rechtsklick halten: Holz" if w.deco_at(t) < 4 else "Felsen – Rechtsklick halten: Stein")
+		txt = ("Baum – Rechtsklick halten: Holz" if Data.deco_is_tree(w.deco_at(t)) else "Felsen – Rechtsklick halten: Stein")
 	else:
 		var rt: int = w.resource_type(t)
 		if rt != 0:
