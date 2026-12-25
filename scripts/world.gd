@@ -1081,11 +1081,6 @@ func wind() -> float:
 	return lerpf(w, maxf(w, auf), hz.weather_k)
 
 
-## Richtung, aus der der Wind kommt (Winkel in der Ebene); im Mittel dieselbe, in die sich die Bäume neigen
-func wind_from() -> float:
-	return PI + 0.40 + 0.38 * sin(time * 0.0072 + float(seed_value % 31))
-
-
 func daylight() -> float:
 	if not Settings.day_night:
 		return 1.0

@@ -83,6 +83,65 @@ static func loft_grid(grid: Array, cent: Array[Vector3], segs: int, cap0 := true
 	return st.commit()
 
 
+## Dünne, gewölbte Schale (Flügel, Schaufel): grid[ring][0..segs] umläuft den flachen Querschnitt.
+## Anders als loft_grid darf der Querschnitt sichelförmig sein. Punkt j und segs - j liegen sich gegenüber.
+static func shell(grid: Array, segs: int, cap0 := true, cap1 := true) -> ArrayMesh:
+	var nr := grid.size()
+	# Umlaufsinn aus der Fläche des mittleren Rings
+	var mi := clampi(nr / 2, 0, nr - 2)
+	var c := Vector3.ZERO
+	for j in segs:
+		c += grid[mi][j]
+	c /= segs
+	var fl := Vector3.ZERO
+	var ax := Vector3.ZERO
+	for j in segs:
+		fl += (grid[mi][j] - c).cross(grid[mi][j + 1] - c)
+		ax += grid[mi + 1][j] - grid[mi][j]
+	var sg := 1.0 if fl.dot(ax) > 0.0 else -1.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in nr:
+		for j in segs + 1:
+			var du: Vector3 = grid[i][(j + 1) % segs] - grid[i][(j - 1 + segs) % segs]
+			var dv: Vector3 = grid[mini(i + 1, nr - 1)][j] - grid[maxi(i - 1, 0)][j]
+			st.set_normal((du.cross(dv) * sg).normalized())
+			st.set_uv(Vector2(float(j) / segs, float(i) / (nr - 1)))
+			st.add_vertex(grid[i][j])
+	var w := segs + 1
+	for i in nr - 1:
+		for j in segs:
+			var a := i * w + j
+			for t in ([[a, a + w + 1, a + 1], [a, a + w, a + w + 1]] if sg > 0.0 else [[a, a + 1, a + w + 1], [a, a + w + 1, a + w]]):
+				for k in t:
+					st.add_index(k)
+	var idx := nr * w
+	for e in [[cap0, 0, 1], [cap1, nr - 1, nr - 2]]:
+		if not e[0]:
+			continue
+		var row: Array = grid[e[1]]
+		var nrm := Vector3.ZERO
+		for j in segs:
+			nrm += row[j] - grid[e[2]][j]
+		nrm = nrm.normalized()
+		for j in segs:
+			st.set_normal(nrm)
+			st.set_uv(Vector2.ZERO)
+			st.add_vertex(row[j])
+		for j in segs / 2:
+			var q := [j, j + 1, (segs - j - 1) % segs, (segs - j) % segs]
+			for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]:
+				var cr: Vector3 = (row[t[1]] - row[t[0]]).cross(row[t[2]] - row[t[0]])
+				if cr.length_squared() < 1e-14:
+					continue
+				st.add_index(idx + t[0])
+				st.add_index(idx + (t[2] if cr.dot(nrm) > 0.0 else t[1]))
+				st.add_index(idx + (t[1] if cr.dot(nrm) > 0.0 else t[2]))
+		idx += segs
+	st.generate_tangents()
+	return st.commit()
+
+
 static func _quad(st: SurfaceTool, grid: Array, vid: Array, i: int, j: int, cent: Array[Vector3]) -> void:
 	var a: int = vid[i][j]
 	var b: int = vid[i][j + 1]

@@ -860,106 +860,177 @@ static func teleport(r: Node3D, p: Dictionary) -> void:
 	M.tube(r, [Vector3(0.2, 0.05, 0.46), Vector3(0.40, 0.05, 0.46), Vector3(0.40, 0.05, 0.34)], 0.018, hose(), 0.05)
 
 
-## Rotorblatt entlang +Y: Tragflächenprofil, zur Spitze schmaler und weniger verdreht
-static func _blade(y0: float, y1: float) -> Mesh:
-	return G.cached("wt_blade_%.2f_%.2f" % [y0, y1], func() -> Mesh:
+# ---- Windkraftrad mit senkrechter Achse
+const WT_R := 1.36            # Abstand der Flügel von der Achse
+const WT_H := 4.05            # Höhe des Rotors
+const WT_W := 0.90            # Flügeltiefe
+const WT_TWIST := 1.45        # so weit dreht sich ein Flügel von unten nach oben um die Achse
+const WT_Y := 3.42            # Unterkante des Rotors
+
+
+static func _wt_phi(s: float) -> float:
+	return WT_TWIST * (s - 0.5)
+
+
+## Punkt auf einem Flügel: s 0..1 von unten nach oben, u -0.5..0.5 über die Tiefe, d = Abstand von der Mittelfläche
+static func _wt_pt(s: float, u: float, d: float) -> Vector3:
+	var ph := _wt_phi(s)
+	var er := Vector3(cos(ph), 0, sin(ph))
+	var et := Vector3(-sin(ph), 0, cos(ph))
+	var w := WT_W * (1.0 - 0.16 * pow(absf(2.0 * s - 1.0), 3.0))
+	# gewölbte Schale, leicht angestellt; die Enden sind schräg geschnitten
+	var tief := u * w
+	var rad := WT_R + 0.13 * (1.0 - 4.0 * u * u) + tief * 0.36 + d
+	return er * rad + et * tief * 0.93 + Vector3(0, s * WT_H + u * 0.52, 0)
+
+
+static func _wt_blade(s0: float, s1: float) -> Mesh:
+	return G.cached("wt_h_%.3f_%.3f" % [s0, s1], func() -> Mesh:
 		var grid := []
-		var cent: Array[Vector3] = []
-		var n := 22
-		var seg := 20
+		var n := maxi(3, int(ceil((s1 - s0) * 44.0)))
+		var seg := 32
 		for i in n + 1:
-			var y := lerpf(y0, y1, float(i) / n)
-			var f := y / 3.35                       # 0 Nabe .. 1 Spitze
-			var rund := 1.0 - smoothstep(0.045, 0.20, f)       # an der Nabe ein runder Zapfen
-			var chord := lerpf(lerpf(0.40, 0.115, pow(clampf((f - 0.18) / 0.82, 0.0, 1.0), 0.85)), 0.17, rund)
-			chord *= sqrt(clampf((1.012 - f) / 0.05, 0.02, 1.0)) if f > 0.962 else 1.0
-			var dick := lerpf(chord * lerpf(0.24, 0.13, f), 0.17, rund)
-			var dreh := deg_to_rad(lerpf(19.0, 2.0, pow(f, 0.6)))
-			var bieg := 0.10 * f * f                # biegt sich leicht vom Turm weg
+			var s := lerpf(s0, s1, float(i) / n)
 			var row: Array[Vector3] = []
 			for j in seg + 1:
 				var a := TAU * float(j % seg) / seg
-				var cz := cos(a) * 0.5 * chord
-				var tx := sin(a) * 0.5 * dick * lerpf(0.62 + 0.42 * cos(a), 1.0, rund)
-				# Profilnase vorne, Drehachse bei einem Drittel der Tiefe
-				cz -= 0.14 * chord * (1.0 - rund)
-				row.append(Vector3(bieg + tx * cos(dreh) + cz * sin(dreh), y, tx * -sin(dreh) + cz * cos(dreh)))
+				var u := 0.5 * cos(a)
+				# vorne kräftige runde Nase, hinten dünn auslaufend
+				var dick := 0.034 + 0.020 * cos(a)
+				row.append(_wt_pt(s, u, -sin(a) * dick))
 			grid.append(row)
-			cent.append(Vector3(bieg, y, 0))
-		return G.loft_grid(grid, cent, seg))
+		return G.shell(grid, seg, s0 <= 0.0, s1 >= 1.0))
 
 
-## Windkraftrad: Stahlrohrturm mit drehbarem Maschinenhaus. Nabe auf 6.4 (im Spiel gut 19 m hoch)
+## Schaufel der Anlauftrommel: halbe Röhre um (cx, cz), offen nach Winkel a0
+static func _wt_scoop(h: float, rad: float, cx: float, a0: float) -> Mesh:
+	return G.cached("wt_sc_%.2f_%.2f_%.2f_%.2f" % [h, rad, cx, a0], func() -> Mesh:
+		var grid := []
+		var seg := 48
+		for y in [0.0, 0.02, h * 0.5, h - 0.02, h]:
+			var row: Array[Vector3] = []
+			for j in seg + 1:
+				var q := TAU * float(j % seg) / seg
+				var t := 0.5 + 0.5 * cos(q)
+				var r2 := rad - sin(q) * 0.014
+				var a := a0 + PI * 1.06 * t
+				row.append(Vector3(cx + cos(a) * r2, y, sin(a) * r2))
+			grid.append(row)
+		return G.shell(grid, seg))
+
+
+## Windkraftrad mit senkrechter Achse: drei verdrehte Flügel um eine Anlauftrommel, läuft bei jeder Windrichtung
 static func wind_turbine(r: Node3D, p: Dictionary) -> void:
+	var weiss := M.paint(Color(0.86, 0.865, 0.86), 0.32)
+	var orange := M.paint(Color(0.90, 0.33, 0.08), 0.35)
 	# Fundament
 	M.turned(r, "wt_f", [[0.0, 0.0], [0.93, 0.0], [0.93, 0.07], [0.88, 0.11], [0.60, 0.15], [0.56, 0.18], [0.0, 0.18]], M.concrete(), Vector3.ZERO)
-	cy(r, 0.50, 0.52, 0.07, dk(), Vector3(0, 0.20, 0))
-	bolts(r, 0.465, 18, Vector3(0, 0.24, 0), Vector3.ZERO, 0.022)
-	# Turm unten: Tür, Tritt, Warnband
-	M.turned(r, "wt_t1", [[0.0, 0.0], [0.40, 0.0], [0.385, 0.35], [0.352, 1.3], [0.322, 2.3], [0.0, 2.3]], light_hull(), Vector3(0, 0.22, 0))
-	cy(r, 0.336, 0.338, 0.05, dk(), Vector3(0, 2.50, 0))
-	sl(r, 0.05, 0.62, 0.32, dk(), Vector3(0.375, 0.62, 0), 0.05, 0.015, Vector3(0, 0, 0.035))
-	sl(r, 0.05, 0.54, 0.25, hull(), Vector3(0.392, 0.62, 0), 0.045, 0.012, Vector3(0, 0, 0.035))
-	off(M.rbox(r, Vector3(0.012, 0.022, 0.16), M.emissive(CYAN, 1.8), Vector3(0.418, 0.80, 0), 0.004))
-	for k in 2:
-		sl(r, 0.16, 0.05, 0.42, dk(), Vector3(0.50 + k * 0.13, 0.27 - k * 0.07, 0), 0.03, 0.01)
-	for y in [1.02, 1.16]:
-		var br := lerpf(0.388, 0.355, (y - 0.22 - 0.30) / 1.0)
-		cy(r, br, br + 0.004, 0.07, yel(), Vector3(0, y, 0))
-	# Schaltschrank mit Kabeln
-	sl(r, 0.34, 0.52, 0.46, hull(), Vector3(-0.60, 0.42, 0.34), 0.06, 0.02)
-	sl(r, 0.36, 0.05, 0.48, dk(), Vector3(-0.60, 0.70, 0.34), 0.06, 0.015)
+	cy(r, 0.40, 0.43, 0.07, dk(), Vector3(0, 0.20, 0))
+	bolts(r, 0.355, 14, Vector3(0, 0.24, 0), Vector3.ZERO, 0.022)
+	# Mast unten mit Versteifungen, Warnband und Wartungsklappe
+	M.turned(r, "wt_m1", [[0.0, 0.0], [0.250, 0.0], [0.242, 0.10], [0.205, 0.42], [0.192, 0.80], [0.180, 1.70], [0.0, 1.70]], light_hull(), Vector3(0, 0.22, 0))
+	for k in 6:
+		var a := k * TAU / 6.0
+		var d := Vector3(cos(a), 0, sin(a))
+		M.taper(r, [d * 0.35 + Vector3(0, 0.24, 0), d * 0.26 + Vector3(0, 0.38, 0), d * 0.20 + Vector3(0, 0.66, 0)], 0.030, [1.2, 1.0, 0.5], dk())
+	for y in [1.06, 1.20]:
+		cy(r, 0.196, 0.198, 0.07, yel(), Vector3(0, y, 0))
+	sl(r, 0.04, 0.34, 0.17, dk(), Vector3(0.200, 0.82, 0), 0.035, 0.010, Vector3(0, 0, 0.03))
+	off(M.rbox(r, Vector3(0.010, 0.018, 0.10), M.emissive(CYAN, 1.8), Vector3(0.223, 0.92, 0), 0.003))
+	cy(r, 0.192, 0.192, 0.05, dk(), Vector3(0, 1.92, 0))
+	# Regler: schwarzer Kasten mit Kühlrippen, davor die Kabel
+	var kasten := Node3D.new()
+	kasten.position = Vector3(-0.58, 0.14, 0.36)
+	kasten.rotation.y = 0.55
+	r.add_child(kasten)
+	sl(kasten, 0.50, 0.10, 0.44, dk(), Vector3(0, 0.05, 0), 0.05, 0.015)
+	sl(kasten, 0.40, 0.42, 0.30, M.paint(Color(0.045, 0.047, 0.052), 0.45), Vector3(0, 0.31, 0), 0.03, 0.012)
+	for k in 7:
+		off(M.rbox(kasten, Vector3(0.018, 0.36, 0.035), dk(), Vector3(-0.15 + k * 0.05, 0.32, -0.165), 0.005))
+	off(M.rbox(kasten, Vector3(0.12, 0.014, 0.008), M.emissive(CYAN, 1.8), Vector3(-0.08, 0.44, 0.152), 0.003))
 	for k in 4:
-		off(M.rbox(r, Vector3(0.012, 0.014, 0.26), dk(), Vector3(-0.775, 0.34 + k * 0.045, 0.34), 0.003))
-	M.tube(r, [Vector3(-0.44, 0.30, 0.30), Vector3(-0.32, 0.27, 0.22), Vector3(-0.26, 0.33, 0.16)], 0.035, hose(), 0.08)
+		var kf := M.paint(Color(0.02, 0.36, 0.31) if k < 3 else Color(0.62, 0.05, 0.04), 0.45)
+		M.tube(kasten, [Vector3(0.20, 0.17 + k * 0.055, 0.06 - k * 0.02), Vector3(0.32, 0.17 + k * 0.05, 0.05 - k * 0.015), Vector3(0.40, 0.10 + k * 0.03, -0.02 - k * 0.02), Vector3(0.47, 0.11 + k * 0.03, -0.12 - k * 0.01)], 0.017, kf, 0.07)
 	console(r, Vector3(0.62, 0.10, 0.62), PI * 0.5, 0.8)
-	# Turm oben (eigener Knoten: blendet sich aus, wenn er dicht vor der Kamera steht)
+	# Mast oben (eigener Knoten: blendet sich aus, wenn er dicht vor der Kamera steht)
 	var ob := Node3D.new()
-	ob.position = Vector3(0, 2.52, 0)
+	ob.position = Vector3(0, 1.94, 0)
 	r.add_child(ob)
 	p["oben"] = ob
-	M.turned(ob, "wt_t2", [[0.0, 0.0], [0.322, 0.0], [0.285, 1.2], [0.245, 2.5], [0.218, 3.55], [0.0, 3.55]], light_hull(), Vector3.ZERO)
-	cy(ob, 0.283, 0.285, 0.045, dk(), Vector3(0, 1.30, 0))
-	cy(ob, 0.245, 0.250, 0.05, dk(), Vector3(0, 3.53, 0))
-	off(M.ring(ob, 0.232, 0.010, M.emissive(CYAN, 1.8), Vector3(0, 3.34, 0)))
-	# Maschinenhaus
+	M.turned(ob, "wt_m2", [[0.0, 0.0], [0.180, 0.0], [0.155, 2.05], [0.0, 2.05]], light_hull(), Vector3.ZERO)
+	cy(ob, 0.172, 0.174, 0.045, dk(), Vector3(0, 1.0, 0))
+	off(M.ring(ob, 0.160, 0.009, M.emissive(CYAN, 1.8), Vector3(0, 1.86, 0)))
+	# Generator unter dem Rotor: gestapelte Flansche
 	var h := Node3D.new()
-	h.position = Vector3(0, 6.40, 0)
+	h.position = Vector3(0, 3.98, 0)
 	r.add_child(h)
 	p["kopf"] = h
-	var qx := Vector3(0, 0, -PI * 0.5)
-	cy(h, 0.235, 0.225, 0.12, dk(), Vector3(0, -0.29, 0))
-	M.turned(h, "wt_n", [[0.0, 0.0], [0.10, 0.012], [0.19, 0.06], [0.245, 0.16], [0.285, 0.42], [0.305, 0.85], [0.300, 1.30], [0.275, 1.52], [0.255, 1.56], [0.0, 1.56]], light_hull(), Vector3(-1.02, 0, 0), qx)
-	cy(h, 0.262, 0.262, 0.05, dk(), Vector3(0.555, 0, 0), Z90)
-	for x in [-0.55, 0.20]:
-		M.ring(h, 0.300, 0.009, dk(), Vector3(x, 0, 0), Z90)
-	# Kühler, Reling und Wetterstation auf dem Dach
-	sl(h, 0.42, 0.10, 0.30, dk(), Vector3(-0.42, 0.31, 0), 0.05, 0.02)
-	for k in 5:
-		off(M.rbox(h, Vector3(0.035, 0.05, 0.25), steel(), Vector3(-0.58 + k * 0.08, 0.375, 0), 0.006))
-	M.tube(h, [Vector3(-0.80, 0.22, 0.05), Vector3(-0.80, 0.52, 0.05)], 0.011, steel())
-	M.tube(h, [Vector3(-0.90, 0.50, 0.05), Vector3(-0.70, 0.50, 0.05)], 0.009, steel())
-	var bl := M.emissive_unique(Color(1.0, 0.12, 0.08), 1.0)
-	p["glow_mat"] = bl
-	M.turned(h, "wt_l", [[0.0, 0.0], [0.045, 0.0], [0.045, 0.05], [0.03, 0.075], [0.0, 0.082]], bl, Vector3(0.02, 0.298, 0))
-	for z in [-1, 1]:
-		off(M.rbox(h, Vector3(0.62, 0.035, 0.012), M.paint(Color(0.90, 0.33, 0.08), 0.35), Vector3(-0.18, 0.02, z * 0.302), 0.005))
-	# Rotor
+	cy(h, 0.262, 0.262, 0.065, steel(), Vector3(0, 0.03, 0))
+	bolts(h, 0.218, 8, Vector3(0, 0.066, 0), Vector3.ZERO, 0.022)
+	cy(h, 0.130, 0.130, 0.09, dk(), Vector3(0, 0.10, 0))
+	M.turned(h, "wt_g", [[0.0, 0.0], [0.30, 0.0], [0.325, 0.018], [0.325, 0.095], [0.305, 0.112], [0.305, 0.128], [0.325, 0.145], [0.325, 0.215], [0.30, 0.235], [0.14, 0.250], [0.0, 0.250]], steel(), Vector3(0, 0.145, 0))
+	off(M.ring(h, 0.307, 0.010, M.emissive(CYAN, 2.0), Vector3(0, 0.265, 0)))
+	# ---- Rotor (dreht sich um die Hochachse)
 	var ro := Node3D.new()
-	ro.position = Vector3(0.74, 0.02, 0)
+	ro.position = Vector3(0, WT_Y - 3.98, 0)
 	h.add_child(ro)
 	p["blatt"] = ro
-	M.turned(ro, "wt_s", [[0.0, -0.14], [0.225, -0.14], [0.245, -0.10], [0.250, 0.06], [0.225, 0.20], [0.165, 0.32], [0.085, 0.395], [0.0, 0.42]], light_hull(), Vector3.ZERO, qx)
+	var su := 0.27                               # untere und obere Armreihe
+	var so := 0.735
+	var yu := su * WT_H
+	var yo := so * WT_H
+	cy(ro, 0.095, 0.095, 0.30, steel(), Vector3(0, yu - 0.10, 0))
+	cy(ro, 0.075, 0.075, yo - yu + 0.42, steel(), Vector3(0, (yo + yu) * 0.5 + 0.10, 0))
+	for y in [yu, yo]:
+		cy(ro, 0.235, 0.235, 0.055, dk(), Vector3(0, y - 0.045, 0))
+		cy(ro, 0.235, 0.235, 0.040, steel(), Vector3(0, y + 0.045, 0))
+		cy(ro, 0.120, 0.135, 0.12, steel(), Vector3(0, y + 0.10, 0))
+		bolts(ro, 0.185, 9, Vector3(0, y + 0.068, 0), Vector3.ZERO, 0.018)
+	# Anlauftrommel zwischen den Armen: zwei versetzte Halbschalen mit Deckscheiben
+	var t0 := yu + 0.20
+	var t1 := yo - 0.13
+	for y in [t0, t1]:
+		M.turned(ro, "wt_d", [[0.0, 0.0], [0.46, 0.0], [0.475, 0.010], [0.475, 0.028], [0.46, 0.038], [0.0, 0.038]], weiss, Vector3(0, y - 0.019, 0))
+	for k in 2:
+		var sc := MeshInstance3D.new()
+		sc.mesh = _wt_scoop(t1 - t0, 0.255, 0.185, -PI * 0.03)
+		sc.material_override = weiss
+		sc.position.y = t0
+		sc.rotation.y = k * PI
+		ro.add_child(sc)
+	off(M.ring(ro, 0.482, 0.011, orange, Vector3(0, t1, 0)))
+	# Flügel mit ihren Armen
 	for k in 3:
-		var arm := Node3D.new()
-		arm.rotation.x = k * TAU / 3.0
-		ro.add_child(arm)
-		cy(arm, 0.112, 0.118, 0.07, dk(), Vector3(0, 0.245, 0))
-		for q in [[0.18, 2.72, light_hull()], [2.72, 2.98, M.paint(Color(0.90, 0.33, 0.08), 0.35)], [2.98, 3.35, light_hull()]]:
+		var fl := Node3D.new()
+		fl.rotation.y = k * TAU / 3.0
+		ro.add_child(fl)
+		for q in [[0.0, 0.045, weiss], [0.045, 0.085, orange], [0.085, 0.915, weiss], [0.915, 0.955, orange], [0.955, 1.0, weiss]]:
 			var mi := MeshInstance3D.new()
-			mi.mesh = _blade(q[0], q[1])
+			mi.mesh = _wt_blade(q[0], q[1])
 			mi.material_override = q[2]
-			arm.add_child(mi)
+			fl.add_child(mi)
+		for s: float in [su, so]:
+			var arm := Node3D.new()
+			arm.rotation.y = -_wt_phi(s)
+			arm.position.y = s * WT_H
+			fl.add_child(arm)
+			var aus := WT_R + 0.13                  # hier liegt die Flügelschale an
+			M.taper(arm, [Vector3(0.16, 0, 0), Vector3(0.34, 0, 0), Vector3(aus - 0.30, 0, 0), Vector3(aus - 0.20, 0, 0)], 0.052, [1.15, 1.0, 0.80, 0.80], steel())
+			cy(arm, 0.070, 0.070, 0.13, dk(), Vector3(0.31, 0, 0), Z90)
+			cy(arm, 0.062, 0.062, 0.24, dk(), Vector3(aus - 0.21, 0, 0), Z90)
+			# Schelle innen und zwei Schrauben außen, der Anstellung des Flügels folgend
+			var pl := Node3D.new()
+			pl.position = Vector3(aus, 0, 0)
+			pl.rotation = Vector3(0, atan(0.36 / 0.93), 0)
+			arm.add_child(pl)
+			sl(pl, 0.05, 0.15, 0.30, dk(), Vector3(-0.072, 0, 0), 0.04, 0.012)
+			for z in [-0.085, 0.085]:
+				cy(pl, 0.030, 0.036, 0.022, dk(), Vector3(0.040, z * 0.5, z), Z90)
+	# Spitze mit Blinklicht
+	cy(ro, 0.105, 0.120, 0.05, dk(), Vector3(0, yo + 0.32, 0))
+	var bl := M.emissive_unique(Color(1.0, 0.12, 0.08), 1.0)
+	p["glow_mat"] = bl
+	M.turned(ro, "wt_l", [[0.0, 0.0], [0.060, 0.0], [0.060, 0.07], [0.042, 0.105], [0.0, 0.115]], bl, Vector3(0, yo + 0.345, 0))
 
 
 ## Hypertube-Station: Einstieg vorne (+X), die Röhre führt hinten hinaus. Mitte der Öffnung auf Höhe 0.62

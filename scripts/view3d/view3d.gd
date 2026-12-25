@@ -1572,7 +1572,7 @@ func _kamera_frei(p: Dictionary, dt: float) -> void:
 	var d := cam.global_position - a
 	for k in ["oben", "kopf"]:
 		var n: Node3D = p[k]
-		var hoch := n.global_position + (Vector3(0, 2.0, 0) if k == "oben" else Vector3.ZERO)
+		var hoch := n.global_position + Vector3(0, 1.5 if k == "oben" else 2.1, 0)
 		var t := (hoch - a).dot(d) / maxf(d.length_squared(), 0.01)
 		var weg := 0.0 if fp else smoothstep(0.62, 0.74, t)
 		var alt: float = p.get("weg_" + k, 0.0)

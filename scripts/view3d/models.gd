@@ -406,10 +406,10 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				p["light"].light_energy = hz * (0.7 + 1.9 * night)
 		"wind_turbine":
 			var wk: float = b.wind_k()
+			if not p.has("tempo"):
+				p["blatt"].rotation.y = b.pos.x * 1.7 + b.pos.y * 2.3        # nicht alle im Gleichtakt
 			p["tempo"] = lerpf(float(p.get("tempo", wk)), wk, minf(1.0, dt * 0.6))
-			p["blatt"].rotation.x -= dt * (0.35 + 2.3 * float(p["tempo"]))
-			# in den Wind drehen: die Rotorseite (+X) zeigt dorthin, wo er herkommt
-			p["kopf"].rotation.y = -b.world.wind_from() - p["root"].rotation.y
+			p["blatt"].rotation.y += dt * (0.40 + 2.6 * float(p["tempo"]))
 			p["glow_mat"].emission_energy_multiplier = (0.3 + 2.6 * night) * (1.0 if fmod(b.world.time + b.pos.x * 0.13, 2.0) < 1.1 else 0.06)
 		"hypertube":
 			p["glow_mat"].emission_energy_multiplier = 1.1 + (1.8 + sin(b.anim * 16.0) if b.working else 0.0)
