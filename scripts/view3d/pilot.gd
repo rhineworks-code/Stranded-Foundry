@@ -314,12 +314,17 @@ static func body(gun: Callable, tint := Color(0, 0, 0, 0)) -> Dictionary:
 	lamp.rotation = Vector3(-0.38, -PI * 0.5, 0)
 	lean.add_child(lamp)
 	p["lamp"] = lamp
-	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll"]:
+	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll", "weg"]:
 		p["w_" + k] = 0.0
 	p["ph"] = 0.0
 	p["idle_t"] = randf()
 	p["gun"] = "pistol"
 	return p
+
+
+## Reichweite der Spitzhacke beim Aufprall und Höhe, in der sie trifft (Meter im Figurenmaßstab)
+const HIEB_WEIT := 1.34
+const HIEB_HOCH := 0.42
 
 
 ## Doppelschritte je Sekunde bei Geschwindigkeit v (m/s im Figurenmaßstab)
@@ -441,6 +446,8 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	var pitch: float = go.call("pitch", clampf(acc.dot(f) * 0.030, -0.16, 0.20) + (0.05 * run * mv if not back else 0.0) + cl * 0.10, 9.0)
 	var roll: float = go.call("roll", clampf(acc.dot(s) * 0.030, -0.16, 0.16), 9.0)
 	(p["lean"] as Node3D).rotation = Vector3(roll, 0, -pitch) * (1.0 - sit)
+	# Beim Schlagen so weit zurücktreten, dass die Spitze die Oberfläche trifft und nicht im Stein steckt
+	(p["lean"] as Node3D).position.x = -float(go.call("weg", float(st.get("weg", 0.0)) if mine else 0.0, 9.0)) * (1.0 - sit)
 	# Ausrüstung
 	p["pick"].visible = mw > 0.35 and sit < 0.5
 	for gk in ["pistol", "machine_gun"]:
@@ -465,12 +472,32 @@ static func arms(gun: Callable) -> Dictionary:
 	for ap in inst.find_children("*", "AnimationPlayer", true, false):
 		ap.queue_free()
 	_tools(_attach(sk, "tool"), p, gun)
+	_vorn(root)
 	p["root"] = root
 	p["skel"] = sk
 	for c: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		c.extra_cull_margin = 2.0
 	return p
+
+
+## Werkzeug und Waffen der Ego-Ansicht in der Tiefe nach vorn holen (wie die Arme, siehe pilot_arm.gdshader)
+static func _vorn(root: Node3D) -> void:
+	var neu := {}
+	var um := func(m: Material) -> Material:
+		if not (m is BaseMaterial3D):
+			return m
+		if not neu.has(m):
+			neu[m] = m.duplicate()
+			neu[m].use_z_clip_scale = true
+			neu[m].z_clip_scale = 0.3
+		return neu[m]
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.material_override != null:
+			mi.material_override = um.call(mi.material_override)
+		elif mi.mesh != null:
+			for i in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(i, um.call(mi.get_active_material(i)))
 
 
 ## Höhlenanteil an die Arme weitergeben (dort gibt es kein Sonnenlicht)

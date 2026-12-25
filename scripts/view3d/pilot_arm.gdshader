@@ -6,6 +6,11 @@ render_mode cull_back;
 // Draußen bleibt deshalb immer ein Teil des Sonnenlichts stehen, in Höhlen (innen = 1) nicht.
 uniform float innen = 0.0;
 
+// Arme liegen in der Tiefe immer vorn: nichts verschwindet in Felsen oder Wänden, an denen man dicht steht
+void vertex() {
+	Z_CLIP_SCALE = 0.3;
+}
+
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 void light() {
 	float a = ATTENUATION;

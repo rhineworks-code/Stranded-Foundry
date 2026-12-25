@@ -13,6 +13,7 @@ const BUILD_REACH := 10.0       # Kacheln
 const MINE_REACH := 3.2         # Kacheln
 const WALK_SPEED := 190.0       # Pixel pro Sekunde
 const MINE_RATE := 4.4          # Takt der Spitzhacke (ein Schlag dauert rund 0,9 s)
+const MINE_START := TAU / 1.6 * 0.14   # Anfangslage der Schlagbewegung (0,75 = Aufprall)
 const Pilot := preload("res://scripts/view3d/pilot.gd")
 const PLAYER_HALF := 7.0
 
@@ -28,6 +29,7 @@ var facing := 0.0
 var walk_anim := 0.0
 var moving := false
 var mining_anim := 0.0
+var mine_pause := 9.0           # Sekunden seit dem letzten Schlagen
 var is_mining := false
 
 var selected := ""
@@ -417,11 +419,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		mine_progress = 0.0
 	if is_mining:
+		if mine_pause > 0.3:
+			mining_anim = MINE_START     # erster Schlag beginnt immer mit dem Anheben
+		mine_pause = 0.0
 		var ph0 := fmod(mining_anim * 1.6, TAU)
 		mining_anim += delta * MINE_RATE
 		var ph1 := fmod(mining_anim * 1.6, TAU)
 		if (ph0 < PI * 1.5 and ph1 >= PI * 1.5) or (ph1 < ph0 and ph0 < PI * 1.5):
 			_hit_sound(mine_tile)
+			view.mine_hit(mine_tile)
+	else:
+		mine_pause += delta
 	if mine_progress <= 0.0:
 		mine_idle += delta
 		if mine_idle > 2.0:

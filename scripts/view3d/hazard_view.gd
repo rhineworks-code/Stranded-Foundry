@@ -386,6 +386,67 @@ func _burst(pos: Vector3, col: Color, n: int, size: float, speed: float, grav :=
 	return p
 
 
+## Splitter und Staub, wenn die Spitzhacke trifft; art: "stein", "erz" oder "holz"
+func chips(pos: Vector3, weg: Vector3, col: Color, art: String) -> void:
+	var holz := art == "holz"
+	for k in 2:      # grobe Brocken und feiner Grus
+		var p := CPUParticles3D.new()
+		var g := 0.025 if k == 0 else 0.011
+		if holz:
+			var span := BoxMesh.new()
+			span.size = Vector3(g * 2.0, g * 0.35, g * 0.8)
+			p.mesh = span
+		else:
+			var stein := PrismMesh.new()
+			stein.size = Vector3(g, g * 0.62, g * 1.15)
+			stein.left_to_right = 0.22
+			p.mesh = stein
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = col
+		mt.roughness = 0.95
+		p.material_override = mt
+		p.amount = 7 if k == 0 else 16
+		p.one_shot = true
+		p.explosiveness = 1.0
+		p.lifetime = 0.62
+		p.direction = (weg + Vector3(0, 0.9, 0)).normalized()
+		p.spread = 48.0
+		p.initial_velocity_min = 0.7
+		p.initial_velocity_max = 1.9
+		p.gravity = Vector3(0, -5.2, 0)
+		p.angle_min = -180.0
+		p.angle_max = 180.0
+		p.particle_flag_rotate_y = true
+		p.scale_amount_min = 0.35
+		p.scale_amount_max = 1.3
+		p.local_coords = false
+		p.position = pos
+		add_child(p)
+		p.emitting = true
+		fx.append({"node": p, "life": 0.7, "kind": "burst"})
+	var d := M.particles(self, pos, "smoke")
+	d.one_shot = true
+	d.explosiveness = 0.95
+	d.amount = 4
+	d.lifetime = 0.9
+	d.direction = (weg + Vector3(0, 0.7, 0)).normalized()
+	d.spread = 40.0
+	d.initial_velocity_min = 0.10
+	d.initial_velocity_max = 0.32
+	d.gravity = Vector3(0.05, 0.02, 0)
+	d.scale_amount_min = 0.10
+	d.scale_amount_max = 0.17
+	var gr := Gradient.new()
+	var dc := col.lerp(Color(0.56, 0.52, 0.47), 0.5)
+	gr.offsets = PackedFloat32Array([0.0, 0.1, 1.0])
+	gr.colors = PackedColorArray([Color(dc, 0.0), Color(dc, 0.34 if not holz else 0.16), Color(dc, 0.0)])
+	d.color_ramp = gr
+	d.emitting = true
+	fx.append({"node": d, "life": 1.3, "kind": "burst"})
+	if art == "erz":
+		fx.append({"node": _burst(pos, Color(1.0, 0.78, 0.42), 9, 0.018, 2.2, -5.0), "life": 0.6, "kind": "burst"})
+
+
 func _smoke_burst(pos: Vector3, n: int, scale: float) -> CPUParticles3D:
 	var p := M.particles(self, pos, "smoke")
 	p.one_shot = true

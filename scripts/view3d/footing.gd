@@ -223,3 +223,15 @@ func _mountain(x: float, z: float) -> bool:
 		return false
 	var s: Vector2 = world.mountains.sample(_mt, x, z)
 	return s.x > 0.012 and s.y < -0.35
+
+
+## Abstand zur nächsten Felsoberfläche in Blickrichtung (Kacheln), höchstens weit
+func front(from: Vector3, dir: Vector3, weit: float) -> float:
+	var best := weit
+	for e in _near_rocks(from.x, from.z, weit):
+		var inv: Transform3D = e[0]
+		# etwas weiter hinten anfangen, damit auch ein Stein zählt, in dem man schon halb steht
+		var hit: Dictionary = e[1].intersect_ray(inv * (from - dir * 0.6), (inv.basis * dir).normalized())
+		if not hit.is_empty():
+			best = minf(best, ((e[5] as Transform3D) * (hit["position"] as Vector3) - from).dot(dir))
+	return best

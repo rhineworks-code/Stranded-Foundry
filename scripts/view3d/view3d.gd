@@ -1033,13 +1033,73 @@ func update(dt: float) -> void:
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
 	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding else main.weapon,
-		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb}, dt)
+		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb, "weg": _hieb_abstand(player_p, pr, main.is_mining, dt)}, dt)
 	fp_bob = main.walk_vis()
 	_set_shadow_only(pr, fp)
 	PILOT.xray(player_p, not fp)
 	if player_p.has("rover"):
 		_set_shadow_only(player_p["rover"]["root"], fp)
 	clouds.visible = not fp
+
+
+## Aufprall der Spitzhacke auf Kachel t: Splitter dort, wo die Spitze trifft
+func mine_hit(t: Vector2i) -> void:
+	var w = main.world
+	var dv: int = w.deco_at(t)
+	var ziel := Vector2(t.x + 0.5, t.y + 0.5)
+	var root: Node3D = player_p["root"]
+	var von := Vector2(root.position.x, root.position.z)
+	var r2 := (ziel - von).normalized()
+	var dir := Vector3(r2.x, 0, r2.y)
+	var pos := Vector3(ziel.x, 0, ziel.y)
+	var art := "erz"
+	var col := Color(0.42, 0.40, 0.37)
+	if dv != w.NO_DECO and Data.deco_is_tree(dv):
+		art = "holz"
+		col = Color(0.50, 0.36, 0.22)
+		pos -= dir * minf(0.14, von.distance_to(ziel) * 0.5)
+		pos.y = foot.land(pos.x, pos.z) + 0.24
+	elif dv != w.NO_DECO:
+		art = "stein"
+		var a := root.position + Vector3(0, PILOT.HIEB_HOCH * PLAYER_SCALE, 0)
+		var blick := dir
+		if fp:
+			a = cam.global_position
+			blick = (-cam.global_transform.basis.z).rotated(cam.global_transform.basis.x, -0.16)      # die Hacke trifft etwas unter dem Fadenkreuz
+		var nah := foot.front(a, blick, 1.2)
+		if nah >= 1.19:
+			nah = maxf(von.distance_to(ziel) - 0.35, 0.2)
+		pos = a + blick * maxf(nah - 0.02, 0.12)
+	else:
+		var rt: int = w.resource_type(t)
+		col = (Data.RES_COLOR.get(rt, col) as Color).darkened(0.35)
+		if rt == Data.RES_STONE or rt == Data.RES_COAL:
+			art = "stein"
+		if not fp:      # vor den Füßen, wo die Spitze aufkommt; in der Ego-Ansicht auf der angepeilten Kachel
+			pos = Vector3(von.x, 0, von.y) + dir * minf(von.distance_to(ziel), 0.62)
+		pos.y = foot.land(pos.x, pos.z) + 0.10
+	hv.chips(pos, -dir * 0.8, col, art)
+
+
+## Wie weit die Figur beim Schlagen zurücktritt (Meter im Figurenmaßstab), damit die Spitze den Stein trifft.
+## Nur die Darstellung rückt, die Spielerposition bleibt.
+func _hieb_abstand(p: Dictionary, root: Node3D, an: bool, dt: float) -> float:
+	if not an:
+		p["weg_t"] = 0.0
+		return 0.0
+	p["weg_t"] = float(p.get("weg_t", 0.0)) - dt
+	if p["weg_t"] <= 0.0:
+		p["weg_t"] = 0.12
+		var dir := Vector3(cos(root.rotation.y), 0, -sin(root.rotation.y))
+		var weit := PILOT.HIEB_WEIT * PLAYER_SCALE
+		var weg := clampf(weit - foot.front(root.position + Vector3(0, PILOT.HIEB_HOCH * PLAYER_SCALE, 0), dir, weit), 0.0, 0.48)
+		while weg > 0.02:      # hinter der Figur muss Platz sein
+			var q := root.position - dir * weg
+			if not main._solid_at(Vector2i(floori(q.x), floori(q.z))) and not foot.wall(q.x, q.z, root.position.y) and absf(foot.feet(q.x, q.z) - root.position.y) < 0.12:
+				break
+			weg -= 0.1
+		p["weg_v"] = maxf(weg, 0.0) / PLAYER_SCALE
+	return p["weg_v"]
 
 
 var _shadow_only_state := {}
@@ -1109,11 +1169,17 @@ func _update_remote_players(dt: float, night: float) -> void:
 		rp["climb"] = move_toward(float(rp.get("climb", 0.0)), 1.0 if fn - fo > dt * 0.8 else 0.0, dt * 5.0)
 		root.position = Vector3(vp.x / T, fn, vp.y / T)
 		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
-		rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + (dt * main.MINE_RATE if pl["mining"] else 0.0)
+		if pl["mining"]:
+			if float(rp.get("mine_pause", 9.0)) > 0.3:
+				rp["mine_vis"] = main.MINE_START
+			rp["mine_vis"] = float(rp.get("mine_vis", 0.0)) + dt * main.MINE_RATE
+			rp["mine_pause"] = 0.0
+		else:
+			rp["mine_pause"] = float(rp.get("mine_pause", 9.0)) + dt
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
 		var ride: bool = pl.get("riding", false)
-		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp["mine_vis"], "night": night, "wpn": "" if ride else str(pl.get("weapon", "")),
-			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"]}, dt)
+		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride else str(pl.get("weapon", "")),
+			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"], "weg": _hieb_abstand(rp, root, pl["mining"], dt)}, dt)
 		PILOT.xray(rp, not fp, (pl["color"] as Color).lightened(0.35))
 
 
