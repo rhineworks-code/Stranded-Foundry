@@ -386,6 +386,37 @@ func _burst(pos: Vector3, col: Color, n: int, size: float, speed: float, grav :=
 	return p
 
 
+## Wasserspritzer beim Armzug
+func spritzer(pos: Vector3, vorn: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	var k := SphereMesh.new()
+	k.radius = 0.012
+	k.height = 0.024
+	k.radial_segments = 6
+	k.rings = 3
+	p.mesh = k
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.86, 0.94, 0.98)
+	mt.roughness = 0.1
+	p.material_override = mt
+	p.amount = 14
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.lifetime = 0.45
+	p.direction = (vorn + Vector3(0, 1.3, 0)).normalized()
+	p.spread = 45.0
+	p.initial_velocity_min = 0.5
+	p.initial_velocity_max = 1.2
+	p.gravity = Vector3(0, -5.0, 0)
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.3
+	p.local_coords = false
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	fx.append({"node": p, "life": 0.6, "kind": "burst"})
+
+
 ## Splitter und Staub, wenn die Spitzhacke trifft; art: "stein", "erz" oder "holz"
 func chips(pos: Vector3, weg: Vector3, col: Color, art: String) -> void:
 	var holz := art == "holz"

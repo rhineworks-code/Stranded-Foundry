@@ -44,8 +44,10 @@ Neue Welten bestehen aus fünf Landschaften mit eigenen Pflanzen und Rohstoffen:
 | Vulkangebiet | Schwefel | Batterien ohne Umweg über Öl. Lava ist nicht begehbar |
 | Pilzwald | Leuchtsporen | Brennstoff, fast doppelt so gut wie Kohle |
 
-Das Gelände hat mehrere Ebenen. Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf.
-Über Rampen laufen Förderbänder, Rohre und Masten. Größere Gebäude müssen ganz auf einer Ebene stehen.
+Das Land steigt in weiten, sanften Hängen von den Seen in den Senken bis ins Vorgebirge der Berge an, dazwischen stehen einzelne Klippen.
+Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf. Am Hang bekommen Gebäude von selbst einen Betonsockel,
+Förderbänder, Bandteiler und Rohre folgen der Neigung.
+Durch Seen kann man schwimmen (langsamer als laufen, nicht mit dem Rover), zugefrorene Seen der Eisregion tragen Figur und Rover.
 Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm, Gewitter, Meteoriten.
 
 Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Karte und ihre Gebäudegrößen.
@@ -131,6 +133,18 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
 
+### Hypertube
+
+Glasröhren, durch die du mit gut 170 km/h reist (Forschung „Hypertube“): **Station** bauen, alle 16 Felder eine **Stütze**, am Ziel die zweite Station.
+Die Teile verbinden sich von selbst mit dem zuletzt gebauten freien Teil; im Fenster lassen sie sich trennen und neu verbinden.
+Zum Einsteigen vorne in die Röhre laufen. Nur die Station, an der du einsteigst, braucht Strom (250 kW während der Fahrt).
+
+### Störungen finden
+
+Steht eine Maschine, schwebt darüber ein Zeichen: das fehlende Teil (gelb), das gestaute Teil (blau), Brennstoff (orange), Strom (rot),
+fehlende Einstellung wie das Rezept (violett). **O** öffnet die Liste aller Störungen; ein Klick zeigt den Weg zur Maschine.
+Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
+
 | Greifarm | Tempo | Besonderheit |
 |---|---|---|
 | Befeuerter Greifarm | 0,6× | braucht Kohle oder Holz statt Strom |
@@ -148,7 +162,7 @@ mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fe
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 

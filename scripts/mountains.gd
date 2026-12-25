@@ -76,7 +76,7 @@ func _region(r: Vector2i):
 
 
 func _make(c: Vector2, a: float, b: float, rot: float, sd: int) -> Dictionary:
-	var m := {"c": c, "a": a, "b": b, "cs": cos(rot), "sn": sin(rot), "h": 8.0 + a * 0.26, "seed": sd, "r": maxf(a, b) * 1.4, "segs": [], "nodes": []}
+	var m := {"c": c, "a": a, "b": b, "cs": cos(rot), "sn": sin(rot), "h": 8.0 + a * 0.26 if world.gen < 4 else 11.0 + a * 0.46, "seed": sd, "r": maxf(a, b) * 1.4, "segs": [], "nodes": []}
 	_carve(m)
 	return m
 
@@ -278,6 +278,12 @@ func height(list: Array, x: float, y: float, f: float) -> float:
 			bf = q
 			top = e["m"]["h"]
 	var rg := 1.0 - absf(_ridge.get_noise_2d(x, y)) * 2.0
+	if world.gen >= 4:
+		# Hochgebirge: große Grate und Täler, darüber feinere Rippen; der Hang wird nach oben steiler
+		var big := 1.0 - absf(_ridge.get_noise_2d(x * 0.42 + 300.0, y * 0.42)) * 2.2
+		var t := smoothstep(0.0, 0.92, f)
+		var hoch := top * t * (0.62 + 0.38 * t) * (0.34 + 0.52 * maxf(big, 0.0) * big + 0.30 * rg * rg)
+		return 2.2 * smoothstep(0.0, 0.055, f) + hoch + _rough.get_noise_2d(x * 1.7, y * 1.7) * 0.6 * smoothstep(0.0, 0.05, f)
 	var cliff := 2.6 * smoothstep(0.0, 0.055, f)                 # Felswand am Fuß
 	var body := top * pow(smoothstep(0.0, 0.95, f), 0.85) * (0.52 + 0.62 * rg * rg)
 	return cliff + body + _rough.get_noise_2d(x * 1.7, y * 1.7) * 0.55 * smoothstep(0.0, 0.05, f)
@@ -305,6 +311,11 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 		a.resize(S * S)
 	var any_cave := false
 	var any_rock := false
+	# Generator 4: der Berg steht auf dem Vorgebirge
+	var hill: bool = world.gen >= 4
+	var gd := PackedFloat32Array()
+	gd.resize(S * S)
+	var wide: Array = world.land.mts_for(Rect2(x0, y0, 16, 16)) if hill else []
 	for j in S:
 		for i in S:
 			var x := x0 + (i - 1) * 0.5
@@ -313,6 +324,9 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 			var k := j * S + i
 			ef[k] = s.x
 			eh[k] = height(list, x, y, s.x)
+			if hill and s.x > -0.12:
+				gd[k] = world.land.sockel(x, y, wide)
+				eh[k] += gd[k]
 			ch[k] = ceiling(s.y + VIS, x, y)
 			if ch[k] > 0.0 and s.x > MOUTH:
 				eh[k] = maxf(eh[k], ch[k] + 0.9)      # Decke bleibt überall geschlossen, offen ist nur der Eingang
@@ -342,6 +356,7 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 			var lip := op[k] == 1
 			var h := eh[k]
 			var cy := ch[k] if ch[k] > 0.0 else -0.2
+			var unten := gd[k] - 0.2
 			if lip:
 				# Nur vor dem überdachten Teil bleibt die Decke oben; an den Seiten
 				# des Eingangs läuft die Wand bis auf den Boden
@@ -359,9 +374,10 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 						var mv := g.normalized() * minf((MOUTH - ef[k]) / g.length(), 0.42)
 						x += mv.x
 						y += mv.y
+					h = cy
 				else:
 					cy = -0.2
-				h = cy
+					h = unten
 			ev[q] = Vector3(x, h, y)
 			en[q] = Vector3(eh[k - 1] - eh[k + 1], 1.0, eh[k - S] - eh[k + S]).normalized()
 			cv[q] = Vector3(x, cy, y)
@@ -383,6 +399,13 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 			ki.append_array(tri)
 			if any_cave and (ch[a] > 0.0 or ch[a + 1] > 0.0 or ch[a + S] > 0.0 or ch[a + S + 1] > 0.0):
 				ci.append_array([v, v + N + 1, v + 1, v, v + N, v + N + 1])
+	if hill:
+		var gu := PackedVector2Array()
+		gu.resize(N * N)
+		for j in N:
+			for i in N:
+				gu[j * N + i] = Vector2(0.0, gd[(j + 1) * S + i + 1])
+		out["gnd"] = gu
 	out["ext"] = [ev, en, ei]
 	out["cave"] = [cv, cn, ci]
 	out["cap"] = [kv, ku, ki]
@@ -398,15 +421,17 @@ func build_far(m: Dictionary) -> Dictionary:
 	var v := PackedVector3Array()
 	var hs := PackedFloat32Array()
 	var fs := PackedFloat32Array()
+	var wide: Array = world.land.mts_for(Rect2(o, Vector2(n, n) * st)) if world.gen >= 4 else []
 	for j in n:
 		for i in n:
 			var x := o.x + i * st
 			var y := o.y + j * st
 			var f := field(m, x, y)
 			var h := height(list, x, y, f)
+			var g: float = world.land.sockel(x, y, wide) if world.gen >= 4 and f > -0.25 else 0.0
 			fs.append(f)
-			hs.append(h)
-			v.append(Vector3(x, h if f > 0.0 else -0.5, y))
+			hs.append(h + g)
+			v.append(Vector3(x, h + g if f > 0.0 else g - 0.5, y))
 	var nn := PackedVector3Array()
 	for j in n:
 		for i in n:

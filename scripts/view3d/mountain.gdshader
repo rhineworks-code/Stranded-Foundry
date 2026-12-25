@@ -14,12 +14,16 @@ uniform int kind = 0;             // 0 außen, 1 Höhle, 2 Schnittfläche, 3 Fer
 uniform float cut = 1000.0;       // alles darüber ist ausgeblendet
 uniform float show_caves = 0.0;   // Schnittfläche gibt Höhlen frei
 uniform float near_r = 70.0;
+uniform float cut_rel = 0.0;      // 1: Schnitthöhe zählt ab dem Boden am Bergfuß (UV2.y)
+uniform float lift = 1.0;         // höhere Berge: Wiesen- und Schneegrenze entsprechend höher
+varying float gnd;
 
 varying vec3 wp;
 varying vec3 wn;
 
 void vertex() {
-	if (kind == 2) VERTEX.y = cut;
+	gnd = UV2.y;
+	if (kind == 2) VERTEX.y = cut + gnd * cut_rel;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -28,8 +32,8 @@ vec4 lin(vec4 c) { return vec4(cs_lin(c.rgb), c.a); }
 
 void fragment() {
 	if (kind == 2) {
-		if (cut > 50.0 || UV.x < cut || (show_caves > 0.5 && UV2.x > cut)) discard;
-	} else if (wp.y > cut) {
+		if (cut > 50.0 || UV.x < cut + gnd * cut_rel || (show_caves > 0.5 && UV2.x > cut)) discard;
+	} else if (wp.y > cut + (kind == 0 ? gnd * cut_rel : 0.0)) {
 		discard;
 	}
 	float fogv = 1.0;
@@ -68,12 +72,12 @@ void fragment() {
 		float flat_ = smoothstep(0.62, 0.84, n.y + (g2.a - 0.5) * 0.25 + (mf.r - 0.5) * 0.25);
 		vec4 gr = lin(texture(ground_a, vec3(wp.xz * 0.32, 4.0)));
 		vec4 gs = lin(texture(ground_a, vec3(wp.xz * 0.32, 0.0)));
-		float green = smoothstep(9.0, 3.5, wp.y + (mac.g - 0.5) * 9.0);
+		float green = smoothstep(9.0, 3.5, wp.y / lift + (mac.g - 0.5) * 9.0);
 		col = mix(col, mix(gr.rgb * 0.95, gs.rgb, green), flat_ * mix(0.55, 0.95, green));
-		float snow = smoothstep(13.0, 16.5, wp.y + (mac.r - 0.5) * 5.0 + (mf.g - 0.5) * 2.0) * smoothstep(0.45, 0.72, n.y + (g2.a - 0.5) * 0.2);
+		float snow = smoothstep(13.0, 16.5, wp.y / lift * 1.12 + (mac.r - 0.5) * 5.0 + (mf.g - 0.5) * 2.0) * smoothstep(0.45, 0.72, n.y + (g2.a - 0.5) * 0.2);
 		col = mix(col, vec3(0.80, 0.84, 0.90), snow);
 		rough = mix(rough, 0.55, snow);
-		col *= mix(0.62, 1.0, smoothstep(0.0, 1.6, wp.y));
+		col *= mix(0.62, 1.0, smoothstep(0.0, 1.6, wp.y - gnd)) * (lift > 1.5 ? 0.80 : 1.0);
 	} else if (kind == 1 || kind == 4) {
 		// Höhle: dunkler, unten feucht glänzend
 		float damp = smoothstep(1.7, 0.2, wp.y + (mf.r - 0.5) * 1.5);

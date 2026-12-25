@@ -70,7 +70,7 @@ func _ready() -> void:
 
 func _new_world(seed_v: int) -> void:
 	world.clear_buildings()
-	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal"), "gen": 3}
+	world.opts = {"mode": _env("FG_MODE", "normal"), "map": _env("FG_MAP", "large"), "res": _env("FG_RESOURCES", "normal"), "gen": 4}
 	world.generate(seed_v if seed_v != 0 else randi())
 	world.time = 30.0
 	world.inventory = {}

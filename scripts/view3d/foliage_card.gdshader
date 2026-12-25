@@ -5,8 +5,7 @@ render_mode cull_disabled, depth_prepass_alpha;
 
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 tint : source_color = vec4(1.0);
-uniform vec3 player_pos = vec3(-1000.0);
-uniform float fade_r = 0.0;
+#include "res://scripts/view3d/fade.gdshaderinc"
 varying float h;
 varying vec3 wpos;
 
@@ -25,15 +24,7 @@ void vertex() {
 void fragment() {
 	vec4 t = texture(leaf_tex, UV);
 	float a = t.a;
-	if (fade_r > 0.0) {
-		float d = length(wpos.xz - player_pos.xz);
-		float f = smoothstep(fade_r * 0.55, fade_r, d);
-		// gerastert ausblenden, nur oberhalb der Figur
-		float dither = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
-		if (wpos.y > player_pos.y + 0.9 && f < dither) {
-			a = 0.0;
-		}
-	}
+	if (!IN_SHADOW_PASS && ausgeblendet(wpos, FRAGCOORD.xy)) a = 0.0;
 	ALBEDO = t.rgb * tint.rgb * COLOR.rgb;
 	ALPHA = a;
 	ALPHA_SCISSOR_THRESHOLD = 0.45;

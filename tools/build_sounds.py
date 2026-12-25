@@ -84,7 +84,7 @@ def save(name, x, peak=0.8, st=None):
     sf.write(os.path.join(OUT, name + ".wav"), (x if st is None else np.stack([x, st], 1)).astype(np.float32), SR, subtype="PCM_16")
 
 
-CAP = {"step": .5, "step_cave": 1.1, "pickup": .45, "collect": .4, "rotate": .3, "mine_ore": .7, "mine_stone": .8, "chop": .55, "remove": .9, "ui": .4}
+CAP = {"swim": .95, "step": .5, "step_cave": 1.1, "pickup": .45, "collect": .4, "rotate": .3, "mine_ore": .7, "mine_stone": .8, "chop": .55, "remove": .9, "ui": .4}
 
 
 def one(name, x, peak=0.8, fo=0.06):
@@ -216,6 +216,19 @@ loop("loop_chem", [(bub, .6), (hiss, .16), (lp(cold, 1000), .5), (lp(drops, 2500
 loop("loop_centrifuge", [(lvl(E("1-27166-A")), .7), (lp(dryer, 500), .5), (lp(pit(lvl(E("5-231551-A", .3, 4.5)), 1.1), 3000), .25)], 9, .42)
 loop("loop_steam", [(lp(hiss, 6500), .35), (lvl(E("1-32373-B")), .7), (lp(dryer, 260), .5)], 11, .45)
 loop("loop_electric", [(bp(hum, 90, 1800), .8), (bp(cold, 100, 2200), .6)], 11, .35)
+
+# ------------------------------------------------------------------ Wasser: Armzüge und Eintauchen
+for i, (n, k) in enumerate([(2, .8), (5, .78), (7, .85), (8, .75), (3, .8), (1, .85)]):
+    one(f"swim_{i}", lay((lp(pit(F(f"splash small {n}"), k), 3600), 0.8, 0), (lp(pit(F(f"splash {[10, 12, 13, 14, 10, 13][i]}"), .8), 1800), 0.35, 0.05)), 0.40, .25)
+for i, n in enumerate((5, 11)):
+    one(f"splash_{i}", lay((lp(F(f"splash {n}"), 6000), 0.9, 0), (lp(pit(F("splash small 1"), .7), 2200), 0.4, 0.12)), 0.6, .3)
+
+# ------------------------------------------------------------------ Hypertube: Ansaugen, Fahrtwind, Ausstieg
+sog = lvl(F("gas leak", .5, 9))
+one("tube_in", lay((lp(pit(F("swoosh 2"), .62), 5200), 0.9, 0.05), (env(lp(sog[:int(1.3 * SR)], 4200), .25, .8), 0.55, 0), (lp(F("metal impact 1") if "metal impact 1" in IDX else F("splash small 6"), 900), 0.25, 0)), 0.7, .3)
+one("tube_out", lay((lp(pit(F("swoosh 3"), .7), 5600), 0.9, 0), (env(lp(sog[2 * SR:int(3.4 * SR)], 3800), .01, 1.0), 0.6, 0.06)), 0.7, .3)
+wnd = chain([lvl(E(c), 2.5) for c in ("3-246513-A", "5-217186-C", "3-246513-B")], 1.5)
+loop("loop_tube", [(lp(sog, 2600), .55), (bp(pit(wnd, 1.7), 180, 2600), .8), (lp(dryer, 240), .45)], 10, .55)
 
 # ------------------------------------------------------------------ Umgebung (breit)
 w1 = chain([lvl(E(c), 2.5) for c in ("3-246513-A", "5-217186-C", "3-246513-B", "4-163609-A")], 1.5)

@@ -168,8 +168,25 @@ func _surf(x: float, z: float, rocks: Array) -> float:
 
 const RING := [Vector2(1, 0), Vector2(0.5, 0.866), Vector2(-0.5, 0.866), Vector2(-1, 0), Vector2(-0.5, -0.866), Vector2(0.5, -0.866)]
 
-## Standhöhe einer Figur: höchster Boden unter Mitte und Schultern
+const TIEF := 0.62               # so tief taucht eine schwimmende Figur ein (Kacheln)
+
+
+## 0..1: wie weit die Figur hier im Wasser ist (am Ufer flach, eine halbe Kachel weiter voll)
+func swim(x: float, z: float) -> float:
+	if not world.is_swim(Vector2i(floori(x), floori(z))):
+		return 0.0
+	var n := 1.0
+	for o in RING:
+		n += 1.0 if world.is_swim(Vector2i(floori(x + o.x * 0.45), floori(z + o.y * 0.45))) else 0.0
+	return smoothstep(0.15, 1.0, n / 7.0)
+
+
+## Standhöhe einer Figur: höchster Boden unter Mitte und Schultern, im Wasser entsprechend tiefer
 func feet(x: float, z: float, r := R) -> float:
+	return _feet(x, z, r) - TIEF * swim(x, z)
+
+
+func _feet(x: float, z: float, r: float) -> float:
 	var rocks := _near_rocks(x, z, r)
 	var h := _surf(x, z, rocks)
 	if rocks.is_empty() and not _wreck_on and not _steep_near(x, z):

@@ -103,6 +103,7 @@ func _build_display() -> void:
 		Settings.max_fps = Settings.FPS_LIMITS[i]
 		Settings.apply_display())
 	_check(v, "FPS anzeigen", Settings.show_fps, func(on): Settings.show_fps = on)
+	_check(v, "Störungszeichen über Maschinen", Settings.show_problems, func(on): Settings.show_problems = on)
 	_ui_size_row(v)
 
 

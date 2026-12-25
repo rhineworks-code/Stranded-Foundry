@@ -10,6 +10,7 @@ const T := 32
 var main = null
 var root: Control
 var bw_tp: HBoxContainer
+var bw_ht: HBoxContainer
 var open_b = null
 
 # HUD
@@ -102,6 +103,9 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.build()
 	add_child(root)
+	var ph := ProblemHud.new()
+	ph.main = main
+	root.add_child(ph)
 	var mh := MarkerHud.new()
 	mh.main = main
 	root.add_child(mh)
@@ -119,6 +123,10 @@ func _ready() -> void:
 	_build_story()
 	_build_victory()
 	_build_chat()
+	problem_win = ProblemWindow.new()
+	problem_win.main = main
+	problem_win.visible = false
+	_center(problem_win)
 	stats_win = StatsWindow.new()
 	stats_win.main = main
 	stats_win.visible = false
@@ -246,7 +254,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible:
+	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -376,6 +384,13 @@ func _build_hud() -> void:
 	fps_label.theme_type_variation = "Small"
 	h2.add_child(fps_label)
 	v.add_child(h2)
+	problem_btn = Button.new()
+	problem_btn.focus_mode = Control.FOCUS_NONE
+	problem_btn.visible = false
+	problem_btn.add_theme_font_size_override("font_size", 14)
+	problem_btn.tooltip_text = "Zeigt, welche Maschinen stehen und was ihnen fehlt"
+	problem_btn.pressed.connect(toggle_problems)
+	v.add_child(problem_btn)
 	root.add_child(p)
 
 	# Toast
@@ -498,6 +513,8 @@ func _build_minimap() -> void:
 
 
 func on_new_world() -> void:
+	main.diag.clear()
+	main.spot = {}
 	aura.on_new_world.call_deferred()
 	var w = main.world
 	mini_scale = 1 if w.W <= 1000 else 2
@@ -526,6 +543,33 @@ func on_new_world() -> void:
 const Aura := preload("res://scripts/aura.gd")
 const MapWindow := preload("res://scripts/map_window.gd")
 const MarkerHud := preload("res://scripts/marker_hud.gd")
+const ProblemHud := preload("res://scripts/problem_hud.gd")
+const ProblemWindow := preload("res://scripts/problem_window.gd")
+const Diagnose := preload("res://scripts/diagnose.gd")
+var problem_win: PanelContainer
+var problem_btn: Button
+var _prob_t := 0.0
+
+
+func toggle_problems() -> void:
+	problem_win.visible = not problem_win.visible
+	Sfx.play("ui_open" if problem_win.visible else "ui_close")
+	if problem_win.visible:
+		problem_win._sig = ""
+		problem_win.refresh()
+
+
+## Knopf unter der Stromanzeige: Zahl der Störungen, gefärbt nach der dringendsten
+func _refresh_problems() -> void:
+	var g: Array = main.diag.groups()
+	var n := 0
+	for e in g:
+		n += e["list"].size()
+	problem_btn.visible = n > 0
+	if n == 0:
+		return
+	problem_btn.text = "⚠  %d Störung%s   [O]" % [n, "" if n == 1 else "en"]
+	problem_btn.add_theme_color_override("font_color", Diagnose.color(g[0]["kind"]).lightened(0.2))
 const Markers := preload("res://scripts/markers.gd")
 var map_win                # große Karte [M]
 var aura: Control
@@ -1206,6 +1250,8 @@ func _build_building_window() -> void:
 	var sv := VBoxContainer.new()
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bw_status = Label.new()
+	bw_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bw_status.custom_minimum_size = Vector2(250, 0)
 	bw_status.add_theme_font_size_override("font_size", 15)
 	sv.add_child(bw_status)
 	bw_bar = ProgressBar.new()
@@ -1279,6 +1325,21 @@ func _build_building_window() -> void:
 		tb.pressed.connect(e[1])
 		bw_tp.add_child(tb)
 	v.add_child(bw_tp)
+	bw_ht = HBoxContainer.new()
+	bw_ht.add_theme_constant_override("separation", 6)
+	for e in [["Einsteigen", func():
+				var hb = open_b
+				close_building()
+				main.enter_tube(hb)],
+			["Verbinden …", func(): main.start_link(open_b)],
+			["Trennen", func(): Net.request("ht_unlink", [open_b.pos.x, open_b.pos.y]); _refresh_building()]]:
+		var hbtn := Button.new()
+		hbtn.text = e[0]
+		hbtn.focus_mode = Control.FOCUS_NONE
+		hbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hbtn.pressed.connect(e[1])
+		bw_ht.add_child(hbtn)
+	v.add_child(bw_ht)
 	bw_launch = Button.new()
 	bw_launch.text = "▲  AURORA starten!"
 	bw_launch.focus_mode = Control.FOCUS_NONE
@@ -1346,7 +1407,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible
+	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1355,6 +1416,7 @@ func close_windows() -> bool:
 		wreck_panel.visible = false
 	inv_window.visible = false
 	stats_win.visible = false
+	problem_win.visible = false
 	research_win.visible = false
 	help_panel.visible = false
 	story_panel.visible = false
@@ -1672,23 +1734,17 @@ func _status(b) -> Array:
 		if b.is_repaired():
 			return ["✔ Startbereit", Color(0.45, 1.0, 0.45)]
 		return ["Beschädigt – %d %% repariert" % int(b.progress_frac() * 100), Color(1, 0.6, 0.3)]
-	if b.is_consumer() and b.network < 0:
-		return ["⚠ Kein Strom – Kohlegenerator bauen und mit Strommasten verbinden", Color(1, 0.4, 0.3)]
-	if b.is_consumer() and b.wants_power() and b.power_sat < 0.05:
-		return ["⚠ Kein Strom – Generator braucht Kohle", Color(1, 0.4, 0.3)]
-	if b.type == "teleport_belt" and b.mate() == null:
-		return ["Nicht verbunden", Color(1, 0.65, 0.25)]
-	if b.type in ["burner_drill", "furnace", "generator", "burner_inserter"] and not b.has_fuel():
-		return ["⚠ Kein Brennstoff", Color(1, 0.65, 0.25)]
-	if "exhausted" in b and b.exhausted:
-		return ["Ressourcen erschöpft", Color(1, 0.65, 0.25)]
-	if b.is_consumer() and b.working and b.power_sat < 0.99:
-		return ["Wenig Strom (%d%%)" % int(b.power_sat * 100), Color(1, 0.85, 0.3)]
+	var r: Dictionary = Diagnose.of(b)
+	if not r.is_empty():
+		return [r["text"], Diagnose.color(r["kind"]).lightened(0.15)]
+	if Data.is_flat_belt(b.type):
+		var st: String = Diagnose.belt_text(b) if "items" in b and b.type != "teleport_belt" else ""
+		return [st, Diagnose.color("full").lightened(0.15)]
 	if b.working:
 		return ["● Arbeitet", Color(0.45, 1.0, 0.45)]
-	if Data.is_flat_belt(b.type) or b.type in ["chest", "pole"]:
+	if b.type in ["chest", "pole", "wall", "pipe", "lightning_rod", "rover"]:
 		return ["", Color.WHITE]
-	return ["Wartet", Color(0.95, 0.85, 0.5)]
+	return ["● Bereit", Color(0.75, 0.85, 0.75)]
 
 
 func _refresh_building() -> void:
@@ -1756,6 +1812,12 @@ func _refresh_building() -> void:
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = not open_b.outputs().is_empty()
 	bw_tp.visible = open_b.type == "teleport_belt"
+	bw_ht.visible = open_b.type.begins_with("hypertube")
+	if bw_ht.visible:
+		bw_ht.get_child(0).visible = open_b.type == "hypertube"
+		bw_ht.get_child(0).disabled = open_b.type != "hypertube" or open_b.other_end() == null
+		bw_ht.get_child(1).disabled = not open_b.is_free()
+		bw_ht.get_child(2).disabled = open_b.mates().is_empty()
 	if bw_tp.visible:
 		bw_tp.get_child(2).disabled = open_b.mate() == null
 	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired()
@@ -1848,6 +1910,7 @@ STEUERUNG
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
    V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
    Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
+   O  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
    F5 Speichern   ·   F9 Laden
 
 ERSTE SCHRITTE
@@ -1861,6 +1924,10 @@ ERSTE SCHRITTE
 LOGISTIK
    Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
+
+HYPERTUBE
+   Station bauen, alle 16 Felder eine Stütze, am Ziel die zweite Station – die Teile verbinden sich von selbst.
+   Zum Einsteigen vorne in die Röhre laufen. Die Station, an der du einsteigst, braucht Strom.
 
 FLÜSSIGKEITEN
    Wasserpumpe ans Ufer → Rohr → Dampfkessel → Rohr → Dampfmaschinen (900 kW).
@@ -2074,6 +2141,10 @@ func refresh(force: bool) -> void:
 		var hd: String = main.view.heading()
 		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]
 	_refresh_hotbar()
+	_prob_t -= 0.15
+	if _prob_t <= 0.0 or force:
+		_prob_t = 0.6
+		_refresh_problems()
 	_refresh_tasks(false)
 	if inv_window.visible:
 		_refresh_inventory(force)

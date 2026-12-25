@@ -52,6 +52,35 @@ func setup(v, w) -> void:
 	add_child(lamp)
 
 
+# ---------------------------------------------------------------- Horizont
+const RING := 0.5                 # Maßstab des Bergkranzes aus dem Intro
+var ring: Node3D = null
+
+## Hochgebirge in der Ferne, nur in der Ich-Ansicht: wandert mit und bleibt so immer am Horizont
+func _horizont(p: Vector2, on: bool) -> void:
+	if ring == null:
+		if not on:
+			return
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://scripts/view3d/fernberge.gdshader")
+		m.set_shader_parameter("macro", Gfx.terrain("macro"))
+		m.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
+		m.set_shader_parameter("berge_n", load("res://assets/terrain/berge_normal.png"))
+		m.set_shader_parameter("berge_m", load("res://assets/terrain/berge_maske.png"))
+		ring = Node3D.new()
+		ring.scale = Vector3.ONE * RING
+		for q in load("res://assets/terrain/berge.res").get_meta("teile"):
+			var g := MeshInstance3D.new()
+			g.mesh = q
+			g.material_override = m
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ring.add_child(g)
+		add_child(ring)
+	ring.visible = on
+	if on:
+		ring.position = Vector3(p.x, 0.0, p.y)
+
+
 func on_new_world() -> void:
 	_gen += 1
 	for c in chunks:
@@ -65,6 +94,7 @@ func on_new_world() -> void:
 	_jobs = {}
 	for k in mats:
 		mats[k].set_shader_parameter("map_size", Vector2(world.W, world.H))
+		mats[k].set_shader_parameter("lift", 2.0 if world.gen >= 4 else 1.0)
 		mats[k].set_shader_parameter("fog_tex", world.fog_tex)
 
 
@@ -117,7 +147,7 @@ func stream(ctr: Vector2, rad: float) -> void:
 			chunks.erase(c)
 
 
-func _mesh(a: Array, cap := false) -> ArrayMesh:
+func _mesh(a: Array, cap := false, gnd := PackedVector2Array()) -> ArrayMesh:
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = a[0]
@@ -128,12 +158,14 @@ func _mesh(a: Array, cap := false) -> ArrayMesh:
 		var u2 := PackedVector2Array()
 		u2.resize(a[0].size())
 		for i in u2.size():
-			u2[i] = Vector2(a[1][i].y, 0.0)
+			u2[i] = Vector2(a[1][i].y, gnd[i].y if not gnd.is_empty() else 0.0)
 		arr[Mesh.ARRAY_NORMAL] = up
 		arr[Mesh.ARRAY_TEX_UV] = a[1]
 		arr[Mesh.ARRAY_TEX_UV2] = u2
 	else:
 		arr[Mesh.ARRAY_NORMAL] = a[1]
+		if not gnd.is_empty():
+			arr[Mesh.ARRAY_TEX_UV2] = gnd
 	arr[Mesh.ARRAY_INDEX] = a[2]
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
@@ -174,11 +206,11 @@ func _instance(c: Vector2i, d: Dictionary) -> Array:
 		if d[k][2].is_empty():
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = _mesh(d[k], k == "cap")
+		mi.mesh = _mesh(d[k], k == "cap", d.get("gnd", PackedVector2Array()) if k != "cave" else PackedVector2Array())
 		mi.material_override = mats[{"ext": 0, "cave": 1, "cap": 2}[k]]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if k == "ext" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k == "cap":
-			mi.custom_aabb = AABB(Vector3(c.x * CHUNK, 0, c.y * CHUNK), Vector3(CHUNK, 30, CHUNK))
+			mi.custom_aabb = AABB(Vector3(c.x * CHUNK, 0, c.y * CHUNK), Vector3(CHUNK, 48, CHUNK))
 			mi.visible = cut < 50.0
 			mi.set_meta("cap", true)
 		add_child(mi)
@@ -302,6 +334,7 @@ func _look(p: Vector2, cam: Camera3D) -> float:
 
 func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 	_collect(2)
+	_horizont(player, fp and cave_k < 0.6)
 	if world.gen < 2:
 		cave_k = 0.0
 		return
@@ -327,12 +360,13 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 	elif occl:
 		goal = CUT_LOW
 	if goal > 50.0:
-		cut = 1000.0 if cut > 24.0 else cut + dt * 40.0
+		cut = 1000.0 if cut > 46.0 else cut + dt * 70.0
 	else:
-		cut = goal if cut < goal + 0.2 else maxf(goal, minf(cut, 24.0) - dt * 60.0)
+		cut = goal if cut < goal + 0.2 else maxf(goal, minf(cut, 46.0) - dt * 100.0)
 	for k in mats:
 		mats[k].set_shader_parameter("cut", cut)
 		mats[k].set_shader_parameter("show_caves", 1.0 if inside else 0.0)
+		mats[k].set_shader_parameter("cut_rel", 0.0 if inside else 1.0)
 	var caps := cut < 50.0
 	for c in chunks:
 		for n in chunks[c]:
@@ -355,16 +389,17 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 
 
 func _occluded(p: Vector2, cp: Vector3) -> bool:
-	var a := Vector3(p.x, 1.0, p.y)
+	var a := Vector3(p.x, 1.0 + world.height_at(p), p.y)
 	var bb := Rect2(p, Vector2.ZERO).expand(Vector2(cp.x, cp.z)).grow(1.0)
 	var list: Array = world.mountains.around(bb)
 	if list.is_empty():
 		return false
+	var wide: Array = world.land.mts_for(bb) if world.gen >= 4 else []
 	for i in range(1, 15):
 		var q := a.lerp(cp, i / 14.0)
 		var best := -1.0
 		for e in list:
 			best = maxf(best, world.mountains.field(e["m"], q.x, q.z))
-		if best > 0.0 and world.mountains.height(list, q.x, q.z, best) > q.y:
+		if best > 0.0 and world.mountains.height(list, q.x, q.z, best) + (world.land.sockel(q.x, q.z, wide) if not wide.is_empty() else 0.0) > q.y:
 			return true
 	return false

@@ -29,6 +29,8 @@ const SCRIPTS := {
 	"express_splitter": preload("res://scripts/buildings/splitter.gd"),
 	"hyper_splitter": preload("res://scripts/buildings/splitter.gd"),
 	"teleport_belt": preload("res://scripts/buildings/teleport.gd"),
+	"hypertube": preload("res://scripts/buildings/hypertube.gd"),
+	"hypertube_pylon": preload("res://scripts/buildings/hypertube.gd"),
 	"radar": preload("res://scripts/buildings/radar.gd"),
 	"lab": preload("res://scripts/buildings/lab.gd"),
 	"inserter": preload("res://scripts/buildings/inserter.gd"),
@@ -133,6 +135,8 @@ var deco := PackedByteArray()        # 0-3 Bäume, 4-5 Felsen, 255 nichts
 var deco_chunks := {}                # Vector2i -> Array[Vector2i]
 
 var buildings: Array = []
+var tubes: Array = []            # Stationen und Stützen der Hypertube
+var tube_rev := 0                # zählt hoch, wenn sich an den Röhren etwas ändert
 var grid := {}
 var inventory := {}
 var produced := {}
@@ -343,7 +347,12 @@ func _calc_water(x: int, y: int) -> bool:
 	var dy := y - H / 2.0
 	if dx * dx + dy * dy < 196.0:
 		return false
-	return _wn.get_noise_2d(x, y) > (0.32 if gen < 3 else 0.36)
+	return wet(x, y) > (0.32 if gen < 3 else 0.36)
+
+
+## Nässe eines Ortes (ab 0.36 ist Wasser). Generator 4: Seen liegen in den Senken, nicht auf den Höhen
+func wet(x: float, y: float) -> float:
+	return _wn.get_noise_2d(x, y) - (land.dry(x, y) if gen >= 4 else 0.0)
 
 
 ## Generator 2: je 72er-Region höchstens ein Feld, dafür größer und ergiebiger. Zwischen den Feldern liegt viel Land.
@@ -522,7 +531,7 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				bmask[(y0 + y) * W + x0 + x] = land.main_of(v)
 				if v.x > 0.5 and water[(y0 + y) * W + x0 + x] == 1:
 					# in der Rostwüste gibt es nur wenige, kleine Wasserstellen
-					if _wn.get_noise_2d(x0 + x, y0 + y) < 0.50 and maxf(absf(x0 + x - center.x), absf(y0 + y - center.y)) < map_limit() - 20.0:
+					if wet(x0 + x, y0 + y) < 0.50 and maxf(absf(x0 + x - center.x), absf(y0 + y - center.y)) < map_limit() - 20.0:
 						water[(y0 + y) * W + x0 + x] = 0
 	var pats := _patches_for(c)
 	pats.append_array(cave_pats)
@@ -569,7 +578,7 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 			if not mf.is_empty():
 				var f1 := mf[(y - y0) * CHUNK + x - x0]
 				if f1 > -0.25:
-					var scree := smoothstep(-0.22, -0.02, f1 + g2 * 0.08)
+					var scree := smoothstep(-0.22 if gen < 4 else -0.09, -0.02 if gen < 4 else 0.0, f1 + g2 * 0.08)
 					grav = maxf(grav, scree)
 					sand *= 1.0 - scree
 					if relief[i] == 2:
@@ -631,7 +640,10 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 				continue
 			var f := _fn.get_noise_2d(x, y)
 			var dens := 0.012
-			if f > 0.2:
+			if gen >= 4:
+				# große Bäume: lichte Wälder, dazwischen weite Wiesen mit einzelnen Bäumen
+				dens = 0.0035 + clampf((f - 0.24) * 0.62, 0.0, 0.15)
+			elif f > 0.2:
 				dens = clampf((f - 0.2) * 2.2, 0.0, 0.62)
 			if dirt > 0.6:
 				dens *= 0.3
@@ -702,6 +714,8 @@ func focus_window(pos_tiles: Vector2) -> void:
 func _biome_deco(b: int, h: float, x: int, y: int) -> int:
 	var f := _fn.get_noise_2d(x, y)
 	var r := _hash(x, y, 5) % 100
+	if gen >= 4 and h < 0.5:
+		h *= 2.1                 # große Bäume stehen lichter
 	match b:
 		1:      # Rostwüste: vereinzelte Dornenbäume, viele Felsen
 			if h < 0.012 + clampf((f - 0.30) * 0.35, 0.0, 0.10):
@@ -751,6 +765,16 @@ func slope_at(t: Vector2i) -> int:
 ## Landschaft einer Kachel (terrain.gd: 0 Grasland, 1 Rost, 2 Eis, 3 Vulkan, 4 Pilze)
 func biome_at(t: Vector2i) -> int:
 	return bmask[t.y * W + t.x] if gen >= 3 and in_bounds(t) else 0
+
+
+## Zugefrorener See der Eisregion: trägt Figur und Rover
+func is_frozen(t: Vector2i) -> bool:
+	return gen >= 3 and in_bounds(t) and water[t.y * W + t.x] == 1 and bmask[t.y * W + t.x] == 2
+
+
+## Wasser, in dem man schwimmt (keine Lava, kein Eis)
+func is_swim(t: Vector2i) -> bool:
+	return in_bounds(t) and water[t.y * W + t.x] == 1 and (gen < 3 or not bmask[t.y * W + t.x] in [2, 3])
 
 
 func is_lava(t: Vector2i) -> bool:
@@ -1066,25 +1090,30 @@ func footprint(type: String, p: Vector2i, d: int) -> Array:
 
 func can_place(type: String, p: Vector2i, d: int) -> String:
 	var fp := footprint(type, p, d)
-	if gen >= 3 and fp.size() > 1:
-		var h0 := height_at(Vector2(fp[0]) + Vector2(0.5, 0.5))
+	if gen >= 3:
+		# am Hang steht ein Gebäude auf einem Betonsockel, solange der Boden darunter nicht zu ungleich ist
+		var lo := INF
+		var hi := -INF
 		for t in fp:
-			if absf(height_at(Vector2(t) + Vector2(0.5, 0.5)) - h0) > 0.3:
-				return "Muss auf einer Ebene stehen"
+			if not in_bounds(t):
+				continue
+			if slope[t.y * W + t.x] == 2:
+				return "Zu steil – hier ist eine Klippe"
+			for o in [Vector2(0.02, 0.02), Vector2(0.98, 0.02), Vector2(0.02, 0.98), Vector2(0.98, 0.98)]:
+				var h := height_at(Vector2(t) + o)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+		if hi - lo > 1.8:
+			return "Der Boden ist hier zu uneben"
 	for t in fp:
 		if not is_charted(t):
 			return "Unerforschtes Gebiet"
 		if is_water(t):
-			return "Hier ist Lava" if is_lava(t) else "Hier ist Wasser"
+			return "Hier ist Lava" if is_lava(t) else ("Hier ist ein zugefrorener See" if is_frozen(t) else "Hier ist Wasser")
 		if is_rock(t):
 			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
-		if gen >= 3 and slope[t.y * W + t.x] != 0:
-			if slope[t.y * W + t.x] == 2:
-				return "Zu steil – hier ist eine Klippe"
-			if not (Data.is_belt(type) or type in ["pole", "pipe", "wall", "lightning_rod"]):
-				return "Hier ist eine Rampe – nur Bänder, Rohre, Masten und Mauern"
 		if deco_at(t) != NO_DECO:
 			return "Baum oder Fels im Weg – mit Rechtsklick entfernen"
 		var ft: String = hz.blocked_text(t)
@@ -1146,6 +1175,9 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	var b = SCRIPTS[type].new()
 	b.setup(type, p, d, self, p_size)
 	buildings.append(b)
+	if type.begins_with("hypertube"):
+		tubes.append(b)
+		tube_rev += 1
 	order_dirty = true
 	for t in b.tiles():
 		grid[t] = b
@@ -1163,7 +1195,7 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 func remove(b) -> Dictionary:
 	var refund: Dictionary = b.contents()
 	refund[b.type] = refund.get(b.type, 0) + 1
-	if b.type == "teleport_belt":
+	if b.type == "teleport_belt" or b.type.begins_with("hypertube"):
 		b.unlink()
 	_unplace(b)
 	return refund
@@ -1173,6 +1205,10 @@ func _unplace(b) -> void:
 	for t in b.tiles():
 		grid.erase(t)
 	buildings.erase(b)
+	if b.type.begins_with("hypertube"):
+		b.unlink()
+		tubes.erase(b)
+		tube_rev += 1
 	order_dirty = true
 	power.dirty = true
 	fluids.dirty = true
@@ -1624,6 +1660,8 @@ func clear_buildings() -> void:
 	my_markers = []
 	tasks = []
 	buildings = []
+	tubes = []
+	tube_rev += 1
 	order_dirty = true
 	grid = {}
 	power.dirty = true

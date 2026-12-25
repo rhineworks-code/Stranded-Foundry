@@ -24,7 +24,12 @@ const WHITE := Color(0.88, 0.89, 0.9)
 ## Größere Gebäude (Weltgenerator 3): Modelle werden mitskaliert
 const POLE_K := 1.35
 
+## Rover passend zur Figur (gut 3,5 m lang), abgestellt genauso groß wie beim Fahren
+const ROVER_K := 0.86
+
 static func vis_scale(type: String, b = null) -> Vector3:
+	if type == "rover":
+		return Vector3.ONE * ROVER_K
 	if not Data.big:
 		return Vector3.ONE
 	if Data.is_drill(type):
@@ -63,8 +68,8 @@ static func _build(type: String, b = null) -> Dictionary:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
 		P4.build(type, root, p, str(b.mode) if b != null and Data.is_tunnel(type) else "in", al, al)
 		if not (type in ["pole", "wall", "pipe", "lightning_rod"] or Data.is_tunnel(type) or Data.is_splitter(type)):
-			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "rover": 1.8, "oil_refinery": 4.8, "electric_furnace": 2.1, "electric_furnace_2": 2.5}
-			p["status"] = M.status_sprite(root, 1.6 if Data.is_inserter(type) or type == "teleport_belt" else hy.get(type, 2.9))
+			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "rover": 1.8, "oil_refinery": 4.8, "electric_furnace": 2.1, "hypertube": 1.5, "hypertube_pylon": 4.9, "electric_furnace_2": 2.5}
+			p["status"] = M.at(root, 1.6 if Data.is_inserter(type) or type == "teleport_belt" else hy.get(type, 2.9))
 		return p
 	if type == "ship":
 		_ship(root, p)
@@ -331,33 +336,10 @@ static func update_rover(p: Dictionary, speed: float, dt: float, night: float, t
 
 
 static func update(p: Dictionary, b, dt: float, night: float) -> void:
-	var blink := int(Time.get_ticks_msec() / 450) % 2 == 0
 	if p.has("head"):
 		p["head"].rotation.y = b.spin
 	if p.has("flap"):
 		p["flap"].rotation.y = lerp_angle(p["flap"].rotation.y, 0.5 if b.next_lane == 1 else -0.5 + PI, dt * 8.0)
-	if p.has("status"):
-		var st: Sprite3D = p["status"]
-		var show := false
-		st.pixel_size = 0.009
-		if b.stun > 0.0 or (b.max_hp() > 0.0 and b.hp < b.max_hp() * 0.5):
-			st.texture = M.tex("res://assets/fx/warn_damage.png")
-			show = true
-		elif b.type == "gun_turret" and b.ammo <= 0:
-			st.texture = M.tex("res://assets/icons/ammo.png")
-			st.pixel_size = 0.0045     # Symbole sind 128 px groß, Warnzeichen 64 px
-			show = true
-		elif b.is_consumer() and b.wants_power() and b.power_sat < 0.05:
-			st.texture = M.tex("res://assets/fx/warn_power.png")
-			show = true
-		elif b.type in ["burner_drill", "furnace", "generator", "burner_inserter", "boiler"] and not b.has_fuel():
-			var needs: bool = b.type != "furnace" or b.src_count > 0
-			if b.type == "burner_drill":
-				needs = not b.exhausted
-			if needs:
-				st.texture = M.tex("res://assets/fx/warn_fuel.png")
-				show = true
-		st.visible = show and blink
 	if p.has("screens"):
 		for scr in p["screens"]:
 			scr.emission_energy_multiplier = 1.8 if b.working else 0.5
@@ -422,6 +404,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 					rods[k].position.y = 0.12 + (1.0 - hz) * 0.30 + hz * 0.02 * sin(tm * 0.003 + k * 2.1)
 			else:
 				p["light"].light_energy = hz * (0.7 + 1.9 * night)
+		"hypertube":
+			p["glow_mat"].emission_energy_multiplier = 1.1 + (1.8 + sin(b.anim * 16.0) if b.working else 0.0)
+			p["light"].light_energy = 1.6 if b.working else 0.35 + night * 0.4
 		"teleport_belt":
 			var on: float = 1.0 if b.mate() != null and b._on() else 0.0
 			p["an"] = lerpf(float(p.get("an", 0.0)), on, minf(1.0, dt * 5.0))

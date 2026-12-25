@@ -134,6 +134,8 @@ var items := {
 	"fast_underground_belt": {"name": "Schnelles Tunnelband", "color": Color(0.85, 0.22, 0.15)},
 	"express_underground_belt": {"name": "Sehr schnelles Tunnelband", "color": Color(0.20, 0.50, 0.95)},
 	"hyper_underground_belt": {"name": "Hyperspeed-Tunnelband", "color": Color(0.70, 0.35, 1.0)},
+	"hypertube": {"name": "Hypertube-Station", "color": Color(0.30, 0.85, 1.0)},
+	"hypertube_pylon": {"name": "Hypertube-Stütze", "color": Color(0.62, 0.80, 0.88)},
 	"teleport_belt": {"name": "Teleportband", "color": Color(0.25, 0.95, 0.95)},
 	"radar": {"name": "Radar", "color": Color(0.6, 0.65, 0.7)},
 	"survey_bot": {"name": "Sonar-Roboter", "color": Color(0.9, 0.62, 0.2)},
@@ -195,7 +197,7 @@ const HAND_SMELT := {
 const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "chest", "pole"]],
+		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "chest", "pole", "hypertube", "hypertube_pylon"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
 	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "generator", "solar_panel", "lab", "radar"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
@@ -220,6 +222,8 @@ const EXTRA_RECIPES := {
 	"fast_underground_belt": {"in": {"underground_belt": 2, "iron_gear": 20}, "out": 2, "time": 2.0},
 	"express_underground_belt": {"in": {"fast_underground_belt": 2, "iron_gear": 20, "steel_plate": 5}, "out": 2, "time": 2.0},
 	"hyper_underground_belt": {"in": {"express_underground_belt": 2, "titanium_plate": 8, "advanced_circuit": 4}, "out": 2, "time": 2.0},
+	"hypertube": {"in": {"steel_plate": 10, "circuit": 10, "copper_cable": 20, "iron_gear": 10}, "out": 1, "time": 6.0},
+	"hypertube_pylon": {"in": {"steel_plate": 2, "copper_plate": 2, "stone_brick": 2}, "out": 1, "time": 1.5},
 	"teleport_belt": {"in": {"express_belt": 2, "titanium_plate": 4, "advanced_circuit": 5, "battery": 5}, "out": 2, "time": 6.0},
 	"long_inserter": {"in": {"inserter": 1, "iron_gear": 1, "iron_plate": 1}, "out": 1, "time": 0.5},
 	"fast_inserter": {"in": {"inserter": 1, "circuit": 2, "iron_plate": 2}, "out": 1, "time": 0.5},
@@ -302,6 +306,7 @@ const TECHS := {
 	"space_science": {"name": "Raumfahrt-Forschung", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "engines", "batteries"], "unlocks": ["blue_science"], "desc": "Schaltet das blaue Raumfahrt-Forschungspaket frei."},
 	# ---------- Stufe 3 ----------
 	"logistics_3": {"name": "Hyperspeed-Logistik", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["logistics_2", "titanium_works", "space_science"], "unlocks": ["hyper_belt", "hyper_splitter", "hyper_underground_belt"], "desc": "Hyperspeed-Förderbänder: sechsfaches Tempo, gleiche Teile rücken zu Stapeln zusammen. Mit Bandteiler und Tunnelband."},
+	"hypertubes": {"name": "Hypertube", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistics_2", "steel_processing"], "unlocks": ["hypertube", "hypertube_pylon"], "desc": "Röhren, durch die du mit hoher Geschwindigkeit reist: Station bauen, alle 16 Felder eine Stütze, am Ziel die zweite Station. Der Einstieg braucht Strom."},
 	"teleport_logistics": {"name": "Teleportbänder", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["logistics_2", "batteries", "titanium_works", "space_science"], "unlocks": ["teleport_belt"], "desc": "Zwei Teleportbänder im Umkreis von 24 Feldern verbinden: Was am Eingang ankommt, erscheint sofort am Ausgang. Beide brauchen Strom."},
 	"teleport_range": {"name": "Teleport-Reichweite", "tier": 3, "cost": 250, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["teleport_logistics"], "unlocks": [], "bonus": {"teleport": 24.0}, "desc": "Teleportbänder verbinden sich über 48 statt 24 Felder."},
 	"stack_inserters": {"name": "Stapelgreifarme", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["bulk_inserters", "processors", "titanium_works"], "unlocks": ["stack_inserter"], "desc": "Stapelgreifarm: legt bis zu vier gleiche Teile übereinander aufs Förderband. So passt viermal so viel auf ein Band."},
@@ -370,6 +375,8 @@ var buildings := {
 	"fast_underground_belt": {"size": Vector2i(1, 1)},
 	"express_underground_belt": {"size": Vector2i(1, 1)},
 	"hyper_underground_belt": {"size": Vector2i(1, 1)},
+	"hypertube": {"size": Vector2i(2, 2), "power": 250.0},
+	"hypertube_pylon": {"size": Vector2i(1, 1)},
 	"teleport_belt": {"size": Vector2i(1, 1), "power": 120.0},
 	"radar": {"size": Vector2i(2, 2), "power": 80.0},
 	"pipe": {"size": Vector2i(1, 1)},
@@ -396,7 +403,7 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "radar",
+	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "hypertube", "hypertube_pylon", "radar",
 	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
@@ -546,7 +553,7 @@ func set_scale(gen: int) -> void:
 		if big:
 			if id == "ship":
 				s = SHIP_BIG
-			elif not is_splitter(id) and not is_drill(id) and s != Vector2i.ONE:
+			elif not is_splitter(id) and not is_drill(id) and id != "rover" and s != Vector2i.ONE:
 				s = Vector2i(BIG[s.x], BIG[s.y])
 		buildings[id]["size"] = s
 

@@ -271,7 +271,7 @@ void fragment() {
 		vec3 r2 = tri_rock(wp + 3.7, q, 0.53);
 		float l1 = dot(r1, vec3(0.333));
 		float band = texture(macro, vec2((wp.y * 1.0 + wp.x * 0.05 - wp.z * 0.04 + mac.r * 1.5) * 0.13, 0.37)).g;
-		vec3 rk = (r1 * 0.42 + r2 * 0.34) * mix(vec3(0.70, 0.66, 0.64), vec3(1.22, 1.12, 1.00), smoothstep(0.3, 0.7, band)) * mix(0.55, 1.25, smoothstep(0.02, 0.30, l1));
+		vec3 rk = (r1 * 0.34 + r2 * 0.28) * mix(vec3(0.70, 0.66, 0.64), vec3(1.22, 1.12, 1.00), smoothstep(0.3, 0.7, band)) * mix(0.55, 1.25, smoothstep(0.02, 0.30, l1));
 		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(3.10, 1.18, 0.55), bio.x * 0.9);
 		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(1.20, 1.55, 1.95) + vec3(0.02, 0.05, 0.08), bio.y * 0.85);
 		rk = mix(rk, dot(rk, vec3(0.4)) * vec3(0.24, 0.215, 0.215), bio.z * 0.95);
@@ -338,13 +338,26 @@ void fragment() {
 		float wr = mix(0.045, 0.6, foam);
 		if (land > 0.5) {
 			if (bio.y > 0.01) {
-				// Eisschollen auf dem Wasser
+				// zugefrorener See: geschlossene, begehbare Eisdecke mit Rissen, Luftblasen und Schneewehen.
+				// Nur am Übergang zu wärmeren Gegenden treibt das Eis noch in Schollen
+				float zu = smoothstep(0.40, 0.50, bio.y);
 				float fl1 = texture(macro, tp / 13.0 + 0.2).r;
 				float floe = smoothstep(0.010, 0.030, abs(fl1 - 0.5)) * smoothstep(0.010, 0.026, abs(texture(macro, tp / 9.0 - 0.4).g - 0.5));
-				vec3 ic = mix(vec3(0.20, 0.42, 0.54), vec3(0.66, 0.78, 0.86), smoothstep(0.35, 0.7, macf.r + mac2.g * 0.3));
-				wc = mix(wc, ic, floe * bio.y);
-				wr = mix(wr, 0.22, floe * bio.y);
-				wn *= 1.0 - floe * bio.y * 0.9;
+				float eis = max(floe, zu);
+				float tief = smoothstep(0.30, 0.72, mac.g * 0.6 + macf.r * 0.4);
+				vec3 ic = mix(vec3(0.055, 0.185, 0.245), vec3(0.23, 0.44, 0.54), tief);
+				// Risse: feine helle Linien in zwei Größen
+				float r1 = abs(texture(macro, tp / 11.0 + 0.3).r + (texture(macro, tp / 2.3).g - 0.5) * 0.05 - 0.5);
+				float r2 = abs(texture(macro, tp / 4.7 - 0.2).g + (texture(macro, tp / 1.1).r - 0.5) * 0.06 - 0.5);
+				float riss = smoothstep(0.011, 0.002, r1) + smoothstep(0.008, 0.001, r2) * 0.45;
+				ic += vec3(0.42, 0.52, 0.56) * riss * 0.55;
+				ic += vec3(0.20, 0.26, 0.28) * smoothstep(0.74, 0.86, texture(water_n, tp * 1.7).b) * 0.35;
+				// Schnee verweht: am Ufer mehr, draußen in Streifen
+				float weh = smoothstep(0.50, 0.70, texture(macro, vec2(tp.x * 0.022 + tp.y * 0.007, tp.y * 0.075)).r * 0.65 + mac2.b * 0.35 + smoothstep(0.80, 0.50, wv) * 0.22);
+				ic = mix(ic, vec3(0.70, 0.76, 0.83) * (0.86 + 0.28 * a.a), weh * 0.88);
+				wc = mix(wc, ic, eis * smoothstep(0.02, 0.2, bio.y));
+				wr = mix(wr, mix(0.10, 0.62, weh), eis * smoothstep(0.02, 0.2, bio.y));
+				wn = mix(wn, (texture(water_n, tp * 0.35).rg - 0.5) * 0.10, eis);
 			}
 			if (bio.z > 0.01) {
 				// Lava: erstarrte Platten treiben auf der Glut

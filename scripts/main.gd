@@ -198,6 +198,26 @@ func on_tasks_changed() -> void:
 
 # ---------------- Kartenmarkierungen ----------------
 const Markers := preload("res://scripts/markers.gd")
+const Diagnose := preload("res://scripts/diagnose.gd")
+var diag := Diagnose.new()     # was den Maschinen fehlt
+var spot := {}                 # aus der Störungsliste gezeigte Maschine: {"b", "name", "t"}
+
+
+## Wegweiser und Rahmen zu einer Maschine zeigen
+func show_spot(b, text: String) -> void:
+	spot = {"b": b, "name": Data.item_name(b.type), "text": text, "t": 30.0}
+	ui.toast("%s: %s" % [spot["name"], text], Color(1.0, 0.85, 0.4))
+
+
+func _update_diag(delta: float) -> void:
+	if not paused:
+		diag.main = self
+		diag.update(delta, Time.get_ticks_msec() / 1000.0)
+	if spot.is_empty():
+		return
+	spot["t"] = float(spot["t"]) - delta
+	if spot["t"] <= 0.0 or not world.buildings.has(spot["b"]):
+		spot = {}
 var track := []                # verfolgter Marker: [gemeinsam?, Nummer]
 
 
@@ -275,6 +295,8 @@ var _ammo_hint_t := 0.0
 
 
 func hurt(dmg: float) -> void:
+	if not tube.is_empty():
+		return
 	if outro or cheat_god:
 		return
 	_hurt_t = 0.0
@@ -335,7 +357,7 @@ func on_building_destroyed(b) -> void:
 func new_game() -> void:
 	world.clear_buildings()
 	var o: Dictionary = Settings.new_opts
-	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": 3, "aura": 0}
+	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": int(o.get("gen", 4)), "aura": 0}
 	var sd := int(o.get("seed", 0))
 	world.generate(sd if sd != 0 else randi())
 	world.time = 30.0
@@ -402,15 +424,17 @@ func _physics_process(delta: float) -> void:
 		player_prev = player_pos
 	world.focus_window(player_pos / T)
 	world.update_exploration(player_pos / T, delta)
-	_pickup_from_belts(delta)
+	if tube.is_empty():
+		_pickup_from_belts(delta)
 	if not outro:
-		_combat(delta)
+		if tube.is_empty():
+			_combat(delta)
 		_update_suit(delta)
 	is_mining = false
 	var space: bool = Input.is_key_pressed(KEY_SPACE) and not ui.blocks_input() and not paused
-	if rmb and not outro:
+	if rmb and not outro and tube.is_empty():
 		_handle_mining(delta, hover_tile)
-	elif space and not outro:
+	elif space and not outro and tube.is_empty():
 		var t := _space_target()
 		if t.x > -9000:
 			_handle_mining(delta, t)
@@ -445,11 +469,13 @@ var _view_h := 0.0
 var foot_y := 0.0              # Standhöhe der Figur auf dem sichtbaren Boden
 var foot_prev := 0.0
 var climb := 0.0               # 0..1: klettert gerade (Haltung)
+var swim := 0.0                # 0..1: so weit im Wasser
+var _swimming := false
 var _fall_v := 0.0
 
 
 func _solid_at(t: Vector2i) -> bool:
-	if world.is_water(t) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO or (riding and world.slope_at(t) == 2):
+	if (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO or (riding and world.slope_at(t) == 2):
 		return true
 	var b = world.building_at(t)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
@@ -488,7 +514,123 @@ func _step_to(p: Vector2, room: int) -> void:
 	player_pos = p
 
 
+# ---------------- Hypertube ----------------
+const TubePath := preload("res://scripts/hypertube_path.gd")
+const TUBE_V := 24.0           # Reisetempo in Kacheln je Sekunde (gut 170 km/h)
+const TUBE_A := 16.0
+const TUBE_OUT := 7.0          # Tempo beim Ausstieg
+const TUBE_LOW := 0.45         # Standhöhe der Figur unter der Röhrenmitte
+var tube := {}                 # laufende Fahrt: {"cv", "s", "v", "len", "nodes", "rev"}
+var tube_pitch := 0.0
+var _tube_cd := 0.0
+
+
+## Läuft die Figur gerade vorne in eine Station hinein?
+func _tube_door(mv: Vector2) -> void:
+	for b in world.tubes:
+		if not b.station() or b.center_px().distance_squared_to(player_pos) > 25.0 * T * T:
+			continue
+		var d := Vector2(b.dir_vec())
+		var m: Vector2 = b.center_px() + d * (b.size.x * 0.5 + 0.35) * T
+		var o := player_pos - m
+		if mv.dot(-d) > 0.6 and absf(o.dot(d.orthogonal())) < 0.62 * T and absf(o.dot(d)) < 0.55 * T:
+			enter_tube(b)
+			return
+
+
+## Einsteigen (von vorne hineinlaufen oder Knopf im Fenster der Station)
+func enter_tube(b) -> bool:
+	_tube_cd = 1.6
+	var e = b.other_end()
+	var err := ""
+	if riding:
+		err = "Mit dem Rover passt du nicht in die Röhre"
+	elif e == null:
+		err = "Die Strecke ist noch nicht fertig – am anderen Ende fehlt eine Station"
+	elif not b.powered():
+		err = "Die Station hat keinen Strom"
+	if err != "":
+		ui.toast(err, Color(1, 0.7, 0.4))
+		Sfx.play("error", 0.6)
+		return false
+	var nodes: Array = b.route()
+	var cv := TubePath.curve(world, nodes)
+	tube = {"cv": cv, "s": 0.0, "v": 5.0, "len": cv.get_baked_length(), "nodes": nodes, "rev": world.tube_rev, "end": e}
+	is_mining = false
+	mine_progress = 0.0
+	weapon_kick = 0.0
+	Net.request("ht_ride", [b.pos.x, b.pos.y, e.pos.x, e.pos.y, tube["len"] / TUBE_V + 2.0])
+	Sfx.play("tube_in", 0.9, 0.03)
+	return true
+
+
+func _ride_tube(delta: float) -> void:
+	moving = false
+	swim = 0.0
+	_swimming = false
+	climb = 0.0
+	_fall_v = 0.0
+	if tube["rev"] != world.tube_rev:
+		# An den Röhren wurde gebaut: Ist diese Strecke noch heil?
+		tube["rev"] = world.tube_rev
+		var l: Array = tube["nodes"]
+		for i in l.size():
+			if not world.tubes.has(l[i]) or (i > 0 and not l[i - 1] in l[i].mates()):
+				ui.toast("Die Röhre ist unterbrochen!", Color(1, 0.6, 0.4))
+				_leave_tube(player_pos)
+				return
+	var cv: Curve3D = tube["cv"]
+	var rest: float = tube["len"] - tube["s"]
+	# vor dem Ausstieg abbremsen
+	var want := minf(TUBE_V, sqrt(TUBE_OUT * TUBE_OUT + 2.0 * TUBE_A * 1.3 * maxf(rest, 0.0)))
+	tube["v"] = move_toward(tube["v"], want, TUBE_A * (1.0 if want > tube["v"] else 4.0) * delta)
+	tube["s"] = minf(tube["len"], tube["s"] + tube["v"] * delta)
+	var s: float = tube["s"]
+	var p := cv.sample_baked(s, true)
+	var t := cv.sample_baked(minf(s + 0.4, tube["len"]), true) - cv.sample_baked(maxf(s - 0.4, 0.0), true)
+	var h := Vector2(t.x, t.z)
+	if h.length() > 0.001:
+		var a := h.angle()
+		if view.fp and tube.has("a"):
+			view.yaw -= angle_difference(tube["a"], a)
+			view.yaw_target = view.yaw
+		tube["a"] = a
+		facing = lerp_angle(facing, a, minf(1.0, delta * 14.0))
+		tube_pitch = lerpf(tube_pitch, atan2(t.y, h.length()), minf(1.0, delta * 10.0))
+	player_pos = Vector2(p.x, p.z) * T
+	foot_prev = foot_y
+	foot_y = p.y - TUBE_LOW
+	if s >= tube["len"] - 0.01:
+		var e = tube["end"]
+		_leave_tube(e.center_px() + Vector2(e.dir_vec()) * (e.size.x * 0.5 + 0.45) * T)
+		Sfx.play("tube_out", 0.9, 0.03)
+
+
+## Fahrt beenden: an die nächste freie Stelle neben p
+func _leave_tube(p: Vector2) -> void:
+	tube = {}
+	tube_pitch = 0.0
+	_tube_cd = 1.2
+	var y: float = foot_y
+	for r in 40:
+		for k in 12:
+			var q := p + Vector2.from_angle(facing + k * TAU / 12.0) * r * 0.25 * T
+			foot_y = view.foot.feet(q.x / T, q.y / T)
+			if _box_free(q):
+				player_pos = q
+				foot_y = maxf(foot_y, y) if absf(y - foot_y) < 5.5 else foot_y
+				foot_prev = foot_y
+				return
+			if r == 0:
+				break
+	player_pos = p
+
+
 func _move_player(delta: float) -> void:
+	_tube_cd = maxf(0.0, _tube_cd - delta)
+	if not tube.is_empty():
+		_ride_tube(delta)
+		return
 	var mv := Vector2.ZERO
 	if not paused and not outro and not ui.blocks_input():
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1
@@ -497,12 +639,18 @@ func _move_player(delta: float) -> void:
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1
 	mv = view.rotate_input(mv)
 	walk(mv, delta)
+	if mv != Vector2.ZERO and _tube_cd <= 0.0 and not world.tubes.is_empty():
+		_tube_door(mv.normalized())
 
 
 ## Figur in Richtung mv bewegen (auch von den Tests benutzt)
 func walk(mv: Vector2, delta: float) -> void:
-	var vel := mv.normalized() * WALK_SPEED * speed_mult()
+	swim = view.foot.swim(player_pos.x / T, player_pos.y / T) if not riding else 0.0
+	var vel := mv.normalized() * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim)
 	moving = mv != Vector2.ZERO
+	if swim > 0.6 and not _swimming:
+		Sfx.play("splash", 0.9, 0.08)
+	_swimming = swim > (0.3 if _swimming else 0.6)
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var under = world.building_at(pt)
@@ -511,9 +659,13 @@ func walk(mv: Vector2, delta: float) -> void:
 	if moving:
 		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 14.0))
 		var st0 := floori(walk_anim / PI)
-		walk_anim += delta * TAU * Pilot.cadence(vel.length() / T * 2.0)     # Schritttakt passt zum Tempo (1 Kachel = 2 m)
-		if floori(walk_anim / PI) != st0:
-			_step_sound()
+		# Schritttakt passt zum Tempo (1 Kachel = 2 m); beim Schwimmen ruhige Armzüge
+		walk_anim += delta * TAU * (Pilot.SWIM_RATE if _swimming else Pilot.cadence(vel.length() / T * 2.0))
+		if floori(walk_anim / PI) != st0 and not riding:
+			if _swimming:
+				Sfx.play("swim", 0.7, 0.10, 0.05)
+			else:
+				_step_sound()
 	foot_prev = foot_y
 	_climb_to = -99.0
 	if vel != Vector2.ZERO:
@@ -545,6 +697,11 @@ func _update_foot(delta: float) -> void:
 		foot_y = h
 		_fall_v = 0.0
 	climb = move_toward(climb, 1.0 if _climb_to > h else 0.0, delta * (7.0 if _climb_to > h else 3.0))
+
+
+## Für die Mitspieler: Höhe und Neigung während einer Fahrt in der Hypertube (sonst 0)
+func fly() -> Vector2:
+	return Vector2(foot_y, tube_pitch) if not tube.is_empty() else Vector2.ZERO
 
 
 func foot_vis() -> float:
@@ -627,6 +784,8 @@ func unequip(i: int) -> void:
 
 ## B: in den Rover ein- bzw. aussteigen
 func toggle_rover() -> void:
+	if not tube.is_empty():
+		return
 	if riding:
 		var p := Vector2i(floori(player_pos.x / T) - 1, floori(player_pos.y / T) - 1)
 		for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
@@ -637,6 +796,9 @@ func toggle_rover() -> void:
 				return
 		riding = false
 		ui.toast("Rover eingepackt – hier ist kein Platz zum Abstellen")
+		return
+	if _swimming:
+		ui.toast("Im Wasser kannst du nicht in den Rover steigen", Color(1, 0.7, 0.4))
 		return
 	# nächsten abgestellten Rover suchen
 	var best = null
@@ -799,7 +961,7 @@ func _step_sound() -> void:
 		kind = "step_leaves"
 	elif world.resource_type(t) != 0 or g.w > 0.5:
 		kind = "step_gravel"
-	elif g.z > 0.5 or world._wn.get_noise_2d(t.x, t.y) > 0.24:
+	elif g.z > 0.5 or world.wet(t.x, t.y) > 0.24:
 		kind = "step_sand"
 	elif world.building_at(t) != null:
 		kind = "step_gravel"
@@ -834,6 +996,7 @@ func _update_sound(delta: float) -> void:
 	Sfx.set_loop("amb_cave", _snd_cave * 0.8)
 	Sfx.set_loop("amb_wind", (0.30 + 0.25 * view.atm.bio.x) * outd)
 	Sfx.set_loop("loop_electric", 0.7 if riding else 0.0)
+	Sfx.set_loop("loop_tube", 0.25 + 0.75 * float(tube["v"]) / TUBE_V if not tube.is_empty() else 0.0)
 	Sfx.set_loop("amb_rain", wk * 0.8 * outd if world.hz.weather in ["storm", "rain"] and view.atm.bio.y < 0.5 else 0.0)
 	Sfx.set_loop("amb_storm", wk * 0.8 * outd if world.hz.weather == "sandstorm" else 0.0)
 	var bio: Vector4 = view.atm.bio
@@ -972,6 +1135,7 @@ func _process(delta: float) -> void:
 	view.dist = 39.0 / zoom if not view.fp else 30.0
 	_update_fp_mouse()
 	view.update(delta)
+	_update_diag(delta)
 	_overlay()
 	var mp: Vector2 = mouse_world()
 	hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
@@ -1119,6 +1283,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Net.send_ping(Vector2(hover_tile * T) + Vector2(16, 16))
 			KEY_L:
 				ui.toggle_tasks()
+			KEY_O:
+				ui.toggle_problems()
 			KEY_J:
 				survey_command()
 			KEY_V:
@@ -1627,6 +1793,9 @@ func _overlay() -> void:
 				var r := Rect2(Vector2((b.pos - Vector2i(2, 2)) * T), Vector2(5, 5) * T)
 				if world.view_rect.intersects(r):
 					view.ov_rect(r, Color(0.3, 0.65, 1.0, 0.14), 0.02)
+	if not spot.is_empty():
+		var puls := 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
+		view.ov_frame(spot["b"].rect_px().grow(5.0), Color(1.0, 0.78, 0.25, puls), 0.12, 0.09)
 	var hb = world.building_at(hover_tile)
 	# Maus über einem Fenster/Bedienelement: keine Markierung und kein Bau-Geist in der Welt
 	var over_ui := get_viewport().gui_get_hovered_control() != null
@@ -1659,6 +1828,9 @@ func start_link(b) -> void:
 	link_from = b
 	selected = ""
 	ui.close_building()
+	if b.type.begins_with("hypertube"):
+		ui.toast("Klicke auf die Station oder Stütze, zu der die Röhre führen soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))
+		return
 	ui.toast("Klicke auf das Teleportband, das der Ausgang werden soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))
 
 
@@ -1666,6 +1838,14 @@ func _finish_link(b) -> void:
 	var a = link_from
 	link_from = null
 	if a == null or not world.buildings.has(a):
+		return
+	if a.type.begins_with("hypertube"):
+		var he: String = a.link_error(b)
+		if he != "":
+			ui.toast(he, Color(1, 0.7, 0.4))
+			return
+		Net.request("ht_link", [a.pos.x, a.pos.y, b.pos.x, b.pos.y])
+		Sfx.play("deliver")
 		return
 	if b == null or b.type != "teleport_belt" or b == a:
 		ui.toast("Kein anderes Teleportband angeklickt – Verbindung abgebrochen", Color(1, 0.7, 0.4))
@@ -1678,8 +1858,37 @@ func _finish_link(b) -> void:
 	ui.toast("Teleportbänder verbunden", Color(0.6, 1.0, 1.0))
 
 
+## Hypertube: Reichweite und das Teil, an das angeschlossen wird
+func _tube_overlay(hb) -> void:
+	var cy := Color(0.3, 0.9, 1.0, 0.9)
+	var a = link_from
+	if a != null and a.type.begins_with("hypertube"):
+		view.ov_ring(a.center_px(), a.SPAN * T, Color(cy, 0.6))
+		view.ov_frame(a.rect_px().grow(3), cy)
+		for b in world.tubes:
+			if a.link_error(b) == "":
+				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+		if hb != null and a.link_error(hb) == "":
+			view.ov_beam(a.center_px(), hb.center_px(), cy)
+		return
+	if selected.begins_with("hypertube"):
+		var p := _ghost_pos()
+		var s := Data.building_size(selected, rot)
+		var ctr := Vector2(p * T) + Vector2(s * T) * 0.5
+		view.ov_ring(ctr, 16.0 * T, Color(cy, 0.55))
+		for i in range(world.tubes.size() - 1, -1, -1):
+			var b = world.tubes[i]
+			if b.is_free() and b.center_px().distance_to(ctr) <= 16.0 * T:
+				view.ov_beam(b.center_px(), ctr, cy)
+				view.ov_frame(b.rect_px().grow(3), cy)
+				return
+
+
 ## Umkreis, mögliche Ziele und bestehende Verbindungen zeigen
 func _teleport_overlay(hb) -> void:
+	_tube_overlay(hb)
+	if link_from != null and link_from.type != "teleport_belt":
+		return
 	var cy := Color(0.3, 1.0, 1.0, 0.9)
 	var a = link_from
 	if a != null:

@@ -414,17 +414,12 @@ static func light(parent: Node3D, pos: Vector3, col: Color, rng := 4.0) -> OmniL
 	return l
 
 
-static func status_sprite(parent: Node3D, y: float) -> Sprite3D:
-	var s := Sprite3D.new()
-	s.texture = tex("res://assets/fx/warn_power.png")
-	s.pixel_size = 0.009
-	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	s.no_depth_test = true
-	s.position = Vector3(0, y, 0)
-	s.visible = false
-	s.render_priority = 10
-	parent.add_child(s)
-	return s
+## Haltepunkt über einem Gebäude (dort schwebt das Störungszeichen)
+static func at(parent: Node3D, y: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = Vector3(0, y, 0)
+	parent.add_child(n)
+	return n
 
 
 ## Gehäuse mit rundem Grundriss (rp = Eckradius, re = Kantenradius, top_in = Verjüngung nach oben)

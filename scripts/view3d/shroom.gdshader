@@ -9,22 +9,19 @@ uniform vec3 cap2 = vec3(0.36, 0.10, 0.44);
 uniform vec3 glow = vec3(0.05, 0.95, 0.75);
 uniform float dots = 1.0;
 uniform float night = 0.0;
-uniform vec3 player_pos = vec3(-1000.0);
-uniform float fade_r = 0.0;
+#include "res://scripts/view3d/fade.gdshaderinc"
 varying vec3 op;
 varying vec3 wpos;
 varying vec4 vc;
 void vertex() {
 	op = VERTEX;
 	vc = COLOR;
+	VERTEX = kuerzen(VERTEX, MODEL_MATRIX);
 	VERTEX += wind_offset(VERTEX, (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, 2.6);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	if (fade_r > 0.0 && wpos.y > player_pos.y + 0.9) {
-		float f = smoothstep(fade_r * 0.55, fade_r, length(wpos.xz - player_pos.xz));
-		if (f < fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;
-	}
+	if (!IN_SHADOW_PASS && ausgeblendet(wpos, FRAGCOORD.xy)) discard;
 	float part = vc.r;
 	vec3 mac = texture(macro, op.xz * 0.23 + op.y * 0.11).rgb;
 	vec3 mf = texture(macro, op.xz * 0.9 + op.y * 0.31).rgb;

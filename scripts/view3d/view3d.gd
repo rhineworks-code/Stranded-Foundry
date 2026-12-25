@@ -2,6 +2,7 @@ extends Node3D
 ## 3D-Darstellung der Spielwelt. Die Simulation (world.gd) bleibt 2D-Logik in Pixeln (32 px = 1 Kachel);
 ## hier wird alles als 3D-Szene gezeigt (1 Einheit = 1 Kachel, x → X, y → Z).
 
+const MeshGen := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Models := preload("res://scripts/view3d/models.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
@@ -48,6 +49,7 @@ var env: Environment
 var terrain: MeshInstance3D
 var terrain_mat: ShaderMaterial
 
+var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
 var deco_inst := {}            # Kachelindex -> [MultiMesh, Index]
 var ore_inst := {}             # Kachelindex -> [[MultiMesh, Index], ...]
@@ -201,6 +203,9 @@ func setup(p_main) -> void:
 	hv = HazardView.new()
 	add_child(hv)
 	hv.setup(self, world)
+	tv = preload("res://scripts/view3d/tube_view.gd").new()
+	add_child(tv)
+	tv.setup(world)
 	mv = preload("res://scripts/view3d/mountain_view.gd").new()
 	add_child(mv)
 	mv.setup(self, world)
@@ -253,6 +258,7 @@ func on_new_world() -> void:
 	foot.clear()
 	mv.on_new_world()
 	lv.on_new_world()
+	tv.on_new_world()
 	atm.on_new_world()
 	terrain.position.y = -0.35 if lv.active() else 0.0
 	clouds.position.y = 10.5 if lv.active() else 6.5
@@ -275,6 +281,8 @@ func on_new_world() -> void:
 	cloud_mat.set_shader_parameter("fog_tex", world.fog_tex)
 	for k in bnodes:
 		bnodes[k]["root"].queue_free()
+		if bnodes[k].get("fund") != null:
+			bnodes[k]["fund"].queue_free()
 	bnodes = {}
 	belt_version = -1
 	wires_sig = ""
@@ -408,6 +416,10 @@ const ORE_PEB := {1: Color(0.60, 0.74, 0.95), 2: Color(1.15, 0.52, 0.24), 3: Col
 	8: Color(0.88, 0.84, 1.0), 9: Color(0.55, 1.0, 1.2), 10: Color(1.25, 1.02, 0.18), 11: Color(0.18, 0.80, 0.62)}
 
 
+const TREES := [0, 1, 2, 3, 6, 7, 9, 12, 14, 15, 16]     # Bäume und Riesenpilze (keine Felsen und Kristalle)
+const TREE_H := 2.0
+const TREE_W := 1.45
+
 func _build_vchunk(c: Vector2i) -> void:
 	var e := {"nodes": [], "tiles": []}
 	vchunks[c] = e
@@ -430,7 +442,12 @@ func _build_vchunk(c: Vector2i) -> void:
 			var s := 0.8 + _h(t.x, t.y, 9) * 0.55
 			if v in Data.DECO_ROCKS:
 				s = 0.9 + _h(t.x, t.y, 9) * 0.7
-			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(s, s * (0.9 + _h(t.x, t.y, 4) * 0.25), s))
+			var sw := s
+			if v in TREES:
+				# Bäume: doppelte Höhe, die Krone wächst etwas weniger in die Breite
+				sw = s * TREE_W
+				s *= TREE_H
+			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(sw, s * (0.9 + _h(t.x, t.y, 4) * 0.25), sw))
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 			pos.y = gy(pos.x, pos.z)
 			mm.set_instance_transform(i, Transform3D(basis, pos))
@@ -532,7 +549,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 				for st in range(1, 9):
 					var q := p - up * st * 0.4
 					var hq := gy(q.x, q.y)
-					if hq < low - 0.02:
+					if hq < low - (0.02 if world.gen < 4 else 0.13):
 						low = hq
 						at = q
 					elif st > 2:
@@ -581,7 +598,7 @@ func _build_cchunk(c: Vector2i) -> void:
 			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)):
 				continue
 			var g: Vector4 = world.ground_at(x, y)
-			var shore: float = smoothstep(0.2, 0.3, world._wn.get_noise_2d(x, y))
+			var shore: float = smoothstep(0.2, 0.3, world.wet(x, y))
 			if x < 2 or y < 2:
 				shore = 1.0
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
@@ -832,7 +849,7 @@ func _rebuild_belts() -> void:
 				basis = basis * Basis.from_scale(Vector3(1, 1, -1))
 			var bp := Vector2(b.pos) + Vector2(0.5, 0.5)
 			var dv := Vector2(b.dir_vec()) * 0.5
-			if world.slope_at(b.pos) == 1:
+			if world.slope_at(b.pos) == 1 or (world.gen >= 4 and world.slope_at(b.pos) == 0):
 				# auf der Rampe liegt das Band schräg
 				var up0 := gy(bp.x - dv.x, bp.y - dv.y)
 				var up1 := gy(bp.x + dv.x, bp.y + dv.y)
@@ -843,6 +860,58 @@ func _rebuild_belts() -> void:
 				basis.x.y = up1 - up0
 				basis.z.y = (s1 - s0) * (-1.0 if b.curve == -1 else 1.0)
 			mm.set_instance_transform(i, Transform3D(basis, Vector3(bp.x, gy(bp.x, bp.y), bp.y)))
+
+
+# ---------------------------------------------------------------- Bauen am Hang
+## Diese Teile folgen der Neigung des Bodens, alles andere steht waagerecht auf einem Betonsockel
+func _tilts(type: String) -> bool:
+	return Data.is_flat_belt(type) or Data.is_belt(type) or Data.is_splitter(type) or Data.is_tunnel(type) or type in ["teleport_belt", "pipe", "rover"]
+
+
+## tiefster (x) und höchster Punkt (y) des Bodens unter einer Fläche; c = Mitte, sz = Größe in Kacheln
+func _ground_span(c: Vector2, sz: Vector2) -> Vector2:
+	var lo := INF
+	var hi := -INF
+	for j in int(sz.y) + 1:
+		for i in int(sz.x) + 1:
+			var h := gy(c.x + clampf(i - sz.x * 0.5, -sz.x * 0.5 + 0.02, sz.x * 0.5 - 0.02), c.y + clampf(j - sz.y * 0.5, -sz.y * 0.5 + 0.02, sz.y * 0.5 - 0.02))
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	return Vector2(lo, hi)
+
+
+func _tilt_basis(c: Vector2) -> Basis:
+	return Basis(Vector3(1, gy(c.x + 0.45, c.y) - gy(c.x - 0.45, c.y), 0), Vector3(0, 1, 0), Vector3(0, gy(c.x, c.y + 0.45) - gy(c.x, c.y - 0.45), 1))
+
+
+## Gebäude auf den Boden stellen
+func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int) -> void:
+	var y := gy(c.x, c.y)
+	var sc := root.scale
+	var b := Basis(Vector3.UP, -dir * PI * 0.5).scaled_local(sc)
+	if world.gen >= 3 and type != "ship":
+		if _tilts(type):
+			b = _tilt_basis(c) * b
+		elif not type in ["pole", "lightning_rod"]:
+			var sp := _ground_span(c, sz)
+			y = sp.y + (0.015 if sp.y - sp.x > 0.05 else 0.0)
+	root.transform = Transform3D(b, Vector3(c.x, y, c.y))
+
+
+## Betonsockel bis hinunter zum tiefsten Punkt (null, wenn der Boden eben ist)
+func _fundament(type: String, c: Vector2, sz: Vector2) -> Node3D:
+	if world.gen < 3 or type in ["ship", "pole", "lightning_rod"] or _tilts(type):
+		return null
+	var sp := _ground_span(c, sz)
+	if sp.y - sp.x <= 0.05:
+		return null
+	var h := snappedf(sp.y - sp.x + 0.14, 0.05)
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [int(sz.x), int(sz.y), h], func(): return MeshGen.rbox(Vector3(sz.x - 0.03, h, sz.y - 0.03), 0.035))
+	mi.material_override = M.concrete()
+	mi.position = Vector3(c.x, sp.y + 0.012 - h * 0.5, c.y)
+	add_child(mi)
+	return mi
 
 
 ## Je Gegenstandsart ein MultiMesh mit echtem 3D-Modell (wird erst bei Bedarf angelegt)
@@ -985,7 +1054,8 @@ func update(dt: float) -> void:
 	var pp := Vector3(pv3.x, gy(pv3.x, pv3.y), pv3.y)
 	for fm in Flora.mats:
 		fm.set_shader_parameter("player_pos", pp)
-		fm.set_shader_parameter("fade_r", 0.0 if fp else 2.6)
+		fm.set_shader_parameter("cam_pos", cam.global_position)
+		fm.set_shader_parameter("fade_r", 0.0 if fp else 3.3)
 		fm.set_shader_parameter("wind", _wind)
 	_stream_t -= dt
 	if _stream_t <= 0.0:
@@ -1003,17 +1073,19 @@ func update(dt: float) -> void:
 			var p := Models.build(b.type, b)
 			var root: Node3D = p["root"]
 			var c: Vector2 = b.center_px() / T
-			root.position = Vector3(c.x, gy(c.x, c.y), c.y)
-			root.rotation.y = -b.dir * PI * 0.5
+			_stand(root, b.type, c, Vector2(b.size), b.dir)
 			p["base"] = root.position
 			p["b"] = b
 			add_child(root)
+			p["fund"] = _fundament(b.type, c, Vector2(b.size))
 			if b.type != "ship":
 				MFX.attach(p, b.type)
 			bnodes[id] = p
 	for id in bnodes.keys():
 		if not seen.has(id):
 			bnodes[id]["root"].queue_free()
+			if bnodes[id].get("fund") != null:
+				bnodes[id]["fund"].queue_free()
 			bnodes.erase(id)
 	var center := Vector2(target.x, target.z)
 	var vr := dist * 2.2 + 30.0
@@ -1024,6 +1096,9 @@ func update(dt: float) -> void:
 			p["root"].position = p["base"]
 		if b.type == "ship" or Vector2(b.pos).distance_to(center) < vr:
 			Models.update(p, b, dt, night)
+			if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
+				_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
+			p["dir"] = b.dir
 			if b.type == "ship":
 				foot.set_wreck(p["wreck"]["root"].visible, p["wreck"]["root"].global_transform)
 			if p.has("fx"):
@@ -1040,6 +1115,7 @@ func update(dt: float) -> void:
 		_rebuild_belts()
 	_update_items(center, vr)
 	_rebuild_wires()
+	tv.update(fp and not main.tube.is_empty())
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()
@@ -1048,8 +1124,10 @@ func update(dt: float) -> void:
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
-	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding else main.weapon,
-		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb, "weg": _hieb_abstand(player_p, pr, main.is_mining, dt)}, dt)
+	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding or main._swimming or not main.tube.is_empty() else main.weapon,
+		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb, "weg": _hieb_abstand(player_p, pr, main.is_mining, dt), "swim": main.swim,
+		"tube": main.tube_pitch if not main.tube.is_empty() else INF}, dt)
+	_swim_fx(player_p, pr, main.swim, main.moving, dt)
 	fp_bob = main.walk_vis()
 	_set_shadow_only(pr, fp)
 	PILOT.xray(player_p, not fp)
@@ -1178,9 +1256,12 @@ func _update_remote_players(dt: float, night: float) -> void:
 		vp = vp.lerp(target, minf(1.0, dt * 12.0))
 		rp["vis_pos"] = vp
 		var root: Node3D = rp["root"]
-		var fy: float = foot.feet(vp.x / T, vp.y / T)
+		var fly: Vector2 = pl.get("fly", Vector2.ZERO)
+		if fly != Vector2.ZERO:
+			vp = (rp["vis_pos"] as Vector2).lerp(target, minf(1.0, dt * 10.0)) if vp != target else target
+		var fy: float = foot.feet(vp.x / T, vp.y / T) if fly == Vector2.ZERO else fly.x
 		var fo: float = rp.get("foot", fy)
-		var fn: float = fy if absf(fy - fo) > 3.0 else move_toward(fo, fy, dt * (3.2 if fy > fo else 6.0))
+		var fn: float = fy if absf(fy - fo) > 3.0 else (move_toward(fo, fy, dt * (3.2 if fy > fo else 6.0)) if fly == Vector2.ZERO else lerpf(fo, fy, minf(1.0, dt * 12.0)))
 		rp["foot"] = fn
 		rp["climb"] = move_toward(float(rp.get("climb", 0.0)), 1.0 if fn - fo > dt * 0.8 else 0.0, dt * 5.0)
 		root.position = Vector3(vp.x / T, fn, vp.y / T)
@@ -1194,9 +1275,53 @@ func _update_remote_players(dt: float, night: float) -> void:
 			rp["mine_pause"] = float(rp.get("mine_pause", 9.0)) + dt
 		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
 		var ride: bool = pl.get("riding", false)
-		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride else str(pl.get("weapon", "")),
-			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"], "weg": _hieb_abstand(rp, root, pl["mining"], dt)}, dt)
+		var sw: float = 0.0 if ride or fly != Vector2.ZERO else foot.swim(vp.x / T, vp.y / T)
+		_swim_fx(rp, root, sw, pl["moving"], dt)
+		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride or sw > 0.5 else str(pl.get("weapon", "")),
+			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"], "weg": _hieb_abstand(rp, root, pl["mining"], dt), "swim": sw,
+			"tube": fly.y if fly != Vector2.ZERO else INF}, dt)
 		PILOT.xray(rp, not fp, (pl["color"] as Color).lightened(0.35))
+
+
+## Kringel und Spritzer um eine schwimmende Figur
+func _swim_fx(p: Dictionary, root: Node3D, sw: float, moving: bool, dt: float) -> void:
+	if sw < 0.2 and not p.has("ringe"):
+		return
+	if not p.has("ringe"):
+		var l := []
+		for i in 5:
+			var mi := MeshInstance3D.new()
+			var pm := PlaneMesh.new()
+			pm.size = Vector2.ONE
+			mi.mesh = pm
+			var m := _unshaded(Color(0.85, 0.95, 1.0, 0.0))
+			m.albedo_texture = M.tex("res://assets/fx/ring.png")
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			add_child(mi)
+			l.append([mi, 9.0])
+		p["ringe"] = l
+		p["ring_t"] = 0.0
+		p["ring_i"] = 0
+	p["ring_t"] = float(p["ring_t"]) - dt * (2.2 if moving else 0.8)
+	var hoch: float = root.position.y + foot.TIEF * sw + 0.025
+	if sw > 0.25 and p["ring_t"] <= 0.0 and not (fp and is_same(p, player_p)):
+		p["ring_t"] = 1.0
+		var q: Array = p["ringe"][p["ring_i"]]
+		p["ring_i"] = (int(p["ring_i"]) + 1) % 5
+		q[1] = 0.0
+		q[0].position = Vector3(root.position.x, hoch, root.position.z)
+		if moving and sw > 0.5 and root.visible:
+			var vorn := Vector3(cos(root.rotation.y), 0, -sin(root.rotation.y))
+			hv.spritzer(Vector3(root.position.x, hoch, root.position.z) + vorn * 0.42, vorn)
+	for q in p["ringe"]:
+		q[1] += dt / 1.9
+		q[0].visible = q[1] < 1.0
+		if q[0].visible:
+			var s: float = 0.5 + 1.1 * sqrt(q[1])
+			q[0].scale = Vector3(s, 1, s)
+			q[0].material_override.albedo_color.a = 0.17 * (1.0 - q[1]) * minf(1.0, q[1] * 8.0)
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
@@ -1205,7 +1330,6 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 		var rv := Models.build("rover")
 		if rv.has("status"):
 			rv["status"].queue_free()
-		rv["root"].scale = Vector3.ONE * 0.62
 		add_child(rv["root"])
 		p["rover"] = rv
 		p["rover_last"] = root.position
@@ -1217,9 +1341,18 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 		return
 	var spd: float = root.position.distance_to(p["rover_last"]) / maxf(dt, 0.001)
 	p["rover_last"] = root.position
-	rv["root"].position = root.position
-	rv["root"].rotation.y = lerp_angle(rv["root"].rotation.y, root.rotation.y, minf(1.0, dt * 10.0))
-	root.rotation.y = rv["root"].rotation.y
+	var yaw_r: float = lerp_angle(float(p.get("rover_yaw", root.rotation.y)), root.rotation.y, minf(1.0, dt * 10.0))
+	p["rover_yaw"] = yaw_r
+	root.rotation.y = yaw_r
+	# am Hang neigt sich der Rover mit
+	var nb := Basis(Vector3.UP, yaw_r).scaled_local(Models.vis_scale("rover"))
+	if world.gen >= 3:
+		var tb := _tilt_basis(Vector2(root.position.x, root.position.z))
+		var alt: Vector2 = p.get("rover_tilt", Vector2.ZERO)
+		alt = alt.lerp(Vector2(clampf(tb.x.y, -0.7, 0.7), clampf(tb.z.y, -0.7, 0.7)), minf(1.0, dt * 8.0))
+		p["rover_tilt"] = alt
+		nb = Basis(Vector3(1, alt.x, 0), Vector3(0, 1, 0), Vector3(0, alt.y, 1)) * nb
+	rv["root"].transform = Transform3D(nb, root.position)
 	Models.update_rover(rv, spd, dt, night, world.time)
 
 
@@ -1335,7 +1468,7 @@ func _update_viewmodel(dt: float) -> void:
 	if vm == null:
 		_build_viewmodel()
 	var want := ""
-	if not main.riding:
+	if not main.riding and not main._swimming and main.tube.is_empty():
 		if main.is_mining:
 			want = "fp_mine"
 		elif main.weapon == "pistol":
@@ -1376,12 +1509,19 @@ func _update_viewmodel(dt: float) -> void:
 
 
 func _update_fp_camera(_dt: float) -> void:
-	cam.fov = FP_FOV
+	var ziel_fov: float = FP_FOV + (14.0 * float(main.tube["v"]) / main.TUBE_V if not main.tube.is_empty() else 0.0)
+	cam.fov = lerpf(cam.fov, ziel_fov, minf(1.0, _dt * 5.0)) if absf(cam.fov - ziel_fov) < 30.0 else ziel_fov
 	cam.near = 0.04
 	var pv: Vector2 = main.player_vis() / T
 	var eye := EYE_H + (0.3 if main.riding else 0.0)
 	var bob := 0.0
-	if main.moving and not main.riding:
+	if not main.tube.is_empty():
+		eye = main.TUBE_LOW + 0.10
+	elif main._swimming:
+		# knapp über dem Wasserspiegel, mit den Wellen auf und ab
+		eye = foot.TIEF + 0.17
+		bob = sin(Time.get_ticks_msec() * 0.0021) * 0.018 + (sin(fp_bob) * 0.02 if main.moving else 0.0)
+	elif main.moving and not main.riding:
 		bob = absf(sin(fp_bob)) * 0.022
 	var gh: float = main.foot_vis()
 	fp_ground = gh if absf(gh - fp_ground) > 2.0 else lerpf(fp_ground, gh, minf(1.0, _dt * 18.0))
@@ -1413,7 +1553,7 @@ func fp_hit() -> Vector2:
 			var dv: int = world.deco_at(tile)
 			var dc := Vector2(tile) + Vector2(0.5, 0.5)
 			var tree := Data.deco_is_tree(dv)
-			if Vector2(p.x, p.z).distance_to(dc) < (0.3 if tree else 0.45) and p.y < (6.0 if tree else 0.8):
+			if Vector2(p.x, p.z).distance_to(dc) < (0.4 if tree else 0.45) and p.y < (11.0 if tree else 0.8):
 				return Vector2(p.x, p.z)
 		t += 0.08
 	if rn.y > -1e-4 or lv.active():
@@ -1421,6 +1561,15 @@ func fp_hit() -> Vector2:
 	t = -ro.y / rn.y
 	var g := ro + rn * minf(t, 60.0)
 	return Vector2(g.x, g.z)
+
+
+## Höhe, in der das Störungszeichen eines Gebäudes schwebt
+func status_y(b) -> float:
+	var p: Dictionary = bnodes.get(b.get_instance_id(), {})
+	if p.has("status"):
+		return (p["status"] as Node3D).global_position.y + 0.25
+	var c: Vector2 = b.center_px() / T
+	return gy(c.x, c.y) + _bheight(b.type) + 0.3
 
 
 func _bheight(type: String) -> float:
@@ -1546,7 +1695,12 @@ func ov_rect(r: Rect2, col: Color, h := 0.03) -> void:
 	m.visible = true
 	m.material_override.albedo_color = col
 	var c := r.get_center() / T
-	m.position = Vector3(c.x, h + gy(c.x, c.y), c.y)
+	var hs := r.size / T * 0.5
+	var y := gy(c.x, c.y)
+	if world.gen >= 3:
+		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			y = maxf(y, gy(c.x + o.x * hs.x, c.y + o.y * hs.y))
+	m.position = Vector3(c.x, h + y, c.y)
 	m.scale = Vector3(r.size.x / T, 1, r.size.y / T)
 
 
@@ -1672,6 +1826,6 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 	var p: Dictionary = ghost_cache[type]
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
-	p["root"].position = Vector3(c.x, 0.01 + gy(c.x, c.y), c.y)
-	p["root"].rotation.y = -dir * PI * 0.5
+	_stand(p["root"], type.trim_prefix("_belt_"), c, r.size / T, dir)
+	p["root"].position.y += 0.01
 	p["root"].visible = true

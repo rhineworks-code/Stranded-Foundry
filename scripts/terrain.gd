@@ -5,6 +5,9 @@ extends RefCounted
 ## Höhe: Ein Rauschfeld wird an drei Schwellen in Ebenen geschnitten (je STEP hoch).
 ## Meist fällt der Rand als Klippe ab, an manchen Stellen läuft er als Rampe aus.
 ## Ufer, Berge und die Absturzstelle liegen immer auf Ebene 0.
+##
+## Generator 4 (neue Welten): weite Wiesen mit langen, sanften Hängen, dazwischen nur noch stellenweise
+## Klippen. Zu den Bergen steigt das Land als Vorgebirge an. Alles unterhalb der Bezeichnung „parts“.
 
 const STEP := 1.3                        # Höhe einer Ebene in Kacheln (≈ 2,6 m)
 const LV := [-0.07, 0.14, 0.32]           # Schwellen
@@ -23,6 +26,9 @@ var world = null
 var _n: FastNoiseLite
 var _r: FastNoiseLite
 var _b: FastNoiseLite
+var _w: FastNoiseLite                    # Generator 4: Großformen
+var _k: FastNoiseLite                    #   wo Klippen stehen
+var _u: FastNoiseLite                    #   sanfte Bodenwellen
 var _sites := {}
 var _ring := {}
 
@@ -41,6 +47,10 @@ func setup(p_seed: int) -> void:
 	_n = _mk(p_seed + 301, 0.0105, 2)
 	_r = _mk(p_seed + 302, 0.032, 1)
 	_b = _mk(p_seed + 303, 0.021, 2)
+	_w = _mk(p_seed + 304, 0.0056, 2)
+	_w.fractal_gain = 0.42
+	_k = _mk(p_seed + 305, 0.0105, 1)
+	_u = _mk(p_seed + 306, 0.026, 1)
 	_sites = {}
 	_ring = {}
 	# Rund um das Startgebiet liegt jede der vier Landschaften einmal direkt daneben
@@ -168,7 +178,231 @@ func raw(x: float, y: float, mts: Array) -> float:
 
 
 func mts_for(rect: Rect2) -> Array:
-	return world.mountains.around(rect.grow(26.0))
+	return world.mountains.around(rect.grow(26.0 if world.gen < 4 else 48.0))
+
+
+# ---------------------------------------------------------------- Generator 4
+const STEP4 := 1.75                      # Höhe einer Stufe (Hang oder Klippe)
+const LV4 := [-0.17, 0.05, 0.27]         # Schwellen der Großform
+const DV4 := 0.062                       # halbe Breite eines sanften Hangs im Rauschfeld
+const FOOT := 4.6                        # so hoch steigt das Vorgebirge bis zum Fels
+const EVEN4 := 0.10                      # bis zu diesem Höhenunterschied gilt eine Kachel als eben
+
+
+static func _rise(s: float, k: float, soft: float) -> float:
+	return k * s * s / (s + soft) if s > 0.0 else 0.0
+
+
+## So viel trockener ist es auf den Höhen
+static func _dry(v: float) -> float:
+	return 0.86 * smoothstep(-0.26, 0.10, v) - 0.06
+
+
+func dry(x: float, y: float) -> float:
+	return _dry(_w.get_noise_2d(x, y))
+
+
+## Zutaten der Höhe: x = Großform (Rauschwert), y = Deckel (so hoch darf es hier höchstens werden),
+## z = Bodenwellen und Vorgebirge, w = Klippenanteil (0 sanfter Hang, 1 Klippe)
+func parts(x: float, y: float, mts: Array) -> Vector4:
+	var c: Vector2 = world.center()
+	var dx := x - c.x
+	var dy := y - c.y
+	# Ufer laufen flach aus: je weiter weg vom Wasser, desto höher darf es werden
+	var v := _w.get_noise_2d(x, y)
+	var cap := _rise(0.335 - world._wn.get_noise_2d(x, y) + _dry(v), 8.0, 0.22)
+	var d2 := dx * dx + dy * dy
+	if d2 < 8100.0:
+		# rund um das Wrack und an den ersten Erzfeldern ist Platz zum Bauen
+		var d := sqrt(d2)
+		cap = minf(cap, _rise(d - 21.0 - _r.get_noise_2d(x, y) * 4.0, 0.16, 9.0))
+		for q in world._start_patches:
+			var pd: float = (q["c"] as Vector2).distance_to(Vector2(x, y))
+			if pd < 34.0:
+				cap = minf(cap, _rise(pd - 8.5, 0.20, 6.0))
+	var e: float = world.map_limit() - maxf(absf(dx), absf(dy))
+	if e < 80.0:
+		cap = minf(cap, _rise(e - 24.0, 0.20, 8.0))
+	var z := 0.34 + 0.34 * _u.get_noise_2d(x, y)
+	var cl := smoothstep(0.04, 0.24, _k.get_noise_2d(x, y))
+	if not mts.is_empty():
+		var sn: float = world.mountains._shape.get_noise_2d(x, y) * 0.34
+		var fu := -9.0
+		for q in mts:
+			var m: Dictionary = q["m"]
+			var mx: float = x - m["c"].x
+			var my: float = y - m["c"].y
+			var u: float = (mx * m["cs"] + my * m["sn"]) / m["a"]
+			var w: float = (my * m["cs"] - mx * m["sn"]) / m["b"]
+			var r2 := u * u + w * w
+			if r2 > 5.3:
+				continue
+			fu = maxf(fu, 1.0 - sqrt(r2))
+			for g: Vector2 in m["gates"]:
+				# vor den Höhleneingängen bleibt es eben
+				var gd := g.distance_to(Vector2(x, y))
+				if gd < 40.0:
+					cap = minf(cap, _rise(gd - 5.0, 0.22, 6.0))
+		if fu > -1.2:
+			fu += sn * smoothstep(-1.2, -0.4, fu)
+			var t := smoothstep(-1.2, 0.02, fu)
+			z += FOOT * t * (0.35 + 0.65 * t)
+			cl *= 1.0 - smoothstep(-0.75, -0.38, fu)
+	return Vector4(v, cap, z, cl)
+
+
+## Höhe a unter dem Deckel b, weich begrenzt
+static func _under(a: float, b: float) -> float:
+	if b <= 0.0 or a <= 0.0:
+		return 0.0
+	var r := a / b
+	r *= r
+	return a / sqrt(sqrt(1.0 + r * r))
+
+
+## Höhe aus den Zutaten; g = Gefälle der Großform je Kachel.
+## Rückgabe: x = Höhe, y = Abstand zur nächsten Klippenkante (Kacheln), z = deren Nummer oder -1
+func shape4(p: Vector4, g: float, snap := -1.0) -> Vector3:
+	var a := p.z
+	var bd := -99.0
+	var bi := -1.0
+	g = maxf(g, 0.0018)
+	for i in LV4.size():
+		var dv: float = p.x - LV4[i]
+		var soft := smoothstep(-DV4, DV4, dv)
+		if p.w > 0.0:
+			var d := dv / g
+			if absf(d) < absf(bd):
+				bd = d
+				bi = i
+			var hard := smoothstep(-CLIFF_W, CLIFF_W, d)
+			if snap >= 0.0 and absf(d) < 1.0:
+				hard = snap
+			a += STEP4 * lerpf(soft, hard, p.w)
+		else:
+			a += STEP4 * soft
+	return Vector3(_under(a, p.y), bd, bi)
+
+
+## Bodenhöhe am und unter dem Fels (dort gibt es keine Klippen): darauf sitzt der Berg
+func sockel(x: float, y: float, mts: Array) -> float:
+	return shape4(parts(x, y, mts), 1.0).x
+
+
+## Im Fels senkt sich der Boden auf 0, dort liegen die Höhlen
+func _in_rock(x: float, y: float, mts: Array) -> float:
+	var f := -1.0
+	for q in mts:
+		f = maxf(f, world.mountains.field(q["m"], x, y))
+	return 1.0 - smoothstep(0.02, 0.09, f)
+
+
+func _fill4(c: Vector2i) -> void:
+	var CH: int = world.CHUNK
+	var W: int = world.W
+	var x0 := c.x * CH
+	var y0 := c.y * CH
+	warm(x0 + 8, y0 + 8)
+	var mts := mts_for(Rect2(x0, y0, CH, CH))
+	var S := CH + 3
+	var v := PackedFloat32Array()
+	v.resize(S * S)
+	for j in S:
+		for i in S:
+			v[j * S + i] = _w.get_noise_2d(x0 + i - 1, y0 + j - 1)
+	var hh := PackedFloat32Array()
+	hh.resize((CH + 1) * (CH + 1))
+	for j in CH + 1:
+		for i in CH + 1:
+			var k := (j + 1) * S + i + 1
+			var g := Vector2(v[k + 1] - v[k - 1], v[k + S] - v[k - S]).length() * 0.5
+			var h := shape4(parts(x0 + i, y0 + j, mts), g).x
+			if h > 0.0 and not mts.is_empty():
+				h *= _in_rock(x0 + i, y0 + j, mts)
+			hh[j * (CH + 1) + i] = h
+			if x0 + i < W and y0 + j < W:
+				world.hc[(y0 + j) * W + x0 + i] = h
+	for j in CH:
+		for i in CH:
+			var k := j * (CH + 1) + i
+			var a := hh[k]
+			var b := hh[k + 1]
+			var d := hh[k + CH + 1]
+			var e := hh[k + CH + 2]
+			var df := maxf(maxf(a, b), maxf(d, e)) - minf(minf(a, b), minf(d, e))
+			world.slope[(y0 + j) * W + x0 + i] = 0 if df < EVEN4 else (1 if df < 0.62 else 2)
+
+
+func _build4(x0: int, y0: int, CH: int) -> Array:
+	var mts := mts_for(Rect2(x0, y0, CH, CH))
+	var N := CH * 2 + 1
+	var S := N + 4                  # zwei Punkte Rand: Gefälle und Normalen passen über Chunkgrenzen
+	var v := PackedFloat32Array()
+	v.resize(S * S)
+	for j in S:
+		for i in S:
+			v[j * S + i] = _w.get_noise_2d(x0 + (i - 2) * 0.5, y0 + (j - 2) * 0.5)
+	var pt := PackedVector3Array()
+	pt.resize(S * S)
+	var hi := 0.0
+	for j in range(1, S - 1):
+		for i in range(1, S - 1):
+			var k := j * S + i
+			var x := x0 + (i - 2) * 0.5
+			var y := y0 + (j - 2) * 0.5
+			var p := parts(x, y, mts)
+			var g := Vector2(v[k + 1] - v[k - 1], v[k + S] - v[k - S])      # je Kachel
+			var gl := g.length()
+			var s := shape4(p, gl)
+			var o := Vector3(x, s.x, y)
+			if p.w > 0.12 and gl > 0.0018 and absf(s.y) < CLIFF_W + 0.36:
+				# auf Ober- bzw. Unterkante schieben: klare Kante statt Sägezahn
+				var top := s.y >= 0.0
+				var q := g / gl
+				var mv := clampf((CLIFF_W if top else -CLIFF_W) - s.y, -0.40, 0.40)
+				var rk := _r.get_noise_2d(x * 17.0, y * 17.0)
+				mv += rk * (0.16 if top else 0.22)
+				var h := shape4(p, gl, 1.0 if top else 0.0).x
+				o = Vector3(x + q.x * mv, h + (rk * 0.10 - 0.02 if top else 0.0) * p.w, y + q.y * mv)
+			if o.y > 0.0 and not mts.is_empty():
+				o.y *= _in_rock(x, y, mts)
+			hi = maxf(hi, o.y)
+			pt[k] = o
+	if hi < 0.004:
+		return []
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	vs.resize(N * N)
+	ns.resize(N * N)
+	for j in N:
+		for i in N:
+			var k := (j + 2) * S + i + 2
+			vs[j * N + i] = pt[k]
+			var n := (pt[k + S] - pt[k - S]).cross(pt[k + 1] - pt[k - 1])
+			ns[j * N + i] = n.normalized() if n.length() > 1e-6 else Vector3.UP
+	return [vs, ns, _indices(vs, N)]
+
+
+## Dreiecke; die Diagonale folgt der Kante
+func _indices(vs: PackedVector3Array, N: int) -> PackedInt32Array:
+	var ix := PackedInt32Array()
+	ix.resize((N - 1) * (N - 1) * 6)
+	var o := 0
+	for j in N - 1:
+		for i in N - 1:
+			var a := j * N + i
+			var b := a + 1
+			var c := a + N
+			var d := c + 1
+			if absf(vs[a].y - vs[d].y) < absf(vs[b].y - vs[c].y):
+				ix[o] = a; ix[o + 1] = b; ix[o + 2] = d; ix[o + 3] = a; ix[o + 4] = d; ix[o + 5] = c
+			else:
+				ix[o] = a; ix[o + 1] = b; ix[o + 2] = c; ix[o + 3] = b; ix[o + 4] = d; ix[o + 5] = c
+			o += 6
+	return ix
+
+
+# ---------------------------------------------------------------- Generator 3
 
 
 ## Höhe und vorzeichenbehafteter Abstand zur nächsten Kante aus Rohwert und Gefälle.
@@ -191,6 +425,9 @@ func shape(v: float, g: float, x: float, y: float) -> Vector3:
 
 ## Eckhöhen und Hangneigung eines Chunks in die Weltfelder schreiben
 func fill_chunk(c: Vector2i) -> void:
+	if world.gen >= 4:
+		_fill4(c)
+		return
 	var CH: int = world.CHUNK
 	var W: int = world.W
 	var x0 := c.x * CH
@@ -232,6 +469,8 @@ func fill_chunk(c: Vector2i) -> void:
 ## Netz eines Chunks für die 3D-Ansicht: [Punkte, Normalen, Indizes]. Halbe Kacheln,
 ## Klippenkanten werden auf die Kante gezogen und bekommen Felsstruktur.
 func build_chunk(x0: int, y0: int, CH: int) -> Array:
+	if world.gen >= 4:
+		return _build4(x0, y0, CH)
 	var mts := mts_for(Rect2(x0, y0, CH, CH))
 	var N := CH * 2 + 1
 	var S := N + 2
@@ -295,19 +534,4 @@ func build_chunk(x0: int, y0: int, CH: int) -> Array:
 				else:
 					n = Vector3.UP
 			ns[k] = n.normalized() if n.length() > 1e-6 else Vector3.UP
-	var ix := PackedInt32Array()
-	ix.resize((N - 1) * (N - 1) * 6)
-	var o := 0
-	for j in N - 1:
-		for i in N - 1:
-			var a := j * N + i
-			var b := a + 1
-			var c := a + N
-			var d := c + 1
-			# Diagonale so legen, dass sie der Kante folgt
-			if absf(vs[a].y - vs[d].y) < absf(vs[b].y - vs[c].y):
-				ix[o] = a; ix[o + 1] = b; ix[o + 2] = d; ix[o + 3] = a; ix[o + 4] = d; ix[o + 5] = c
-			else:
-				ix[o] = a; ix[o + 1] = b; ix[o + 2] = c; ix[o + 3] = b; ix[o + 4] = d; ix[o + 5] = c
-			o += 6
-	return [vs, ns, ix]
+	return [vs, ns, _indices(vs, N)]

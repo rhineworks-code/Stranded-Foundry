@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-4"
+const VERSION := "fg-mp-5"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -434,7 +434,7 @@ func _client_tick(delta: float) -> void:
 	_state_t -= delta
 	if _state_t <= 0.0 and game != null:
 		_state_t = STATE_INTERVAL
-		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding, game.weapon)
+		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding, game.weapon, game.fly())
 	_pdata_t -= delta
 	if _pdata_t <= 0.0:
 		_pdata_t = 5.0
@@ -456,6 +456,7 @@ func _server_tick(delta: float) -> void:
 		me["mine"] = game.mining_anim
 		me["riding"] = game.riding
 		me["weapon"] = game.weapon
+		me["fly"] = game.fly()
 	for id in players:
 		if id != 1 or mode == DEDICATED:
 			world.update_exploration(players[id]["pos"] / world.T, delta)
@@ -467,7 +468,7 @@ func _server_tick(delta: float) -> void:
 		var d := {}
 		for id in players:
 			var p: Dictionary = players[id]
-			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false), p.get("weapon", "")]
+			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false), p.get("weapon", ""), p.get("fly", Vector2.ZERO)]
 		rpc("_pstates", d)
 		rpc("_cstates", world.hz.pack_creatures())
 	_snap_t -= delta
@@ -477,7 +478,7 @@ func _server_tick(delta: float) -> void:
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false, weapon := "") -> void:
+func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false, weapon := "", fly := Vector2.ZERO) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not players.has(id):
 		return
@@ -489,6 +490,7 @@ func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: boo
 	p["mining"] = mining
 	p["mine"] = mine
 	p["riding"] = riding
+	p["fly"] = fly
 	p["weapon"] = weapon
 
 
@@ -569,6 +571,7 @@ func _pstates(d: Dictionary) -> void:
 		p["mine"] = v[5]
 		p["riding"] = v[6] if v.size() > 6 else false
 		p["weapon"] = v[7] if v.size() > 7 else ""
+		p["fly"] = v[8] if v.size() > 8 else Vector2.ZERO
 
 
 @rpc("authority", "unreliable_ordered")

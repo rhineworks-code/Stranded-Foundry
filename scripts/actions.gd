@@ -23,7 +23,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if err != "":
 				return {"err": err, "inv": {type: 1}}
 			var nb = world.place(type, pos, d)
-			if type == "teleport_belt":
+			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
 			return {}
 		"tp_link":
@@ -32,6 +32,25 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var e: String = a1.connect_to(world.building_at(Vector2i(p[2], p[3])))
 			return {"err": e} if e != "" else {}
+		"ht_link":
+			# zwei Teile der Hypertube verbinden
+			var h1 = world.building_at(Vector2i(p[0], p[1]))
+			if h1 == null or not h1.type.begins_with("hypertube"):
+				return {}
+			var he: String = h1.connect_to(world.building_at(Vector2i(p[2], p[3])))
+			return {"err": he} if he != "" else {}
+		"ht_unlink":
+			var h2 = world.building_at(Vector2i(p[0], p[1]))
+			if h2 != null and h2.type.begins_with("hypertube"):
+				h2.unlink()
+			return {}
+		"ht_ride":
+			# jemand reist: beide Stationen laufen so lange mit
+			for q in [Vector2i(p[0], p[1]), Vector2i(p[2], p[3])]:
+				var h3 = world.building_at(q)
+				if h3 != null and h3.type == "hypertube":
+					h3.ride = maxf(h3.ride, clampf(float(p[4]), 0.0, 600.0))
+			return {}
 		"tp_unlink":
 			var a2 = world.building_at(Vector2i(p[0], p[1]))
 			if a2 != null and a2.type == "teleport_belt":

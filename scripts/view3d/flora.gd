@@ -534,6 +534,12 @@ static func shroom_small() -> ArrayMesh:
 ## Reihenfolge = Deko-Nummern der Welt
 static func all() -> Array:
 	const N := preload("res://scripts/view3d/nature.gd")
-	return [umbrella(0), broad(true, 431), weeper(), tower(), N.rock(0), N.rock(1),
+	var l := [umbrella(0), broad(true, 431), weeper(), tower(), N.rock(0), N.rock(1),
 		thorn(false), thorn(true), N.rock(0), frost_tree(), ice(false), ice(true), charred(), basalt(),
 		shroom(0), shroom(1), shroom(2)]
+	for m: Mesh in l:
+		for i in m.get_surface_count():
+			var mt = m.surface_get_material(i)
+			if mt is ShaderMaterial and mt in mats:
+				mt.set_shader_parameter("hoch", m.get_aabb().end.y)
+	return l

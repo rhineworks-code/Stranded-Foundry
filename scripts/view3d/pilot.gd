@@ -314,7 +314,7 @@ static func body(gun: Callable, tint := Color(0, 0, 0, 0)) -> Dictionary:
 	lamp.rotation = Vector3(-0.38, -PI * 0.5, 0)
 	lean.add_child(lamp)
 	p["lamp"] = lamp
-	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll", "weg"]:
+	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll", "weg", "swim", "kraul", "tube"]:
 		p["w_" + k] = 0.0
 	p["ph"] = 0.0
 	p["idle_t"] = randf()
@@ -325,6 +325,10 @@ static func body(gun: Callable, tint := Color(0, 0, 0, 0)) -> Dictionary:
 ## Reichweite der Spitzhacke beim Aufprall und Höhe, in der sie trifft (Meter im Figurenmaßstab)
 const HIEB_WEIT := 1.34
 const HIEB_HOCH := 0.42
+
+
+const SWIM_RATE := 0.62          # Armzüge (links und rechts zusammen) je Sekunde
+const SWIM_NEIG := 1.22          # Neigung des Körpers beim Kraulen
 
 
 ## Doppelschritte je Sekunde bei Geschwindigkeit v (m/s im Figurenmaßstab)
@@ -356,7 +360,9 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	var go := func(k: String, to: float, r: float) -> float:
 		p["w_" + k] = lerpf(p["w_" + k], to, 1.0 - exp(-dt * r))
 		return p["w_" + k]
-	var mv: float = go.call("mv", smoothstep(0.05, 0.9, v) if moving else 0.0, 13.0)
+	var sw: float = go.call("swim", smoothstep(0.3, 0.9, float(st.get("swim", 0.0))), 7.0)
+	var kr: float = go.call("kraul", sw if moving and not mine else 0.0, 5.0)
+	var mv: float = go.call("mv", smoothstep(0.05, 0.9, v) * (1.0 - sw) if moving else 0.0, 13.0)
 	var run: float = go.call("run", smoothstep(1.6, 3.6, v), 9.0)
 	var aim: float = go.call("aim", 1.0 if wpn != "" else 0.0, 14.0)
 	var mw: float = go.call("mine", 1.0 if mine else 0.0, 11.0)
@@ -378,7 +384,7 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	if st["phase"] >= 0.0:
 		ph = fposmod(st["phase"], 1.0)
 	elif moving:
-		ph = fposmod(ph + dt * cadence(v), 1.0)
+		ph = fposmod(ph + dt * (SWIM_RATE if sw > 0.5 else cadence(v)), 1.0)
 	p["ph"] = ph
 	p["idle_t"] = fposmod(p["idle_t"] + dt / (rig.clips["idle"]["len"] as float), 1.0)
 	var it: float = p["idle_t"]
@@ -437,6 +443,12 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 			rig.turn("lowerarm_" + sd[0], Vector3.RIGHT, -(0.35 - 0.30 * w) * cl)
 			rig.turn("thigh_" + sd[0], Vector3.RIGHT, -(0.62 - 0.55 * w) * cl)
 			rig.turn("calf_" + sd[0], Vector3.RIGHT, (1.00 - 0.75 * w) * cl)
+	if sw > 0.01 and sit < 0.5:
+		_schwimmen(rig, sw, kr, ph)
+	var rohr: float = float(st.get("tube", INF))
+	var tb: float = go.call("tube", 0.0 if is_inf(rohr) else 1.0, 9.0)
+	if tb > 0.01:
+		_flug(rig, tb)
 	rig.apply()
 	# Schräglage: Beschleunigen, Bremsen, Kurven
 	var acc: Vector3 = (vel - (p.get("vel2", vel) as Vector3))
@@ -448,6 +460,22 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	(p["lean"] as Node3D).rotation = Vector3(roll, 0, -pitch) * (1.0 - sit)
 	# Beim Schlagen so weit zurücktreten, dass die Spitze die Oberfläche trifft und nicht im Stein steckt
 	(p["lean"] as Node3D).position.x = -float(go.call("weg", float(st.get("weg", 0.0)) if mine else 0.0, 9.0)) * (1.0 - sit)
+	(p["lean"] as Node3D).position.y = 0.0
+	if sw > 0.01 and sit < 0.5:
+		# Kraulen: Körper liegt fast waagerecht, Schultern am Wasserspiegel; im Stand aufrecht mit leichtem Auf und Ab
+		var ln: Node3D = p["lean"]
+		var neig := lerpf(0.14, SWIM_NEIG, kr)
+		ln.rotation = ln.rotation.lerp(Vector3(sin(ph * TAU) * 0.30 * kr, 0, -neig), sw)
+		ln.position.x = lerpf(ln.position.x, -sin(neig) * 0.80, sw)
+		ln.position.y = sw * (lerpf(0.0, 1.24 - 1.46 * cos(neig) + 0.02, kr) + sin(Time.get_ticks_msec() * 0.0021) * 0.03)
+	if tb > 0.01:
+		# in der Röhre: waagerecht mit dem Kopf voran, Körpermitte auf der Achse (0,45 Kacheln über der Standhöhe)
+		var ln: Node3D = p["lean"]
+		var pit := 0.0 if is_inf(rohr) else rohr
+		var wz := -(PI * 0.5 - pit)
+		var soll := Vector3(0, 0.45 / sc, 0) - Vector3(sin(-wz) * 0.95, cos(wz) * 0.95, 0)
+		ln.rotation = ln.rotation.lerp(Vector3(sin(Time.get_ticks_msec() * 0.0017) * 0.12, 0, wz), tb)
+		ln.position = ln.position.lerp(soll, tb)
 	# Ausrüstung
 	p["pick"].visible = mw > 0.35 and sit < 0.5
 	for gk in ["pistol", "machine_gun"]:
@@ -516,3 +544,40 @@ static func arms_pose(p: Dictionary, clip: String, t: float, kick := 0.0) -> voi
 		var g: Dictionary = p["gun_" + gk]
 		g["root"].visible = clip == ("fp_pistol" if gk == "pistol" else "fp_mg")
 		g["flash"].visible = g["root"].visible and kick > 0.55
+
+
+## Hypertube: gestreckt, Arme am Körper, Kopf im Nacken
+static func _flug(rig: Rig, k: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for sd in [["l", 0.0, 1.0], ["r", 1.7, -1.0]]:
+		var w := sin(t * 9.0 + float(sd[1])) * 0.035
+		rig.turn("upperarm_" + sd[0], Vector3.BACK, float(sd[2]) * (0.16 + w) * k)
+		rig.turn("upperarm_" + sd[0], Vector3.RIGHT, 0.22 * k)
+		rig.turn("lowerarm_" + sd[0], Vector3.RIGHT, -0.18 * k)
+		rig.turn("thigh_" + sd[0], Vector3.RIGHT, (0.06 + w * 1.4) * k)
+		rig.turn("calf_" + sd[0], Vector3.RIGHT, (0.16 - w) * k)
+		rig.turn("foot_" + sd[0], Vector3.RIGHT, 0.75 * k)
+	rig.turn("neck", Vector3.RIGHT, -0.40 * k)
+	rig.turn("head", Vector3.RIGHT, -0.45 * k)
+
+
+## Armzüge und Beinschlag, auf die Ruhehaltung aufgesetzt. kr: 0 Wassertreten, 1 Kraulen
+static func _schwimmen(rig: Rig, sw: float, kr: float, ph: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for sd in [["l", 0.0, 1.0], ["r", 0.5, -1.0]]:
+		var a := fposmod(ph + float(sd[1]), 1.0)
+		# Kraulen: Arm kommt hinten aus dem Wasser, schwingt über den Kopf nach vorn und zieht unten durch
+		var w := a * TAU
+		var beug := maxf(0.0, sin(w)) * 1.25 + 0.12
+		# Wassertreten: Hände schieben seitlich hin und her
+		var tr := sin(t * 2.6 + float(sd[1]) * TAU)
+		rig.turn("upperarm_" + sd[0], Vector3.BACK, float(sd[2]) * (0.55 + 0.18 * tr) * sw * (1.0 - kr))
+		rig.turn("upperarm_" + sd[0], Vector3.RIGHT, (lerpf(-0.35, w if w < PI else w - TAU, kr) if kr < 0.98 else w) * sw)
+		rig.turn("lowerarm_" + sd[0], Vector3.RIGHT, -(lerpf(0.55 + 0.25 * tr, beug, kr)) * sw)
+		var k := sin((ph * 3.0 + float(sd[1])) * TAU)
+		var tw := sin(t * 3.2 + float(sd[1]) * TAU)
+		rig.turn("thigh_" + sd[0], Vector3.RIGHT, lerpf(-0.25 + 0.30 * tw, -0.05 + 0.24 * k, kr) * sw)
+		rig.turn("calf_" + sd[0], Vector3.RIGHT, lerpf(0.45 - 0.25 * tw, 0.16 + 0.14 * k, kr) * sw)
+		rig.turn("foot_" + sd[0], Vector3.RIGHT, 0.7 * kr * sw)
+	rig.turn("neck", Vector3.RIGHT, -0.42 * kr * sw)
+	rig.turn("head", Vector3.RIGHT, -0.48 * kr * sw)

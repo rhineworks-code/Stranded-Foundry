@@ -13,6 +13,8 @@ uniform vec3 ember_col = vec3(2.4, 0.55, 0.06);
 uniform float scale = 0.75;
 uniform float stiff = 1.0;
 uniform float rough = 0.85;
+#include "res://scripts/view3d/fade.gdshaderinc"
+varying vec3 wpos;
 varying vec3 op;
 varying vec3 on;
 varying vec4 vc;
@@ -21,10 +23,13 @@ void vertex() {
 	op = VERTEX;
 	on = NORMAL;
 	vc = COLOR;
+	VERTEX = kuerzen(VERTEX, MODEL_MATRIX);
 	VERTEX += wind_offset(VERTEX, (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, stiff);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	if (!IN_SHADOW_PASS && ausgeblendet(wpos, FRAGCOORD.xy)) discard;
 	vec3 n = normalize(on);
 	vec3 w = pow(abs(n), vec3(3.0));
 	w /= w.x + w.y + w.z;

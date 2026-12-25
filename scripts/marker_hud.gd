@@ -21,7 +21,7 @@ func _process(delta: float) -> void:
 	if main == null or main.world == null:
 		return
 	_t += delta
-	visible = not (main.ui.blocks_input() or main.paused or main.outro) and not (main.world.markers.is_empty() and main.world.my_markers.is_empty())
+	visible = not (main.ui.blocks_input() or main.paused or main.outro) and not (main.world.markers.is_empty() and main.world.my_markers.is_empty() and main.spot.is_empty())
 	if visible:
 		queue_redraw()
 
@@ -60,6 +60,18 @@ func _draw() -> void:
 					y += 17.0 * fs
 		elif goal:
 			_arrow(s, cam.is_position_behind(wp), m, d, fs)
+	if not main.spot.is_empty():
+		# Maschine aus der Störungsliste
+		var b = main.spot["b"]
+		var p: Vector2 = b.center_px() / T
+		var wp := Vector3(p.x, main.view.status_y(b) + 0.9, p.y)
+		var s := cam.unproject_position(wp)
+		var m := {"name": main.spot["name"], "col": 1}
+		var hinten := cam.is_position_behind(wp)
+		if hinten or not Rect2(Vector2.ZERO, size).grow(-30.0 * fs).has_point(s):
+			_arrow(s, hinten, m, p.distance_to(me), fs)
+		else:
+			_text(s - Vector2(0, 14 * fs), "%s  %s" % [m["name"], _dist(p.distance_to(me))], 15 * fs, Markers.color(m).lightened(0.25))
 
 
 static func _dist(d: float) -> String:
@@ -70,7 +82,8 @@ static func _dist(d: float) -> String:
 
 func _arrow(s: Vector2, behind: bool, m: Dictionary, d: float, fs: float) -> void:
 	var mg := Vector2(90, 120) * fs
-	var safe := Rect2(mg, size - mg * 2.0 - Vector2(0, 70) * fs)
+	# rechts liegt die Leiste mit Minikarte und Zielen, dort wäre der Pfeil verdeckt
+	var safe := Rect2(mg, size - mg * 2.0 - Vector2(size.x * 0.175 - 60.0 * fs, 70.0 * fs))
 	var mid := safe.get_center()
 	var dir := s - mid
 	if behind:

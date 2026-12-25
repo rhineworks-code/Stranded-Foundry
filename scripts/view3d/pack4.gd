@@ -860,6 +860,62 @@ static func teleport(r: Node3D, p: Dictionary) -> void:
 	M.tube(r, [Vector3(0.2, 0.05, 0.46), Vector3(0.40, 0.05, 0.46), Vector3(0.40, 0.05, 0.34)], 0.018, hose(), 0.05)
 
 
+## Hypertube-Station: Einstieg vorne (+X), die Röhre führt hinten hinaus. Mitte der Öffnung auf Höhe 0.62
+static func hypertube(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 1.92, 0.12)
+	var g := M.emissive_unique(CYAN, 1.2)
+	p["glow_mat"] = g
+	var c := Vector3(-0.78, 0.62, 0)
+	var qx := Vector3(0, 0, -PI * 0.5)
+	# Laufrohr mit weiter Einlauflippe
+	M.turned(r, "ht_b", [[0.35, 0.0], [0.42, 0.0], [0.455, 0.12], [0.47, 0.30], [0.475, 1.05], [0.50, 1.26], [0.545, 1.42], [0.57, 1.52], [0.565, 1.59], [0.535, 1.63], [0.485, 1.62], [0.43, 1.55], [0.375, 1.42], [0.350, 1.28], [0.350, 0.0]], light_hull(), c, qx)
+	M.turned(r, "ht_i", [[0.346, 1.27], [0.346, 0.02]], dk(), c, qx)
+	for x in [-0.62, -0.10, 0.36]:
+		M.ring(r, 0.482, 0.030, dk(), Vector3(x, 0.62, 0), Z90)
+	off(M.ring(r, 0.545, 0.013, g, Vector3(0.80, 0.62, 0), Z90))
+	for x in [0.52, 0.20, -0.12, -0.44]:
+		off(M.ring(r, 0.350, 0.010, g, Vector3(x, 0.62, 0), Z90))
+	# Kragen hinten, an dem die Glasröhre ansetzt
+	cy(r, 0.40, 0.40, 0.08, dk(), Vector3(-0.80, 0.62, 0), Z90)
+	bolts(r, 0.375, 12, Vector3(-0.845, 0.62, 0), Z90, 0.016)
+	# Sättel
+	for x in [-0.50, 0.22]:
+		sl(r, 0.20, 0.30, 0.70, dk(), Vector3(x, 0.20, 0), 0.05, 0.03)
+	# zwei Verdichter mit Spulen und Druckleitungen
+	for z in [-1, 1]:
+		var y := 0.36
+		M.turned(r, "ht_v", [[0.0, 0.0], [0.09, 0.01], [0.15, 0.05], [0.17, 0.11], [0.17, 0.79], [0.15, 0.85], [0.09, 0.89], [0.0, 0.90]], hull(), Vector3(-0.62, y, z * 0.70), qx)
+		for k in 6:
+			M.ring(r, 0.174, 0.017, copper(), Vector3(-0.32 + k * 0.055, y, z * 0.70), Z90)
+		cy(r, 0.182, 0.182, 0.05, dk(), Vector3(-0.42, y, z * 0.70), Z90)
+		cy(r, 0.182, 0.182, 0.05, dk(), Vector3(0.06, y, z * 0.70), Z90)
+		M.tube(r, [Vector3(0.14, y + 0.12, z * 0.70), Vector3(0.14, 0.72, z * 0.70), Vector3(0.14, 0.78, z * 0.42)], 0.035, hose(), 0.09)
+		M.tube(r, [Vector3(-0.52, y + 0.12, z * 0.70), Vector3(-0.52, 0.72, z * 0.70), Vector3(-0.52, 0.78, z * 0.42)], 0.035, hose(), 0.09)
+		sl(r, 0.66, 0.10, 0.22, dk(), Vector3(-0.18, 0.17, z * 0.70), 0.04, 0.02)
+		# Leitlichter auf dem Boden vor dem Einstieg
+		for k in 3:
+			off(M.rbox(r, Vector3(0.10, 0.012, 0.035), g, Vector3(0.90 - k * 0.17, 0.128, z * (0.40 + k * 0.05)), 0.004, Vector3(0, z * 0.45, 0)))
+	console(r, Vector3(0.70, 0.12, -0.74), PI * 0.5, 0.8)
+	p["light"] = M.light(r, Vector3(0.75, 0.62, 0), CYAN, 2.6)
+
+
+## Hypertube-Stütze: trägt die Röhre in 4,1 Kacheln Höhe (Klemme und Röhre zeichnet tube_view.gd)
+static func hypertube_pylon(r: Node3D, _p: Dictionary) -> void:
+	M.turned(r, "hp_f", [[0.0, 0.0], [0.36, 0.0], [0.36, 0.05], [0.29, 0.10], [0.20, 0.14], [0.15, 0.24], [0.14, 0.42], [0.0, 0.42]], dk(), Vector3.ZERO)
+	bolts(r, 0.30, 8, Vector3(0, 0.075, 0), Vector3.ZERO, 0.024)
+	M.turned(r, "hp_m", [[0.0, 0.0], [0.115, 0.0], [0.105, 0.6], [0.088, 1.9], [0.080, 2.7], [0.095, 2.82], [0.14, 2.95], [0.20, 3.05], [0.22, 3.12], [0.20, 3.16], [0.0, 3.16]], light_hull(), Vector3(0, 0.38, 0))
+	for y in [0.62, 0.80]:
+		cy(r, 0.119, 0.121, 0.07, yel(), Vector3(0, y, 0))
+	for k in 4:
+		var a := k * PI * 0.5 + PI * 0.25
+		var d := Vector3(cos(a), 0, sin(a))
+		M.taper(r, [d * 0.27 + Vector3(0, 0.07, 0), d * 0.19 + Vector3(0, 0.32, 0), d * 0.10 + Vector3(0, 0.62, 0)], 0.035, [1.2, 1.0, 0.7], dk())
+	M.ring(r, 0.093, 0.016, dk(), Vector3(0, 2.0, 0))
+	M.ring(r, 0.088, 0.016, dk(), Vector3(0, 2.6, 0))
+	off(M.ring(r, 0.098, 0.010, M.emissive(CYAN, 1.8), Vector3(0, 1.4, 0)))
+	M.tube(r, [Vector3(0.12, 0.40, 0), Vector3(0.13, 1.4, 0), Vector3(0.10, 2.9, 0)], 0.012, hose(), 0.2)
+
+
 static func pipe(r: Node3D, p: Dictionary) -> void:
 	var pm := M.paint(Color(0.5, 0.53, 0.57), 0.32)
 	M.sphere(r, 0.185, pm, Vector3(0, 0.3, 0))
@@ -1397,7 +1453,7 @@ const TYPES := ["chest", "burner_drill", "electric_drill", "assembler", "boiler"
 	"splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt",
 	"pipe", "rover", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
-	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod"]
+	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod", "hypertube", "hypertube_pylon"]
 
 
 static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.46, l2 := 0.46) -> void:
@@ -1427,6 +1483,8 @@ static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.
 		"gun_turret": turret(r, p, false)
 		"laser_turret": turret(r, p, true)
 		"teleport_belt": teleport(r, p)
+		"hypertube": hypertube(r, p)
+		"hypertube_pylon": hypertube_pylon(r, p)
 		"pipe": pipe(r, p)
 		"rover": rover(r, p)
 		"furnace": furnace(r, p)
