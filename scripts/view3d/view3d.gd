@@ -24,6 +24,7 @@ var world = null
 var mv = null            # Gebirge und Höhlen
 var lv = null            # Boden mit Höhenebenen
 var bv = null            # Hallenteile
+var tt                       # Tiere (tiere/ansicht.gd)
 var foot = preload("res://scripts/view3d/footing.gd").new()      # sichtbarer Boden unter den Figuren
 var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
 
@@ -216,6 +217,9 @@ func setup(p_main) -> void:
 	add_child(bv)
 	bv.setup(self, world)
 	await Lade.atem()
+	tt = preload("res://scripts/tiere/ansicht.gd").new()
+	add_child(tt)
+	tt.setup(self, world)
 	mv = preload("res://scripts/view3d/mountain_view.gd").new()
 	add_child(mv)
 	mv.setup(self, world)
@@ -268,6 +272,7 @@ func on_new_world() -> void:
 	lv.on_new_world()
 	tv.on_new_world()
 	bv.on_new_world()
+	tt.on_new_world()
 	atm.on_new_world()
 	_follow_window()
 	terrain_mat.set_shader_parameter("land", 1.0 if lv.active() else 0.0)
@@ -1144,6 +1149,7 @@ func update(dt: float) -> void:
 	atm.update(dt, world.daylight(), fp, Vector3(main.player_vis().x / T, 0, main.player_vis().y / T) if fp else target)
 	lv.collect(3)
 	bv.update(dt, night)
+	tt.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
 	mv.update(dt, main.player_vis() / T, cam, fp)
 	var ck: float = mv.cave_k
 	if ck > 0.001:

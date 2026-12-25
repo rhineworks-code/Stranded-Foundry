@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-8"
+const VERSION := "fg-mp-9"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -492,6 +492,10 @@ func _server_tick(delta: float) -> void:
 			d[id] = [p["pos"], p["facing"], p["moving"], p["walk"], p["mining"], p["mine"], p.get("riding", false), p.get("weapon", ""), p.get("fly", Vector2.ZERO)]
 		rpc("_pstates", d)
 		rpc("_cstates", world.hz.pack_creatures())
+		_tier_i += 1
+		for id in players:
+			if id != 1 and (_tier_i + id) % 2 == 0:
+				rpc_id(id, "_tstates", world.tiere.packen(players[id]["pos"] / world.T))
 	_snap_t -= delta
 	if _snap_t <= 0.0:
 		_snap_t = SNAP_INTERVAL
@@ -599,6 +603,37 @@ func _pstates(d: Dictionary) -> void:
 func _cstates(a: Array) -> void:
 	if world != null and not haelt:
 		world.hz.unpack_creatures(a)
+
+
+var _tier_i := 0
+
+
+@rpc("authority", "unreliable_ordered")
+func _tstates(a: Array) -> void:
+	if world != null and not haelt:
+		world.tiere.entpacken(a)
+
+
+## Schlüssel eines Spielers für seinen Partner: Einzelspieler und Host "", Mitspieler ihr Name
+func wer(peer := 0) -> String:
+	if peer == 0:
+		peer = my_id()
+	return "" if peer == 1 or not players.has(peer) else str(players[peer]["name"])
+
+
+## Sporenling heilt einen Spieler (Server)
+func heile(peer: int, n: float) -> void:
+	if not is_multi() or peer == my_id():
+		if game != null and game.has_method("heal"):
+			game.heal(n)
+	elif is_server() and players.has(peer):
+		rpc_id(peer, "_heal", n)
+
+
+@rpc("authority", "unreliable")
+func _heal(n: float) -> void:
+	if game != null and game.has_method("heal"):
+		game.heal(n)
 
 
 @rpc("authority", "reliable")

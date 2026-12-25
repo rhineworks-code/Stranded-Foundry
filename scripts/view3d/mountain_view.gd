@@ -31,6 +31,7 @@ var lamp: OmniLight3D
 func setup(v, w) -> void:
 	view = v
 	world = w
+	world.vor_neu.connect(_abwarten)
 	for k in 5:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://scripts/view3d/mountain.gdshader")
@@ -98,6 +99,11 @@ func on_new_world() -> void:
 
 
 func _exit_tree() -> void:
+	_abwarten()
+
+
+## Aufgaben lesen Startwert, Erzfelder und Berge der Welt. Die dürfen sich erst ändern, wenn keine mehr rechnet.
+func _abwarten() -> void:
 	for id in _tasks:
 		WorkerThreadPool.wait_for_task_completion(id)
 	_tasks = []

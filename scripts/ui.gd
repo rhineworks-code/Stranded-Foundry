@@ -95,6 +95,11 @@ var mine_label: Label
 var ui_timer := 0.0
 
 
+var tier_hud                 # Namen und Zutrauen über den Tieren
+var strom_tafel: PanelContainer
+var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
+
+
 func _ready() -> void:
 	Music.track_changed.connect(_on_track)
 	layer = 2
@@ -109,6 +114,9 @@ func _ready() -> void:
 	var mh := MarkerHud.new()
 	mh.main = main
 	root.add_child(mh)
+	tier_hud = preload("res://scripts/tiere/anzeige.gd").new()
+	tier_hud.main = main
+	root.add_child(tier_hud)
 	aura = Aura.new()
 	aura.main = main
 	root.add_child(aura)
@@ -132,6 +140,8 @@ func _ready() -> void:
 	bau_win.ui = self
 	bau_win.visible = false
 	_center(bau_win)
+	tier_win = preload("res://scripts/tiere/fenster.gd").new()
+	tier_win.bauen(self, main)
 	bau_leiste = preload("res://scripts/bau/leiste.gd").new()
 	bau_leiste.main = main
 	bau_leiste.visible = false
@@ -232,7 +242,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or bau_win.schreibt() or (_schild != null and _schild.visible)
+	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or bau_win.schreibt() or tier_win.schreibt() or (_schild != null and _schild.visible)
 
 
 var crosshair: Control = null
@@ -269,7 +279,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible:
+	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -407,6 +417,7 @@ func _build_hud() -> void:
 	problem_btn.pressed.connect(toggle_problems)
 	v.add_child(problem_btn)
 	root.add_child(p)
+	strom_tafel = p
 
 	# Toast
 	msg_label = Label.new()
@@ -1632,7 +1643,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or (_schild != null and _schild.visible)
+	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1643,6 +1654,7 @@ func close_windows() -> bool:
 	stats_win.visible = false
 	problem_win.visible = false
 	bau_win.visible = false
+	tier_win.fenster.visible = false
 	if _schild != null:
 		_schild.visible = false
 	research_win.visible = false
@@ -2139,6 +2151,7 @@ STEUERUNG
    V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
    Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
    O  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
+   H  Tier füttern oder streicheln, sonst Partner-Fenster   ·   Strg halten  langsam gehen (Tiere erschrecken nicht)
    Y  Hallen & Gebäude bauen   ·   X  Dächer: von selbst öffnen / immer zu / immer offen
    F5 Speichern   ·   F9 Laden
 
@@ -2153,6 +2166,12 @@ ERSTE SCHRITTE
 LOGISTIK
    Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
+
+TIERE & PARTNER  (H)
+   Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
+   Nach drei Portionen vertrauen sie dir. Rako (Grasland), Dornrücken (Rostwüste), Frostschwinge (Eisregion), Glutmolch (Vulkangebiet)
+   und Sporenling (Pilzwald) können dein Partner werden. Jeder hilft anders gegen Aliens. Du hast immer genau einen Partner.
+   Purpurbeeren, Dornfrüchte und Frostbeeren fallen beim Fällen der Bäume in der jeweiligen Region ab.
 
 HALLEN & GEBÄUDE  (Y)
    Fertighalle wählen und mit gedrückter Maustaste aufziehen (oder zwei Ecken anklicken) – oder einzeln: Bodenplatte setzen, Wände, Fenster und Tore auf die Kante, Dach darauf.
@@ -2319,6 +2338,7 @@ func _process(delta: float) -> void:
 	if main == null or main.world == null or not main.bereit:
 		return
 	_update_chat(delta)
+	tier_win.auffrischen()
 	if msg_time > 0.0:
 		msg_time -= delta
 		msg_label.modulate.a = clampf(msg_time, 0.0, 1.0)

@@ -37,6 +37,12 @@ const TIPPS := [
 	"Teleportbänder verbinden sich von selbst: Eingang bauen, Ausgang bauen, beide an den Strom.",
 	"In den Wrackteilen der AURORA stecken Material, Baupläne und Einträge aus dem Logbuch.",
 	"Mit [L] öffnest du im Mehrspieler die gemeinsame Aufgabenliste.",
+	"Tiere sind scheu. Halte [Strg] und geh langsam heran, dann lassen sie sich mit [H] füttern.",
+	"In jeder Region lebt eine Art, die dein Partner werden kann. Drei Portionen Lieblingsfutter genügen meist.",
+	"Der Rako aus dem Grasland springt Aliens an und gräbt dir zwischendurch Rohstoffe aus.",
+	"Glutmolche leuchten im Dunkeln. In Höhlen und bei Nacht ist das Gold wert.",
+	"Beeren und Früchte für die Tiere fallen beim Fällen der Pflanzen in ihrer Region ab.",
+	"Dein Partner kann dich begleiten, warten oder einen Ort bewachen. [H] öffnet sein Fenster.",
 	"Bodenplatten ebnen das Gelände und machen sogar Wasser bebaubar.",
 ]
 const EIN := 0.30

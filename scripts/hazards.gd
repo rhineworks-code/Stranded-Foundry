@@ -400,10 +400,21 @@ func _players() -> Array:
 func _creature_step(dt: float) -> void:
 	if creatures.is_empty():
 		return
-	var pls := _players()
+	var pls: Array = _players() + world.tiere.ziele()
 	var dead := []
-	for cr in creatures:
+	for cr in creatures.duplicate():
 		var def: Dictionary = CREATURE[cr["kind"]]
+		# von einem Partner festgehalten, betäubt, verlangsamt oder in Brand gesteckt
+		if float(cr.get("brand", 0.0)) > 0.0:
+			cr["brand"] = float(cr["brand"]) - dt
+			hit_creature(int(cr["id"]), float(cr["brand_d"]) * dt)
+			if not creatures.has(cr):
+				continue
+		if float(cr.get("halt", 0.0)) > 0.0:
+			cr["halt"] = float(cr["halt"]) - dt
+			cr["atk"] = false
+			continue
+		cr["lahm"] = maxf(0.0, float(cr.get("lahm", 0.0)) - dt)
 		cr["life"] = float(cr["life"]) + dt
 		cr["cd"] = maxf(0.0, float(cr["cd"]) - dt)
 		cr["atk"] = false
@@ -411,17 +422,22 @@ func _creature_step(dt: float) -> void:
 		# Spieler in der Nähe?
 		var goal := Vector2(cr["target"]) * T + Vector2(16, 16)
 		var hit_player := -1
+		var lock := -int(cr.get("lock", 0))
+		if lock != 0 and not pls.any(func(q): return q[0] == lock and q[1].distance_to(pos) < 10.0 * T):
+			cr.erase("lock")
+			lock = 0
+		var nah := 7.0 * T
 		for pl in pls:
 			var pp: Vector2 = pl[1]
 			var dd: float = pp.distance_to(pos)
-			if dd < 7.0 * T:
+			if dd < nah and (lock == 0 or pl[0] == lock):
+				nah = dd
 				goal = pp
 				# durch eine Hallenwand hindurch trifft niemand
-				if dd < 1.1 * T and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null:
-					hit_player = pl[0]
-				break
+				hit_player = pl[0] if dd < 1.1 * T and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null else -1
 		var tb = world.building_at(cr["target"])
-		if hit_player < 0 and (tb == null or tb.type == "ship"):
+		var jagt := nah < 7.0 * T and float(cr["life"]) < 300.0       # jemand ist in der Nähe: dranbleiben, auch ohne Fabrik als Ziel
+		if hit_player == -1 and not jagt and (tb == null or tb.type == "ship"):
 			# Ziel weg: neues suchen oder heimkehren
 			var nt = _find_target(pos / T, 25.0)
 			if nt != null:
@@ -433,12 +449,16 @@ func _creature_step(dt: float) -> void:
 				if pos.distance_to(goal) < 2.0 * T or float(cr["life"]) > 240.0:
 					dead.append(cr)
 					continue
-		if hit_player >= 0:
+		if hit_player != -1:
 			cr["face"] = (goal - pos).angle()
 			if cr["cd"] <= 0.0:
 				cr["cd"] = def["rate"]
 				cr["atk"] = true
-				player_hit.emit(hit_player, float(def["dmg"]) * 0.5 * (1.0 + evolution * 0.5) * mode_mult())
+				var dm := float(def["dmg"]) * 0.5 * (1.0 + evolution * 0.5) * mode_mult()
+				if hit_player < -1:
+					world.tiere.getroffen(-hit_player, dm, cr)
+				else:
+					player_hit.emit(hit_player, dm * world.tiere.schutz(Net.wer(hit_player), goal / T))
 			continue
 		var dir := (goal - pos).normalized()
 		# Ziel erreicht? (Nachbar-Kachel eines Gebäudes)
@@ -451,7 +471,7 @@ func _creature_step(dt: float) -> void:
 				damage_building(near, float(def["dmg"]) * (1.0 + evolution * 0.5))
 			continue
 		# Bewegen, Wasser umgehen
-		var sp: float = float(def["speed"]) * T * dt
+		var sp: float = float(def["speed"]) * T * dt * (0.45 if cr["lahm"] > 0.0 else 1.0)
 		var moved := false
 		for a in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]:
 			var dv := dir.rotated(a)

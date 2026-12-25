@@ -79,6 +79,7 @@ var game_ref = null     # main.gd bzw. server.gd
 const PowerScript := preload("res://scripts/power.gd")
 const TerrainShader := preload("res://scripts/terrain.gdshader")
 
+signal vor_neu                       # gleich wird die Welt ausgetauscht: Hintergrundaufgaben erst zu Ende rechnen lassen
 signal goal_reached(text: String)
 signal message(text: String)
 signal deco_removed(t: Vector2i)
@@ -195,6 +196,7 @@ var surveyed := PackedByteArray()       # je Kachel 1 = per Sonar erkundet (Bode
 const START_SURVEY_R := 26.0            # Bordscanner der AURORA: Umkreis der Absturzstelle
 var sv = null                           # Sonar-Roboter (survey.gd)
 var bau = null                          # Hallenteile (bau/bauwerk.gd)
+var tiere = null                        # freundliche Tiere und Partner (tiere/tiere.gd)
 # Speicher: Jeder erzeugte Chunk bekommt einen Platz (slot); alle Felder je Kachel liegen dort als Block von
 # 256 Werten hintereinander. Platz 0 ist der leere Chunk für alles, was es noch nicht gibt.
 var slots := {}                         # Chunk -> Platz
@@ -239,6 +241,8 @@ func _ready() -> void:
 	sv = preload("res://scripts/survey.gd").new()
 	sv.world = self
 	bau = preload("res://scripts/bau/bauwerk.gd").new()
+	tiere = preload("res://scripts/tiere/tiere.gd").new()
+	tiere.world = self
 	bau.world = self
 	tiles_changed.connect(bau.around_changed)
 	floor_changed.connect(func(q: Rect2i): map_seen.emit(q))
@@ -256,6 +260,7 @@ func _set_size() -> void:
 
 func generate(p_seed: int, _build_tex := true, p_stored := {}) -> void:
 	_stop_jobs()
+	vor_neu.emit()
 	seed_value = p_seed
 	_set_size()
 	win_owner.resize(WINC * WINC)
@@ -1824,6 +1829,8 @@ func simulate(dt: float) -> void:
 		if b.wear < 1.0:
 			b.wear += dt * (0.00037 if b.working else 0.0000555)
 	hz.simulate(dt, not Net.is_client())
+	if not Net.is_client():
+		tiere.simulate(dt)
 
 
 ## Reihenfolge der Simulation: Bänder vom Ziel zum Anfang, damit vor jedem Teil schon Platz gemacht ist
@@ -2018,11 +2025,13 @@ func to_dict() -> Dictionary:
 		"tasks": tasks,
 		"bots": sv.to_array(),
 		"bau": bau.to_dict(),
+		"tiere": tiere.to_dict(),
 	}
 
 
 func clear_buildings() -> void:
 	bau.clear()
+	tiere.clear()
 	suit = ["", "", "", ""]
 	markers = []
 	my_markers = []
@@ -2137,6 +2146,8 @@ func _can_open(st: Dictionary) -> bool:
 func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 1)) < 3 or not (d.has("chunks") or d.has("chunk_list")):
 		return false
+	_stop_jobs()
+	vor_neu.emit()
 	clear_buildings()
 	var o: Dictionary = d.get("opts", {})
 	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99)), "seen_bio": int(o.get("seen_bio", 0)), "endless": bool(o.get("endless", false))}
@@ -2165,6 +2176,7 @@ func from_dict(d: Dictionary) -> bool:
 		need[chunk_of(Vector2i(int(e[3]), int(e[4])))] = true
 	await _ensure_sanft(need.keys(), 0.60, 0.68)
 	bau.from_dict(d.get("bau", {}))
+	tiere.from_dict(d.get("tiere", {}))
 	_load_queue = stored.keys()
 	var mid := center() / CHUNK
 	_load_queue.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))

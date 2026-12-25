@@ -155,6 +155,28 @@ static func _make(b: B, id: String) -> void:
 				var a := i * 2.4
 				var r := 0.0 if i == 0 else 0.075
 				b.put(G.blob(Vector3.ONE * (0.062 - 0.005 * i), 8, 0.06, 1.0, 90 + i), Color(0.08, 0.85, 0.62) if i % 3 != 1 else Color(0.12, 0.45, 0.42), GLOW if i % 3 != 1 else MATT, Vector3(cos(a) * r, 0.055 + (0.05 if i == 0 else 0.0), sin(a) * r))
+		"berry":
+			for i in 7:
+				var a := i * 2.4
+				var r := 0.0 if i == 0 else 0.062
+				b.put(G.blob(Vector3.ONE * (0.050 - 0.003 * (i % 3)), 12, 0.02, 1.0, 120 + i), Color(0.52, 0.05, 0.24) if i % 3 != 1 else Color(0.70, 0.12, 0.36), GLOSS, Vector3(cos(a) * r, 0.048 + (0.062 if i == 0 else 0.0), sin(a) * r))
+			for q in [-1.0, 1.0]:
+				b.put(G.blob(Vector3(0.060, 0.008, 0.028), 8, 0.0, 1.0, 1), Color(0.16, 0.42, 0.20), MATT, Vector3(0.05 * q, 0.145, 0.01), Vector3(0, 0.5 * q, -0.45 * q))
+		"thorn_fruit":
+			b.put(G.blob(Vector3(0.088, 0.105, 0.088), 14, 0.03, 1.0, 131), Color(0.86, 0.32, 0.07), GLOSS, Vector3(0, 0.105, 0))
+			for i in 16:
+				var a := i * 2.4
+				var h := 0.035 + 0.14 * (i / 15.0)
+				var r := sqrt(maxf(0.0, 1.0 - pow((h - 0.105) / 0.105, 2.0))) * 0.088
+				b.put(G.crystal(0.009, 0.040, 140 + i), Color(0.98, 0.82, 0.45), MATT, Vector3(cos(a) * r, h, sin(a) * r), Vector3(sin(a) * 1.35, 0, -cos(a) * 1.35))
+			b.put(_cyl(0.010, 0.014, 0.045), Color(0.35, 0.24, 0.14), MATT, Vector3(0, 0.222, 0))
+		"frost_berry":
+			for i in 6:
+				var a := i * 2.4
+				var r := 0.0 if i == 0 else 0.060
+				b.put(G.blob(Vector3.ONE * (0.050 - 0.003 * (i % 3)), 12, 0.02, 1.0, 150 + i), Color(0.50, 0.76, 0.98) if i % 2 == 0 else Color(0.80, 0.92, 1.0), GLOW if i % 3 == 0 else GLOSS, Vector3(cos(a) * r, 0.048 + (0.060 if i == 0 else 0.0), sin(a) * r))
+			for i in 3:
+				b.put(G.crystal(0.012, 0.085, 160 + i), Color(0.85, 0.96, 1.0), GLOSS, Vector3(cos(i * 2.1) * 0.03, 0.13, sin(i * 2.1) * 0.03), Vector3(sin(i * 2.1) * 0.5, 0, -cos(i * 2.1) * 0.5))
 		"titanium_plate": _plate(b, Color(0.80, 0.80, 0.92))
 		"titanium_armor":
 			# Brustpanzer aus gewölbten Platten

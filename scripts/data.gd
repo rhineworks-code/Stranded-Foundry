@@ -93,6 +93,9 @@ var items := {
 	"titanium_plate": {"name": "Titanplatte", "color": Color(0.78, 0.80, 0.88)},
 	"cryo_ice": {"name": "Kryo-Eis", "color": Color(0.45, 0.90, 1.0)},
 	"glow_spore": {"name": "Leuchtsporen", "color": Color(0.10, 0.95, 0.70)},
+	"berry": {"name": "Purpurbeeren", "color": Color(0.70, 0.12, 0.40)},
+	"thorn_fruit": {"name": "Dornfrucht", "color": Color(0.95, 0.45, 0.12)},
+	"frost_berry": {"name": "Frostbeeren", "color": Color(0.55, 0.80, 1.0)},
 	"titanium_armor": {"name": "Titanpanzerung", "color": Color(0.70, 0.74, 0.84)},
 	"speed_module_2": {"name": "Tempo-Modul 2", "color": Color(0.35, 0.90, 1.0)},
 	"xeno_crystal": {"name": "Xeno-Kristall", "color": Color(0.7, 0.35, 0.95)},
@@ -533,6 +536,15 @@ func deco_yield(v: int) -> Dictionary:
 	if v >= 14:
 		return {"wood": 3, "glow_spore": 2}
 	return {"wood": 4} if deco_is_tree(v) else {"stone": 20}
+
+
+## Früchte, die beim Fällen mitunter abfallen: Lieblingsfutter der Tiere
+func deco_fruit(v: int) -> String:
+	if v in [6, 7]:
+		return "thorn_fruit"
+	if v == 9:
+		return "frost_berry"
+	return "berry" if v in [0, 1, 2, 3] else ""
 
 
 func deco_is_tree(v: int) -> bool:

@@ -15,6 +15,7 @@ const WALK_SPEED := 190.0       # Pixel pro Sekunde
 const MINE_RATE := 4.4          # Takt der Spitzhacke (ein Schlag dauert rund 0,9 s)
 const MINE_START := TAU / 1.6 * 0.14   # Anfangslage der Schlagbewegung (0,75 = Aufprall)
 const Pilot := preload("res://scripts/view3d/pilot.gd")
+const Tiere := preload("res://scripts/tiere/tiere.gd")
 const PLAYER_HALF := 7.0
 
 var world
@@ -204,6 +205,13 @@ func on_action_result(a: String, p: Array, r: Dictionary) -> void:
 			if int(r.get("n", 0)) > 0:
 				ui.toast("%d × %s eingelegt" % [r["n"], Data.item_name(p[2])])
 			ui.bw_dirty()
+		"tier_futter":
+			if int(r.get("zu", 0)) >= int(Tiere.VOLL):
+				var ta: Variant = world.tiere.nach_id(int(r["id"]))
+				if ta != null and Tiere.ARTEN[r["art"]].get("partner", false):
+					ui.tier_win.taufen(ta)
+				elif ta != null:
+					ui.toast("%s vertraut dir jetzt" % Tiere.ARTEN[r["art"]]["name"] + (" und bedankt sich mit einem Geschenk" if r.has("inv") else ""), Color(0.65, 1.0, 0.7))
 		"take":
 			var n := 0
 			for k in r.get("inv", {}):
@@ -352,6 +360,100 @@ func hurt(dmg: float) -> void:
 		player_prev = player_pos
 		view_center = player_pos
 		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …", Color(1, 0.45, 0.4))
+
+
+func heal(n: float) -> void:
+	player_hp = minf(MAX_HP, player_hp + n)
+
+
+## Meldung vom eigenen Partner: art 0 = schlecht, 1 = gut, 2 = Warnung mit Ort
+func tier_ruf(text: String, art: int, ort: Vector2) -> void:
+	ui.toast(text, [Color(1.0, 0.6, 0.45), Color(0.65, 1.0, 0.7), Color(1.0, 0.85, 0.4)][art])
+	if art == 2:
+		view.hv.ping(ort * T, Color(1.0, 0.45, 0.3))
+		Sfx.play("tier_frostschwinge", 0.9, 0.05)
+
+
+# ---------------------------------------------------------------- Tiere
+func player_speed() -> float:
+	return player_prev.distance_to(player_pos) / T * Engine.physics_ticks_per_second
+
+
+## Tier, mit dem man gerade etwas machen kann: das nächste vor der Figur
+func tier_nah(weit := 7.5) -> Variant:
+	var me := player_pos / T
+	var best: Variant = null
+	var bd := weit
+	for a in world.tiere.liste:
+		var d: Dictionary = Tiere.ARTEN[a["art"]]
+		if d.get("segelt", false) or d.get("schwarm", false) or (a.has("p") and a["wer"] != Net.wer()) or a["hoch"] > 1.4:
+			continue
+		var n: float = me.distance_to(a["pos"])
+		if a.has("p") and not (a["tun"] == "aus" or a["hp"] < a["max"] * 0.6):
+			n += 1.6                       # gesunder Partner lässt anderen den Vortritt
+		if n < bd:
+			bd = n
+			best = a
+	return best
+
+
+func tier_taste() -> void:
+	var a: Variant = null if ui.tier_win.fenster.visible else tier_nah(Tiere.NAH + 2.0)
+	if a != null and player_pos.distance_to(a["pos"] * T) > Tiere.NAH * T:
+		if a.has("p"):
+			a = null
+		else:
+			ui.toast("Noch etwas näher heran – mit [Strg] erschrickst du es nicht", Color(1.0, 0.85, 0.55))
+			return
+	if a == null:
+		ui.tier_win.umschalten()
+		return
+	tier_versorgen(a)
+
+
+## füttern, streicheln oder Freundschaft schließen
+func tier_versorgen(a: Variant, aus_fenster := false) -> void:
+	if a == null:
+		return
+	var wer: String = Net.wer()
+	var d: Dictionary = Tiere.ARTEN[a["art"]]
+	if player_pos.distance_to(a["pos"] * T) > (Tiere.NAH + (4.0 if aus_fenster else 0.6)) * T:
+		ui.toast("%s ist zu weit weg" % (a["p"]["name"] if a.has("p") else d["name"]), Color(1, 0.7, 0.4))
+		return
+	if not a.has("p") and float(a["zu"].get(wer, 0.0)) >= Tiere.VOLL and d.get("partner", false):
+		ui.tier_win.taufen(a)
+		return
+	var f := Tiere.futter(a["art"], a["bio"])
+	var satt: bool = a.has("p") and a["hp"] >= a["max"] * 0.98 and not aus_fenster
+	var item := f if world.inv_count(f) > 0 and not satt and float(a["zu"].get(wer, 0.0)) < Tiere.VOLL else ""
+	Net.request("tier_futter", [int(a["id"]), wer, item])
+	ui.tier_hud.herzen(a["pos"], 6 if item != "" else 3)
+	view.tt.stimme(a, 0.9)
+	if item == "" and not a.has("p") and float(a["zu"].get(wer, 0.0)) < 30.0:
+		ui.toast("%s mag %s" % [d["name"], Data.item_name(f)], Color(1.0, 0.85, 0.55))
+
+
+func _tier_klick() -> bool:
+	var p := mouse_world() / T
+	for a in world.tiere.liste:
+		var d: Dictionary = Tiere.ARTEN[a["art"]]
+		if d.get("segelt", false) or d.get("schwarm", false) or a["pos"].distance_to(p) > 0.7 + float(d["r"]):
+			continue
+		if a.has("p"):
+			if a["wer"] == Net.wer():
+				ui.tier_win.umschalten()
+				return true
+		elif player_pos.distance_to(a["pos"] * T) < (Tiere.NAH + 0.6) * T:
+			tier_versorgen(a)
+			return true
+	return false
+
+
+## Partner hat etwas ausgegraben
+func tier_fund(item: String, n: int, name_: String) -> void:
+	world.inv_add(item, n)
+	ui.toast("%s bringt dir %d × %s" % [name_, n, Data.item_name(item)], Color(0.65, 1.0, 0.7))
+	Sfx.play("pickup", 0.8, 0.05)
 
 
 func _combat(delta: float) -> void:
@@ -690,10 +792,15 @@ func _move_player(delta: float) -> void:
 		_tube_door(mv.normalized())
 
 
+## Strg gedrückt: langsam gehen, damit Tiere nicht erschrecken
+func schleicht() -> bool:
+	return Input.is_key_pressed(KEY_CTRL) and not riding and not ui.blocks_input()
+
+
 ## Figur in Richtung mv bewegen (auch von den Tests benutzt)
 func walk(mv: Vector2, delta: float) -> void:
 	swim = view.foot.swim(player_pos.x / T, player_pos.y / T) if not riding else 0.0
-	var vel := mv.normalized() * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim)
+	var vel := mv.normalized() * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim) * (0.36 if schleicht() else 1.0)
 	moving = mv != Vector2.ZERO
 	if swim > 0.6 and not _swimming:
 		Sfx.play("splash", 0.9, 0.08)
@@ -1277,6 +1384,8 @@ func _unhandled_input(event: InputEvent) -> void:
 							ui.reach_hint()
 					elif feat.is_empty() and _schild_klick():
 						pass
+					elif feat.is_empty() and _tier_klick():
+						pass
 					elif not feat.is_empty() and feat[0] == "wreck":
 						var wp: Vector2i = feat[1]
 						if in_reach(Vector2(wp * T) + Vector2(T, T), BUILD_REACH + 1.0):
@@ -1341,7 +1450,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						rot = b.dir
 			KEY_TAB, KEY_I, KEY_C:
 				ui.toggle_inventory()
-			KEY_F1, KEY_H:
+			KEY_F1:
 				ui.show_help(not ui.help_visible())
 			KEY_M:
 				if event.shift_pressed:
@@ -1366,6 +1475,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.toggle_problems()
 			KEY_J:
 				survey_command()
+			KEY_H:
+				tier_taste()
 			KEY_V:
 				if event.shift_pressed and not view.fp:
 					view.tilt_target = 45.0 if view.tilt_target < 20.0 else 0.0

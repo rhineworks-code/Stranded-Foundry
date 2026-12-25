@@ -52,6 +52,23 @@ Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter
 
 Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Landschaft und ihre Gebäudegrößen.
 
+## Tiere und Partner
+In allen Landschaften leben friedliche Tiere. Welche Art auftaucht, hängt von der Region ab:
+
+| Region | Friedliche Tiere | Partnerart | Lieblingsfutter | Fähigkeit |
+|---|---|---|---|---|
+| Grasland | Hüpflinge, Stelzer, Segler, Glimmkäfer | **Rako** | Purpurbeeren | springt Aliens an und hält sie fest, gräbt Rohstoffe aus |
+| Rostwüste | Rollkäfer, Hüpflinge, Segler | **Dornrücken** | Dornfrucht | zieht Angriffe auf sich, wer neben ihm steht, nimmt weniger Schaden |
+| Eisregion | Hüpflinge, Stelzer | **Frostschwinge** | Frostbeeren | warnt vor Aliens, verlangsamt sie aus der Luft |
+| Vulkangebiet | Rollkäfer, Segler, Glimmkäfer | **Glutmolch** | Kohle | spuckt Glutbälle, die nachbrennen, leuchtet im Dunkeln, läuft über Lava |
+| Pilzwald | Hüpflinge, Segler, Glimmkäfer | **Sporenling** | Leuchtsporen | heilt dich und betäubt Angreifer |
+
+- **Anfreunden:** Mit gehaltener **Strg**-Taste langsam herangehen (Rennen verscheucht die Tiere) und mit **H** dreimal das Lieblingsfutter geben.
+  Beeren und Früchte fallen beim Fällen der Pflanzen in der jeweiligen Region ab. Ohne Futter streichelt H das Tier.
+- **Ein Partner je Spieler:** Er bekommt einen Namen, folgt dir, kämpft mit und bleibt im Spielstand. Wer eine andere Art möchte, lässt den alten Partner frei.
+- **Befehle:** H ohne Tier in der Nähe (oder ein Klick auf den Partner) öffnet das Fenster: Folgen, Warten, Ort bewachen, füttern, umbenennen, freilassen.
+- Partner sterben nicht. Bei 0 Lebenspunkten ruhen sie sich aus, Futter hilft ihnen schneller auf die Beine. Die Bindung (5 Herzen) macht sie stärker.
+
 ## Endlose Welt
 Neue Welten haben keinen Rand. Wie in Factorio besteht die Welt aus Blöcken (hier 16×16 Felder), die erst beim Erkunden aus dem
 Startwert berechnet werden: Gelände, Seen, Berge mit Höhlen, Landschaften, Rohstoffe, Wrackteile und Nester. Gerechnet wird im
@@ -199,6 +216,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
 Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen ·
+H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
@@ -220,6 +238,7 @@ M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen 
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
+- Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
 - Raumanzug-Module (Exoskelett, Schild, Titanpanzerung, Nachtsicht, Greifverstärker) und ein Rover
 - Mehrspieler: eigene und gemeinsame Kartenmarker, Ping, Rollen, gemeinsame Aufgabenliste
@@ -245,6 +264,8 @@ scripts/hazards.gd     – Wrackteile, Smog, Nester, Kreaturen, Wetter
 scripts/main.gd        – Kamera, Eingabe, Bauen, Handwerk
 scripts/ui.gd          – Oberfläche (Schnellleiste, Inventar, Gebäudefenster, Minikarte)
 scripts/map_window.gd  – große Karte und Marker-Fenster (Daten: markers.gd, Anzeige in der Welt: marker_hud.gd)
+scripts/tiere/         – Tiere: Verhalten und Partner (tiere.gd), Modelle und Bewegung (modell.gd), Darstellung (ansicht.gd), Anzeigen, Fenster
+tools/tiere/           – Python-Bausteine, aus denen die Tiermodelle entstehen (alle.py, danach packen.gd)
 scripts/bau/           – Hallenbau: Teileliste (teile.gd), Bestand und Regeln (bauwerk.gd), Werkzeug, Fertighallen, Menü
 scripts/view3d/bau_*   – 3D-Formen und Darstellung der Hallenteile
 scripts/view3d/footing.gd – sichtbarer Boden unter den Figuren: Standhöhe, Hindernisse, Klettern

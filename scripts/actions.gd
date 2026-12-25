@@ -26,6 +26,31 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
 			return {}
+		"tier_futter":
+			return world.tiere.versorgen(int(p[0]), str(p[1]), str(p[2]))
+		"tier_partner":
+			world.tiere.annehmen(int(p[0]), str(p[1]), str(p[2]), str(p[3]), int(p[4]))
+			return {}
+		"tier_frei":
+			world.tiere.loslassen(str(p[0]))
+			return {}
+		"tier_befehl":
+			world.tiere.befehl(str(p[0]), str(p[1]))
+			return {}
+		"tier_name":
+			world.tiere.taufen(str(p[0]), str(p[1]))
+			return {}
+		"tier_fx":
+			world.hz.fx.emit(str(p[0]), Vector2(float(p[1]), float(p[2])) * 32.0, Vector2(float(p[3]), float(p[4])))
+			return {}
+		"tier_ruf":
+			if str(p[0]) == Net.wer() and game != null and game.has_method("tier_ruf"):
+				game.tier_ruf(str(p[1]), int(p[2]), Vector2(float(p[3]), float(p[4])))
+			return {}
+		"tier_fund":
+			if str(p[0]) == Net.wer() and game != null and game.has_method("tier_fund"):
+				game.tier_fund(str(p[1]), int(p[2]), str(p[3]))
+			return {}
 		"bau":
 			return world.bau.build(p[0])
 		"bau_weg":
@@ -99,7 +124,11 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if dv == world.NO_DECO:
 				return {}
 			world.remove_deco(t)
-			return {"inv": Data.deco_yield(dv)}
+			var y: Dictionary = Data.deco_yield(dv).duplicate()
+			var frucht: String = Data.deco_fruit(dv)
+			if frucht != "" and world._hash(t.x, t.y, 733) % 100 < 45:
+				y[frucht] = 1 + world._hash(t.x, t.y, 734) % 2
+			return {"inv": y}
 		"mine":
 			var t := Vector2i(p[0], p[1])
 			var rt: int = world.resource_type(t)
@@ -266,6 +295,8 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return sum
 		"insert":
 			return {p[2]: -int(p[3])}
+		"tier_futter":
+			return {str(p[2]): -1} if str(p[2]) != "" else {}
 		"shoot":
 			return {"ammo": -1}
 		"bot_add":
