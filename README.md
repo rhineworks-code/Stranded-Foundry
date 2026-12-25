@@ -144,6 +144,21 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
 
+### Hallen und Gebäude
+
+**Y** öffnet das Baumenü mit 97 Bauteilen: Bodenplatten, Gitter- und Glasböden, Wände, Giebel, Bandwände, Fenster und Glasfassaden, Türen, Rolltore und
+8 m hohe Hallentore, Flach- und Schrägdächer samt Ecken (auch aus Glas), Rampen, Treppen, Leitern, Laufstege, Geländer, Zäune, Säulen, Träger, Lampen,
+Schilder, Lüfter und Regale. Wandteile gibt es in Paneel, Beton und Trapezblech, dazu 16 Farben. Gebaut wird direkt aus Ziegeln, Eisen- und Stahlplatten,
+ohne Forschung; beim Abreißen kommt alles zurück.
+
+- **Fertighallen** (Flachdach, Satteldach, offen) setzt du in einem Zug: Rechteck aufziehen, fertig. Danach lässt sich jedes Teil einzeln tauschen.
+- Teile rasten an Platten, Wänden und Nachbarteilen ein und finden ihre Höhe selbst; Dachecken und Rampen drehen sich passend. **Bild↑/↓** wechselt das Stockwerk, **R** dreht, **Umschalt** setzt frei.
+- Bodenplatten ebnen das Gelände (mit Stützmauer am Hang) und machen Wasser bebaubar. Bänder, Rohre und der Rover fahren über Bodenrampen.
+- Wo ein Band oder Rohr eine Wand kreuzt, entsteht die Öffnung von selbst.
+- Von oben öffnen sich Dächer und vordere Wände, sobald du hineingehst; **X** schaltet um. Unter einem Dach regnet es nicht, und Blitze schlagen nicht ein.
+- Kreaturen kommen nicht durch Wände und Türen, greifen sie aber an.
+- Maschinen stehen auf dem Boden oder auf Bodenplatten. Zwischendecken und Stege sind für dich begehbar, tragen aber noch keine Maschinen.
+
 ### Windkraft
 
 **Windkrafträder** mit senkrechter Achse (Forschung „Windkraft“, nur rote Pakete) liefern Tag und Nacht Strom ohne Brennstoff: 200 kW bei kräftigem Wind, im Mittel etwa
@@ -179,7 +194,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
@@ -226,6 +241,8 @@ scripts/hazards.gd     – Wrackteile, Smog, Nester, Kreaturen, Wetter
 scripts/main.gd        – Kamera, Eingabe, Bauen, Handwerk
 scripts/ui.gd          – Oberfläche (Schnellleiste, Inventar, Gebäudefenster, Minikarte)
 scripts/map_window.gd  – große Karte und Marker-Fenster (Daten: markers.gd, Anzeige in der Welt: marker_hud.gd)
+scripts/bau/           – Hallenbau: Teileliste (teile.gd), Bestand und Regeln (bauwerk.gd), Werkzeug, Fertighallen, Menü
+scripts/view3d/bau_*   – 3D-Formen und Darstellung der Hallenteile
 scripts/view3d/footing.gd – sichtbarer Boden unter den Figuren: Standhöhe, Hindernisse, Klettern
 scripts/ui_theme.gd    – Look der Oberfläche
 scripts/gfx.gd         – lädt alle Grafiken

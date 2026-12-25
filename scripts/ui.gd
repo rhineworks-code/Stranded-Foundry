@@ -127,6 +127,21 @@ func _ready() -> void:
 	problem_win.main = main
 	problem_win.visible = false
 	_center(problem_win)
+	bau_win = preload("res://scripts/bau/menue.gd").new()
+	bau_win.main = main
+	bau_win.ui = self
+	bau_win.visible = false
+	_center(bau_win)
+	bau_leiste = preload("res://scripts/bau/leiste.gd").new()
+	bau_leiste.main = main
+	bau_leiste.visible = false
+	var bl := CenterContainer.new()
+	bl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bl.offset_top = -210
+	bl.offset_bottom = -124
+	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl.add_child(bau_leiste)
+	root.add_child(bl)
 	stats_win = StatsWindow.new()
 	stats_win.main = main
 	stats_win.visible = false
@@ -217,7 +232,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active()
+	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or bau_win.schreibt() or (_schild != null and _schild.visible)
 
 
 var crosshair: Control = null
@@ -254,7 +269,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible:
+	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -554,6 +569,54 @@ const ProblemHud := preload("res://scripts/problem_hud.gd")
 const ProblemWindow := preload("res://scripts/problem_window.gd")
 const Diagnose := preload("res://scripts/diagnose.gd")
 var problem_win: PanelContainer
+var bau_win: PanelContainer        # Baumenü für Hallen [Y]
+var bau_leiste: PanelContainer
+var _schild: PanelContainer
+var _schild_edit: LineEdit
+var _schild_u := 0
+
+
+func toggle_bau() -> void:
+	if bau_win.visible:
+		bau_win.visible = false
+		Sfx.play("ui_close")
+		return
+	close_windows()
+	bau_win.oeffnen()
+	Sfx.play("ui_open")
+
+
+## Beschriftung eines Schilds ändern
+func schild_text(p: Dictionary) -> void:
+	if _schild == null:
+		var w := _window("Schild beschriften")
+		_schild = w[0]
+		_schild_edit = LineEdit.new()
+		_schild_edit.max_length = 60
+		_schild_edit.custom_minimum_size = Vector2(420, 36)
+		_schild_edit.text_submitted.connect(func(_t): _schild_fertig())
+		w[1].add_child(_schild_edit)
+		var b := Button.new()
+		b.text = "Übernehmen"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 38)
+		b.pressed.connect(_schild_fertig)
+		w[1].add_child(b)
+		_center(_schild)
+	_schild_u = int(p["u"])
+	_schild.visible = true
+	_schild_edit.text = str(p.get("t", ""))
+	_schild_edit.grab_focus()
+	_schild_edit.select_all()
+
+
+func _schild_fertig() -> void:
+	_schild.visible = false
+	_schild_edit.release_focus()
+	Net.request("bau_stil", [_schild_u, "", -1, _schild_edit.text.strip_edges()])
+	Sfx.play("place", 0.6)
+
+
 var problem_btn: Button
 var _prob_t := 0.0
 
@@ -748,6 +811,8 @@ func _mini_color(t: Vector2i) -> Color:
 	var w = main.world
 	if not w.is_charted(t):
 		return MINI_FOG
+	if not w.bau.list.is_empty() and w.bau.belegt(t):
+		return Color(0.50, 0.51, 0.52) if (t.x + t.y) % 2 == 0 else Color(0.47, 0.48, 0.49)
 	if w.is_water(t):
 		if w.gen >= 3:
 			var wb: int = w.biome_at(t)
@@ -810,12 +875,17 @@ func _update_minimap() -> void:
 				q = (t - mini_rect.position) / mini_scale
 				if full.has_point(q):
 					minimap_img.set_pixelv(q, col)
-	near_tex.update(near_img)
 	if gross:
 		if Vector2i(minimap_tex.get_size()) == minimap_img.get_size():
 			minimap_tex.update(minimap_img)
 		else:
 			minimap_tex.set_image(minimap_img)
+	# Hallenwände, danach hochladen
+	for e: Vector3i in w.bau.edges:
+		var t := Vector2i(e.x, e.y)
+		if near_rect.has_point(t):
+			near_img.set_pixelv((t - near_rect.position) / NS, Color(0.80, 0.82, 0.85))
+	near_tex.update(near_img)
 	minimap_overlay.queue_redraw()
 
 
@@ -1562,7 +1632,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible
+	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1572,6 +1642,9 @@ func close_windows() -> bool:
 	inv_window.visible = false
 	stats_win.visible = false
 	problem_win.visible = false
+	bau_win.visible = false
+	if _schild != null:
+		_schild.visible = false
 	research_win.visible = false
 	help_panel.visible = false
 	story_panel.visible = false
@@ -2066,6 +2139,7 @@ STEUERUNG
    V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
    Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
    O  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
+   Y  Hallen & Gebäude bauen   ·   X  Dächer: von selbst öffnen / immer zu / immer offen
    F5 Speichern   ·   F9 Laden
 
 ERSTE SCHRITTE
@@ -2079,6 +2153,13 @@ ERSTE SCHRITTE
 LOGISTIK
    Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
+
+HALLEN & GEBÄUDE  (Y)
+   Fertighalle wählen und aufziehen – oder einzeln: Bodenplatte setzen, Wände, Fenster und Tore auf die Kante, Dach darauf.
+   Teile rasten von selbst ein und finden ihre Höhe. Ziehen setzt mehrere, [Bild↑/↓] geht ein Stockwerk höher oder tiefer,
+   [R] dreht, [Umschalt] setzt frei, [P] übernimmt das Teil unter der Maus. Rechtsklick reißt ab, das Material kommt voll zurück.
+   Bänder und Rohre laufen einfach durch die Wand: Die Öffnung entsteht von selbst. Kreaturen kommen nicht durch Wände und Türen,
+   greifen sie aber an. Maschinen stehen auf Bodenplatten; auf Zwischendecken kannst nur du laufen.
 
 WINDKRAFT
    Windräder laufen Tag und Nacht, je nach Wind mit 25 bis 130 % (bei Gewitter und Sandsturm am stärksten).
@@ -2131,7 +2212,7 @@ func _build_story() -> void:
 	v.add_child(h)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	hint.text = "Laufen: W A S D  ·  Abbauen: Leertaste  ·  Aufheben: F  ·  Ansicht drehen: Q/E  ·  Forschung: T  ·  Inventar & Handwerk: Tab  ·  Hilfe: F1"
+	hint.text = "Laufen: W A S D  ·  Abbauen: Leertaste  ·  Aufheben: F  ·  Ansicht drehen: Q/E  ·  Forschung: T  ·  Inventar & Handwerk: Tab  ·  Hallen: Y  ·  Hilfe: F1"
 	v.add_child(hint)
 	var b := Button.new()
 	b.text = "An die Arbeit!"
@@ -2398,7 +2479,9 @@ func _update_tip() -> void:
 	var t: Vector2i = main.hover_tile
 	var txt := ""
 	var b = w.building_at(t)
-	if main.selected != "":
+	if main.bau.an():
+		pass
+	elif main.selected != "":
 		txt = "%s  ×%d\n[R] drehen   [P] ablegen   [Esc] abbrechen" % [Data.item_name(main.selected), w.inv_count(main.selected)]
 		if main.note != "":
 			txt += "\n" + main.note
@@ -2413,7 +2496,7 @@ func _update_tip() -> void:
 			txt = "Wrackteil der AURORA\nLinksklick: durchsuchen"
 		else:
 			var nd: Dictionary = w.hz.nests.get(f[1], {})
-			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(float(nd.get("hp", 0.0)) / 5.0)
+			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(100.0 * float(nd.get("hp", 0.0)) / float(nd.get("max", 500.0)))
 	elif w.is_water(t):
 		txt = "Wasser"
 	elif w.deco_at(t) != w.NO_DECO:

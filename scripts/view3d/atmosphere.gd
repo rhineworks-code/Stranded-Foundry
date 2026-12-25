@@ -96,6 +96,9 @@ func _drift(col: Color, sz: float, n: int, dir: Vector3, speed: float, turb: flo
 	return p
 
 
+var drin := false            # Ich-Ansicht unter einem Hallendach
+
+
 func on_new_world() -> void:
 	wet = 0.0
 	bio = Vector4.ZERO
@@ -160,7 +163,8 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 		env.fog_density += bio.w * 0.0045 * out
 		sun.light_energy *= lerpf(1.0, 0.78, bio.w)
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.46, 0.56, 0.86), bio.w * 0.5)
-	# ---- Teilchen
+	# ---- Teilchen; unter einem Hallendach bleibt es trocken
+	drin = fp and not world.bau.list.is_empty() and world.bau.roof_over(Vector2i(floori(center.x), floori(center.z)), view.main.foot_y) < INF
 	var gh: float = view.gy(center.x, center.z)
 	var span := Vector3(16, 3.5, 16) if fp else Vector3(30, 5, 26)
 	for k in parts:
@@ -169,13 +173,13 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 		if k == "snow" and hz.weather in ["rain", "storm"]:
 			a *= 1.0 + wk
 		p.emitting = a > 0.35 and cave < 0.4
-		p.visible = cave < 0.6
+		p.visible = cave < 0.6 and not drin
 		if p.emitting:
 			p.emission_box_extents = span
 			p.position = Vector3(center.x, gh + (4.5 if k in ["snow", "ash"] else 1.8), center.z)
-	splash.emitting = raining and not cold and cave < 0.3 and bio.z < 0.5
+	splash.emitting = raining and not cold and cave < 0.3 and bio.z < 0.5 and not drin
 	splash.position = Vector3(center.x, gh + 0.03, center.z)
-	view.hv.rain.visible = not cold and cave < 0.5
+	view.hv.rain.visible = not cold and cave < 0.5 and not drin
 	# ---- Polarlicht: in manchen Nächten, im Eis immer
 	var night_no := int(world.time / world.DAY_LENGTH + 0.5)
 	var want := 1.0 if world._hash(night_no, 5, 77 + world.seed_value % 97) % 100 < 45 else 0.0

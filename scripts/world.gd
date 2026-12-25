@@ -87,6 +87,7 @@ signal chunk_generated(c: Vector2i)
 signal chunk_revealed(c: Vector2i)
 signal tiles_changed(r: Rect2i)
 signal ore_changed(t: Vector2i)
+signal floor_changed(r: Rect2i)       # Bodenplatte gelegt oder entfernt
 signal map_seen(r: Rect2i)            # Minikarte in diesem Bereich auffrischen
 signal surveyed_area(r: Rect2i)       # Sonar hat Bodenschätze in diesem Bereich aufgedeckt
 
@@ -193,6 +194,7 @@ var gmask := PackedByteArray()          # je Kachel 4 Byte Bodenanteile
 var surveyed := PackedByteArray()       # je Kachel 1 = per Sonar erkundet (Bodenschätze sichtbar)
 const START_SURVEY_R := 26.0            # Bordscanner der AURORA: Umkreis der Absturzstelle
 var sv = null                           # Sonar-Roboter (survey.gd)
+var bau = null                          # Hallenteile (bau/bauwerk.gd)
 # Speicher: Jeder erzeugte Chunk bekommt einen Platz (slot); alle Felder je Kachel liegen dort als Block von
 # 256 Werten hintereinander. Platz 0 ist der leere Chunk für alles, was es noch nicht gibt.
 var slots := {}                         # Chunk -> Platz
@@ -236,6 +238,10 @@ func _ready() -> void:
 	mountains.world = self
 	sv = preload("res://scripts/survey.gd").new()
 	sv.world = self
+	bau = preload("res://scripts/bau/bauwerk.gd").new()
+	bau.world = self
+	tiles_changed.connect(bau.around_changed)
+	floor_changed.connect(func(q: Rect2i): map_seen.emit(q))
 
 
 # ================= Kartengenerierung (chunkweise, bei endless ohne Rand) =================
@@ -979,8 +985,26 @@ func _biome_deco(b: int, h: float, x: int, y: int) -> int:
 	return NO_DECO
 
 
-## Bodenhöhe an einem Punkt (Kacheln)
+## Bodenhöhe an einem Punkt (Kacheln): Bodenplatte oder Gelände
 func height_at(p: Vector2) -> float:
+	if not bau.list.is_empty():
+		var h = bau.boden(p.x, p.y)
+		if h != null:
+			return h
+	return terrain_height(p)
+
+
+## Gelände in der Mitte einer Kachel
+func terrain_at(t: Vector2i) -> float:
+	return terrain_height(Vector2(t) + Vector2(0.5, 0.5))
+
+
+## Wasser im Gelände, auch wenn eine Bodenplatte darüber liegt
+func raw_water(t: Vector2i) -> bool:
+	return water[ixt(t)] == 1
+
+
+func terrain_height(p: Vector2) -> float:
 	if gen < 3:
 		return 0.0
 	var x := floori(p.x)
@@ -1012,7 +1036,7 @@ func height_at(p: Vector2) -> float:
 
 
 func slope_at(t: Vector2i) -> int:
-	return slope[ixt(t)] if gen >= 3 else 0
+	return slope[ixt(t)] if gen >= 3 and not bau.belegt(t) else 0
 
 
 ## Landschaft einer Kachel (terrain.gd: 0 Grasland, 1 Rost, 2 Eis, 3 Vulkan, 4 Pilze)
@@ -1025,20 +1049,20 @@ func is_frozen(t: Vector2i) -> bool:
 	if gen < 3:
 		return false
 	var i := ixt(t)
-	return water[i] == 1 and bmask[i] == 2
+	return water[i] == 1 and bmask[i] == 2 and not bau.belegt(t)
 
 
 ## Wasser, in dem man schwimmt (keine Lava, kein Eis)
 func is_swim(t: Vector2i) -> bool:
 	var i := ixt(t)
-	return water[i] == 1 and (gen < 3 or not bmask[i] in [2, 3])
+	return water[i] == 1 and (gen < 3 or not bmask[i] in [2, 3]) and not bau.belegt(t)
 
 
 func is_lava(t: Vector2i) -> bool:
 	if gen < 3:
 		return false
 	var i := ixt(t)
-	return water[i] == 1 and bmask[i] == 3
+	return water[i] == 1 and bmask[i] == 3 and not bau.belegt(t)
 
 
 func _write_chunk_pixels(c: Vector2i) -> void:
@@ -1228,7 +1252,7 @@ func is_cave(t: Vector2i) -> bool:
 
 
 func is_water(t: Vector2i) -> bool:
-	return water[ixt(t)] == 1 or not in_bounds(t)
+	return water[ixt(t)] == 1 and not bau.belegt(t) or not in_bounds(t)
 
 
 ## Sichtbarer (per Sonar entdeckter) Rohstoff – alles, was Spieler und Maschinen nutzen
@@ -1365,8 +1389,28 @@ func footprint(type: String, p: Vector2i, d: int) -> Array:
 	return r
 
 
+## Säulen, Treppen und Rampen am Boden belegen ihre Kachel; über Rampen dürfen Bänder, Rohre und Masten (schmal)
+func bau_blocks(t: Vector2i, schmal := false) -> String:
+	if bau.tiles.is_empty():
+		return ""
+	for q in bau.tiles.get(t, []):
+		var dq: Dictionary = bau.def(q)
+		if dq.get("haengt", false) or dq.get("dach", false) or dq["art"] == "platte" or (q.get("b", false) and schmal):
+			continue
+		if float(q["z"]) < bau.floor_at(t) + 0.9:
+			return "Hier steht: " + str(dq["name"])
+	return ""
+
+
 func can_place(type: String, p: Vector2i, d: int) -> String:
 	var fp := footprint(type, p, d)
+	if not bau.edges.is_empty() and fp.size() > 1:
+		var sz := Data.building_size(type, d)
+		var in_r := Rect2i(p, sz)
+		for t in fp:
+			for q in [t - Vector2i(1, 0), t - Vector2i(0, 1)]:
+				if in_r.has_point(q) and bau.blocks(t, q) != null:
+					return "Eine Wand steht im Weg"
 	if gen >= 3:
 		# am Hang steht ein Gebäude auf einem Betonsockel, solange der Boden darunter nicht zu ungleich ist
 		var lo := INF
@@ -1374,7 +1418,7 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		for t in fp:
 			if not in_bounds(t):
 				continue
-			if slope[ixt(t)] == 2:
+			if slope_at(t) == 2:
 				return "Zu steil – hier ist eine Klippe"
 			for o in [Vector2(0.02, 0.02), Vector2(0.98, 0.02), Vector2(0.02, 0.98), Vector2(0.98, 0.98)]:
 				var h := height_at(Vector2(t) + o)
@@ -1391,6 +1435,9 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
+		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole"])
+		if bt != "":
+			return bt
 		if deco_at(t) != NO_DECO:
 			return "Baum oder Fels im Weg – mit Rechtsklick entfernen"
 		var ft: String = hz.blocked_text(t)
@@ -1929,10 +1976,12 @@ func to_dict() -> Dictionary:
 		"my_markers": my_markers,
 		"tasks": tasks,
 		"bots": sv.to_array(),
+		"bau": bau.to_dict(),
 	}
 
 
 func clear_buildings() -> void:
+	bau.clear()
 	suit = ["", "", "", ""]
 	markers = []
 	my_markers = []
@@ -2071,7 +2120,10 @@ func from_dict(d: Dictionary) -> bool:
 		var bp := Vector2i(int(bd["x"]), int(bd["y"]))
 		for q in [Vector2i(-2, -2), Vector2i(8, -2), Vector2i(-2, 8), Vector2i(8, 8)]:
 			need[chunk_of(bp + q)] = true
+	for e in d.get("bau", {}).get("list", []):
+		need[chunk_of(Vector2i(int(e[3]), int(e[4])))] = true
 	ensure_chunks(need.keys(), false)
+	bau.from_dict(d.get("bau", {}))
 	_load_queue = stored.keys()
 	var mid := center() / CHUNK
 	_load_queue.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))

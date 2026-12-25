@@ -3,7 +3,7 @@
 import glob, os, sys
 import numpy as np
 from PIL import Image
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons", *[a for a in sys.argv[2:] if not a.startswith("--")])
 S, PAD = 128, 4
 for f in sorted(glob.glob(sys.argv[1] + "/*.png")):
     im = Image.open(f).convert("RGBA")

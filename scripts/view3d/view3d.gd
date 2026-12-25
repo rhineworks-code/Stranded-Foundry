@@ -23,6 +23,7 @@ var main = null
 var world = null
 var mv = null            # Gebirge und Höhlen
 var lv = null            # Boden mit Höhenebenen
+var bv = null            # Hallenteile
 var foot = preload("res://scripts/view3d/footing.gd").new()      # sichtbarer Boden unter den Figuren
 var hv = null            # Wracks, Nester, Kreaturen, Wetter, Effekte
 
@@ -202,6 +203,9 @@ func setup(p_main) -> void:
 	tv = preload("res://scripts/view3d/tube_view.gd").new()
 	add_child(tv)
 	tv.setup(world)
+	bv = preload("res://scripts/view3d/bau_view.gd").new()
+	add_child(bv)
+	bv.setup(self, world)
 	mv = preload("res://scripts/view3d/mountain_view.gd").new()
 	add_child(mv)
 	mv.setup(self, world)
@@ -210,6 +214,7 @@ func setup(p_main) -> void:
 	lv.setup(self, world)
 	world.tiles_changed.connect(_on_tiles_changed)
 	world.surveyed_area.connect(_on_surveyed)
+	world.floor_changed.connect(_on_floor)
 
 
 func _tint_mat(c: Color) -> StandardMaterial3D:
@@ -251,6 +256,7 @@ func on_new_world() -> void:
 	mv.on_new_world()
 	lv.on_new_world()
 	tv.on_new_world()
+	bv.on_new_world()
 	atm.on_new_world()
 	_follow_window()
 	terrain_mat.set_shader_parameter("land", 1.0 if lv.active() else 0.0)
@@ -557,7 +563,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var t := Vector2i(x, y)
-			if world.slope_at(t) != 2:
+			if world.slope_at(t) != 2 or world.bau.belegt(t):
 				continue
 			var gx: float = gy(x + 1.0, y + 0.5) - gy(x, y + 0.5)
 			var gz: float = gy(x + 0.5, y + 1.0) - gy(x + 0.5, y)
@@ -622,7 +628,7 @@ func _build_cchunk(c: Vector2i) -> void:
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var ti: int = world.ix(x, y)
-			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)):
+			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)) or world.bau.belegt(Vector2i(x, y)):
 				continue
 			var g: Vector4 = world.ground_at(x, y)
 			var shore: float = smoothstep(0.2, 0.3, world.wet(x, y))
@@ -812,6 +818,27 @@ func _on_surveyed(r: Rect2i) -> void:
 				_free_vchunk(c)
 			if cchunks.has(c):
 				_free_cchunk(c)
+
+
+## Bodenplatte gelegt oder entfernt: Bewuchs, Klippensteine und die Maschinen darauf neu setzen
+func _on_floor(r: Rect2i) -> void:
+	for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
+		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
+			var c := Vector2i(x, y)
+			if vchunks.has(c):
+				_free_vchunk(c)
+			if cchunks.has(c):
+				_free_cchunk(c)
+	var a := Rect2(r).grow(0.6)
+	for k in bnodes.keys():
+		var b = bnodes[k]["b"]
+		if b.type != "ship" and a.intersects(Rect2(b.pos, b.size)):
+			bnodes[k]["root"].queue_free()
+			if bnodes[k].get("fund") != null:
+				bnodes[k]["fund"].queue_free()
+			bnodes.erase(k)
+	belt_version = -1
+	wires_sig = ""
 
 
 func _on_tiles_changed(r: Rect2i) -> void:
@@ -1057,6 +1084,7 @@ func update(dt: float) -> void:
 	hv.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
 	atm.update(dt, world.daylight(), fp, Vector3(main.player_vis().x / T, 0, main.player_vis().y / T) if fp else target)
 	lv.collect(3)
+	bv.update(dt, night)
 	mv.update(dt, main.player_vis() / T, cam, fp)
 	var ck: float = mv.cave_k
 	if ck > 0.001:
@@ -1307,7 +1335,7 @@ func _update_remote_players(dt: float, night: float) -> void:
 		_swim_fx(rp, root, sw, pl["moving"], dt)
 		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride or sw > 0.5 else str(pl.get("weapon", "")),
 			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"], "weg": _hieb_abstand(rp, root, pl["mining"], dt), "swim": sw,
-			"tube": fly.y if fly != Vector2.ZERO else INF}, dt)
+			"tube": fly.y if fly != Vector2.ZERO and fly.y < 50.0 else INF}, dt)
 		PILOT.xray(rp, not fp, (pl["color"] as Color).lightened(0.35))
 
 
@@ -1633,15 +1661,17 @@ func _bheight(type: String) -> float:
 
 ## Bildschirm -> Bodenpunkt (in Kacheln)
 func ground_hit(screen: Vector2) -> Vector2:
-	var ro := cam.project_ray_origin(screen) - position
-	var rn := cam.project_ray_normal(screen)
+	return ground_ray(cam.project_ray_origin(screen) - position, cam.project_ray_normal(screen))
+
+
+func ground_ray(ro: Vector3, rn: Vector3) -> Vector2:
 	if rn.y > -1e-4:
 		rn.y = -1e-4
 	var t := minf(-ro.y / rn.y, 400.0)
 	var p := ro + rn * t
 	if lv.active() and ro.y > 0.0:
 		# von oben an das Höhenfeld herantasten
-		var top := 4.2
+		var top := 4.2 if world.bau.pad.is_empty() else 14.0
 		var ta := minf(maxf(0.0, (top - ro.y) / rn.y), t)
 		var n := clampi(int((t - ta) * 3.0), 6, 90)
 		var prev := ta
@@ -1664,7 +1694,7 @@ func ground_hit(screen: Vector2) -> Vector2:
 
 ## Bodenhöhe an einem Punkt der 3D-Welt (glatt gerechnet; für Figuren siehe footing.gd)
 func gy(x: float, z: float) -> float:
-	return world.height_at(Vector2(x, z)) if world.gen >= 3 else 0.0
+	return world.height_at(Vector2(x, z))
 
 
 func mouse_world() -> Vector2:

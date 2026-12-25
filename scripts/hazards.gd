@@ -416,7 +416,8 @@ func _creature_step(dt: float) -> void:
 			var dd: float = pp.distance_to(pos)
 			if dd < 7.0 * T:
 				goal = pp
-				if dd < 1.1 * T:
+				# durch eine Hallenwand hindurch trifft niemand
+				if dd < 1.1 * T and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null:
 					hit_player = pl[0]
 				break
 		var tb = world.building_at(cr["target"])
@@ -457,6 +458,16 @@ func _creature_step(dt: float) -> void:
 			var np := pos + dv * sp
 			var nt := Vector2i(floori(np.x / T), floori(np.y / T))
 			if not world.is_water(nt) and not world.is_rock(nt):
+				var wand = world.bau.blocks(Vector2i(floori(pos.x / T), floori(pos.y / T)), nt)
+				if wand != null:
+					# Hallenwand: daran arbeiten sie sich ab
+					cr["face"] = dir.angle()
+					if cr["cd"] <= 0.0:
+						cr["cd"] = def["rate"]
+						cr["atk"] = true
+						damage_wall(wand, float(def["dmg"]) * (1.0 + evolution * 0.5))
+					moved = true
+					break
 				cr["pos"] = np
 				cr["face"] = lerp_angle(float(cr["face"]), dv.angle(), minf(1.0, dt * 8.0))
 				moved = true
@@ -465,6 +476,13 @@ func _creature_step(dt: float) -> void:
 			cr["life"] = float(cr["life"]) + dt * 5.0
 	for cr in dead:
 		creatures.erase(cr)
+
+
+func damage_wall(p: Dictionary, dmg: float) -> void:
+	var hp: float = float(p.get("hp", world.bau.full_hp(p))) - dmg * mode_mult()
+	p["hp"] = hp
+	if hp <= 0.0:
+		Net.server_event("bau_kaputt", [int(p["u"])])
 
 
 ## Gebäude direkt vor der Kreatur (blockiert den Weg oder ist das Ziel)
@@ -631,7 +649,7 @@ func lightning(at: Vector2) -> Dictionary:
 		return {"pos": rod.center_px() + Vector2(0, 0), "rod": true}
 	var t := Vector2i(floori(at.x / T), floori(at.y / T))
 	var b2 = world.building_at(t)
-	if b2 != null and b2.type != "ship" and hostile():
+	if b2 != null and b2.type != "ship" and hostile() and world.bau.roof_over(t, world.height_at(Vector2(t) + Vector2(0.5, 0.5))) == INF:
 		b2.stun = 25.0
 		if world.mode() == "survival":
 			b2.hp -= 120.0

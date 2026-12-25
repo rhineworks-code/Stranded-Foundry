@@ -65,6 +65,7 @@ var ok_reach_cache := true
 
 
 func _ready() -> void:
+	bau.main = self
 	randomize()
 	var host_err := ""
 	if Net.want_host:
@@ -126,6 +127,8 @@ func _start_from_net() -> void:
 	world.my_markers = Markers.clean_all(pd.get("marks", []))
 	craft_queue = []
 	selected = ""
+	if bau.an():
+		bau.aus()
 	_ensure_ship()
 	player_pos = pd.get("pos", ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T))
 	player_prev = player_pos
@@ -368,6 +371,8 @@ func new_game() -> void:
 	world.reset_research()
 	craft_queue = []
 	selected = ""
+	if bau.an():
+		bau.aus()
 	play_time = 0.0
 	ui.close_building()
 	_ensure_ship()
@@ -489,6 +494,12 @@ func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
 		var q: Vector2 = p + o
 		if _solid_at(Vector2i(floori(q.x / T), floori(q.y / T))):
 			return false
+	if riding and half >= PLAYER_HALF and not world.bau.edges.is_empty():
+		# der Rover ist breiter als die Figur: durch Tore ja, durch Türen nein
+		for i in 8:
+			var q: Vector2 = p / T + Vector2.from_angle(i * PI / 4.0) * 0.78
+			if world.bau.solid(q.x, q.y, foot_y):
+				return false
 	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
 
 
@@ -507,7 +518,7 @@ func _step_to(p: Vector2, room: int) -> void:
 	# Eingeklemmt (z. B. Gebäude direkt daneben)? Dann darf sich die Figur befreien, aber nicht tiefer hinein
 	if p == player_pos or not (_box_free(p) or (room < 5 and _room(p) >= room)):
 		return
-	var h: float = view.foot.feet(p.x / T, p.y / T)
+	var h: float = view.foot.feet(p.x / T, p.y / T, view.foot.R, foot_y)
 	if h - foot_y > view.foot.WALL * 0.5:
 		if not riding:
 			_climb_to = maxf(_climb_to, h)
@@ -673,14 +684,19 @@ func walk(mv: Vector2, delta: float) -> void:
 		var room := _room(player_pos)
 		_step_to(player_pos + Vector2(vel.x * delta, 0), room)
 		_step_to(player_pos + Vector2(0, vel.y * delta), room)
+		if moving and not riding:
+			_climb_to = maxf(_climb_to, world.bau.ladder(player_pos.x / T, player_pos.y / T, foot_y, mv.normalized()))
 		player_pos = player_pos.clamp(Vector2.ONE * (world.lo + 3) * T, Vector2.ONE * (world.hi - 3) * T)
 	_update_foot(delta)
 
 
 ## Standhöhe nachführen: klettern, Stufen nehmen, hinunterspringen
 func _update_foot(delta: float) -> void:
-	var h: float = view.foot.feet(player_pos.x / T, player_pos.y / T)
-	if absf(h - foot_y) > 6.0 or player_prev.distance_to(player_pos) > T * 2.0:
+	var h: float = view.foot.feet(player_pos.x / T, player_pos.y / T, view.foot.R, foot_y)
+	var oben: bool = h > world.height_at(player_pos / T) + 0.05 or world.bau.belegt(Vector2i((player_pos / T).floor()))
+	if absf(h - foot_y) > 6.0 and not world.bau.list.is_empty() and player_prev.distance_to(player_pos) < T:
+		pass                            # Sprung von einem Hallendach
+	elif absf(h - foot_y) > 6.0 or player_prev.distance_to(player_pos) > T * 2.0:
 		foot_y = h                      # neue Welt, Teleport
 		foot_prev = h
 		_fall_v = 0.0
@@ -689,7 +705,7 @@ func _update_foot(delta: float) -> void:
 	var up := maxf(h, _climb_to)
 	if up > foot_y:
 		_fall_v = 0.0
-		var fast := CLIMB_SPEED if up > h else maxf(CLIMB_SPEED, 2.6)
+		var fast := CLIMB_SPEED if up > h else (7.0 if oben else maxf(CLIMB_SPEED, 2.6))
 		foot_y = minf(up, foot_y + fast * delta)
 	elif foot_y - h > 0.02:
 		_fall_v += FALL * delta
@@ -702,7 +718,11 @@ func _update_foot(delta: float) -> void:
 
 ## Für die Mitspieler: Höhe und Neigung während einer Fahrt in der Hypertube (sonst 0)
 func fly() -> Vector2:
-	return Vector2(foot_y, tube_pitch) if not tube.is_empty() else Vector2.ZERO
+	if tube.is_empty():
+		# auf Decken, Treppen und Dächern sehen auch die anderen, wie hoch man steht
+		var g: float = world.height_at(player_pos / T)
+		return Vector2(foot_y, 99.0) if not world.bau.list.is_empty() and foot_y > g + 0.3 and world.bau.surf(player_pos.x / T, player_pos.y / T, foot_y) > g + 0.2 else Vector2.ZERO
+	return Vector2(foot_y, tube_pitch)
 
 
 func foot_vis() -> float:
@@ -954,7 +974,9 @@ func _step_sound() -> void:
 	var t := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var g: Vector4 = world.ground_at(t.x, t.y)
 	var kind := "step_grass"
-	if world.is_cave(t):
+	if world.bau.belegt(t) or (foot_y > world.height_at(player_pos / T) + 0.1 and not world.bau.list.is_empty()):
+		kind = "step_cave"             # Beton und Blech
+	elif world.is_cave(t):
 		kind = "step_cave"
 	elif world.biome_at(t) == 2 and world.building_at(t) == null:
 		kind = "step_snow"
@@ -1138,6 +1160,9 @@ func _process(delta: float) -> void:
 	view.update(delta)
 	_update_diag(delta)
 	_overlay()
+	if not paused and not outro:
+		bau.update(delta)
+	ui.bau_leiste.auffrischen()
 	var mp: Vector2 = mouse_world()
 	hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
 	if lmb and selected != "" and not paused and hover_tile != last_place:
@@ -1154,6 +1179,7 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				rmb = false
 				mine_progress = 0.0
+				bau.maus(MOUSE_BUTTON_RIGHT, false)
 			MOUSE_BUTTON_MIDDLE:
 				mmb = false
 	if event is InputEventMouseMotion and view.fp and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1172,6 +1198,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if paused or outro:
+			return
+		if bau.maus(event.button_index, true):
 			return
 		# Mausrad über einem Fenster/einer Liste: nicht zoomen (auch wenn die Liste am Ende ist)
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_viewport().gui_get_hovered_control() != null:
@@ -1205,6 +1233,8 @@ func _unhandled_input(event: InputEvent) -> void:
 							ui.open_building(b)
 						else:
 							ui.reach_hint()
+					elif feat.is_empty() and _schild_klick():
+						pass
 					elif not feat.is_empty() and feat[0] == "wreck":
 						var wp: Vector2i = feat[1]
 						if in_reach(Vector2(wp * T) + Vector2(T, T), BUILD_REACH + 1.0):
@@ -1234,12 +1264,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				link_from = null
 				ui.toast("Verbinden abgebrochen")
 				return
+			if bau.an():
+				bau.aus()
+				Sfx.play("ui_close", 0.6)
+				return
 			if selected != "":
 				selected = ""
 			elif not ui.close_windows():
 				toggle_menu()
 			return
 		if paused or outro:
+			return
+		if bau.taste(k, event):
 			return
 		match k:
 			KEY_Q when not view.fp:
@@ -1296,9 +1332,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_HOME:
 				view.yaw_target = 0.0
 			KEY_X:
-				view.rotate_view(1)
+				view.bv.modus = (view.bv.modus + 1) % 3
+				Sfx.play("ui_click", 0.7)
+				ui.toast(view.bv.modus_text(), Color(0.8, 0.9, 1.0))
 			KEY_Y, KEY_Z:
-				view.rotate_view(-1)
+				ui.toggle_bau()
 			KEY_ENTER, KEY_KP_ENTER:
 				if Net.is_multi():
 					ui.open_chat()
@@ -1313,6 +1351,17 @@ func _unhandled_input(event: InputEvent) -> void:
 						select_item(world.hotbar[idx])
 
 
+## Schild angeklickt: Beschriftung ändern
+func _schild_klick() -> bool:
+	if world.bau.list.is_empty():
+		return false
+	var h: Dictionary = bau.zeigen()
+	if h.is_empty() or not bau.Teile.get_teil(h["p"]["k"]).has("schrift") or world.bau.center_of(h["p"]).distance_to(player_pos / T) > 12.0:
+		return false
+	ui.schild_text(h["p"])
+	return true
+
+
 ## Handwaffe ziehen / wegstecken
 func draw_weapon(id: String) -> void:
 	if id == "" or weapon == id:
@@ -1325,6 +1374,8 @@ func draw_weapon(id: String) -> void:
 		return
 	weapon = id
 	selected = ""
+	if bau.an():
+		bau.aus()
 	_wpn_cd = 0.25
 	Sfx.play("pickup", 0.7, 0.05)
 	ui.toast("%s gezogen – Linksklick (halten) feuert · U wechselt/steckt weg · Munition: %d" % [Data.item_name(id), world.inv_count("ammo")], Color(1.0, 0.85, 0.5))
@@ -1464,6 +1515,7 @@ func select_item(id: String) -> void:
 		return
 	if not Data.is_building(id) or id == "ship":
 		return
+	bau.aus()
 	if selected == id:
 		selected = ""
 	else:
@@ -1710,6 +1762,8 @@ func load_game(id := "") -> void:
 	ui.close_building()
 	craft_queue = []
 	selected = ""
+	if bau.an():
+		bau.aus()
 	if not world.from_dict(d):
 		ui.toast("Spielstand stammt aus einer älteren Version – neues Spiel gestartet", Color(1, 0.7, 0.4))
 		new_game()
@@ -1754,6 +1808,8 @@ func launch_ship() -> void:
 		return
 	ui.close_windows()
 	selected = ""
+	if bau.an():
+		bau.aus()
 	outro = true
 	outro_t = 0.0
 	ship.launching = true
@@ -1802,6 +1858,8 @@ func _overlay() -> void:
 	var over_ui := get_viewport().gui_get_hovered_control() != null
 	if over_ui:
 		pass
+	elif bau.an():
+		pass
 	elif selected == "" and hb != null and not outro:
 		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
 	elif selected == "" and not outro and (world.deco_at(hover_tile) != world.NO_DECO or world.resource_type(hover_tile) != 0):
@@ -1824,12 +1882,16 @@ func _overlay() -> void:
 
 # ---------------- Teleportbänder verbinden ----------------
 var note := ""                # Hinweis zum Bauplatz (steht mit im Mausfenster)
+const Werkzeug := preload("res://scripts/bau/werkzeug.gd")
+var bau = Werkzeug.new()       # Bauwerkzeug für Hallenteile
 var link_from = null         # Teleportband, zu dem gerade die Gegenstelle gesucht wird
 
 
 func start_link(b) -> void:
 	link_from = b
 	selected = ""
+	if bau.an():
+		bau.aus()
 	ui.close_building()
 	if b.type.begins_with("hypertube"):
 		ui.toast("Klicke auf die Station oder Stütze, zu der die Röhre führen soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))

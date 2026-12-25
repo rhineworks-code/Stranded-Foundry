@@ -32,6 +32,7 @@ func on_new_world() -> void:
 		chunks[c].queue_free()
 	chunks = {}
 	_jobs = {}
+	_neu = {}
 
 
 func _exit_tree() -> void:
@@ -92,12 +93,34 @@ func collect(budget: int) -> void:
 		if e[0] != _gen:
 			continue
 		_jobs.erase(e[1])
+		if _neu.has(e[1]) and chunks.has(e[1]):
+			chunks[e[1]].queue_free()
+			chunks.erase(e[1])
+		_neu.erase(e[1])
 		if not chunks.has(e[1]):
 			_add(e[1], e[2])
 		budget -= 1
 
 
+## Chunk neu berechnen, weil sich dort eine Bodenplatte geändert hat; der alte bleibt so lange stehen
+var _neu := {}
+
+func redo(c: Vector2i) -> void:
+	if _neu.has(c):
+		return
+	_neu[c] = true
+	_jobs[c] = true
+	var g := _gen
+	var land = world.land
+	_tasks.append(WorkerThreadPool.add_task(func():
+		var m: Array = land.build_chunk(c.x * CHUNK, c.y * CHUNK, CHUNK)
+		_lock.lock()
+		_done.append([g, c, m])
+		_lock.unlock()))
+
+
 func _add(c: Vector2i, m: Array) -> void:
+	m = view.bv.aushub(c, m)
 	view.foot.add_land(c, m)
 	var mi := MeshInstance3D.new()
 	if m.is_empty():

@@ -116,6 +116,10 @@ func _land_tm(c: Vector2i) -> TriangleMesh:
 
 ## Gelände allein
 func land(x: float, z: float) -> float:
+	if not world.bau.list.is_empty():
+		var h = world.bau.boden(x, z)
+		if h != null:
+			return h
 	if world.gen < 3:
 		return 0.0
 	var t := Vector2i(floori(x), floori(z))
@@ -182,8 +186,14 @@ func swim(x: float, z: float) -> float:
 
 
 ## Standhöhe einer Figur: höchster Boden unter Mitte und Schultern, im Wasser entsprechend tiefer
-func feet(x: float, z: float, r := R) -> float:
-	return _feet(x, z, r) - TIEF * swim(x, z)
+## von: bisherige Standhöhe – dann zählen auch Decken, Treppen und Dächer, die von dort erreichbar sind
+func feet(x: float, z: float, r := R, von := -INF) -> float:
+	var h := _feet(x, z, r) - TIEF * swim(x, z)
+	if von > -INF and not world.bau.tiles.is_empty():
+		h = maxf(h, world.bau.surf(x, z, von))
+		for o in RING:
+			h = maxf(h, world.bau.surf(x + o.x * r, z + o.y * r, von) - GIVE)
+	return h
 
 
 func _feet(x: float, z: float, r: float) -> float:
@@ -216,6 +226,8 @@ func wall(x: float, z: float, foot: float, r := R) -> bool:
 	for i in 7:
 		var px: float = x if i == 6 else x + RING[i].x * r
 		var pz: float = z if i == 6 else z + RING[i].y * r
+		if world.bau.solid(px, pz, foot):
+			return true
 		if _wreck_on:
 			var q := _wreck * Vector3(px, 0, pz)
 			if Aurora.wreck_height(q.x, q.z) / _wreck.basis.get_scale().y > foot + WALL:

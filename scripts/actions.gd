@@ -26,6 +26,19 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
 			return {}
+		"bau":
+			return world.bau.build(p[0])
+		"bau_weg":
+			return world.bau.demolish(p[0])
+		"bau_stil":
+			world.bau.restyle(int(p[0]), str(p[1]), int(p[2]), p[3])
+			return {}
+		"bau_kaputt":
+			var bp: Dictionary = world.bau.remove(int(p[0]))
+			if not bp.is_empty():
+				var bc: Vector2 = world.bau.center_of(bp)
+				world.hz.fx.emit("explosion", bc * 32.0, 1)
+			return {}
 		"tp_link":
 			var a1 = world.building_at(Vector2i(p[0], p[1]))
 			if a1 == null or a1.type != "teleport_belt":
@@ -242,6 +255,15 @@ static func prepay(a: String, p: Array) -> Dictionary:
 	match a:
 		"place":
 			return {p[0]: -1}
+		"bau":
+			var sum := {}
+			for e in p[0]:
+				if not e is Array or e.size() < 9:
+					continue
+				var c: Dictionary = preload("res://scripts/bau/bauwerk.gd").cost(str(e[0]))
+				for i in c:
+					sum[i] = sum.get(i, 0) - int(c[i])
+			return sum
 		"insert":
 			return {p[2]: -int(p[3])}
 		"shoot":
