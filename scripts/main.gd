@@ -64,6 +64,9 @@ var cheat_speed := 1.0
 var ok_reach_cache := true
 
 
+var bereit := false            # Welt und Ansicht stehen; vorher läuft hinter dem Ladebildschirm nichts
+
+
 func _ready() -> void:
 	bau.main = self
 	randomize()
@@ -75,11 +78,14 @@ func _ready() -> void:
 	world = WorldScript.new()
 	add_child(world)
 	world.game_ref = self
+	await Lade.schritt("Modelle und Pflanzen", 0.38)
 	view = View3D.new()
 	add_child(view)
-	view.setup(self)
+	await view.setup(self)
+	await Lade.schritt("Bordcomputer", 0.45)
 	ui = UIScript.new()
 	ui.main = self
+	_ui_ruht(true)
 	add_child(ui)
 	console = preload("res://scripts/console.gd").new()
 	console.main = self
@@ -92,27 +98,54 @@ func _ready() -> void:
 	Net.pinged.connect(_on_ping)
 	if Net.is_client():
 		Net.attach(self, world)
-		_start_from_net()
+		if await _start_from_net():
+			await _aufbauen()
+			Net.weiter()
+			await _los()
 		return
 	if Settings.launch_mode == "load" and Settings.has_save():
-		new_game()
-		load_game(Settings.load_id)
+		await load_game(Settings.load_id)
+		if world.map_img == null:
+			await new_game()             # Stand fehlt oder ist beschädigt: lieber eine neue Welt als gar keine
 	else:
-		new_game()
+		await new_game()
 		ui.show_story_start()
+	await _aufbauen()
 	if host_err != "":
 		ui.toast(host_err, Color(1, 0.5, 0.4))
 	elif Net.mode == Net.HOST:
 		ui.add_chat("", "Server läuft auf Port %d – Mitspieler treten mit deiner IP bei" % Net.port, Color(0.6, 1.0, 0.6))
 	Net.attach(self, world)
+	await _los()
+
+
+## Umgebung in Etappen aufbauen, solange der Ladebildschirm steht
+func _aufbauen() -> void:
+	if Lade.aktiv:
+		await view.sanft_aufbauen()
+
+
+## Spiel freigeben
+func _los() -> void:
+	await Lade.fertig()
+	player_prev = player_pos
+	_ui_ruht(false)
+	bereit = true
+
+
+## Solange keine Welt da ist, bleibt die Oberfläche unsichtbar und rechnet nichts
+func _ui_ruht(ja: bool) -> void:
+	ui.visible = not ja
+	ui.process_mode = Node.PROCESS_MODE_DISABLED if ja else Node.PROCESS_MODE_INHERIT
 
 
 ## Mehrspieler-Client: Welt vom Server übernehmen
-func _start_from_net() -> void:
+func _start_from_net() -> bool:
 	world.clear_buildings()
-	if not world.from_dict(Net.welcome_world):
+	await Lade.schritt("Welt vom Server", 0.46)
+	if not await world.from_dict(Net.welcome_world):
 		_on_net_failed("Welt vom Server konnte nicht geladen werden")
-		return
+		return false
 	Net.welcome_world = {}
 	var pd: Dictionary = Net.welcome_player
 	world.inventory = {}
@@ -142,6 +175,7 @@ func _start_from_net() -> void:
 	view.on_new_world()
 	ui.on_new_world()
 	ui.add_chat("", "Verbunden als %s" % Net.player_name, Color(0.6, 1.0, 0.6))
+	return true
 
 
 func _on_net_failed(reason: String) -> void:
@@ -363,7 +397,8 @@ func new_game() -> void:
 	var mp := str(o.get("map", "endless"))
 	world.opts = {"mode": o.get("mode", "normal"), "map": "large" if mp == "endless" else mp, "res": o.get("res", "normal"), "gen": int(o.get("gen", 4)), "aura": 0, "endless": mp == "endless"}
 	var sd := int(o.get("seed", 0))
-	world.generate(sd if sd != 0 else randi())
+	await Lade.schritt("Gelände, Berge und Rohstoffe", 0.46)
+	await world.generate(sd if sd != 0 else randi())
 	world.time = 30.0
 	world.inventory = Data.start_inventory(world.mode())
 	world.produced = {}
@@ -405,7 +440,7 @@ func _ensure_ship() -> void:
 # Simulation
 # ======================================================================
 func _physics_process(delta: float) -> void:
-	if paused and not Net.is_multi():
+	if not bereit or (paused and not Net.is_multi()):
 		return
 	if paused:
 		world.simulate(delta)
@@ -1141,6 +1176,8 @@ func walk_vis() -> float:
 
 
 func _process(delta: float) -> void:
+	if not bereit:
+		return
 	_update_sound(delta)
 	zoom = lerpf(zoom, zoom_target, minf(1.0, delta * 12.0))
 	var target := player_vis()
@@ -1170,6 +1207,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not bereit:
+		return
 	if event is InputEventMouseButton and not event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -1195,6 +1234,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not bereit:
+		return
 	if event is InputEventKey and console != null and console.is_open():
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -1754,10 +1795,19 @@ func load_game(id := "") -> void:
 	if not Saves.exists(id):
 		ui.toast("Kein Spielstand vorhanden", Color(1, 0.6, 0.4))
 		return
+	var imSpiel := bereit
+	if imSpiel and Lade.an:
+		await Lade.zeigen("Spielstand wird geladen …")
+		bereit = false
+		_ui_ruht(true)
+	await Lade.schritt("Spielstand wird gelesen", 0.46)
 	var d = Saves.read(id)
 	if typeof(d) != TYPE_DICTIONARY:
 		ui.toast("Spielstand beschädigt", Color(1, 0.4, 0.4))
+		if imSpiel:
+			await _los()
 		return
+	await Lade.schritt("Gelände und Fabrik", 0.47)
 	save_id = id
 	_auto_t = 0.0
 	ui.close_building()
@@ -1765,9 +1815,12 @@ func load_game(id := "") -> void:
 	selected = ""
 	if bau.an():
 		bau.aus()
-	if not world.from_dict(d):
+	if not await world.from_dict(d):
 		ui.toast("Spielstand stammt aus einer älteren Version – neues Spiel gestartet", Color(1, 0.7, 0.4))
-		new_game()
+		await new_game()
+		if imSpiel:
+			await _aufbauen()
+			await _los()
 		return
 	_ensure_ship()
 	Net.load_players(d.get("players", {}))
@@ -1780,6 +1833,9 @@ func load_game(id := "") -> void:
 	view_center = player_pos
 	view.on_new_world()
 	ui.on_new_world()
+	if imSpiel:
+		await _aufbauen()
+		await _los()
 	ui.toast("Geladen: " + str(Saves.meta(id)["name"]), Color(0.6, 1, 0.6))
 
 

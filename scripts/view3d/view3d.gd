@@ -175,11 +175,18 @@ func setup(p_main) -> void:
 	clouds.material_override = cloud_mat
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clouds)
-	tree_meshes = Flora.all()
-	cover_meshes = [Nature.turf(0, false), Nature.turf(1, false), Nature.turf(0, true), Nature.turf(1, true),
-		Nature.herb(0), Nature.herb(1), Nature.herb(2), Nature.herb(3), Nature.herb(4),
-		Nature.pebble(0), Nature.pebble(1), Nature.pebble(2), Nature.pebble(3)]
+	await Lade.atem()
+	tree_meshes = []
+	for i in Flora.ZAHL:
+		tree_meshes.append(Flora.eins(i))
+		Lade.teil(i / 40.0, 0.24, 0.38)
+		await Lade.atem()
+	cover_meshes = []
+	for i in 13:
+		cover_meshes.append(Nature.turf(i % 2, i > 1) if i < 4 else (Nature.herb(i - 4) if i < 9 else Nature.pebble(i - 9)))
+		await Lade.atem()
 	_setup_belts()
+	await Lade.atem()
 	wires_mesh = ImmediateMesh.new()
 	wires = MeshInstance3D.new()
 	wires.mesh = wires_mesh
@@ -192,6 +199,7 @@ func setup(p_main) -> void:
 	player_p = Models.player()
 	player_p["root"].scale = Vector3.ONE * PLAYER_SCALE
 	add_child(player_p["root"])
+	await Lade.atem()
 	ghost_tint_ok = _tint_mat(Color(0.3, 1.0, 0.4, 0.35))
 	ghost_tint_bad = _tint_mat(Color(1.0, 0.25, 0.2, 0.45))
 	world.deco_removed.connect(_on_deco_removed)
@@ -200,15 +208,18 @@ func setup(p_main) -> void:
 	hv = HazardView.new()
 	add_child(hv)
 	hv.setup(self, world)
+	await Lade.atem()
 	tv = preload("res://scripts/view3d/tube_view.gd").new()
 	add_child(tv)
 	tv.setup(world)
 	bv = preload("res://scripts/view3d/bau_view.gd").new()
 	add_child(bv)
 	bv.setup(self, world)
+	await Lade.atem()
 	mv = preload("res://scripts/view3d/mountain_view.gd").new()
 	add_child(mv)
 	mv.setup(self, world)
+	await Lade.atem()
 	lv = preload("res://scripts/view3d/land_view.gd").new()
 	add_child(lv)
 	lv.setup(self, world)
@@ -292,8 +303,53 @@ func on_new_world() -> void:
 	_stream_t = 0.0
 	_update_camera(0.0)
 	_follow_window()
+	if Lade.aktiv:
+		return                         # kommt gleich in Etappen: sanft_aufbauen()
 	_stream_chunks(100000)
 	_warmup()
+
+
+## Umgebung und Gebäude hinter dem Ladebildschirm aufbauen und jedes einmal zeichnen:
+## Die Grafikkarte übersetzt dabei ihre Shader, statt später im Spiel zu haken.
+func sanft_aufbauen() -> void:
+	await Lade.schritt("Wälder, Felsen und Gewässer", 0.70)
+	var t0 := Time.get_ticks_msec()
+	var n0 := -1
+	while Time.get_ticks_msec() - t0 < 20000:
+		var offen := _stream_chunks(900, 11000)
+		lv.collect(6)
+		mv._collect(4)
+		offen += lv._jobs.size() + mv._jobs.size()
+		n0 = maxi(n0, offen)
+		if offen == 0:
+			break
+		Lade.teil(1.0 - offen / float(maxi(1, n0)), 0.70, 0.82)
+		await get_tree().process_frame
+	await Lade.schritt("Maschinen", 0.83)
+	var i := 0
+	for b in world.buildings:
+		i += 1
+		if not Data.is_flat_belt(b.type) and not bnodes.has(b.get_instance_id()):
+			_knoten(b)
+			Lade.teil(i / float(world.buildings.size()), 0.83, 0.90)
+			await Lade.atem()
+	await Lade.schritt("Licht und Farben", 0.91)
+	_warmup()
+	update(0.016)
+	# nach und nach einblenden, damit nicht alle Shader in einem einzigen Bild anfallen
+	var kinder := get_children().filter(func(k): return k is Node3D and k.visible and not k is Camera3D and not k is DirectionalLight3D)
+	for k in kinder:
+		k.visible = false
+	Lade._dreid(true)
+	await get_tree().process_frame
+	var etappen := 10
+	for e in etappen:
+		for j in range(e, kinder.size(), etappen):
+			if is_instance_valid(kinder[j]):
+				kinder[j].visible = true
+		Lade.teil((e + 1) / float(etappen), 0.91, 0.99)
+		await get_tree().process_frame
+	await get_tree().process_frame
 
 
 # ---------------- Ursprung der Ansicht ----------------
@@ -340,7 +396,7 @@ func _h(x: int, y: int, k: int) -> float:
 # ======================================================================
 # Chunk-Streaming: Bäume, Felsen, Erz und Bodenbewuchs nur rund um die Kamera
 # ======================================================================
-func _stream_chunks(budget: int) -> void:
+func _stream_chunks(budget: int, us := 3000) -> int:
 	var ctr := Vector2(target.x, target.z) / CHUNK
 	var rad: float = clampf(dist * 1.7 + 26.0, 40.0, 150.0) / CHUNK
 	var crad: float = minf(rad, 4.3)
@@ -362,20 +418,23 @@ func _stream_chunks(budget: int) -> void:
 	cand.sort_custom(func(a, b): return a[0] < b[0])
 	var t0 := Time.get_ticks_usec()
 	var timed := budget < 1000
+	var rest := cand.size()
 	for e in cand:
-		if budget <= 0 or (timed and Time.get_ticks_usec() - t0 > 3000):
+		if budget <= 0 or (timed and Time.get_ticks_usec() - t0 > us):
 			break
 		if e[2] == 0:
 			_build_vchunk(e[1])
 		else:
 			_build_cchunk(e[1])
 		budget -= 1
+		rest -= 1
 	for c in vchunks.keys():
 		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > rad + 2.0:
 			_free_vchunk(c)
 	for c in cchunks.keys():
 		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > crad + 1.5:
 			_free_cchunk(c)
+	return rest
 
 
 ## Beim Weltstart alle Materialien, die erst später auftauchen (Berge, Höhlen, Erze),
@@ -1124,17 +1183,7 @@ func update(dt: float) -> void:
 		var id: int = b.get_instance_id()
 		seen[id] = true
 		if not bnodes.has(id):
-			var p := Models.build(b.type, b)
-			var root: Node3D = p["root"]
-			var c: Vector2 = b.center_px() / T
-			_stand(root, b.type, c, Vector2(b.size), b.dir)
-			p["base"] = root.position
-			p["b"] = b
-			add_child(root)
-			p["fund"] = _fundament(b.type, c, Vector2(b.size))
-			if b.type != "ship":
-				MFX.attach(p, b.type)
-			bnodes[id] = p
+			_knoten(b)
 	for id in bnodes.keys():
 		if not seen.has(id):
 			bnodes[id]["root"].queue_free()
@@ -1190,6 +1239,21 @@ func update(dt: float) -> void:
 	if player_p.has("rover"):
 		_set_shadow_only(player_p["rover"]["root"], fp)
 	clouds.visible = not fp
+
+
+## 3D-Modell eines Gebäudes aufstellen
+func _knoten(b) -> void:
+	var p := Models.build(b.type, b)
+	var root: Node3D = p["root"]
+	var c: Vector2 = b.center_px() / T
+	_stand(root, b.type, c, Vector2(b.size), b.dir)
+	p["base"] = root.position
+	p["b"] = b
+	add_child(root)
+	p["fund"] = _fundament(b.type, c, Vector2(b.size))
+	if b.type != "ship":
+		MFX.attach(p, b.type)
+	bnodes[b.get_instance_id()] = p
 
 
 ## Aufprall der Spitzhacke auf Kachel t: Splitter dort, wo die Spitze trifft

@@ -158,6 +158,8 @@ func leave() -> void:
 		_status_srv = null
 	players = {}
 	_pending = {}
+	haelt = false
+	_wartet = []
 	game = null
 	world = null
 	players_changed.emit()
@@ -287,6 +289,8 @@ func _welcome(data: PackedByteArray, raw_size: int, pd: Dictionary, plist: Dicti
 	welcome_world = bytes_to_var(data.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))
 	welcome_player = pd
 	player_name = my_name
+	haelt = true                     # bis die Welt steht, warten alle Änderungen
+	_wartet = []
 	_set_plist(plist)
 	joined.emit()
 
@@ -367,8 +371,25 @@ func _result(rid: int, r: Dictionary) -> void:
 		game.on_action_result(e[0], e[1], r)
 
 
+## Während die Welt noch lädt, kommen schon Änderungen vom Server an: der Reihe nach merken
+var haelt := false
+var _wartet: Array = []
+
+
+## Welt ist geladen: Aufgelaufenes nachholen
+func weiter() -> void:
+	haelt = false
+	var l := _wartet
+	_wartet = []
+	for e in l:
+		callv(e[0], e[1])
+
+
 @rpc("authority", "reliable")
 func _apply(a: String, p: Array) -> void:
+	if haelt:
+		_wartet.append(["_apply", [a, p]])
+		return
 	if world == null:
 		return
 	var inv_before: Dictionary = world.inventory.duplicate()
@@ -422,7 +443,7 @@ func _chat(from: String, text: String, col: Color) -> void:
 # ======================================================================
 func _physics_process(delta: float) -> void:
 	_poll_status()
-	if not is_multi() or world == null:
+	if not is_multi() or world == null or haelt:
 		return
 	if is_client():
 		_client_tick(delta)
@@ -576,7 +597,7 @@ func _pstates(d: Dictionary) -> void:
 
 @rpc("authority", "unreliable_ordered")
 func _cstates(a: Array) -> void:
-	if world != null:
+	if world != null and not haelt:
 		world.hz.unpack_creatures(a)
 
 
@@ -658,6 +679,9 @@ func _send_snapshots() -> void:
 
 @rpc("authority", "reliable")
 func _snap(data: PackedByteArray, raw_size: int) -> void:
+	if haelt:
+		_wartet.append(["_snap", [data, raw_size]])
+		return
 	if world == null:
 		return
 	var d: Dictionary = bytes_to_var(data.decompress(raw_size, FileAccess.COMPRESSION_ZSTD))

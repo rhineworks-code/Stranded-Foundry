@@ -325,17 +325,17 @@ func has_save() -> bool:
 func start_new_game() -> void:
 	launch_mode = "new"
 	if show_intro:
-		get_tree().change_scene_to_file("res://intro.tscn")
+		Lade.wechsel("res://intro.tscn", "Der Flug wird vorbereitet …")
 	else:
-		get_tree().change_scene_to_file("res://main.tscn")
+		Lade.wechsel("res://main.tscn", "Neue Welt …")
 
 
 func continue_game(id := "") -> void:
 	load_id = id
 	launch_mode = "load"
-	get_tree().change_scene_to_file("res://main.tscn")
+	Lade.wechsel("res://main.tscn", "Spielstand wird geladen …")
 
 
 func to_menu() -> void:
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://menu.tscn")
+	Lade.wechsel("res://menu.tscn", "Zurück zum Hauptmenü …")

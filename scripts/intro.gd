@@ -55,6 +55,10 @@ var _boom := false
 var done := false
 
 
+var bereit: bool:                # der Ladebildschirm wartet darauf
+	get: return stage != null and stage.bereit
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UITheme.build()
@@ -128,6 +132,8 @@ func _layout() -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if (ev is InputEventKey and ev.pressed and ev.keycode in [KEY_SPACE, KEY_ESCAPE, KEY_ENTER]) or \
 			(ev is InputEventMouseButton and ev.pressed and t > 1.0):
+		if not bereit or Lade.aktiv:
+			return
 		_finish()
 
 
@@ -140,7 +146,7 @@ func _finish() -> void:
 		return
 	done = true
 	Settings.launch_mode = "new"
-	get_tree().change_scene_to_file("res://main.tscn")
+	Lade.wechsel("res://main.tscn", "Neue Welt …")
 
 
 func _typed(text: String, t0: float, speed := 38.0) -> String:
@@ -149,6 +155,8 @@ func _typed(text: String, t0: float, speed := 38.0) -> String:
 
 
 func _process(delta: float) -> void:
+	if not bereit:
+		return
 	delta = minf(delta, 0.1)
 	t += delta
 	var hit: float = stage.update(t, delta)

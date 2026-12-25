@@ -532,8 +532,28 @@ static func shroom_small() -> ArrayMesh:
 
 
 ## Reihenfolge = Deko-Nummern der Welt
+const ZAHL := 17
+
 static func all() -> Array:
+	return range(ZAHL).map(func(i): return eins(i))
+
+
+## ein Baum, Fels oder Gewächs nach Nummer (einzeln, damit der Ladebildschirm zwischendurch atmen kann)
+static func eins(i: int) -> Mesh:
 	const N := preload("res://scripts/view3d/nature.gd")
-	return [umbrella(0), broad(true, 431), weeper(), tower(), N.rock(0), N.rock(1),
-		thorn(false), thorn(true), N.rock(0), frost_tree(), ice(false), ice(true), charred(), basalt(),
-		shroom(0), shroom(1), shroom(2)]
+	match i:
+		0: return umbrella(0)
+		1: return broad(true, 431)
+		2: return weeper()
+		3: return tower()
+		4: return N.rock(0)
+		5: return N.rock(1)
+		6: return thorn(false)
+		7: return thorn(true)
+		8: return N.rock(0)
+		9: return frost_tree()
+		10: return ice(false)
+		11: return ice(true)
+		12: return charred()
+		13: return basalt()
+	return shroom(i - 14)

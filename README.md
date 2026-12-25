@@ -69,6 +69,10 @@ Render-Auflösung (50–100 %, mit FSR-Hochskalierung), Schatten, Kantenglättun
 und der Renderer: **Vulkan** (beste Qualität) oder **OpenGL** (für ältere PCs/Onboard-Grafik, wirkt nach Neustart über `override.cfg` neben der .exe).
 Einstellungen → **Anzeige**: Fenster / Vollbild (randlos) / Vollbild (exklusiv), Fenstergröße, VSync, FPS-Grenze, Oberflächengröße.
 
+## Ladebildschirm
+Vom Hauptmenü ins Spiel, beim Laden eines Spielstands und beim Beitritt zu einem Server zeigt ein Ladebildschirm Motive aus den Regionen, Tipps und den
+Fortschritt. Die Welt entsteht dabei in kleinen Schritten, und die Grafikkarte bereitet ihre Shader schon hinter dem Bild vor (`scripts/lade.gd`).
+
 ## Speichern und Laden
 Beliebig viele Spielstände: Pausemenü (Esc) → **Speichern …** / **Laden …** oder im Hauptmenü **Spiel laden**. Jeder Stand hat Name,
 Vorschaubild, Datum und Spielzeit und lässt sich umbenennen oder löschen. **F5** speichert in den aktuellen Stand, **F9** lädt ihn wieder.

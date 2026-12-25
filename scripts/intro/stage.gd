@@ -56,6 +56,9 @@ var mode := ""
 var site_only := false            # Hauptmenü: nur die Absturzstelle, ohne Weltraum und Cockpit
 
 
+var bereit := false              # im Intro: alles aufgebaut
+
+
 func _ready() -> void:
 	rng.seed = 77
 	low = Settings.quality <= 0
@@ -75,17 +78,29 @@ func _ready() -> void:
 		_build_site()
 		_set_mode("site")
 		return
+	await Lade.atem()
 	_build_ship()
+	await Lade.atem()
 	_build_planet()
+	await Lade.atem()
 	_build_rocks()
+	await Lade.atem()
 	_build_dust()
 	for h in HITS:
 		blasts.append(_build_blast(h[1]))
+	await Lade.schritt("", 0.85)
 	site = Node3D.new()
 	site.visible = false
 	add_child(site)
-	_build_site()
+	await _build_site()
+	if Lade.aktiv:
+		# beide Schauplätze einmal hinter dem Ladebildschirm zeichnen, damit der Schnitt später nicht hakt
+		Lade._dreid(true)
+		_set_mode("site")
+		await get_tree().process_frame
+		await get_tree().process_frame
 	_set_mode("space")
+	bereit = true
 
 
 # ---------------------------------------------------------------- Licht und Himmel
@@ -616,8 +631,14 @@ func _build_site() -> void:
 	r.scale = Vector3.ONE * WS
 	site.add_child(r)
 	wreck = r
+	if not site_only:
+		await Lade.atem()
 	site_parts = Aurora.wreck(r, SITE_DUST)
+	if not site_only:
+		await Lade.atem()
 	Aurora.mound(r, ground_mat, low)
+	if not site_only:
+		await Lade.atem()
 	# Trümmer der Außenhaut entlang der Schneise
 	for i in 34:
 		var x := rng.randf_range(-34, 7)
@@ -648,6 +669,8 @@ func _build_site() -> void:
 		mi.scale = Vector3.ONE * s
 		if absf(mi.position.z) > 5.0 or mi.position.x > 9:
 			site.add_child(mi)
+	if not site_only:
+		await Lade.atem()
 	# Wald rundum in Hainen, Schneise und Blickachsen frei; ferne Bäume je Himmelsrichtung, damit sie gröber gezeichnet werden
 	var wn := FastNoiseLite.new()
 	wn.seed = 4

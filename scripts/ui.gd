@@ -2316,7 +2316,7 @@ func toast(t: String, col := Color.WHITE) -> void:
 # Laufende Aktualisierung
 # ======================================================================
 func _process(delta: float) -> void:
-	if main == null or main.world == null:
+	if main == null or main.world == null or not main.bereit:
 		return
 	_update_chat(delta)
 	if msg_time > 0.0:

@@ -551,7 +551,7 @@ func _mp_join() -> void:
 func _mp_joined() -> void:
 	mp_status.text = "Welt empfangen – lade …"
 	Settings.launch_mode = "net"
-	get_tree().change_scene_to_file("res://main.tscn")
+	Lade.wechsel("res://main.tscn", "Verbinde mit der Welt …")
 
 
 const SaveWindow := preload("res://scripts/save_window.gd")
@@ -587,7 +587,7 @@ func _mp_host(from_save: bool, id := "") -> void:
 		Settings.continue_game(id)
 	else:
 		Settings.launch_mode = "new"
-		get_tree().change_scene_to_file("res://main.tscn")
+		Lade.wechsel("res://main.tscn", "Neue Welt …")
 
 
 func _button(text: String, cb: Callable) -> void:

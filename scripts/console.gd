@@ -109,6 +109,8 @@ func toggle() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if main != null and not main.bereit:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: InputEventKey = event
 		# Nur die Taste selbst (links neben der 1). Auf deutschen Tastaturen ist ^ eine Tottaste:

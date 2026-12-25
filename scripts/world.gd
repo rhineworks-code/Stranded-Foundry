@@ -314,7 +314,7 @@ func generate(p_seed: int, _build_tex := true, p_stored := {}) -> void:
 	for cy in range(s0, s0 + START_SIZE):
 		for cx in range(s0, s0 + START_SIZE):
 			need.append(Vector2i(cx, cy))
-	ensure_chunks(need, false)
+	await _ensure_sanft(need, 0.45, 0.60)
 	map_tex = ImageTexture.create_from_image(map_img)
 	water_tex = ImageTexture.create_from_image(water_img)
 	ground_tex = ImageTexture.create_from_image(ground_img)
@@ -816,6 +816,42 @@ func _gen_chunk(c: Vector2i, emit := true) -> void:
 
 
 ## Viele Chunks sofort erzeugen, auf alle Kerne verteilt
+## wie ensure_chunks, lässt aber den Ladebildschirm weiterlaufen
+func _ensure_sanft(list: Array, von: float, bis: float) -> void:
+	if not Lade.aktiv:
+		ensure_chunks(list, false)
+		return
+	laedt = true
+	var need := list.filter(func(c): return not slots.has(c) and chunk_in_range(c))
+	for a in range(0, need.size(), 48):
+		var qs := []
+		for c in need.slice(a, a + 48):
+			qs.append(_prep(c))
+			await Lade.atem()
+		var out := []
+		out.resize(qs.size())
+		var lock := Mutex.new()
+		var id := WorkerThreadPool.add_group_task(func(i: int):
+			var d := _calc(qs[i])
+			lock.lock()
+			out[i] = d
+			lock.unlock(), qs.size(), -1, true)
+		_gruppe = id
+		while not WorkerThreadPool.is_group_task_completed(id):
+			Lade.teil((a + WorkerThreadPool.get_group_processed_element_count(id)) / float(need.size()), von, bis)
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_group_task_completion(id)
+		_gruppe = -1
+		for i in qs.size():
+			_commit(qs[i], out[i], false)
+			await Lade.atem()
+	laedt = false
+
+
+var _gruppe := -1                        # laufende Gruppenaufgabe von _ensure_sanft
+var laedt := false                       # Welt entsteht gerade in Etappen: noch nichts weiterlaufen lassen
+
+
 func ensure_chunks(list: Array, emit := true) -> void:
 	var need := []
 	for c in list:
@@ -892,6 +928,9 @@ func _stop_jobs() -> void:
 
 
 func _exit_tree() -> void:
+	if _gruppe >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_gruppe)
+		_gruppe = -1
 	_stop_jobs()
 
 
@@ -1810,6 +1849,8 @@ func _order_buildings() -> void:
 
 
 func _process(delta: float) -> void:
+	if laedt or (game_ref != null and "bereit" in game_ref and not game_ref.bereit):
+		return
 	if map_img != null:
 		_pump_chunks(3)
 	if fog_img != null:
@@ -2111,7 +2152,7 @@ func from_dict(d: Dictionary) -> bool:
 		opts["endless"] = true
 	hz.from_dict_pre(d.get("hazards", {}))
 	_keep_hz = true
-	generate(int(d["seed"]), false, st)
+	await generate(int(d["seed"]), false, st)
 	time = float(d.get("time", 0.0))
 	sv.from_array(d.get("bots", []))
 	# sofort nötig: alles, worauf gebaut ist; der Rest der Karte lädt im Hintergrund nach
@@ -2122,7 +2163,7 @@ func from_dict(d: Dictionary) -> bool:
 			need[chunk_of(bp + q)] = true
 	for e in d.get("bau", {}).get("list", []):
 		need[chunk_of(Vector2i(int(e[3]), int(e[4])))] = true
-	ensure_chunks(need.keys(), false)
+	await _ensure_sanft(need.keys(), 0.60, 0.68)
 	bau.from_dict(d.get("bau", {}))
 	_load_queue = stored.keys()
 	var mid := center() / CHUNK
@@ -2170,6 +2211,7 @@ func from_dict(d: Dictionary) -> bool:
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):
 			b.wear = float(sd["_wear"])
+		await Lade.atem()
 	hz.from_dict_post(d.get("hazards", {}))
 	suit = ["", "", "", ""]
 	var su: Array = d.get("suit", [])
