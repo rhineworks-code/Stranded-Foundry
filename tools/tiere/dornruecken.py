@@ -26,7 +26,7 @@ def bau():
         g.kegel(a + (0, 0.01, -0.03), b, 0.098, 0.068, n + "ob_r", k=0.06); g.kegel(b, c, 0.066, 0.052, n + "un_r", k=0.03); g.kegel(c, d + (-0.02, 0.012, 0), 0.054, 0.060, n + "fu_r", k=0.03)
         g.ball(d + (0.0, -0.004, 0), (0.072, 0.034, 0.066), n + "fu_r", k=0.025)
     OF = (0.66, 0.92); AR = 0.0265
-    AM, RR = auge_echt(t, g, (0.640, 0.4360, 0.16), AR, "kopf", 0.14, OF, kipp=2, raus=0.38, lid=0.12, k=0.012, achse=(-0.42, 0, -0.9))
+    AM, RR = auge_echt(t, g, (0.640, 0.4360, 0.16), AR, "kopf", 0.14, OF, kipp=-6, raus=0.38, lid=0.12, k=0.012, achse=(-0.42, 0, -0.9))
     g.spiegel(n0)
     u = t.gruppe(0, 0.006, 0.03, 900, "kiefer"); u.kegel((0.555, 0.352, 0), (0.668, 0.333, 0), 0.050, 0.034, "kiefer", 1.15, 0.55)
     # Panzer: überlappende Bänder quer über den Rücken
