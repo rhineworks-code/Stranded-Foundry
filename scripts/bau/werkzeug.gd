@@ -23,6 +23,7 @@ var ziel_teil := {}                # Teil unter der Maus
 var hinweis := ""
 var _start := {}                   # erstes Teil beim Aufziehen
 var _zieht := false
+var _klick := false                # Fertighalle: erste Ecke angeklickt, der zweite Klick baut
 var _weg := false                  # rechte Taste: Teile abreißen, solange sie gedrückt ist
 var _weg_t := 0.0
 var _bezahlbar := 0
@@ -42,6 +43,7 @@ func waehlen(id: String) -> void:
 	r_fest = false
 	_start = {}
 	_zieht = false
+	_klick = false
 	_weg = false
 	main.selected = ""
 	main.weapon = ""
@@ -56,6 +58,7 @@ func aus() -> void:
 	ziel_teil = {}
 	hinweis = ""
 	_zieht = false
+	_klick = false
 	_weg = false
 	_start = {}
 	if main.view != null:
@@ -82,13 +85,25 @@ func maus(knopf: int, runter: bool, ueber_ui := false) -> bool:
 					_weg_t = 0.0
 				elif k == "farbe":
 					_faerben()
-				else:
-					_zieht = true
-					_start = plan[0] if not plan.is_empty() else {}
-			else:
-				if _zieht:
+				elif _zieht and _klick:
+					_klick = false                 # zweiter Klick: Halle bauen
 					_zieht = false
 					_setzen()
+				elif not plan.is_empty():
+					_zieht = true
+					_klick = false
+					_start = plan[0]
+					_sig = []
+			else:
+				if _zieht and not _klick and Teile.get_teil(k)["art"] == "halle" and not _bewegt():
+					_klick = true                  # nur geklickt statt gezogen: Größe mit der Maus, zweiter Klick baut
+					_sig = []
+					return true
+				if _zieht and not _klick:
+					_zieht = false
+					_setzen()
+				elif _klick:
+					return true
 				if k == "abriss":
 					_weg = false
 				_start = {}
@@ -96,12 +111,20 @@ func maus(knopf: int, runter: bool, ueber_ui := false) -> bool:
 		MOUSE_BUTTON_RIGHT:
 			if runter and _zieht:
 				_zieht = false             # Aufziehen abbrechen
+				_klick = false
 				_start = {}
 				return true
 			_weg = runter
 			_weg_t = 0.0
 			return true
 	return false
+
+
+## Hat sich die Maus seit dem Drücken um mindestens ein Raster bewegt?
+func _bewegt() -> bool:
+	if _start.is_empty() or plan.is_empty():
+		return false
+	return plan[0].get("zug", false)
 
 
 func taste(code: int, ev: InputEventKey) -> bool:
@@ -272,9 +295,11 @@ func _pruefen() -> void:
 	var inv: Dictionary = w.inventory.duplicate()
 	var me: Vector2 = main.player_pos / T
 	_bezahlbar = 0
+	# große Hallen: es genügt, neben einer Ecke zu stehen
+	var weit := WEIT + 4.0 if Teile.get_teil(k)["art"] != "halle" else WEIT + 52.0
 	for p in plan:
 		var why := ""
-		if Bauwerk.center_of(p).distance_to(me) > WEIT + 4.0:
+		if Bauwerk.center_of(p).distance_to(me) > weit:
 			why = "Außer Reichweite – geh näher heran"
 		if why == "":
 			why = w.bau.check(p)
@@ -299,6 +324,10 @@ func _hinweis(n: int, schlecht: Array) -> void:
 	out.append("Höhe %s%.1f m" % ["+" if h >= 0.0 else "–", absf(h) * 2.0])
 	if lift != 0:
 		out.append("Bild↑/↓: %+d" % lift)
+	if Teile.get_teil(k)["art"] == "halle":
+		var g: Vector2i = p.get("n", Vector2i.ONE)
+		out.append("%d × %d m" % [g.x * 8, g.y * 8])
+		out.append("Größe ziehen, Klick baut, Rechtsklick bricht ab" if _klick else ("loslassen zum Bauen" if _zieht else "Ecke anklicken oder gleich aufziehen"))
 	hinweis = "  ·  ".join(out)
 	if not schlecht.is_empty():
 		for i in fehler.size():
@@ -808,6 +837,8 @@ func _plan_halle(d: Dictionary, z: Dictionary) -> Array:
 	ps = ps.filter(func(q): return not (q["k"] == "fl4" and w.bau.pad.has(Vector2i(q["x"], q["y"])) and absf(w.bau.pad[Vector2i(q["x"], q["y"])] - float(q["z"])) < 0.02))
 	if not ps.is_empty():
 		ps[0]["anfang"] = o
+		ps[0]["n"] = n
+		ps[0]["zug"] = _zieht and n != Vector2i.ONE
 	return ps
 
 

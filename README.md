@@ -151,7 +151,7 @@ mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fe
 Schilder, Lüfter und Regale. Wandteile gibt es in Paneel, Beton und Trapezblech, dazu 16 Farben. Gebaut wird direkt aus Ziegeln, Eisen- und Stahlplatten,
 ohne Forschung; beim Abreißen kommt alles zurück.
 
-- **Fertighallen** (Flachdach, Satteldach, offen) setzt du in einem Zug: Rechteck aufziehen, fertig. Danach lässt sich jedes Teil einzeln tauschen.
+- **Fertighallen** (Flachdach, Satteldach, offen) setzt du in einem Zug: Mit gedrückter Maustaste aufziehen und loslassen – oder erste Ecke anklicken, Größe wählen, noch einmal klicken. Danach lässt sich jedes Teil einzeln tauschen.
 - Teile rasten an Platten, Wänden und Nachbarteilen ein und finden ihre Höhe selbst; Dachecken und Rampen drehen sich passend. **Bild↑/↓** wechselt das Stockwerk, **R** dreht, **Umschalt** setzt frei.
 - Bodenplatten ebnen das Gelände (mit Stützmauer am Hang) und machen Wasser bebaubar. Bänder, Rohre und der Rover fahren über Bodenrampen.
 - Wo ein Band oder Rohr eine Wand kreuzt, entsteht die Öffnung von selbst.

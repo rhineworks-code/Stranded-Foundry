@@ -2155,7 +2155,7 @@ LOGISTIK
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
 HALLEN & GEBÄUDE  (Y)
-   Fertighalle wählen und aufziehen – oder einzeln: Bodenplatte setzen, Wände, Fenster und Tore auf die Kante, Dach darauf.
+   Fertighalle wählen und mit gedrückter Maustaste aufziehen (oder zwei Ecken anklicken) – oder einzeln: Bodenplatte setzen, Wände, Fenster und Tore auf die Kante, Dach darauf.
    Teile rasten von selbst ein und finden ihre Höhe. Ziehen setzt mehrere, [Bild↑/↓] geht ein Stockwerk höher oder tiefer,
    [R] dreht, [Umschalt] setzt frei, [P] übernimmt das Teil unter der Maus. Rechtsklick reißt ab, das Material kommt voll zurück.
    Bänder und Rohre laufen einfach durch die Wand: Die Öffnung entsteht von selbst. Kreaturen kommen nicht durch Wände und Türen,

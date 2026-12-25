@@ -1176,6 +1176,7 @@ func _input(event: InputEvent) -> void:
 				lmb = false
 				last_belt_pos = Vector2i(-9999, -9999)
 				last_place = Vector2i(-9999, -9999)
+				bau.maus(MOUSE_BUTTON_LEFT, false)
 			MOUSE_BUTTON_RIGHT:
 				rmb = false
 				mine_progress = 0.0
