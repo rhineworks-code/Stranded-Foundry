@@ -1925,6 +1925,10 @@ LOGISTIK
    Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
+WINDKRAFT
+   Windräder laufen Tag und Nacht, je nach Wind mit 25 bis 130 % (bei Gewitter und Sandsturm am stärksten).
+   Am besten stehen sie frei auf einer Anhöhe. Bäume und andere Windräder in der Nähe bremsen den Wind.
+
 HYPERTUBE
    Station bauen, alle 16 Felder eine Stütze, am Ziel die zweite Station – die Teile verbinden sich von selbst.
    Zum Einsteigen vorne in die Röhre laufen. Die Station, an der du einsteigst, braucht Strom.
@@ -2232,6 +2236,8 @@ func _update_tip() -> void:
 	var b = w.building_at(t)
 	if main.selected != "":
 		txt = "%s  ×%d\n[R] drehen   [P] ablegen   [Esc] abbrechen" % [Data.item_name(main.selected), w.inv_count(main.selected)]
+		if main.note != "":
+			txt += "\n" + main.note
 	elif b != null:
 		txt = Data.item_name(b.type)
 		var st := _status(b)

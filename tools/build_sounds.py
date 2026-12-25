@@ -230,6 +230,11 @@ one("tube_out", lay((lp(pit(F("swoosh 3"), .7), 5600), 0.9, 0), (env(lp(sog[2 * 
 wnd = chain([lvl(E(c), 2.5) for c in ("3-246513-A", "5-217186-C", "3-246513-B")], 1.5)
 loop("loop_tube", [(lp(sog, 2600), .55), (bp(pit(wnd, 1.7), 180, 2600), .8), (lp(dryer, 240), .45)], 10, .55)
 
+# ------------------------------------------------------------------ Windrad: Blätter rauschen im Takt vorbei
+blatt = bp(pit(wnd, 1.25), 160, 1900)
+takt = 0.30 + 0.70 * np.clip(np.sin(2 * np.pi * 1.1 * np.arange(len(blatt)) / SR), 0, 1) ** 1.6
+loop("loop_wind_turbine", [(blatt * (takt[:, None] if blatt.ndim > 1 else takt), .9), (lp(dryer, 180), .25)], 10, .5)
+
 # ------------------------------------------------------------------ Umgebung (breit)
 w1 = chain([lvl(E(c), 2.5) for c in ("3-246513-A", "5-217186-C", "3-246513-B", "4-163609-A")], 1.5)
 w2 = chain([lvl(E(c), 2.5) for c in ("5-217186-B", "5-217186-A", "5-217186-B")], 1.8)

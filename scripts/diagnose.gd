@@ -75,7 +75,7 @@ static func of(b) -> Dictionary:
 				r = _r("missing", "Es fehlt Dampf – Kessel prüfen", "steam")
 			elif b.network < 0:
 				r = _r("setup", "Nicht mit einem Strommast verbunden")
-		"generator", "solar_panel":
+		"generator", "solar_panel", "wind_turbine":
 			if b.network < 0:
 				r = _r("setup", "Nicht mit einem Strommast verbunden")
 		"offshore_pump":

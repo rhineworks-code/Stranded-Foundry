@@ -860,6 +860,108 @@ static func teleport(r: Node3D, p: Dictionary) -> void:
 	M.tube(r, [Vector3(0.2, 0.05, 0.46), Vector3(0.40, 0.05, 0.46), Vector3(0.40, 0.05, 0.34)], 0.018, hose(), 0.05)
 
 
+## Rotorblatt entlang +Y: Tragflächenprofil, zur Spitze schmaler und weniger verdreht
+static func _blade(y0: float, y1: float) -> Mesh:
+	return G.cached("wt_blade_%.2f_%.2f" % [y0, y1], func() -> Mesh:
+		var grid := []
+		var cent: Array[Vector3] = []
+		var n := 22
+		var seg := 20
+		for i in n + 1:
+			var y := lerpf(y0, y1, float(i) / n)
+			var f := y / 3.35                       # 0 Nabe .. 1 Spitze
+			var rund := 1.0 - smoothstep(0.045, 0.20, f)       # an der Nabe ein runder Zapfen
+			var chord := lerpf(lerpf(0.40, 0.115, pow(clampf((f - 0.18) / 0.82, 0.0, 1.0), 0.85)), 0.17, rund)
+			chord *= sqrt(clampf((1.012 - f) / 0.05, 0.02, 1.0)) if f > 0.962 else 1.0
+			var dick := lerpf(chord * lerpf(0.24, 0.13, f), 0.17, rund)
+			var dreh := deg_to_rad(lerpf(19.0, 2.0, pow(f, 0.6)))
+			var bieg := 0.10 * f * f                # biegt sich leicht vom Turm weg
+			var row: Array[Vector3] = []
+			for j in seg + 1:
+				var a := TAU * float(j % seg) / seg
+				var cz := cos(a) * 0.5 * chord
+				var tx := sin(a) * 0.5 * dick * lerpf(0.62 + 0.42 * cos(a), 1.0, rund)
+				# Profilnase vorne, Drehachse bei einem Drittel der Tiefe
+				cz -= 0.14 * chord * (1.0 - rund)
+				row.append(Vector3(bieg + tx * cos(dreh) + cz * sin(dreh), y, tx * -sin(dreh) + cz * cos(dreh)))
+			grid.append(row)
+			cent.append(Vector3(bieg, y, 0))
+		return G.loft_grid(grid, cent, seg))
+
+
+## Windkraftrad: Stahlrohrturm mit drehbarem Maschinenhaus. Nabe auf 6.4 (im Spiel gut 19 m hoch)
+static func wind_turbine(r: Node3D, p: Dictionary) -> void:
+	# Fundament
+	M.turned(r, "wt_f", [[0.0, 0.0], [0.93, 0.0], [0.93, 0.07], [0.88, 0.11], [0.60, 0.15], [0.56, 0.18], [0.0, 0.18]], M.concrete(), Vector3.ZERO)
+	cy(r, 0.50, 0.52, 0.07, dk(), Vector3(0, 0.20, 0))
+	bolts(r, 0.465, 18, Vector3(0, 0.24, 0), Vector3.ZERO, 0.022)
+	# Turm unten: Tür, Tritt, Warnband
+	M.turned(r, "wt_t1", [[0.0, 0.0], [0.40, 0.0], [0.385, 0.35], [0.352, 1.3], [0.322, 2.3], [0.0, 2.3]], light_hull(), Vector3(0, 0.22, 0))
+	cy(r, 0.336, 0.338, 0.05, dk(), Vector3(0, 2.50, 0))
+	sl(r, 0.05, 0.62, 0.32, dk(), Vector3(0.375, 0.62, 0), 0.05, 0.015, Vector3(0, 0, 0.035))
+	sl(r, 0.05, 0.54, 0.25, hull(), Vector3(0.392, 0.62, 0), 0.045, 0.012, Vector3(0, 0, 0.035))
+	off(M.rbox(r, Vector3(0.012, 0.022, 0.16), M.emissive(CYAN, 1.8), Vector3(0.418, 0.80, 0), 0.004))
+	for k in 2:
+		sl(r, 0.16, 0.05, 0.42, dk(), Vector3(0.50 + k * 0.13, 0.27 - k * 0.07, 0), 0.03, 0.01)
+	for y in [1.02, 1.16]:
+		var br := lerpf(0.388, 0.355, (y - 0.22 - 0.30) / 1.0)
+		cy(r, br, br + 0.004, 0.07, yel(), Vector3(0, y, 0))
+	# Schaltschrank mit Kabeln
+	sl(r, 0.34, 0.52, 0.46, hull(), Vector3(-0.60, 0.42, 0.34), 0.06, 0.02)
+	sl(r, 0.36, 0.05, 0.48, dk(), Vector3(-0.60, 0.70, 0.34), 0.06, 0.015)
+	for k in 4:
+		off(M.rbox(r, Vector3(0.012, 0.014, 0.26), dk(), Vector3(-0.775, 0.34 + k * 0.045, 0.34), 0.003))
+	M.tube(r, [Vector3(-0.44, 0.30, 0.30), Vector3(-0.32, 0.27, 0.22), Vector3(-0.26, 0.33, 0.16)], 0.035, hose(), 0.08)
+	console(r, Vector3(0.62, 0.10, 0.62), PI * 0.5, 0.8)
+	# Turm oben (eigener Knoten: blendet sich aus, wenn er dicht vor der Kamera steht)
+	var ob := Node3D.new()
+	ob.position = Vector3(0, 2.52, 0)
+	r.add_child(ob)
+	p["oben"] = ob
+	M.turned(ob, "wt_t2", [[0.0, 0.0], [0.322, 0.0], [0.285, 1.2], [0.245, 2.5], [0.218, 3.55], [0.0, 3.55]], light_hull(), Vector3.ZERO)
+	cy(ob, 0.283, 0.285, 0.045, dk(), Vector3(0, 1.30, 0))
+	cy(ob, 0.245, 0.250, 0.05, dk(), Vector3(0, 3.53, 0))
+	off(M.ring(ob, 0.232, 0.010, M.emissive(CYAN, 1.8), Vector3(0, 3.34, 0)))
+	# Maschinenhaus
+	var h := Node3D.new()
+	h.position = Vector3(0, 6.40, 0)
+	r.add_child(h)
+	p["kopf"] = h
+	var qx := Vector3(0, 0, -PI * 0.5)
+	cy(h, 0.235, 0.225, 0.12, dk(), Vector3(0, -0.29, 0))
+	M.turned(h, "wt_n", [[0.0, 0.0], [0.10, 0.012], [0.19, 0.06], [0.245, 0.16], [0.285, 0.42], [0.305, 0.85], [0.300, 1.30], [0.275, 1.52], [0.255, 1.56], [0.0, 1.56]], light_hull(), Vector3(-1.02, 0, 0), qx)
+	cy(h, 0.262, 0.262, 0.05, dk(), Vector3(0.555, 0, 0), Z90)
+	for x in [-0.55, 0.20]:
+		M.ring(h, 0.300, 0.009, dk(), Vector3(x, 0, 0), Z90)
+	# Kühler, Reling und Wetterstation auf dem Dach
+	sl(h, 0.42, 0.10, 0.30, dk(), Vector3(-0.42, 0.31, 0), 0.05, 0.02)
+	for k in 5:
+		off(M.rbox(h, Vector3(0.035, 0.05, 0.25), steel(), Vector3(-0.58 + k * 0.08, 0.375, 0), 0.006))
+	M.tube(h, [Vector3(-0.80, 0.22, 0.05), Vector3(-0.80, 0.52, 0.05)], 0.011, steel())
+	M.tube(h, [Vector3(-0.90, 0.50, 0.05), Vector3(-0.70, 0.50, 0.05)], 0.009, steel())
+	var bl := M.emissive_unique(Color(1.0, 0.12, 0.08), 1.0)
+	p["glow_mat"] = bl
+	M.turned(h, "wt_l", [[0.0, 0.0], [0.045, 0.0], [0.045, 0.05], [0.03, 0.075], [0.0, 0.082]], bl, Vector3(0.02, 0.298, 0))
+	for z in [-1, 1]:
+		off(M.rbox(h, Vector3(0.62, 0.035, 0.012), M.paint(Color(0.90, 0.33, 0.08), 0.35), Vector3(-0.18, 0.02, z * 0.302), 0.005))
+	# Rotor
+	var ro := Node3D.new()
+	ro.position = Vector3(0.74, 0.02, 0)
+	h.add_child(ro)
+	p["blatt"] = ro
+	M.turned(ro, "wt_s", [[0.0, -0.14], [0.225, -0.14], [0.245, -0.10], [0.250, 0.06], [0.225, 0.20], [0.165, 0.32], [0.085, 0.395], [0.0, 0.42]], light_hull(), Vector3.ZERO, qx)
+	for k in 3:
+		var arm := Node3D.new()
+		arm.rotation.x = k * TAU / 3.0
+		ro.add_child(arm)
+		cy(arm, 0.112, 0.118, 0.07, dk(), Vector3(0, 0.245, 0))
+		for q in [[0.18, 2.72, light_hull()], [2.72, 2.98, M.paint(Color(0.90, 0.33, 0.08), 0.35)], [2.98, 3.35, light_hull()]]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _blade(q[0], q[1])
+			mi.material_override = q[2]
+			arm.add_child(mi)
+
+
 ## Hypertube-Station: Einstieg vorne (+X), die Röhre führt hinten hinaus. Mitte der Öffnung auf Höhe 0.62
 static func hypertube(r: Node3D, p: Dictionary) -> void:
 	base(r, 1.92, 1.92, 0.12)
@@ -1453,7 +1555,7 @@ const TYPES := ["chest", "burner_drill", "electric_drill", "assembler", "boiler"
 	"splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt",
 	"pipe", "rover", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
-	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod", "hypertube", "hypertube_pylon"]
+	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod", "hypertube", "hypertube_pylon", "wind_turbine"]
 
 
 static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.46, l2 := 0.46) -> void:
@@ -1484,6 +1586,7 @@ static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.
 		"laser_turret": turret(r, p, true)
 		"teleport_belt": teleport(r, p)
 		"hypertube": hypertube(r, p)
+		"wind_turbine": wind_turbine(r, p)
 		"hypertube_pylon": hypertube_pylon(r, p)
 		"pipe": pipe(r, p)
 		"rover": rover(r, p)

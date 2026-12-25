@@ -49,6 +49,7 @@ const SCRIPTS := {
 	"pole": preload("res://scripts/buildings/pole.gd"),
 	"generator": preload("res://scripts/buildings/generator.gd"),
 	"solar_panel": preload("res://scripts/buildings/solar.gd"),
+	"wind_turbine": preload("res://scripts/buildings/wind.gd"),
 	"ship": preload("res://scripts/buildings/ship.gd"),
 	"pipe": preload("res://scripts/buildings/pipe.gd"),
 	"offshore_pump": preload("res://scripts/buildings/offshore_pump.gd"),
@@ -1069,6 +1070,20 @@ func clear_area(p: Vector2i, s: Vector2i) -> void:
 
 func building_at(t: Vector2i):
 	return grid.get(t, null)
+
+
+## Windstärke: 1 = kräftiger Wind. Schwankt langsam, frischt bei Regen auf, bei Gewitter und Sandsturm stark.
+## Hängt nur an der Spielzeit und am Wetter, ist also bei allen Mitspielern gleich
+func wind() -> float:
+	var s := float(seed_value % 997)
+	var w := 0.62 + 0.24 * sin(time * 0.0105 + s) + 0.14 * sin(time * 0.031 + s * 1.7)
+	var auf: float = {"rain": 0.85, "storm": 1.35, "sandstorm": 1.45}.get(hz.weather, 0.0)
+	return lerpf(w, maxf(w, auf), hz.weather_k)
+
+
+## Richtung, aus der der Wind kommt (Winkel in der Ebene); im Mittel dieselbe, in die sich die Bäume neigen
+func wind_from() -> float:
+	return PI + 0.40 + 0.38 * sin(time * 0.0072 + float(seed_value % 31))
 
 
 func daylight() -> float:

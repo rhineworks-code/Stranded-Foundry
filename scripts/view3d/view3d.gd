@@ -1099,6 +1099,8 @@ func update(dt: float) -> void:
 			if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
 				_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
 			p["dir"] = b.dir
+			if b.type == "wind_turbine":
+				_kamera_frei(p, dt)
 			if b.type == "ship":
 				foot.set_wreck(p["wreck"]["root"].visible, p["wreck"]["root"].global_transform)
 			if p.has("fx"):
@@ -1561,6 +1563,26 @@ func fp_hit() -> Vector2:
 	t = -ro.y / rn.y
 	var g := ro + rn * minf(t, 60.0)
 	return Vector2(g.x, g.z)
+
+
+## Hohe Bauteile (Windrad) blenden sich in der Ansicht von oben aus, sobald sie dicht vor der Kamera stehen.
+## Der Schatten am Boden bleibt
+func _kamera_frei(p: Dictionary, dt: float) -> void:
+	var a := Vector3(target.x, target.y, target.z)
+	var d := cam.global_position - a
+	for k in ["oben", "kopf"]:
+		var n: Node3D = p[k]
+		var hoch := n.global_position + (Vector3(0, 2.0, 0) if k == "oben" else Vector3.ZERO)
+		var t := (hoch - a).dot(d) / maxf(d.length_squared(), 0.01)
+		var weg := 0.0 if fp else smoothstep(0.62, 0.74, t)
+		var alt: float = p.get("weg_" + k, 0.0)
+		var neu := move_toward(alt, weg, dt * 4.0)
+		if neu == alt:
+			continue
+		p["weg_" + k] = neu
+		for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
+			g.transparency = minf(neu, 0.98)
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if neu > 0.6 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 ## Höhe, in der das Störungszeichen eines Gebäudes schwebt

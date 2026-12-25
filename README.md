@@ -133,6 +133,12 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
 
+### Windkraft
+
+**Windkrafträder** (Forschung „Windkraft“, nur rote Pakete) liefern Tag und Nacht Strom ohne Brennstoff: 200 kW bei kräftigem Wind, im Mittel etwa
+100 bis 130 kW. Bei Regen frischt der Wind auf, bei Gewitter und Sandsturm sind bis zu 260 kW drin. Der Standort zählt: Anhöhen bringen mehr,
+Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
+
 ### Hypertube
 
 Glasröhren, durch die du mit gut 170 km/h reist (Forschung „Hypertube“): **Station** bauen, alle 16 Felder eine **Stütze**, am Ziel die zweite Station.

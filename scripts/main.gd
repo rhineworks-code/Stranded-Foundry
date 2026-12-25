@@ -972,7 +972,7 @@ func _step_sound() -> void:
 var _snd_t := 0.0
 var _snd_cave := 0.0
 const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
-	"assembler": "loop_assembler", "generator": "loop_generator", "lab": "loop_lab",
+	"assembler": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge"}
 
@@ -1019,7 +1019,7 @@ func _update_sound(delta: float) -> void:
 				belts += w
 			continue
 		var ln: String = LOOP_OF.get(b.type, "")
-		if ln != "" and b.working:
+		if ln != "" and (b.working or b.type == "wind_turbine"):
 			lv[ln] = float(lv.get(ln, 0.0)) + w
 	var seen := {}
 	for ln in LOOP_OF.values():
@@ -1785,7 +1785,7 @@ func format_time(t: float) -> String:
 # ======================================================================
 func _overlay() -> void:
 	view.overlay_begin()
-	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "solar_panel", "lab", "radar",
+	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "wind_turbine", "solar_panel", "lab", "radar",
 		"steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]
 	if power_view:
 		for b in world.buildings:
@@ -1808,6 +1808,7 @@ func _overlay() -> void:
 	if ui.open_b != null:
 		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
 	_teleport_overlay(hb)
+	note = ""
 	if selected != "" and not over_ui:
 		_ghost(hb)
 	view.overlay_end()
@@ -1821,6 +1822,7 @@ func _overlay() -> void:
 
 
 # ---------------- Teleportbänder verbinden ----------------
+var note := ""                # Hinweis zum Bauplatz (steht mit im Mausfenster)
 var link_from = null         # Teleportband, zu dem gerade die Gegenstelle gesucht wird
 
 
@@ -1916,6 +1918,8 @@ func _teleport_overlay(hb) -> void:
 			view.ov_beam(f.center_px(), f.mate().center_px(), Color(0.3, 1.0, 1.0, 0.8))
 
 
+const WindRad := preload("res://scripts/buildings/wind.gd")
+
 func _ghost(hb) -> void:
 	var p := _ghost_pos()
 	var s := Data.building_size(selected, rot)
@@ -1930,10 +1934,19 @@ func _ghost(hb) -> void:
 		view.ov_ring(player_pos, BUILD_REACH * T, Color(1, 1, 1, 0.45))
 	var d := Vector2(Data.DIRS[rot])
 	var ctr := r.get_center()
-	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "lab", "radar", "chest", "gun_turret", "laser_turret"]:
+	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
+	if selected == "wind_turbine":
+		# Güte des Standorts am Bauplatz, Mindestabstand als Kreis, störende Nachbarn hervorheben
+		var st: Dictionary = WindRad.site(world, p, s)
+		view.ov_ring(ctr, WindRad.WAKE * T, Color(0.6, 0.9, 1.0, 0.45))
+		if st["near"] > 0:
+			for b in world.buildings:
+				if b.type == "wind_turbine" and b.center_px().distance_to(ctr) <= WindRad.WAKE * T:
+					view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.7, 0.3, 0.95))
+		note = WindRad.site_text(st)
 	if Data.is_drill(selected):
 		var ar := Rect2i(p, s).grow(Data.drill_ring(selected))
 		view.ov_frame(Rect2(Vector2(ar.position * T), Vector2(ar.size * T)), Color(1, 0.85, 0.3, 0.8), 0.05)
