@@ -23,7 +23,6 @@ void vertex() {
 	op = VERTEX;
 	on = NORMAL;
 	vc = COLOR;
-	VERTEX = kuerzen(VERTEX, MODEL_MATRIX);
 	VERTEX += wind_offset(VERTEX, (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, stiff);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

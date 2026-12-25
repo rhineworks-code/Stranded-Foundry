@@ -16,7 +16,6 @@ varying vec4 vc;
 void vertex() {
 	op = VERTEX;
 	vc = COLOR;
-	VERTEX = kuerzen(VERTEX, MODEL_MATRIX);
 	VERTEX += wind_offset(VERTEX, (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz, 2.6);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

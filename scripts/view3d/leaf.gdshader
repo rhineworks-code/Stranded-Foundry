@@ -19,7 +19,6 @@ varying vec4 vc;
 void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float tipk = 1.0 - UV.y;
-	VERTEX = kuerzen(VERTEX, MODEL_MATRIX);
 	vec3 o = wind_offset(VERTEX, origin, stiff);
 	o += NORMAL * sin(TIME * 5.3 + VERTEX.x * 7.0 + VERTEX.y * 9.0 + VERTEX.z * 5.0) * 0.020 * tipk * flutter * min(wind, 2.0);
 	o.y += sin(TIME * 3.1 + VERTEX.z * 6.0 + COLOR.g * 20.0) * 0.022 * tipk * flutter * wind;
