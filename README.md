@@ -50,7 +50,18 @@ Förderbänder, Bandteiler und Rohre folgen der Neigung.
 Durch Seen kann man schwimmen (langsamer als laufen, nicht mit dem Rover), zugefrorene Seen der Eisregion tragen Figur und Rover.
 Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm, Gewitter, Meteoriten.
 
-Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Karte und ihre Gebäudegrößen.
+Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Landschaft und ihre Gebäudegrößen.
+
+## Endlose Welt
+Neue Welten haben keinen Rand. Wie in Factorio besteht die Welt aus Blöcken (hier 16×16 Felder), die erst beim Erkunden aus dem
+Startwert berechnet werden: Gelände, Seen, Berge mit Höhlen, Landschaften, Rohstoffe, Wrackteile und Nester. Gerechnet wird im
+Hintergrund auf den übrigen Prozessorkernen. Im Speicher und im Spielstand liegt nur, was schon erkundet bzw. verändert wurde.
+- Je weiter weg von der Absturzstelle, desto größer und ergiebiger die Vorkommen, desto zäher die Nester und größer die Angriffe.
+- Technische Grenze ist die Rechengenauigkeit: gut 130 km in jede Richtung (rund 260 × 260 km). Dort liegt Wasser.
+- Die Minikarte zeigt ab einer gewissen Größe den Umkreis der Figur, die große Karte (M) wächst mit der erkundeten Fläche.
+- **Ältere Spielstände** werden beim Laden von selbst endlos, solange dort noch nichts in der Nähe der Küste erkundet ist
+  (bei der großen Karte: weniger als etwa 1,8 km vom Wrack). Sonst behalten sie ihre Insel.
+- Wer lieber eine Insel mit Küste möchte, wählt sie beim neuen Spiel unter „Kartengröße“.
 
 ## Grafik & Leistung
 Einstellungen → **Grafik**: Voreinstellungen Niedrig / Mittel / Hoch / Ultra (beim ersten Start automatisch nach Grafikkarte gewählt),
@@ -175,7 +186,7 @@ M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen 
 ## Inhalt
 - Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
-- Zufällig generierte Karte (2432×2432 Felder) mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
+- Zufällig erzeugte, endlose Welt mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten
 - Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)

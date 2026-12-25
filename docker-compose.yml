@@ -19,7 +19,7 @@ services:
       FG_BACKUPS: "10"          # so viele ältere Stände bleiben in /data/backups
       FG_SEED: "0"              # 0 = zufällige neue Welt
       FG_MODE: "normal"         # peaceful | normal | survival  (nur für neue Welten)
-      FG_MAP: "large"           # small | medium | large
+      FG_MAP: "endless"         # endless | small | medium | large
       FG_RESOURCES: "normal"    # low | normal | high
     volumes:
       - ./server-data:/data

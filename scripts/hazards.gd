@@ -14,7 +14,9 @@ var wrecks_opened := {}   # "x,y" -> true
 var tile_owner := {}      # Kachel -> ["wreck"/"nest", Schlüssel]
 
 # ---------------- Smog & Nester ----------------
-var pollution := PackedFloat32Array()   # je Chunk
+var pollution := {}         # Chunk -> Smog
+var _nest_saved := {}       # Nester aus dem Spielstand, deren Chunk noch nicht wieder erzeugt ist
+var _meteor_at := {}        # Chunk -> [[x, y, Art], ...]
 var nests := {}           # Vector2i (oben links, 3×3) -> {"hp", "anger"}
 var nests_dead := {}      # "x,y" -> true
 var meteor_ore: Array = []  # [x, y, Art] – Erz aus Meteoriten (wird mitgespeichert)
@@ -42,7 +44,7 @@ const LOGS := [
 	"Ingenieur Mbeki: Haupttriebwerk 2 ist abgerissen. Ohne neue Triebwerke kommen wir hier nie wieder weg.",
 	"Notiz: Die Sonde hat Öl unter der Oberfläche gemessen – weiter draußen, wo es trockener wird.",
 	"Biologin Lindqvist: Die Nester reagieren auf Abgase. Je mehr wir verbrennen, desto unruhiger werden sie.",
-	"Funkspruch, verstümmelt: …Uran am Kartenrand… Zentrifuge… Energiezellen…",
+	"Funkspruch, verstümmelt: …Uran erst weit draußen… Zentrifuge… Energiezellen…",
 	"Navigation: Der Bordcomputer braucht Xeno-Kristalle als Speicher. Sie leuchten violett – unverkennbar.",
 	"Wetterstation: Gewitter hier sind heftig. Ohne Blitzableiter brennen uns die Anlagen durch.",
 	"Persönlich: Wenn das jemand findet – wir haben es versucht. Bring die AURORA nach Hause.",
@@ -75,8 +77,10 @@ func setup() -> void:
 	nests = {}
 	nests_dead = {}
 	meteor_ore = []
-	fit_map()
-	hot = PackedInt32Array()
+	_meteor_at = {}
+	_nest_saved = {}
+	pollution = {}
+	hot = []
 	evolution = 0.0
 	creatures = []
 	_next_id = 1
@@ -84,14 +88,6 @@ func setup() -> void:
 	weather_t = 0.0
 	weather_k = 0.0
 	_next_weather = 420.0
-
-
-## Smogfeld an die Kartengröße anpassen (beim Laden steht sie erst nach setup() fest)
-func fit_map() -> void:
-	if pollution.size() != world.CW * world.CW:
-		pollution = PackedFloat32Array()
-		pollution.resize(world.CW * world.CW)
-	pollution.fill(0.0)
 
 
 func hostile() -> bool:
@@ -112,7 +108,7 @@ static func key(p: Vector2i) -> String:
 func gen_chunk(c: Vector2i) -> void:
 	var x0: int = c.x * world.CHUNK
 	var y0: int = c.y * world.CHUNK
-	var center := Vector2(world.W / 2.0, world.H / 2.0)
+	var center: Vector2 = world.center()
 	# Kandidaten: je 16er-Chunk höchstens ein Wrack und ein Nest
 	var hw: int = world._hash(c.x + 500, c.y + 500, 301 + world.seed_value % 911)
 	var p := Vector2i(x0 + 2 + hw % 11, y0 + 2 + (hw / 13) % 11)
@@ -127,7 +123,15 @@ func gen_chunk(c: Vector2i) -> void:
 		var chance := 14 if world.mode() == "survival" else 9
 		chance += int(clampf((dn - min_d) / 40.0, 0.0, 3.0) * 4.0)
 		if dn > min_d and hn % 100 < chance:
-			_try_feature("nest", pn, Vector2i(3, 3), {"hp": 500.0, "anger": 0.0})
+			# weiter draußen sind die Nester größer und zäher
+			var lv: float = minf(world.far_level(Vector2(pn)), 12.0)
+			var full := 500.0 * (1.0 + 0.3 * lv)
+			_try_feature("nest", pn, Vector2i(3, 3), {"hp": full, "max": full, "lvl": lv, "anger": 0.0})
+			var old = _nest_saved.get(pn)
+			if old != null and nests.has(pn):
+				nests[pn]["hp"] = minf(full, old[0])
+				nests[pn]["anger"] = old[1]
+				_nest_saved.erase(pn)
 
 
 func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> void:
@@ -139,14 +143,14 @@ func _try_feature(kind: String, p: Vector2i, s: Vector2i, data: Dictionary) -> v
 	for y in range(p.y - 1, p.y + s.y + 1):
 		for x in range(p.x - 1, p.x + s.x + 1):
 			var t := Vector2i(x, y)
-			if world.is_water(t) or world.raw_resource_type(t) != 0 or tile_owner.has(t) or world.relief[t.y * world.W + t.x] != 0:
+			if world.is_water(t) or world.raw_resource_type(t) != 0 or tile_owner.has(t) or world.relief[world.ixt(t)] != 0:
 				return
 	for y in range(p.y, p.y + s.y):
 		for x in range(p.x, p.x + s.x):
 			var t := Vector2i(x, y)
 			if world.deco_at(t) != world.NO_DECO:
-				world.deco[y * world.W + x] = world.NO_DECO
-				var ck := Vector2i(x / world.CHUNK, y / world.CHUNK)
+				world.deco[world.ixt(t)] = world.NO_DECO
+				var ck: Vector2i = world.chunk_of(t)
 				if world.deco_chunks.has(ck):
 					world.deco_chunks[ck].erase(t)
 			tile_owner[t] = [kind, p]
@@ -168,8 +172,9 @@ func cave_loot(p: Vector2i, k: int) -> void:
 	for y in 2:
 		for x in 2:
 			var t := p + Vector2i(x, y)
-			world.res_type[t.y * world.W + t.x] = 0
-			world.res_amount[t.y * world.W + t.x] = 0
+			var i: int = world.ixt(t)
+			world.res_type[i] = 0
+			world.res_amount[i] = 0
 			tile_owner[t] = ["wreck", p]
 	wrecks[p] = {"k": k * 3, "cave": true}
 
@@ -185,7 +190,7 @@ func start_scrap(p: Vector2i) -> void:
 	for y in 2:
 		for x in 2:
 			var t := p + Vector2i(x, y)
-			var i: int = t.y * world.W + t.x
+			var i: int = world.ixt(t)
 			world.res_type[i] = 0
 			world.res_amount[i] = 0
 			world.deco[i] = world.NO_DECO
@@ -216,6 +221,7 @@ func _free_tiles(p: Vector2i, s: Vector2i) -> void:
 func loot(p: Vector2i) -> Dictionary:
 	if not wrecks.has(p):
 		return {}
+	world.touch(p)
 	var w: Dictionary = wrecks[p]
 	wrecks.erase(p)
 	wrecks_opened[key(p)] = true
@@ -258,72 +264,101 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		return
 	var step := _pol_t
 	_pol_t = 0.0
-	var CW: int = world.CW
 	for b in world.buildings:
 		if b.working and EMISSION.has(b.type):
 			var c: Vector2i = world.chunk_of(b.pos)
-			pollution[c.y * CW + c.x] += EMISSION[b.type] * step
-	# Ausbreitung & Abbau
+			pollution[c] = pollution.get(c, 0.0) + EMISSION[b.type] * step
+	# Ausbreitung & Abbau (nur Chunks mit Smog)
 	var nxt := pollution.duplicate()
-	for ci in CW * CW:
-		var v: float = pollution[ci]
+	for c: Vector2i in pollution:
+		var v: float = pollution[c]
 		if v < 0.01:
+			if v < 0.0005:
+				nxt.erase(c)
 			continue
-		var cx := ci % CW
-		var cy := ci / CW
 		var spread := v * 0.025 * step
 		var n := 0
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var q: Vector2i = Vector2i(cx, cy) + d
-			if q.x < 0 or q.y < 0 or q.x >= CW or q.y >= CW or world.chunk_state[q.y * CW + q.x] == 0:
+		for d in Data.DIRS:
+			var q: Vector2i = c + d
+			if world.state_of(q) == 0:
 				continue
-			nxt[q.y * CW + q.x] += spread
+			nxt[q] = nxt.get(q, 0.0) + spread
 			n += 1
-		var trees: int = world.deco_chunks.get(Vector2i(cx, cy), []).size()
+		var trees: int = world.deco_chunks.get(c, []).size()
 		var absorb := (0.012 + trees * 0.0009) * step
-		nxt[ci] = maxf(0.0, nxt[ci] - spread * n - absorb - v * 0.002 * step)
+		nxt[c] = maxf(0.0, nxt.get(c, 0.0) - spread * n - absorb - v * 0.002 * step)
 	pollution = nxt
 	refresh_hot()
 	if not authority or not hostile():
 		return
 	# Evolution & Nester
-	var total := 0.0
-	for v in pollution:
-		total += v
+	var total := smog()
 	evolution = minf(1.0, evolution + (0.000012 + total * 0.0000004) * step * mode_mult())
 	for p in nests:
 		var nd: Dictionary = nests[p]
+		var full: float = nd["max"]
+		if nd["hp"] < full:
+			nd["hp"] = minf(full, float(nd["hp"]) + step * 2.0)
 		var c: Vector2i = world.chunk_of(p)
-		var pv: float = pollution[c.y * CW + c.x]
+		var pv: float = pollution.get(c, 0.0)
 		if pv > 0.05:
 			nd["anger"] = float(nd["anger"]) + pv * 0.6 * step * mode_mult()
-			pollution[c.y * CW + c.x] = pv * 0.9
-		nd["hp"] = minf(500.0, float(nd["hp"]) + step * 2.0)
+			pollution[c] = pv * 0.9
 		if float(nd["anger"]) > 40.0:
 			nd["anger"] = 0.0
 			_spawn_group(p)
 
 
-## Chunks mit sichtbarem Smog (für die Minikarte)
-var hot := PackedInt32Array()
+func smog() -> float:
+	var total := 0.0
+	for c in pollution:
+		total += pollution[c]
+	return total
+
+
+## Smog zum Verschicken und Speichern: [Chunk x, Chunk y, ...] und Werte
+func pack_smog() -> Array:
+	var k := PackedInt32Array()
+	var v := PackedFloat32Array()
+	for c in pollution:
+		if pollution[c] >= 0.001:
+			k.append(c.x)
+			k.append(c.y)
+			v.append(pollution[c])
+	return [k, v]
+
+
+func unpack_smog(k: PackedInt32Array, v: PackedFloat32Array) -> void:
+	pollution = {}
+	for i in mini(v.size(), k.size() / 2):
+		pollution[Vector2i(k[i * 2], k[i * 2 + 1])] = v[i]
+	refresh_hot()
+
+
+## Chunks mit sichtbarem Smog (für die Karten)
+var hot: Array[Vector2i] = []
 
 func refresh_hot() -> void:
-	hot = PackedInt32Array()
-	for ci in pollution.size():
-		if pollution[ci] >= 0.5:
-			hot.append(ci)
+	hot = []
+	for c in pollution:
+		if pollution[c] >= 0.5:
+			hot.append(c)
 
 
 func _spawn_group(nest: Vector2i) -> void:
 	var target = _find_target(Vector2(nest) + Vector2(1.5, 1.5), 90.0)
 	if target == null:
 		return
-	var n := 2 + int(evolution * 8.0 * mode_mult())
+	var lv: float = nests[nest]["lvl"] if nests.has(nest) else 0.0
+	var n := 2 + int(evolution * 8.0 * mode_mult() + lv * 0.7)
 	for i in n:
 		var kind := "crawler"
-		if evolution > 0.35 and randf() < evolution * 0.6:
+		if evolution + lv * 0.08 > 0.35 and randf() < minf(0.8, evolution * 0.6 + lv * 0.05):
 			kind = "brute"
 		spawn(kind, Vector2(nest) * T + Vector2(48, 48) + Vector2(randf_range(-40, 40), randf_range(-40, 40)), target.pos, nest)
+		if lv > 0.0:
+			creatures[-1]["max"] *= 1.0 + 0.12 * lv
+			creatures[-1]["hp"] = creatures[-1]["max"]
 
 
 func spawn(kind: String, pos: Vector2, target: Vector2i, home: Vector2i) -> void:
@@ -477,6 +512,7 @@ func kill_nest(p: Vector2i) -> void:
 		return
 	nests.erase(p)
 	nests_dead[key(p)] = true
+	world.touch(p)
 	_free_tiles(p, Vector2i(3, 3))
 	evolution = minf(1.0, evolution + 0.004)
 	fx.emit("nest_die", Vector2(p) * T + Vector2(48, 48), null)
@@ -609,7 +645,7 @@ func meteor(t: Vector2i, kind: int) -> void:
 	for y in range(t.y - 1, t.y + 2):
 		for x in range(t.x - 1, t.x + 2):
 			var q := Vector2i(x, y)
-			if not world.in_bounds(q) or world.is_water(q) or world.relief[q.y * world.W + q.x] != 0:
+			if not world.in_bounds(q) or world.is_water(q) or world.relief[world.ixt(q)] != 0 or not world.slots.has(world.chunk_of(q)):
 				continue
 			var b = world.building_at(q)
 			if b != null and b.type != "ship" and hostile():
@@ -618,11 +654,12 @@ func meteor(t: Vector2i, kind: int) -> void:
 				if b.hp <= 0.0 and not Net.is_client():
 					Net.server_event("destroy", [b.pos.x, b.pos.y])
 			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
-				var i: int = y * world.W + x
+				var i: int = world.ixt(q)
+				world.touch(q)
 				world.res_type[i] = kind
 				world.surveyed[i] = 1      # Einschlag gesehen – Erz liegt offen
 				world.res_amount[i] = maxi(world.res_amount[i], 260 if kind == Data.RES_CRYSTAL else 400)
-				meteor_ore.append([x, y, kind])
+				_meteor(q, kind)
 				world.remove_deco(q)
 				world._update_map_pixel(x, y)
 				world.ore_changed.emit(q)
@@ -635,12 +672,16 @@ func meteor(t: Vector2i, kind: int) -> void:
 func to_dict() -> Dictionary:
 	var nl := []
 	for p in nests:
-		nl.append([p.x, p.y, nests[p]["hp"], nests[p]["anger"]])
+		if nests[p]["hp"] < nests[p]["max"] or nests[p]["anger"] > 0.0:      # unberührte Nester entstehen von selbst wieder
+			nl.append([p.x, p.y, nests[p]["hp"], nests[p]["anger"]])
 	var cl := []
 	for cr in creatures:
 		cl.append([cr["kind"], cr["pos"].x, cr["pos"].y, cr["hp"], cr["target"].x, cr["target"].y, cr["home"].x, cr["home"].y])
+	for p in _nest_saved:
+		nl.append([p.x, p.y, _nest_saved[p][0], _nest_saved[p][1]])
+	var sm := pack_smog()
 	return {"opened": wrecks_opened.keys(), "dead": nests_dead.keys(), "nests": nl, "evo": evolution,
-		"pol": Marshalls.raw_to_base64(pollution.to_byte_array()), "cr": cl,
+		"smog": [Array(sm[0]), Array(sm[1])], "cr": cl,
 		"weather": weather, "weather_t": weather_t, "next_weather": _next_weather, "mo": meteor_ore}
 
 
@@ -651,30 +692,46 @@ func from_dict_pre(d: Dictionary) -> void:
 		wrecks_opened[str(k)] = true
 	for k in d.get("dead", []):
 		nests_dead[str(k)] = true
+	for e in d.get("nests", []):
+		_nest_saved[Vector2i(int(e[0]), int(e[1]))] = [float(e[2]), float(e[3])]
+	for e in d.get("mo", []):
+		_meteor(Vector2i(int(e[0]), int(e[1])), int(e[2]))
+
+
+## Einschläge eines gerade erzeugten Chunks: dort liegt jetzt ein anderer Rohstoff
+func apply_meteors(c: Vector2i) -> void:
+	for e in _meteor_at.get(c, []):
+		var i: int = world.ix(e[0], e[1])
+		world.res_type[i] = e[2]
+		world.surveyed[i] = 1
+
+
+func _meteor(t: Vector2i, kind: int) -> void:
+	meteor_ore.append([t.x, t.y, kind])
+	var c: Vector2i = world.chunk_of(t)
+	if not _meteor_at.has(c):
+		_meteor_at[c] = []
+	_meteor_at[c].append([t.x, t.y, kind])
 
 
 func from_dict_post(d: Dictionary) -> void:
-	for e in d.get("nests", []):
-		var p := Vector2i(int(e[0]), int(e[1]))
-		if nests.has(p):
-			nests[p]["hp"] = float(e[2])
-			nests[p]["anger"] = float(e[3])
 	evolution = float(d.get("evo", 0.0))
-	meteor_ore = []
-	for e in d.get("mo", []):
-		var t := Vector2i(int(e[0]), int(e[1]))
-		if world.in_bounds(t):
-			world.res_type[t.y * world.W + t.x] = int(e[2])
-			world.surveyed[t.y * world.W + t.x] = 1
-			world._update_map_pixel(t.x, t.y)
-			meteor_ore.append([t.x, t.y, int(e[2])])
-	var pb := Marshalls.base64_to_raw(str(d.get("pol", "")))
-	if pb.size() == pollution.size() * 4:
-		pollution = pb.to_float32_array()
+	pollution = {}
+	if d.has("smog"):
+		unpack_smog(PackedInt32Array(d["smog"][0]), PackedFloat32Array(d["smog"][1]))
+	else:
+		# bis Fassung 3: ein Wert je Chunk der festen Karte
+		var pa := Marshalls.base64_to_raw(str(d.get("pol", ""))).to_float32_array()
+		var n := int(round(sqrt(pa.size())))
+		for i in pa.size():
+			if pa[i] >= 0.01:
+				pollution[Vector2i(i % n, i / n)] = pa[i]
+		refresh_hot()
 	creatures = []
 	for e in d.get("cr", []):
 		spawn(str(e[0]), Vector2(float(e[1]), float(e[2])), Vector2i(int(e[4]), int(e[5])), Vector2i(int(e[6]), int(e[7])))
 		creatures[-1]["hp"] = float(e[3])
+		creatures[-1]["max"] = maxf(creatures[-1]["max"], float(e[3]))
 	weather = str(d.get("weather", "clear"))
 	weather_t = float(d.get("weather_t", 0.0))
 	weather_k = 1.0 if weather != "clear" else 0.0

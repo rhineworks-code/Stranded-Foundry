@@ -189,7 +189,7 @@ func _on_ping(from: String, pos: Vector2, col: Color) -> void:
 	view.hv.ping(pos, col)
 	Sfx.play("ui_open", 0.9)
 	if from != "":
-		ui.add_chat("", "%s pingt bei %d, %d" % [from, int(pos.x / T), int(pos.y / T)], col)
+		ui.add_chat("", "%s pingt bei %d, %d" % [from, floori(pos.x / T), floori(pos.y / T)], col)
 
 
 func on_tasks_changed() -> void:
@@ -357,7 +357,8 @@ func on_building_destroyed(b) -> void:
 func new_game() -> void:
 	world.clear_buildings()
 	var o: Dictionary = Settings.new_opts
-	world.opts = {"mode": o.get("mode", "normal"), "map": o.get("map", "large"), "res": o.get("res", "normal"), "gen": int(o.get("gen", 4)), "aura": 0}
+	var mp := str(o.get("map", "endless"))
+	world.opts = {"mode": o.get("mode", "normal"), "map": "large" if mp == "endless" else mp, "res": o.get("res", "normal"), "gen": int(o.get("gen", 4)), "aura": 0, "endless": mp == "endless"}
 	var sd := int(o.get("seed", 0))
 	world.generate(sd if sd != 0 else randi())
 	world.time = 30.0
@@ -672,7 +673,7 @@ func walk(mv: Vector2, delta: float) -> void:
 		var room := _room(player_pos)
 		_step_to(player_pos + Vector2(vel.x * delta, 0), room)
 		_step_to(player_pos + Vector2(0, vel.y * delta), room)
-		player_pos = player_pos.clamp(Vector2(T * 3, T * 3), Vector2((world.W - 3) * T, (world.H - 3) * T))
+		player_pos = player_pos.clamp(Vector2.ONE * (world.lo + 3) * T, Vector2.ONE * (world.hi - 3) * T)
 	_update_foot(delta)
 
 

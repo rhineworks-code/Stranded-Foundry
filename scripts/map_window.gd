@@ -412,8 +412,8 @@ func on_new_world() -> void:
 	if not w.chunk_revealed.is_connected(_mark):
 		w.chunk_revealed.connect(_mark)
 		w.map_seen.connect(func(r: Rect2i):
-			for y in range(r.position.y / 16, (r.end.y - 1) / 16 + 1):
-				for x in range(r.position.x / 16, (r.end.x - 1) / 16 + 1):
+			for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
+				for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 					_mark(Vector2i(x, y)))
 
 
@@ -425,7 +425,7 @@ func center_player() -> void:
 
 
 func show_all() -> void:
-	var r: Rect2 = ui.minimap_region
+	var r: Rect2 = ui.explored_rect().grow(8)
 	ctr = r.get_center()
 	_zoom_to = minf(map.size.x / r.size.x, map.size.y / r.size.y) * 0.96
 	zoom = _zoom_to
@@ -438,7 +438,8 @@ func _zoom_by(f: float) -> void:
 
 
 func _z_min() -> float:
-	return minf(map.size.x, map.size.y) / float(main.world.W) * 0.9
+	var r: Rect2 = ui.explored_rect()
+	return minf(map.size.x, map.size.y) / maxf(maxf(r.size.x, r.size.y), 1200.0) * 0.8
 
 
 func w2s(t: Vector2) -> Vector2:
@@ -467,7 +468,8 @@ func _process(delta: float) -> void:
 		if mv != Vector2.ZERO:
 			ctr += mv.normalized() * delta * 700.0 / zoom
 			_zoom_to = zoom
-	ctr = ctr.clamp(Vector2.ZERO, Vector2(main.world.W, main.world.H))
+	var er: Rect2 = ui.explored_rect().grow(200)
+	ctr = ctr.clamp(er.position, er.end)
 	var changed := _fill_pages(4.0)
 	_tick -= delta
 	var vw := Vector3(ctr.x, ctr.y, zoom)
@@ -486,7 +488,7 @@ func _process(delta: float) -> void:
 		editor.position = p.clamp(Vector2(8, 8), (map.size - editor.size - Vector2(8, 8)).max(Vector2(8, 8))).round()
 	var m := s2w(map.get_local_mouse_position())
 	var c: Vector2 = main.world.center()
-	pos_label.text = "%s %d m  ·  %s %d m vom Absturzort  ·  %s" % ["Ost" if m.x >= c.x else "West", absi(roundi((m.x - c.x) * 2.0)), "Süd" if m.y >= c.y else "Nord", absi(roundi((m.y - c.y) * 2.0)), _place(Vector2i(m.floor()))]
+	pos_label.text = "%s %s  ·  %s %s vom Absturzort  ·  %s" % ["Ost" if m.x >= c.x else "West", _weit((m.x - c.x) * 2.0), "Süd" if m.y >= c.y else "Nord", _weit((m.y - c.y) * 2.0), _place(Vector2i(m.floor()))]
 
 
 func _place(t: Vector2i) -> String:
@@ -587,31 +589,45 @@ func key(ev: InputEventKey) -> bool:
 
 
 # ---------------------------------------------------------------- Kartenblätter in voller Auflösung
+# Ein Blatt hat PAGE x PAGE Bildpunkte; auf Stufe l steht jeder Punkt für 2^l Kacheln. So bleibt die Zahl der
+# Blätter gleich, egal wie weit man herauszoomt und wie groß die Welt geworden ist.
 func _mark(c: Vector2i) -> void:
-	var p := c / (PAGE / 16)
-	if _pages.has(p) and not c in _pages[p]["todo"]:
-		_pages[p]["todo"].append(c)
+	for l in L_MAX + 1:
+		var n := (PAGE / 16) << l
+		var p := Vector3i(floori(float(c.x) / n), floori(float(c.y) / n), l)
+		if _pages.has(p) and not c in _pages[p]["todo"]:
+			_pages[p]["todo"].append(c)
 
+
+const L_MAX := 7
+var _level := 0
 
 ## sichtbare Blätter Stück für Stück ausrechnen; true, wenn sich etwas geändert hat
 func _fill_pages(budget_ms: float) -> bool:
+	_level = clampi(floori(log(1.0 / zoom) / log(2.0) + 0.05), 0, L_MAX)
 	if zoom * ui.mini_scale < 1.6:
 		return false
 	var w = main.world
-	var a := (s2w(Vector2.ZERO) / PAGE).floor()
-	var b := (s2w(map.size) / PAGE).floor()
+	var sz := PAGE << _level
+	var er: Rect2 = ui.explored_rect()
+	var a := (s2w(Vector2.ZERO).max(er.position) / sz).floor()
+	var b := (s2w(map.size).min(er.end) / sz).floor()
 	var t0 := Time.get_ticks_usec()
 	var hit := {}
-	var n: int = PAGE / 16
+	var n: int = sz / 16
 	var mid := (ctr / 16.0).floor()
-	for py in range(maxi(0, int(a.y)), mini(int(b.y), (w.H - 1) / PAGE) + 1):
-		for px in range(maxi(0, int(a.x)), mini(int(b.x), (w.W - 1) / PAGE) + 1):
-			var p := Vector2i(px, py)
+	for py in range(int(a.y), int(b.y) + 1):
+		for px in range(int(a.x), int(b.x) + 1):
+			var p := Vector3i(px, py, _level)
+			if (Time.get_ticks_usec() - t0) * 0.001 >= budget_ms:
+				break
 			if not _pages.has(p):
 				var todo := []
 				for y in n:
 					for x in n:
-						todo.append(Vector2i(px * n + x, py * n + y))
+						var c := Vector2i(px * n + x, py * n + y)
+						if w.chunk_charted(c):
+							todo.append(c)
 				_pages[p] = {"img": Image.create_empty(PAGE, PAGE, false, Image.FORMAT_RGBA8), "tex": null, "todo": todo}
 			var pg: Dictionary = _pages[p]
 			var td: Array = pg["todo"]
@@ -621,8 +637,8 @@ func _fill_pages(budget_ms: float) -> bool:
 				td.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))
 			while not td.is_empty() and (Time.get_ticks_usec() - t0) * 0.001 < budget_ms:
 				var c: Vector2i = td.pop_back()
-				if w.chunk_in_range(c) and w.chunk_charted(c):
-					_paint(pg["img"], c, Vector2i(px, py) * PAGE)
+				if w.chunk_charted(c):
+					_paint(pg["img"], c, Vector2i(px, py) * sz, _level)
 					hit[p] = true
 	for p in hit:
 		var pg: Dictionary = _pages[p]
@@ -630,29 +646,36 @@ func _fill_pages(budget_ms: float) -> bool:
 			pg["tex"] = ImageTexture.create_from_image(pg["img"])
 		else:
 			pg["tex"].update(pg["img"])
+	# Speicher begrenzen: Blätter anderer Stufen fallen zuerst weg
+	if _pages.size() > 700:
+		for p in _pages.keys():
+			if p.z != _level or p.x < a.x - 4 or p.y < a.y - 4 or p.x > b.x + 4 or p.y > b.y + 4:
+				_pages.erase(p)
 	return not hit.is_empty()
 
 
-func _paint(img: Image, c: Vector2i, off: Vector2i) -> void:
+func _paint(img: Image, c: Vector2i, off: Vector2i, l: int) -> void:
 	var w = main.world
 	var near: Array = w.mountains.around(Rect2(Vector2(c * 16), Vector2(17, 17))) if w.gen >= 2 else []
-	for y in range(c.y * 16, c.y * 16 + 16):
-		for x in range(c.x * 16, c.x * 16 + 16):
+	var st := mini(1 << l, 16)
+	for y in range(c.y * 16 + st / 2, c.y * 16 + 16, st):
+		for x in range(c.x * 16 + st / 2, c.x * 16 + 16, st):
 			var t := Vector2i(x, y)
+			var q := Vector2i((x - off.x) >> l, (y - off.y) >> l)
 			var col: Color
 			if not near.is_empty() and w.is_rock(t):
 				# Gebirge als Relief statt einfarbiger Fläche
 				var h0 := _berg(near, x + 0.5, y + 0.5)
 				var h1 := _berg(near, x + 1.5, y + 1.5)
 				var k := clampf(0.36 + (h1 - h0) * 0.13 + h0 * 0.010, 0.13, 0.72)
-				img.set_pixel(x - off.x, y - off.y, Color(k, k * 0.955, k * 0.905))
+				img.set_pixelv(q, Color(k, k * 0.955, k * 0.905))
 				continue
 			col = ui._mini_color(t)
 			if w.gen >= 3 and not w.is_water(t) and w.slope_at(t) > 0:
 				# Licht von Nordwesten: Hänge plastisch
 				var s: float = clampf((w.height_at(Vector2(x + 1, y + 1)) - w.height_at(Vector2(x, y))) * 0.55, -0.45, 0.45)
 				col = col.lightened(s) if s > 0.0 else col.darkened(-s)
-			img.set_pixel(x - off.x, y - off.y, col)
+			img.set_pixelv(q, col)
 
 
 func _berg(near: Array, x: float, y: float) -> float:
@@ -668,14 +691,16 @@ func _draw_map() -> void:
 	map.draw_rect(Rect2(Vector2.ZERO, map.size), FOG)
 	if ui.minimap_tex == null:
 		return
-	var a := s2w(Vector2.ZERO).clamp(Vector2.ZERO, Vector2(w.W, w.H))
-	var b := s2w(map.size).clamp(Vector2.ZERO, Vector2(w.W, w.H))
-	if b.x > a.x and b.y > a.y:
-		map.draw_texture_rect_region(ui.minimap_tex, Rect2(w2s(a), (b - a) * zoom), Rect2(a / ui.mini_scale, (b - a) / ui.mini_scale))
+	var a := s2w(Vector2.ZERO)
+	var b := s2w(map.size)
+	var mr := Rect2(ui.mini_rect).intersection(Rect2(a, b - a))
+	if mr.has_area():
+		map.draw_texture_rect_region(ui.minimap_tex, Rect2(w2s(mr.position), mr.size * zoom), Rect2(ui.mini_px(mr.position), mr.size / ui.mini_scale))
 	if zoom * ui.mini_scale >= 1.6:
+		var bs := PAGE << _level
 		for p in _pages:
-			if _pages[p]["tex"] != null:
-				var r := Rect2(w2s(Vector2(p * PAGE)), Vector2(PAGE, PAGE) * zoom)
+			if p.z == _level and _pages[p]["tex"] != null:
+				var r := Rect2(w2s(Vector2(p.x, p.y) * bs), Vector2(bs, bs) * zoom)
 				if r.intersects(Rect2(Vector2.ZERO, map.size)):
 					map.draw_texture_rect(_pages[p]["tex"], r, false)
 		for q in w.buildings:
@@ -697,12 +722,17 @@ func _draw_map() -> void:
 	for i in range(int(g0.x), int(g1.x) + 1):
 		var x := w2s(c + Vector2(i * step, 0)).x
 		map.draw_line(Vector2(x, 0), Vector2(x, map.size.y), Color(gc, 0.24) if i == 0 else gc, 1.0)
-		_label(map, Vector2(x + 4, 14), "0" if i == 0 else "%d m %s" % [absi(int(i * step * 2.0)), "O" if i > 0 else "W"], 11, Color(0.75, 0.85, 0.92, 0.75), false)
+		_label(map, Vector2(x + 4, 14), "0" if i == 0 else "%s %s" % [_weit(i * step * 2.0), "O" if i > 0 else "W"], 11, Color(0.75, 0.85, 0.92, 0.75), false)
 	for i in range(int(g0.y), int(g1.y) + 1):
 		var y := w2s(c + Vector2(0, i * step)).y
 		map.draw_line(Vector2(0, y), Vector2(map.size.x, y), Color(gc, 0.24) if i == 0 else gc, 1.0)
 		if i != 0:
-			_label(map, Vector2(5, y - 4), "%d m %s" % [absi(int(i * step * 2.0)), "S" if i > 0 else "N"], 11, Color(0.75, 0.85, 0.92, 0.75), false)
+			_label(map, Vector2(5, y - 4), "%s %s" % [_weit(i * step * 2.0), "S" if i > 0 else "N"], 11, Color(0.75, 0.85, 0.92, 0.75), false)
+
+
+static func _weit(mt: float) -> String:
+	mt = absf(mt)
+	return "%d m" % int(mt) if mt < 10000.0 else ("%.1f km" % (mt / 1000.0)).replace(".", ",")
 
 
 func _label(ci: CanvasItem, p: Vector2, s: String, sz: int, col: Color, mid := true) -> void:
@@ -724,17 +754,22 @@ func _draw_top() -> void:
 	var w = main.world
 	var hz = w.hz
 	var area := Rect2(Vector2.ZERO, map.size).grow(40)
-	var small := clampf(zoom * 0.9, 2.5, 6.0)
+	# weit herausgezoomt werden Nester und Wrackteile klein und blass, sonst decken sie die Karte zu
+	var small := clampf(zoom * 5.0, 1.0, 2.5) if zoom < 2.7 else minf(zoom * 0.9, 6.0)
+	var fade := clampf(0.35 + zoom * 1.6, 0.4, 1.0)
+	var rim := 1.0 if zoom > 0.4 else 0.0
 	for np in hz.nests:
 		var p := w2s(Vector2(np) + Vector2(1.5, 1.5))
 		if w.is_charted(np) and area.has_point(p):
-			top.draw_circle(p, small + 1.0, Color(0.1, 0, 0), true, -1.0, true)
-			top.draw_circle(p, small, Color(0.9, 0.15, 0.15), true, -1.0, true)
+			if rim > 0.0:
+				top.draw_circle(p, small + 1.0, Color(0.1, 0, 0), true, -1.0, true)
+			top.draw_circle(p, small, Color(0.9, 0.15, 0.15, fade), true, -1.0, true)
 	for wp in hz.wrecks:
 		var p := w2s(Vector2(wp) + Vector2.ONE)
 		if w.is_charted(wp) and area.has_point(p):
-			top.draw_rect(Rect2(p - Vector2.ONE * (small + 1.0), Vector2.ONE * (small + 1.0) * 2.0), Color(0.12, 0.08, 0.0))
-			top.draw_rect(Rect2(p - Vector2.ONE * small, Vector2.ONE * small * 2.0), Color(1.0, 0.85, 0.2))
+			if rim > 0.0:
+				top.draw_rect(Rect2(p - Vector2.ONE * (small + 1.0), Vector2.ONE * (small + 1.0) * 2.0), Color(0.12, 0.08, 0.0))
+			top.draw_rect(Rect2(p - Vector2.ONE * small, Vector2.ONE * small * 2.0), Color(1.0, 0.85, 0.2, fade))
 	for cr in hz.creatures:
 		var p := w2s(cr["pos"] / T)
 		if area.has_point(p) and w.is_charted(Vector2i((cr["pos"] / T).floor())):
@@ -789,4 +824,4 @@ func _draw_top() -> void:
 	top.draw_line(q, q + Vector2(m100 * zoom, 0), Color(0.9, 0.93, 0.95), 2.0)
 	for x in [0.0, m100 * zoom]:
 		top.draw_line(q + Vector2(x, -5), q + Vector2(x, 1), Color(0.9, 0.93, 0.95), 2.0)
-	_label(top, q + Vector2(m100 * zoom * 0.5, -8), "%d m" % int(m100 * 2.0), 12, Color(0.9, 0.93, 0.95))
+	_label(top, q + Vector2(m100 * zoom * 0.5, -8), _weit(m100 * 2.0), 12, Color(0.9, 0.93, 0.95))

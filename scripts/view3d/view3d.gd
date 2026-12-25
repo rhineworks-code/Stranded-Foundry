@@ -51,8 +51,8 @@ var terrain_mat: ShaderMaterial
 
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
-var deco_inst := {}            # Kachelindex -> [MultiMesh, Index]
-var ore_inst := {}             # Kachelindex -> [[MultiMesh, Index], ...]
+var deco_inst := {}            # Kachel -> [MultiMesh, Index]
+var ore_inst := {}             # Kachel -> [[MultiMesh, Index], ...]
 var vchunks := {}              # Chunk -> {"nodes", "tiles"} (Bäume, Felsen, Erz)
 var cchunks := {}              # Chunk -> [Nodes] (Bodenbewuchs)
 var ore_meshes := {}           # Vector2i(Erzart, Variante) -> Mesh
@@ -151,9 +151,8 @@ func setup(p_main) -> void:
 	# Gelände
 	terrain = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(world.W, world.H)
+	pm.size = Vector2(PLANE, PLANE)
 	terrain.mesh = pm
-	terrain.position = Vector3(world.W * 0.5, 0, world.H * 0.5)
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = TerrainShader
 	terrain_mat.set_shader_parameter("ground_a", GroundA)
@@ -161,20 +160,17 @@ func setup(p_main) -> void:
 	terrain_mat.set_shader_parameter("water_n", Gfx.terrain("water_n"))
 	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
 	terrain_mat.set_shader_parameter("macro", Gfx.terrain("macro"))
-	terrain_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
 	terrain.material_override = terrain_mat
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terrain)
 	# Wolkendecke über unerforschtem Gebiet
 	clouds = MeshInstance3D.new()
 	var cpm := PlaneMesh.new()
-	cpm.size = Vector2(world.W, world.H)
+	cpm.size = Vector2(PLANE, PLANE)
 	clouds.mesh = cpm
-	clouds.position = Vector3(world.W * 0.5, 6.5, world.H * 0.5)
 	cloud_mat = ShaderMaterial.new()
 	cloud_mat.shader = CloudShader
 	cloud_mat.set_shader_parameter("noise", Gfx.terrain("macro"))
-	cloud_mat.set_shader_parameter("map_size", Vector2(world.W, world.H))
 	clouds.material_override = cloud_mat
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clouds)
@@ -230,7 +226,7 @@ func _tint_mat(c: Color) -> StandardMaterial3D:
 # Welt (neu) aufbauen
 # ======================================================================
 func _on_ore_changed(t: Vector2i) -> void:
-	var c := Vector2i(t.x / CHUNK, t.y / CHUNK)
+	var c: Vector2i = world.chunk_of(t)
 	if vchunks.has(c):
 		_free_vchunk(c)
 
@@ -247,21 +243,16 @@ func on_new_world() -> void:
 	apply_graphics()
 	if hv != null:
 		hv.clear_all()
-	# Kartengröße kann je Spielstand verschieden sein
-	var ms := Vector2(world.W, world.H)
-	for e in [[terrain, 0.0], [clouds, 6.5]]:
-		e[0].mesh.size = ms
-		e[0].position = Vector3(ms.x * 0.5, e[1], ms.y * 0.5)
-	terrain_mat.set_shader_parameter("map_size", ms)
 	terrain_mat.set_shader_parameter("rust", 1.0 if world.gen >= 2 else 0.0)
-	cloud_mat.set_shader_parameter("map_size", ms)
+	position = Vector3.ZERO
+	_win_at = Vector2.INF
+	world.focus_window(main.player_pos / T)
 	foot.clear()
 	mv.on_new_world()
 	lv.on_new_world()
 	tv.on_new_world()
 	atm.on_new_world()
-	terrain.position.y = -0.35 if lv.active() else 0.0
-	clouds.position.y = 10.5 if lv.active() else 6.5
+	_follow_window()
 	terrain_mat.set_shader_parameter("land", 1.0 if lv.active() else 0.0)
 	terrain_mat.set_shader_parameter("bio_tex", world.bio_tex)
 	while cover_meshes.size() < 13:
@@ -294,8 +285,46 @@ func on_new_world() -> void:
 	ore_inst = {}
 	_stream_t = 0.0
 	_update_camera(0.0)
+	_follow_window()
 	_stream_chunks(100000)
 	_warmup()
+
+
+# ---------------- Ursprung der Ansicht ----------------
+# Grafikkarten rechnen mit einfacher Genauigkeit: Weit weg vom Nullpunkt fingen Bild und Figur an zu zittern.
+# Deshalb rückt die ganze Ansicht in großen Schritten mit. Alle Orte hier bleiben Kacheln der Welt (lokale
+# Koordinaten); nur was Godot in Weltkoordinaten will, läuft über to_view, unproject und behind.
+# Die Schrittweite ist ein Vielfaches des Texturfensters, dadurch bleiben dessen Koordinaten gleich.
+const STEP := 6144.0
+const PLANE := 1536.0
+var _win_at := Vector2.INF
+
+
+func _follow_window() -> void:
+	var o := Vector2(-position.x, -position.z)
+	var p := Vector2(target.x, target.z)
+	if absf(p.x - o.x) > STEP or absf(p.y - o.y) > STEP:
+		o = (p / STEP).round() * STEP
+		position = Vector3(-o.x, 0.0, -o.y)
+		_win_at = Vector2.INF
+	var c: Vector2 = world.window_center()
+	if c == _win_at:
+		return
+	_win_at = c
+	terrain.position = Vector3(c.x, -0.35 if lv.active() else 0.0, c.y)
+	clouds.position = Vector3(c.x, 10.5 if lv.active() else 6.5, c.y)
+	for m in [terrain_mat, cloud_mat] + mv.mats.values():
+		m.set_shader_parameter("win_c", c - o)
+		m.set_shader_parameter("win_r", 376.0 if world.CW > world.WINC else 384.0)
+	terrain_mat.set_shader_parameter("ship_c", world.center() - o)
+
+
+func unproject(p: Vector3) -> Vector2:
+	return cam.unproject_position(p + position)
+
+
+func behind(p: Vector3) -> bool:
+	return cam.is_position_behind(p + position)
 
 
 func _h(x: int, y: int, k: int) -> float:
@@ -313,9 +342,10 @@ func _stream_chunks(budget: int) -> void:
 	lv.stream(ctr, maxf(rad, 8.0) if fp else rad + 1.0, budget > 1000)
 	var cand := []
 	var r := int(ceil(rad)) + 1
+	var base := Vector2i(ctr.floor())
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			var c := Vector2i(int(ctr.x) + dx, int(ctr.y) + dy)
+			var c := base + Vector2i(dx, dy)
 			if not world.chunk_charted(c):
 				continue
 			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr)
@@ -423,11 +453,10 @@ const TREE_W := 1.45
 func _build_vchunk(c: Vector2i) -> void:
 	var e := {"nodes": [], "tiles": []}
 	vchunks[c] = e
-	var W: int = world.W
 	# Bäume & Felsen
 	var by_v := {}
 	for t in world.deco_chunks.get(c, []):
-		var v: int = world.deco[t.y * W + t.x]
+		var v: int = world.deco_at(t)
 		if v == world.NO_DECO:
 			continue
 		if not by_v.has(v):
@@ -457,9 +486,8 @@ func _build_vchunk(c: Vector2i) -> void:
 			if world.gen >= 3 and v in [4, 5]:
 				rc *= PEB_TINT[world.biome_at(t)]
 			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
-			var k: int = t.y * W + t.x
-			deco_inst[k] = [mm, i]
-			e["tiles"].append(k)
+			deco_inst[t] = [mm, i]
+			e["tiles"].append(t)
 		e["nodes"].append(_mmi(mm, 160.0, true))
 		if v in Data.DECO_ROCKS:
 			foot.add_rocks(c, tree_meshes[v], tfs, false)
@@ -468,7 +496,7 @@ func _build_vchunk(c: Vector2i) -> void:
 	var by_k := {}
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
-			var ti: int = y * W + x
+			var ti: int = world.ix(x, y)
 			var rt: int = world.res_type[ti]
 			if rt == 0 or world.res_amount[ti] <= 0 or world.surveyed[ti] == 0:
 				continue
@@ -497,7 +525,7 @@ func _build_vchunk(c: Vector2i) -> void:
 				var cv := 0.85 + _h(x, y, 75 + k) * 0.3
 				if not by_k.has(key):
 					by_k[key] = []
-				by_k[key].append([Transform3D(basis, pos), Color(cv, cv, cv), ti])
+				by_k[key].append([Transform3D(basis, pos), Color(cv, cv, cv), Vector2i(x, y)])
 	for key in by_k:
 		if not ore_meshes.has(key):
 			ore_meshes[key] = Nature.oil_seep(key.y) if key.x == Data.RES_OIL else Nature.ore_deposit(key.x, key.y % 2, key.y >= 2)
@@ -507,7 +535,7 @@ func _build_vchunk(c: Vector2i) -> void:
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			mm.set_instance_color(i, list[i][1])
-			var ti: int = list[i][2]
+			var ti: Vector2i = list[i][2]
 			if not ore_inst.has(ti):
 				ore_inst[ti] = []
 				e["tiles"].append(ti)
@@ -591,16 +619,13 @@ const PEB0 := 9
 func _build_cchunk(c: Vector2i) -> void:
 	var turf := [PackedFloat32Array(), PackedFloat32Array()]
 	var lists := {}                 # Mesh-Nummer -> [[Transform, Farbe], ...]
-	var W: int = world.W
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
-			var ti: int = y * W + x
+			var ti: int = world.ix(x, y)
 			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)):
 				continue
 			var g: Vector4 = world.ground_at(x, y)
 			var shore: float = smoothstep(0.2, 0.3, world.wet(x, y))
-			if x < 2 or y < 2:
-				shore = 1.0
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
 			var open_g := (1.0 - g.y * 0.92) * (1.0 - g.z * 0.96) * (1.0 - g.w * 0.94) * (1.0 - shore * 0.9)
 			if ore:
@@ -780,8 +805,8 @@ func _free_cchunk(c: Vector2i) -> void:
 
 ## Sonar hat Erz aufgedeckt: Erzbrocken und Bodenbewuchs dort neu aufbauen
 func _on_surveyed(r: Rect2i) -> void:
-	for y in range(r.position.y / CHUNK, (r.end.y - 1) / CHUNK + 1):
-		for x in range(r.position.x / CHUNK, (r.end.x - 1) / CHUNK + 1):
+	for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
+		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 			var c := Vector2i(x, y)
 			if vchunks.has(c):
 				_free_vchunk(c)
@@ -790,15 +815,15 @@ func _on_surveyed(r: Rect2i) -> void:
 
 
 func _on_tiles_changed(r: Rect2i) -> void:
-	for y in range(r.position.y / CHUNK, (r.end.y - 1) / CHUNK + 1):
-		for x in range(r.position.x / CHUNK, (r.end.x - 1) / CHUNK + 1):
+	for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
+		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 			var c := Vector2i(x, y)
 			if cchunks.has(c):
 				_free_cchunk(c)
 
 
 func _on_deco_removed(t: Vector2i) -> void:
-	var k: int = t.y * world.W + t.x
+	var k := t
 	if deco_inst.has(k):
 		var e: Array = deco_inst[k]
 		e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
@@ -807,7 +832,7 @@ func _on_deco_removed(t: Vector2i) -> void:
 
 
 func _on_ore_depleted(t: Vector2i) -> void:
-	var k: int = t.y * world.W + t.x
+	var k := t
 	if ore_inst.has(k):
 		for e in ore_inst[k]:
 			e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
@@ -1025,6 +1050,7 @@ func _ribbon(a: Vector3, b: Vector3, w: float) -> void:
 # Laufende Aktualisierung
 # ======================================================================
 func update(dt: float) -> void:
+	_follow_window()
 	_update_camera(dt)
 	var night: float = 1.0 - world.daylight()
 	_update_light(night)
@@ -1053,7 +1079,7 @@ func update(dt: float) -> void:
 	_wind = lerpf(_wind, lerpf(1.0, gust, world.hz.weather_k), minf(1.0, dt * 0.6))
 	var pp := Vector3(pv3.x, gy(pv3.x, pv3.y), pv3.y)
 	for fm in Flora.mats:
-		fm.set_shader_parameter("player_pos", pp)
+		fm.set_shader_parameter("player_pos", pp + position)
 		fm.set_shader_parameter("cam_pos", cam.global_position)
 		fm.set_shader_parameter("fade_r", 0.0 if fp else 3.3)
 		fm.set_shader_parameter("wind", _wind)
@@ -1102,7 +1128,7 @@ func update(dt: float) -> void:
 			if b.type == "wind_turbine":
 				_kamera_frei(p, dt)
 			if b.type == "ship":
-				foot.set_wreck(p["wreck"]["root"].visible, p["wreck"]["root"].global_transform)
+				foot.set_wreck(p["wreck"]["root"].visible, transform.affine_inverse() * p["wreck"]["root"].global_transform)
 			if p.has("fx"):
 				MFX.update(p, b, dt, night, Vector2(b.pos).distance_squared_to(center) < 1900.0)
 			if b.type == "gun_turret" or b.type == "laser_turret":
@@ -1160,7 +1186,7 @@ func mine_hit(t: Vector2i) -> void:
 		var a := root.position + Vector3(0, PILOT.HIEB_HOCH * PLAYER_SCALE, 0)
 		var blick := dir
 		if fp:
-			a = cam.global_position
+			a = cam.position
 			blick = (-cam.global_transform.basis.z).rotated(cam.global_transform.basis.x, -0.16)      # die Hacke trifft etwas unter dem Fadenkreuz
 		var nah := foot.front(a, blick, 1.2)
 		if nah >= 1.19:
@@ -1411,7 +1437,7 @@ func _update_camera(dt: float) -> void:
 	var th := deg_to_rad(tilt)
 	var off := Vector3(sin(yaw) * sin(th), cos(th), cos(yaw) * sin(th)) * dist
 	cam.position = target + off
-	cam.look_at(target, Vector3(-sin(yaw), 0, -cos(yaw)) if tilt < 1.0 else Vector3.UP)
+	cam.basis = Basis.looking_at(-off, Vector3(-sin(yaw), 0, -cos(yaw)) if tilt < 1.0 else Vector3.UP)
 	# Sichtbereich für die Minikarte
 	var vs := get_viewport().get_visible_rect().size
 	var mn := Vector2(INF, INF)
@@ -1536,7 +1562,7 @@ func _update_fp_camera(_dt: float) -> void:
 ## Fadenkreuz-Ziel in der Ego-Sicht: Strahl gegen Gebäude, Bäume, Felsen und Boden
 func fp_hit() -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	var ro := cam.project_ray_origin(vs * 0.5)
+	var ro := cam.project_ray_origin(vs * 0.5) - position
 	var rn := cam.project_ray_normal(vs * 0.5)
 	var t := 0.0
 	while t < 40.0:
@@ -1568,7 +1594,7 @@ func fp_hit() -> Vector2:
 ## Hohe Bauteile (Windrad) blenden sich in der Ansicht von oben aus, sobald sie dicht vor der Kamera stehen.
 ## Der Schatten am Boden bleibt
 func _kamera_frei(p: Dictionary, dt: float) -> void:
-	var a := Vector3(target.x, target.y, target.z)
+	var a := target + position
 	var d := cam.global_position - a
 	for k in ["oben", "kopf"]:
 		var n: Node3D = p[k]
@@ -1607,7 +1633,7 @@ func _bheight(type: String) -> float:
 
 ## Bildschirm -> Bodenpunkt (in Kacheln)
 func ground_hit(screen: Vector2) -> Vector2:
-	var ro := cam.project_ray_origin(screen)
+	var ro := cam.project_ray_origin(screen) - position
 	var rn := cam.project_ray_normal(screen)
 	if rn.y > -1e-4:
 		rn.y = -1e-4
@@ -1648,7 +1674,7 @@ func mouse_world() -> Vector2:
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:
-	return cam.unproject_position(Vector3(world_px.x / T, h + gy(world_px.x / T, world_px.y / T), world_px.y / T))
+	return unproject(Vector3(world_px.x / T, h + gy(world_px.x / T, world_px.y / T), world_px.y / T))
 
 
 ## Karte um 90° weiterdrehen: step +1 = N → W → S → O, -1 rückwärts

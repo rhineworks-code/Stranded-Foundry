@@ -67,13 +67,13 @@ func _targets0() -> void:
 	var bp := Vector2i(-1, -1)
 	for y in range(int(c.y) - 45, int(c.y) + 46):
 		for x in range(int(c.x) - 45, int(c.x) + 46):
-			var i: int = y * w.W + x
+			var i: int = w.ix(x, y)
 			if w.res_type[i] == Data.RES_IRON and w.res_amount[i] > 0:
 				var d := Vector2(x, y).distance_squared_to(c + Vector2(6.5, 7.5))
 				if d < best:
 					best = d
 					bp = Vector2i(x, y)
-	if bp.x >= 0:
+	if best < INF:
 		targets.append({"id": "iron", "pos": Vector2(bp) + Vector2(0.5, 0.5), "name": "EISENERZ", "tip": "Leertaste halten zum Abbauen", "h": 0.4})
 
 
@@ -171,14 +171,14 @@ func _marker(g: Dictionary, fs: float) -> void:
 	var a := clampf(0.62 + 0.38 * sin(_t * 5.0), 0.0, 1.0)
 	var cam: Camera3D = main.view.cam
 	var wp := Vector3(p.x, float(g["h"]), p.y)
-	var s := cam.unproject_position(wp)
-	var behind := cam.is_position_behind(wp)
+	var s: Vector2 = main.view.unproject(wp)
+	var behind: bool = main.view.behind(wp)
 	var m := Vector2(90, 120) * fs
 	var safe := Rect2(m, size - m * 2.0 - Vector2(0, 70) * fs)
 	var c := Color(CY, a)
 	var label := "%s  %d m" % [g["name"], int(round(d * 2.0))]
 	if not behind and safe.has_point(s):
-		var r := clampf(260.0 / maxf(cam.global_position.distance_to(wp), 1.0), 20.0, 54.0) * fs
+		var r := clampf(260.0 / maxf(cam.position.distance_to(wp), 1.0), 20.0, 54.0) * fs
 		for k in 4:
 			var q := Vector2(1 if k % 2 == 0 else -1, 1 if k < 2 else -1)
 			var e := s + q * r

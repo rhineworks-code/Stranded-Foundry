@@ -93,7 +93,6 @@ func on_new_world() -> void:
 	far = {}
 	_jobs = {}
 	for k in mats:
-		mats[k].set_shader_parameter("map_size", Vector2(world.W, world.H))
 		mats[k].set_shader_parameter("lift", 2.0 if world.gen >= 4 else 1.0)
 		mats[k].set_shader_parameter("fog_tex", world.fog_tex)
 
@@ -121,10 +120,11 @@ func stream(ctr: Vector2, rad: float) -> void:
 	if world.gen < 2:
 		return
 	var r := int(ceil(rad)) + 1
+	var base := Vector2i(ctr.floor())
 	var cand := []
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			var c := Vector2i(int(ctr.x) + dx, int(ctr.y) + dy)
+			var c := base + Vector2i(dx, dy)
 			if chunks.has(c) or _jobs.has(c) or not world.chunk_charted(c):
 				continue
 			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr)
@@ -193,6 +193,7 @@ func _collect(budget: int) -> void:
 			mi.mesh = _mesh(e[2]["ext"])
 			mi.material_override = mats[3]
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = Vector3(e[2]["at"].x, 0, e[2]["at"].y)
 			add_child(mi)
 			far[e[1]] = mi
 		budget -= 1
@@ -210,9 +211,10 @@ func _instance(c: Vector2i, d: Dictionary) -> Array:
 		mi.material_override = mats[{"ext": 0, "cave": 1, "cap": 2}[k]]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if k == "ext" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k == "cap":
-			mi.custom_aabb = AABB(Vector3(c.x * CHUNK, 0, c.y * CHUNK), Vector3(CHUNK, 48, CHUNK))
+			mi.custom_aabb = AABB(Vector3.ZERO, Vector3(CHUNK, 48, CHUNK))
 			mi.visible = cut < 50.0
 			mi.set_meta("cap", true)
+		mi.position = Vector3(c.x * CHUNK, 0, c.y * CHUNK)
 		add_child(mi)
 		out.append(mi)
 	_decorate(c, out)
@@ -338,13 +340,13 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 	if world.gen < 2:
 		cave_k = 0.0
 		return
-	var inside: bool = world.is_cave(Vector2i(player))
+	var inside: bool = world.is_cave(Vector2i(player.floor()))
 	# weicher Übergang: am Eingang noch hell, weiter drinnen dunkel
 	var deep := 0.0
 	if inside:
 		var open := 0
 		for d in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, 5), Vector2i(0, -5), Vector2i(3, 3), Vector2i(-3, 3), Vector2i(3, -3), Vector2i(-3, -3)]:
-			var t: Vector2i = Vector2i(player) + d
+			var t: Vector2i = Vector2i(player.floor()) + d
 			if not world.is_rock(t) and not world.is_cave(t):
 				open += 1
 		deep = clampf(1.0 - open * 0.22, 0.15, 1.0)
@@ -353,7 +355,7 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 	_occ_t -= dt
 	if _occ_t <= 0.0:
 		_occ_t = 0.15
-		occl = not fp and not inside and _occluded(player, cam.global_position)
+		occl = not fp and not inside and _occluded(player, cam.position)
 	var goal := 1000.0
 	if not fp and inside:
 		goal = CUT_CAVE
@@ -384,6 +386,10 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 			var key: Vector2 = e["m"]["c"]
 			if fp and not far.has(key) and not _jobs.has(key):
 				_run(key, world.mountains.build_far.bind(e["m"]))
+		for k: Vector2 in far.keys():
+			if k.distance_to(player) > 900.0:
+				far[k].queue_free()
+				far.erase(k)
 	for k in far:
 		far[k].visible = fp
 

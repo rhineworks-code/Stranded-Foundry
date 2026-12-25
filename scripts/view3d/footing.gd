@@ -134,7 +134,7 @@ func land(x: float, z: float) -> float:
 		for cx in range(c0.x, c1.x + 1):
 			var tm := _land_tm(Vector2i(cx, cy))
 			if tm != null:
-				best = maxf(best, _down(tm, Transform3D.IDENTITY, Transform3D.IDENTITY, x, z))
+				best = maxf(best, _down(tm, Transform3D.IDENTITY, Transform3D.IDENTITY, x - cx * 16.0, z - cy * 16.0))
 	return h if best < -50.0 else best
 
 

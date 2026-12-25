@@ -42,12 +42,12 @@ func _draw() -> void:
 		if d > reach or not main.world.is_charted(b.pos):
 			continue
 		var wp := Vector3(p.x, main.view.status_y(b), p.y)
-		if cam.is_position_behind(wp):
+		if main.view.behind(wp):
 			continue
-		var s := cam.unproject_position(wp)
+		var s: Vector2 = main.view.unproject(wp)
 		if not Rect2(Vector2.ZERO, size).grow(30.0).has_point(s):
 			continue
-		list.append([cam.global_position.distance_to(wp), s, b, e[1], b == hov])
+		list.append([cam.position.distance_to(wp), s, b, e[1], b == hov])
 	list.sort_custom(func(a, b): return a[0] > b[0])
 	if list.size() > 70:
 		list = list.slice(list.size() - 70)          # nur die nächsten, sonst wird es unübersichtlich

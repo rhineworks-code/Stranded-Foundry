@@ -19,19 +19,20 @@ func tick(dt: float) -> void:
 		return
 	scan = 0.0
 	var pc: Vector2 = Vector2(center_px() / T) / float(world.CHUNK)
-	var best := Vector2i(-1, -1)
+	var best = null
+	var base := Vector2i(pc.floor())
 	var best_d := INF
 	var r := int(ceil(RANGE))
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			var c := Vector2i(int(pc.x) + dx, int(pc.y) + dy)
+			var c := base + Vector2i(dx, dy)
 			if not world.chunk_in_range(c) or world.chunk_charted(c):
 				continue
 			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(pc)
 			if d <= RANGE and d < best_d:
 				best_d = d
 				best = c
-	if best.x >= 0:
+	if best != null:
 		world.chart(best)
 		scanned += 1
 

@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-6"
+const VERSION := "fg-mp-7"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -633,30 +633,25 @@ func _send_snapshots() -> void:
 	var glob := {"time": world.time, "researched": world.researched.keys(), "units": world.research_units,
 		"current": world.current_research, "goals": world.goals_done, "produced": world.produced,
 		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
-		"pol": world.hz.pollution.to_byte_array().compress(FileAccess.COMPRESSION_DEFLATE),
+		"pol": world.hz.pack_smog(),
 		"bots": world.sv.pack()}
 	if game != null and game.ship != null:
 		glob["ship"] = game.ship.save_state()
 	for id in players:
 		if id == 1:
 			continue
-		var pc: Vector2i = world.chunk_of(Vector2i(players[id]["pos"] / world.T))
+		var pc: Vector2i = world.chunk_of(Vector2i((players[id]["pos"] / world.T).floor()))
 		var chunks := []
 		for dy in range(-SNAP_RADIUS, SNAP_RADIUS + 1):
 			for dx in range(-SNAP_RADIUS, SNAP_RADIUS + 1):
 				var c := pc + Vector2i(dx, dy)
-				if not world.chunk_in_range(c) or world.chunk_state[c.y * world.CW + c.x] == 0:
+				var sl: int = world.slots.get(c, 0)
+				if sl == 0:
 					continue
 				var bl := []
 				for b in by_chunk.get(c, []):
 					bl.append([b.type, b.pos.x, b.pos.y, b.dir, b.save_state(), b.hp])
-				var am := PackedInt32Array()
-				var de := PackedByteArray()
-				for y in range(c.y * world.CHUNK, c.y * world.CHUNK + world.CHUNK):
-					for x in range(c.x * world.CHUNK, c.x * world.CHUNK + world.CHUNK):
-						am.append(world.res_amount[y * world.W + x])
-						de.append(world.deco[y * world.W + x])
-				chunks.append([c.x, c.y, bl, am, de])
+				chunks.append([c.x, c.y, bl, world.res_amount.slice(sl * 256, sl * 256 + 256), world.deco.slice(sl * 256, sl * 256 + 256)])
 		var raw := var_to_bytes({"g": glob, "c": chunks})
 		rpc_id(id, "_snap", raw.compress(FileAccess.COMPRESSION_ZSTD), raw.size())
 
@@ -673,6 +668,7 @@ func _snap(data: PackedByteArray, raw_size: int) -> void:
 		if not by_chunk.has(c):
 			by_chunk[c] = []
 		by_chunk[c].append(b)
+	world.ensure_chunks(d["c"].map(func(e): return Vector2i(e[0], e[1])))
 	for e in d["c"]:
 		_apply_chunk(Vector2i(e[0], e[1]), e[2], e[3], e[4], by_chunk.get(Vector2i(e[0], e[1]), []))
 
@@ -695,20 +691,19 @@ func _apply_global(g: Dictionary) -> void:
 			world.hz.set_weather(g["weather"][0], g["weather"][1])
 		world.hz.weather_t = g["weather"][1]
 		world.hz.evolution = g["evo"]
-		var pb: PackedByteArray = g["pol"].decompress(world.hz.pollution.size() * 4, FileAccess.COMPRESSION_DEFLATE)
-		if pb.size() == world.hz.pollution.size() * 4:
-			world.hz.pollution = pb.to_float32_array()
-			world.hz.refresh_hot()
+		world.hz.unpack_smog(g["pol"][0], g["pol"][1])
 
 
 func _apply_chunk(c: Vector2i, bl: Array, am: PackedInt32Array, de: PackedByteArray, existing: Array) -> void:
-	if world.chunk_state[c.y * world.CW + c.x] == 0:
+	if not world.slots.has(c):
 		world._gen_chunk(c)
-	var k := 0
-	for y in range(c.y * world.CHUNK, c.y * world.CHUNK + world.CHUNK):
-		for x in range(c.x * world.CHUNK, c.x * world.CHUNK + world.CHUNK):
-			var i: int = y * world.W + x
-			var t := Vector2i(x, y)
+	var at: int = int(world.slots.get(c, 0)) << 8
+	if at == 0:
+		return
+	if world.res_amount.slice(at, at + 256) != am or world.deco.slice(at, at + 256) != de:
+		for k in 256:
+			var i := at + k
+			var t := Vector2i(c.x * world.CHUNK + (k & 15), c.y * world.CHUNK + (k >> 4))
 			if world.deco[i] != de[k] and de[k] == world.NO_DECO:
 				world.remove_deco(t)
 			var old: int = world.res_amount[i]
@@ -716,7 +711,7 @@ func _apply_chunk(c: Vector2i, bl: Array, am: PackedInt32Array, de: PackedByteAr
 				world.deplete(t, old - am[k])
 			elif am[k] > old:
 				world.res_amount[i] = am[k]
-			k += 1
+				world.touch(t)
 	var have := {}
 	for b in existing:
 		have[b.pos] = b

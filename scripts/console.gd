@@ -567,16 +567,17 @@ func _cmd_survey(args: Array) -> void:
 	var w = _w()
 	if args.size() > 0 and str(args[0]).to_lower() == "all":
 		var n := 0
-		for i in w.surveyed.size():
+		for i in range(256, w.surveyed.size()):
 			if w.surveyed[i] == 0:
 				w.surveyed[i] = 1
 				n += 1
-		for ci in w.CW * w.CW:
-			if w.chunk_state[ci] != 0:
-				var c := Vector2i(ci % w.CW, ci / w.CW)
-				w._write_chunk_pixels(c)
+		for sl in range(1, w.slot_c.size()):
+			w.touched[sl] = 1
+			w._write_chunk_pixels(w.slot_c[sl])
 		w.map_dirty = true
-		w.surveyed_area.emit(Rect2i(0, 0, w.W, w.H))
+		var mid: Vector2 = main.player_pos / Data.TILE
+		w.surveyed_area.emit(Rect2i(Vector2i(mid.floor()) - Vector2i(300, 300), Vector2i(600, 600)))
+		main.ui.on_new_world()
 		_ok("Alle Bodenschätze der bekannten Karte aufgedeckt.")
 		return
 	var r := _num(args[0] if args.size() > 0 else null, 40.0)

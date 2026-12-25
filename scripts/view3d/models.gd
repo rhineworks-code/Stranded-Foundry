@@ -286,7 +286,7 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 		debs[i].visible = float(i) / debs.size() >= f
 	for fl in p["fires"]:
 		fl.visible = broken
-	if broken and not p.has("ort"):
+	if broken and p.get("ort") != p["root"].global_position:      # auch, wenn die Ansicht ihren Ursprung verschoben hat
 		p["ort"] = p["root"].global_position
 		p["mound_mat"].set_shader_parameter("ort", Vector2(p["ort"].x, p["ort"].z))
 		p["mound_mat"].set_shader_parameter("ton", Vector3(1.60, 1.14, 0.90))

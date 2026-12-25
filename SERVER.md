@@ -51,7 +51,7 @@ Selbst bauen statt herunterladen: im Projektordner in `docker-compose.yml` die `
 | FG_BACKUPS | 10 | Anzahl aufbewahrter Sicherungen |
 | FG_SEED | 0 | Welt-Seed für eine neue Welt (0 = zufällig) |
 | FG_MODE | normal | Spielmodus einer neuen Welt: peaceful, normal, survival |
-| FG_MAP | large | Kartengröße: small, medium, large |
+| FG_MAP | endless | Kartengröße: endless (ohne Rand) oder small, medium, large |
 | FG_RESOURCES | normal | Rohstoffmenge: low, normal, high |
 | FG_DATA_DIR | /data | Speicherort im Container |
 

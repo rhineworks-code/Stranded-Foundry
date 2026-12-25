@@ -38,7 +38,7 @@ ENV FG_PORT=24600 \
     FG_DATA_DIR=/data \
     FG_SEED=0 \
     FG_MODE=normal \
-    FG_MAP=large \
+    FG_MAP=endless \
     FG_RESOURCES=normal
 
 EXPOSE 24600/udp 24600/tcp 8080/tcp

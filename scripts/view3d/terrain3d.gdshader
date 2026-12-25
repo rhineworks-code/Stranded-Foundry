@@ -8,12 +8,14 @@ shader_type spatial;
 uniform sampler2D map_tex : filter_nearest, repeat_enable;      // Fenster von WIN x WIN Kacheln, wiederholt sich
 uniform sampler2D water_mask : filter_linear, repeat_enable;
 uniform sampler2D ground_tex : filter_linear, repeat_enable;
-uniform sampler2D fog_tex : filter_linear;
+uniform sampler2D fog_tex : filter_linear, repeat_enable;
 uniform sampler2DArray ground_a : repeat_enable, filter_linear_mipmap_anisotropic;   // Farbe + Höhe
 uniform sampler2DArray ground_n : repeat_enable, filter_linear_mipmap_anisotropic;                  // Normale, Rauheit, Schatten/Ader
 uniform sampler2D water_n : repeat_enable, filter_linear_mipmap;
 uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
-uniform vec2 map_size = vec2(768.0, 768.0);
+uniform vec2 win_c = vec2(384.0);          // Mitte des Fensters; weiter weg als win_r liegt nur seine Wiederholung
+uniform float win_r = 376.0;
+uniform vec2 ship_c = vec2(384.0);         // Absturzstelle
 uniform float night = 0.0;         // Erz hebt sich nachts mit schwachem Eigenlicht ab
 uniform float rust = 0.0;          // rostrote Erde an der Absturzstelle
 uniform float land = 0.0;          // 1 = Welt mit Höhenebenen und Landschaften
@@ -170,7 +172,7 @@ void fragment() {
 		a.rgb *= mix(0.84, 1.16, mac.g);
 		if (w_dirt > 0.01) {
 			layer(2, uv, dx, dy, k, b, m);
-			b.rgb = mix(b.rgb, dot(b.rgb, vec3(0.4)) * vec3(1.95, 0.98, 0.56), rust * smoothstep(40.0, 16.0, distance(tp, map_size * 0.5) + (mac2.r - 0.5) * 16.0));
+			b.rgb = mix(b.rgb, dot(b.rgb, vec3(0.4)) * vec3(1.95, 0.98, 0.56), rust * smoothstep(40.0, 16.0, distance(tp, ship_c) + (mac2.r - 0.5) * 16.0));
 			grass *= 1.0 - over(a, n, b, m, w_dirt);
 		}
 	}
@@ -382,7 +384,8 @@ void fragment() {
 
 	// Nebel des Krieges: unerforschte Chunks dunkel
 	vec2 fwarp = (texture(macro, tp / 70.0).rg - 0.5) * 14.0;
-	float fv = smoothstep(0.25, 0.75, texture(fog_tex, (tp + fwarp) / map_size).r);
+	vec2 rand = abs(tp - win_c);
+	float fv = smoothstep(0.25, 0.75, texture(fog_tex, (tp + fwarp) / WIN).r * step(max(rand.x, rand.y), win_r));
 
 	ALBEDO = OUT(mix(vec3(0.03, 0.035, 0.05), col, fv));
 	ROUGHNESS = rough;

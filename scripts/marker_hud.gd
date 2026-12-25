@@ -28,7 +28,6 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var fs := clampf(size.y / 1080.0, 0.85, 1.6)
-	var cam: Camera3D = main.view.cam
 	var me: Vector2 = main.player_vis() / T
 	var list := []
 	for e in main.all_markers():
@@ -43,8 +42,8 @@ func _draw() -> void:
 		var m: Dictionary = q[2]
 		var goal: bool = main.track == [q[3], int(m["id"])]
 		var wp := Vector3(p.x, main.view.gy(p.x, p.y) + 2.35, p.y)
-		var s := cam.unproject_position(wp)
-		var on := not cam.is_position_behind(wp) and Rect2(Vector2.ZERO, size).grow(-30.0 * fs).has_point(s)
+		var s: Vector2 = main.view.unproject(wp)
+		var on: bool = not main.view.behind(wp) and Rect2(Vector2.ZERO, size).grow(-30.0 * fs).has_point(s)
 		if on:
 			var near := smoothstep(260.0, 25.0, d)
 			var k := lerpf(0.62, 1.0, near) * fs
@@ -59,15 +58,15 @@ func _draw() -> void:
 					_text(s + Vector2(0, y), l, 13 * fs, Color(0.92, 0.95, 0.96))
 					y += 17.0 * fs
 		elif goal:
-			_arrow(s, cam.is_position_behind(wp), m, d, fs)
+			_arrow(s, main.view.behind(wp), m, d, fs)
 	if not main.spot.is_empty():
 		# Maschine aus der Störungsliste
 		var b = main.spot["b"]
 		var p: Vector2 = b.center_px() / T
 		var wp := Vector3(p.x, main.view.status_y(b) + 0.9, p.y)
-		var s := cam.unproject_position(wp)
+		var s: Vector2 = main.view.unproject(wp)
 		var m := {"name": main.spot["name"], "col": 1}
-		var hinten := cam.is_position_behind(wp)
+		var hinten: bool = main.view.behind(wp)
 		if hinten or not Rect2(Vector2.ZERO, size).grow(-30.0 * fs).has_point(s):
 			_arrow(s, hinten, m, p.distance_to(me), fs)
 		else:

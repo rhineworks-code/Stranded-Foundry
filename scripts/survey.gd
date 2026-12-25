@@ -137,7 +137,7 @@ func _pick_target(b: Dictionary) -> Vector2:
 			var p := (h + Vector2(gx, gy) * step).floor()
 			if p.distance_to(h) > rng or _reserved.has(p):
 				continue
-			var t := Vector2i(p)
+			var t := Vector2i(p.floor())
 			if not world.in_bounds(t) or _covered(t, scan * 0.6):
 				continue
 			# erst nah an der AURORA, dann weiter draußen; leicht in Richtung des Roboters

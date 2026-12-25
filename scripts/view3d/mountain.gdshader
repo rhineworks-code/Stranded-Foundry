@@ -8,8 +8,9 @@ uniform sampler2DArray ground_n : repeat_enable, filter_linear_mipmap_anisotropi
 uniform sampler2D rock_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D rock_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
-uniform sampler2D fog_tex : filter_linear;
-uniform vec2 map_size = vec2(2432.0);
+uniform sampler2D fog_tex : filter_linear, repeat_enable;
+uniform vec2 win_c = vec2(384.0);
+uniform float win_r = 376.0;
 uniform int kind = 0;             // 0 außen, 1 Höhle, 2 Schnittfläche, 3 Fernansicht, 4 Tropfsteine
 uniform float cut = 1000.0;       // alles darüber ist ausgeblendet
 uniform float show_caves = 0.0;   // Schnittfläche gibt Höhlen frei
@@ -38,7 +39,8 @@ void fragment() {
 	}
 	float fogv = 1.0;
 	if (kind == 3) {
-		fogv = texture(fog_tex, wp.xz / map_size).r;
+		vec2 rand = abs(wp.xz - win_c);
+		fogv = texture(fog_tex, wp.xz / 768.0).r * step(max(rand.x, rand.y), win_r);
 		if (fogv > 0.55 && distance(wp.xz, CAMERA_POSITION_WORLD.xz) < near_r) discard;
 	}
 	vec3 n = normalize(wn);

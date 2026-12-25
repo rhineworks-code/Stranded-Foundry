@@ -517,20 +517,27 @@ func on_new_world() -> void:
 	main.spot = {}
 	aura.on_new_world.call_deferred()
 	var w = main.world
-	mini_scale = 1 if w.W <= 1000 else 2
-	minimap_base = Image.create_empty(w.W / mini_scale, w.H / mini_scale, false, Image.FORMAT_RGB8)
+	mini_scale = 1
+	mini_rect = Rect2i(Vector2i(w.center()) - Vector2i(256, 256), Vector2i(512, 512))
+	minimap_tex = null
+	minimap_img = null
+	minimap_base = Image.create_empty(512, 512, false, Image.FORMAT_RGB8)
 	minimap_base.fill(MINI_FOG)
-	for cy in w.CW:
-		for cx in w.CW:
-			if w.chunk_state[cy * w.CW + cx] == 2:
-				_mini_chunk(Vector2i(cx, cy))
+	for s in range(1, w.slot_c.size()):
+		if w.cstate[s] == 2:
+			_mini_chunk(w.slot_c[s])
 	if not w.chunk_revealed.is_connected(_on_chunk_revealed):
 		w.chunk_revealed.connect(_on_chunk_revealed)
 		w.map_seen.connect(_on_map_seen)
 	minimap_img = minimap_base.duplicate()
 	minimap_tex = ImageTexture.create_from_image(minimap_img)
+	near_rect = Rect2i()
+	near_base = Image.create_empty(NEAR / NS, NEAR / NS, false, Image.FORMAT_RGB8)
+	near_img = near_base.duplicate()
+	near_tex = ImageTexture.create_from_image(near_img)
+	_near_todo = []
 	minimap_atlas = AtlasTexture.new()
-	minimap_atlas.atlas = minimap_tex
+	minimap_atlas.atlas = near_tex
 	minimap_rect.texture = minimap_atlas
 	minimap_region = Rect2()
 	_calc_minimap_region()
@@ -573,7 +580,8 @@ func _refresh_problems() -> void:
 const Markers := preload("res://scripts/markers.gd")
 var map_win                # große Karte [M]
 var aura: Control
-var mini_scale := 1        # Kacheln je Bildpunkt der Minikarte
+var mini_scale := 1        # Kacheln je Bildpunkt des Kartenbilds
+var mini_rect := Rect2i()  # Bereich, den das Kartenbild gerade abdeckt (Kacheln)
 const MINI_FOG := Color(0.04, 0.05, 0.07)
 
 
@@ -585,33 +593,155 @@ func _on_chunk_revealed(c: Vector2i) -> void:
 func _on_map_seen(r: Rect2i) -> void:
 	if minimap_base == null:
 		return
-	for y in range(r.position.y - r.position.y % mini_scale, r.end.y, mini_scale):
-		for x in range(r.position.x - r.position.x % mini_scale, r.end.x, mini_scale):
-			minimap_base.set_pixel(x / mini_scale, y / mini_scale, _mini_color(Vector2i(x, y)))
+	_mini_need(r)
+	for y in range(r.position.y - posmod(r.position.y, mini_scale), r.end.y, mini_scale):
+		for x in range(r.position.x - posmod(r.position.x, mini_scale), r.end.x, mini_scale):
+			_mini_set(Vector2i(x, y), _mini_color(Vector2i(x, y)))
+	for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
+		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
+			_near_chunk(Vector2i(x, y))
 
 
 func _mini_chunk(c: Vector2i) -> void:
+	var r := Rect2i(c * 16, Vector2i(16, 16))
+	_near_chunk(c)
+	_mini_need(r)
+	if mini_scale > 16:
+		_mini_set(r.position, _mini_color(r.position + Vector2i(8, 8)))
+		return
+	var h := mini_scale / 2
+	for y in range(r.position.y, r.end.y, mini_scale):
+		for x in range(r.position.x, r.end.x, mini_scale):
+			_mini_set(Vector2i(x, y), _mini_color(Vector2i(x + h, y + h)))
+
+
+## Das Kartenbild wächst mit der erkundeten Fläche. Wird es zu groß, halbiert sich die Auflösung.
+const MINI_MAX := 1536
+
+func _mini_need(r: Rect2i) -> void:
+	if mini_rect.encloses(r):
+		return
+	var n := mini_rect.merge(r.grow(192))
+	var sc := mini_scale
+	while maxi(n.size.x, n.size.y) / sc > MINI_MAX:
+		sc *= 2
+	# auf ein Raster legen, das auch nach mehrfachem Halbieren noch passt
+	var g := maxi(256, sc * 16)
+	var a := Vector2i((Vector2(n.position) / g).floor()) * g
+	var b := Vector2i((Vector2(n.end) / g).ceil()) * g
+	if sc != mini_scale:
+		# altes Bild an das gröbere Raster angleichen
+		var a0 := Vector2i((Vector2(mini_rect.position) / sc).floor()) * sc
+		var b0 := Vector2i((Vector2(mini_rect.end) / sc).ceil()) * sc
+		var q := Image.create_empty((b0.x - a0.x) / mini_scale, (b0.y - a0.y) / mini_scale, false, Image.FORMAT_RGB8)
+		q.fill(MINI_FOG)
+		q.blit_rect(minimap_base, Rect2i(Vector2i.ZERO, minimap_base.get_size()), (mini_rect.position - a0) / mini_scale)
+		q.resize((b0.x - a0.x) / sc, (b0.y - a0.y) / sc, Image.INTERPOLATE_BILINEAR)
+		minimap_base = q
+		mini_rect = Rect2i(a0, b0 - a0)
+		mini_scale = sc
+	var big := Image.create_empty((b.x - a.x) / sc, (b.y - a.y) / sc, false, Image.FORMAT_RGB8)
+	big.fill(MINI_FOG)
+	big.blit_rect(minimap_base, Rect2i(Vector2i.ZERO, minimap_base.get_size()), (mini_rect.position - a) / sc)
+	minimap_base = big
+	mini_rect = Rect2i(a, b - a)
+	if minimap_tex != null and minimap_img != null:
+		# sofort hochladen, sonst passen Bild und Lage bis zur nächsten Auffrischung nicht zusammen
+		minimap_img.copy_from(minimap_base)
+		minimap_tex.set_image(minimap_img)
+		minimap_timer = 0.0
+
+
+# ---------------- Bild für die Minikarte ----------------
+# Eigenes, feines Bild der Umgebung, das mit der Figur wandert: Die Minikarte bleibt scharf, egal wie groß die Welt ist.
+const NEAR := 1024         # Kantenlänge in Kacheln
+const NS := 2              # Kacheln je Bildpunkt
+var near_rect := Rect2i()
+var near_base: Image
+var near_img: Image
+var near_tex: ImageTexture
+var _near_todo: Array = []
+
+
+func _near_move(r: Rect2) -> void:
+	if near_rect.has_area() and near_rect.encloses(Rect2i(r.grow(2.0))):
+		return
+	var alt := near_rect
+	near_rect = Rect2i(Vector2i((r.get_center() / 64.0).round()) * 64 - Vector2i(NEAR, NEAR) / 2, Vector2i(NEAR, NEAR))
+	var neu := Image.create_empty(NEAR / NS, NEAR / NS, false, Image.FORMAT_RGB8)
+	neu.fill(MINI_FOG)
+	if alt.has_area():
+		neu.blit_rect(near_base, Rect2i(Vector2i.ZERO, near_base.get_size()), (alt.position - near_rect.position) / NS)
+	near_base = neu
+	near_img.copy_from(neu)
+	near_tex.update(near_img)
+	minimap_timer = 0.0
 	var w = main.world
-	for y in range(c.y * w.CHUNK, c.y * w.CHUNK + w.CHUNK, mini_scale):
-		for x in range(c.x * w.CHUNK, c.x * w.CHUNK + w.CHUNK, mini_scale):
-			minimap_base.set_pixel(x / mini_scale, y / mini_scale, _mini_color(Vector2i(x, y)))
+	_near_todo = _near_todo.filter(func(c): return near_rect.has_point(c * 16))
+	var a := near_rect.position / 16
+	for y in NEAR / 16:
+		for x in NEAR / 16:
+			var c := a + Vector2i(x, y)
+			if w.chunk_charted(c) and not (alt.has_area() and alt.has_point(c * 16)):
+				_near_todo.append(c)
+	var mid := r.get_center() / 16.0
+	_near_todo.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))
+	if not (alt.has_area() and alt.intersects(near_rect)):
+		_near_fill(60.0)            # neue Welt oder Teleport: den Umkreis gleich zeigen
 
 
-## Sichtbereich der Minikarte: Startgebiet bzw. alles Erkundete (quadratisch)
-func _calc_minimap_region() -> void:
+func _near_chunk(c: Vector2i) -> void:
+	var o := c * 16
+	if not near_rect.has_point(o):
+		return
+	for y in range(0, 16, NS):
+		for x in range(0, 16, NS):
+			var t := o + Vector2i(x, y)
+			near_base.set_pixelv((t - near_rect.position) / NS, _mini_color(t))
+
+
+func _near_fill(budget_ms: float) -> void:
+	if _near_todo.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	while not _near_todo.is_empty() and (Time.get_ticks_usec() - t0) * 0.001 < budget_ms:
+		_near_chunk(_near_todo.pop_back())
+	minimap_timer = minf(minimap_timer, 0.12)
+
+
+## Kachel -> Bildpunkt des Kartenbilds
+func mini_px(t: Vector2) -> Vector2:
+	return (t - Vector2(mini_rect.position)) / mini_scale
+
+
+func _mini_set(t: Vector2i, col: Color) -> void:
+	minimap_base.set_pixelv((t - mini_rect.position) / mini_scale, col)
+
+
+## alles Erkundete samt Startgebiet, in Kacheln
+func explored_rect() -> Rect2:
 	var w = main.world
 	var b: Rect2i = w.charted_bounds()
-	var s0: int = (w.CW - w.START_SIZE) / 2
 	var r := Rect2(Vector2(b.position * w.CHUNK), Vector2(b.size * w.CHUNK))
-	r = r.merge(Rect2(Vector2(s0, s0) * w.CHUNK, Vector2(w.START_SIZE, w.START_SIZE) * w.CHUNK))
-	r = r.grow(8)
+	var h: Vector2 = Vector2(w.START_SIZE, w.START_SIZE) * w.CHUNK
+	return r.merge(Rect2(w.center() - h * 0.5, h))
+
+
+## Sichtbereich der Minikarte: Startgebiet bzw. alles Erkundete (quadratisch); ist das zu groß, der Umkreis der Figur
+const MINI_VIEW := 720.0
+
+func _calc_minimap_region() -> void:
+	var r := explored_rect().grow(8)
 	var side := maxf(r.size.x, r.size.y)
 	var c := r.get_center()
+	if side > MINI_VIEW:
+		side = MINI_VIEW
+		c = (main.player_pos / T).round()
 	r = Rect2(c - Vector2(side, side) * 0.5, Vector2(side, side))
-	r.position = r.position.clamp(Vector2.ZERO, Vector2(w.W, w.H) - r.size)
 	if r != minimap_region:
+		_near_move(r)
 		minimap_region = r
-		minimap_atlas.region = Rect2(r.position / mini_scale, r.size / mini_scale)
+		minimap_atlas.region = Rect2((r.position - Vector2(near_rect.position)) / NS, r.size / NS)
 
 
 func _mini_color(t: Vector2i) -> Color:
@@ -627,7 +757,7 @@ func _mini_color(t: Vector2i) -> Color:
 				return Color(0.42, 0.62, 0.74)
 		return Color(0.12, 0.25, 0.33)
 	if w.is_rock(t) or (w.is_cave(t) and not w.is_surveyed(t)):
-		var lit := 0.30 + 0.10 * (float(w._hash(t.x / 3, t.y / 3, 9) % 100) / 100.0)
+		var lit := 0.30 + 0.10 * (float(w._hash(floori(t.x / 3.0), floori(t.y / 3.0), 9) % 100) / 100.0)
 		return Color(lit, lit * 0.95, lit * 0.90)
 	var rt: int = w.resource_type(t)
 	if rt == 0 and w.is_cave(t):
@@ -661,19 +791,39 @@ func _mini_color(t: Vector2i) -> Color:
 func _update_minimap() -> void:
 	var w = main.world
 	_calc_minimap_region()
-	minimap_img.copy_from(minimap_base)
+	near_img.copy_from(near_base)
+	var nah := Rect2i(Vector2i.ZERO, near_img.get_size())
+	var gross: bool = map_win.visible
+	var full := Rect2i(Vector2i.ZERO, minimap_base.get_size())
+	if gross:
+		minimap_img.copy_from(minimap_base)
 	for b in w.buildings:
 		var col := Color(0.85, 0.7, 0.2) if Data.is_belt(b.type) else Color(0.75, 0.8, 0.85)
-		for t in b.tiles():
-			minimap_img.set_pixelv(t / mini_scale, col)
-	minimap_tex.update(minimap_img)
+		var dabei := near_rect.has_point(b.pos)
+		if not dabei and not gross:
+			continue
+		for t: Vector2i in b.tiles():
+			var q: Vector2i = (t - near_rect.position) / NS
+			if dabei and nah.has_point(q):
+				near_img.set_pixelv(q, col)
+			if gross:
+				q = (t - mini_rect.position) / mini_scale
+				if full.has_point(q):
+					minimap_img.set_pixelv(q, col)
+	near_tex.update(near_img)
+	if gross:
+		if Vector2i(minimap_tex.get_size()) == minimap_img.get_size():
+			minimap_tex.update(minimap_img)
+		else:
+			minimap_tex.set_image(minimap_img)
 	minimap_overlay.queue_redraw()
 
 
 ## Kachel hat sich geändert (Abbau / Baum gefällt)
 func refresh_minimap_tile(t: Vector2i) -> void:
-	if minimap_base:
-		minimap_base.set_pixelv(t / mini_scale, _mini_color(t))
+	if minimap_base and mini_rect.has_point(t):
+		_mini_set(t, _mini_color(t))
+		_near_chunk(Vector2i(t.x >> 4, t.y >> 4))
 
 
 func _mini_pos(px: Vector2) -> Vector2:
@@ -693,28 +843,32 @@ func _draw_minimap_overlay() -> void:
 	if r.size.x > 0.0 and r.size.y > 0.0:
 		minimap_overlay.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 	if main.ship != null:
-		var sp: Vector2 = _mini_pos(main.ship.center_px())
+		var sp: Vector2 = _mini_pos(main.ship.center_px()).clamp(Vector2(5, 5), minimap_rect.size - Vector2(5, 5))
 		minimap_overlay.draw_circle(sp, 4.5, Color(0.2, 0.6, 1.0))
 		minimap_overlay.draw_arc(sp, 4.5, 0, TAU, 16, Color.WHITE, 1.0)
 	var pp: Vector2 = _mini_pos(main.player_pos)
 	# Smog, Nester, Wracks, Kreaturen
 	var hz = w.hz
 	var cs: float = w.CHUNK * minimap_rect.size.x / minimap_region.size.x
-	for ci in hz.hot:
-		var pv: float = hz.pollution[ci]
-		var cpos := _mini_pos(Vector2((ci % w.CW) * w.CHUNK, (ci / w.CW) * w.CHUNK) * T)
+	var mr := Rect2(Vector2.ZERO, minimap_rect.size)
+	for hc: Vector2i in hz.hot:
+		var pv: float = hz.pollution.get(hc, 0.0)
+		var cpos := _mini_pos(Vector2(hc * w.CHUNK) * T)
+		if not mr.encloses(Rect2(cpos, Vector2(cs, cs))):
+			continue
 		minimap_overlay.draw_rect(Rect2(cpos, Vector2(cs, cs)), Color(0.9, 0.2, 0.1, clampf(pv / 60.0, 0.05, 0.35)))
 	for np in hz.nests:
-		if w.is_charted(np):
+		if w.is_charted(np) and mr.has_point(_mini_pos(Vector2(np * T))):
 			minimap_overlay.draw_circle(_mini_pos(Vector2(np * T) + Vector2(48, 48)), 3.0, Color(0.9, 0.15, 0.15))
 	for wp in hz.wrecks:
-		if w.is_charted(wp):
+		if w.is_charted(wp) and mr.has_point(_mini_pos(Vector2(wp * T))):
 			minimap_overlay.draw_rect(Rect2(_mini_pos(Vector2(wp * T)) - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.85, 0.2))
 	for g in aura.targets:
 		var gp := _mini_pos(g["pos"] * T).clamp(Vector2(6, 6), minimap_rect.size - Vector2(6, 6))
 		minimap_overlay.draw_arc(gp, 5.0 + sin(Time.get_ticks_msec() * 0.006), 0, TAU, 18, Color(0.42, 0.93, 1.0), 1.8, true)
 	for cr in hz.creatures:
-		minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
+		if mr.has_point(_mini_pos(cr["pos"])):
+			minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
 	for e in main.all_markers():
 		var m: Dictionary = e[0]
 		var mp := _mini_pos(Vector2(m["x"] + 0.5, m["y"] + 0.5) * T)
@@ -724,7 +878,7 @@ func _draw_minimap_overlay() -> void:
 	if Net.is_multi():
 		for id in Net.players:
 			if id != Net.my_id():
-				minimap_overlay.draw_circle(_mini_pos(Net.players[id]["pos"]), 3.0, Net.players[id]["color"])
+				minimap_overlay.draw_circle(_mini_pos(Net.players[id]["pos"]).clamp(Vector2(3, 3), minimap_rect.size - Vector2(3, 3)), 3.0, Net.players[id]["color"])
 	minimap_overlay.draw_circle(pp, 3.5, Color(1, 0.6, 0.15))
 	minimap_overlay.draw_arc(pp, 3.5, 0, TAU, 16, Color.BLACK, 1.0)
 
@@ -735,6 +889,7 @@ func toggle_map() -> void:
 		return
 	close_windows()
 	map_win.open()
+	_update_minimap()
 	Sfx.play("ui_open", 0.7)
 
 
@@ -1938,7 +2093,9 @@ FLÜSSIGKEITEN
    Gebäude mit Ein- und Ausgang geben vorne (Pfeilrichtung) aus, die übrigen Seiten sind Eingänge.
    Ein Rohrnetz führt immer nur eine Flüssigkeit – Netze nicht vermischen.
    Öl gibt es weiter draußen: Ölpumpe → Raffinerie → Chemiefabrik (Kunststoff, Schwefel, Festbrennstoff).
-   Uran und Xeno-Kristalle liegen am Kartenrand und brauchen den Elektro-Bohrer."""
+   Uran und Xeno-Kristalle liegen weiter draußen und brauchen den Elektro-Bohrer.
+   Die Welt hat keinen Rand: Sie entsteht beim Erkunden immer weiter. Je weiter draußen, desto ergiebiger
+   sind die Vorkommen – und desto größer die Nester."""
 	var roll := ScrollContainer.new()
 	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	roll.custom_minimum_size = Vector2(980, 740)
@@ -2089,6 +2246,13 @@ func _process(delta: float) -> void:
 	_update_tip()
 	minimap_overlay.queue_redraw()
 	minimap_timer -= delta
+	_near_fill(1.5)
+	if minimap_region.size.x == MINI_VIEW and near_tex != null:
+		# Ausschnitt wandert flüssig mit der Figur
+		var alt := minimap_region
+		_calc_minimap_region()
+		if alt != minimap_region:
+			minimap_overlay.queue_redraw()
 	if minimap_timer <= 0.0 and minimap_img != null:
 		minimap_timer = 0.5
 		_update_minimap()

@@ -44,10 +44,11 @@ func stream(ctr: Vector2, rad: float, all_now := false) -> void:
 	if not active():
 		return
 	var r := int(ceil(rad)) + 1
+	var base := Vector2i(ctr.floor())
 	var cand := []
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			var c := Vector2i(int(ctr.x) + dx, int(ctr.y) + dy)
+			var c := base + Vector2i(dx, dy)
 			if chunks.has(c) or _jobs.has(c) or not world.chunk_in_range(c):
 				continue
 			var d := (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr)
@@ -112,6 +113,7 @@ func _add(c: Vector2i, m: Array) -> void:
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		mi.mesh = am
+		mi.position = Vector3(c.x * CHUNK, 0, c.y * CHUNK)
 	mi.material_override = view.terrain_mat
 	add_child(mi)
 	chunks[c] = mi

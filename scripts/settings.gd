@@ -48,7 +48,7 @@ var auto_update := true         # Windows: neue Versionen automatisch laden
 var zoom_speed := 1.0
 var mouse_sens := 1.0         # Ego-Ansicht
 var invert_y := false
-var new_opts := {"mode": "normal", "map": "large", "res": "normal", "seed": 0}
+var new_opts := {"mode": "normal", "map": "endless", "res": "normal", "seed": 0, "v": 2}
 var mp_name := "Astronaut"
 var mp_ip := "127.0.0.1"
 var mp_port := 24600
@@ -139,6 +139,8 @@ func load_settings() -> void:
 	auto_update = cf.get_value("game", "auto_update", auto_update)
 	new_opts = cf.get_value("game", "new_opts", new_opts)
 	new_opts["seed"] = 0
+	if not new_opts.has("v"):
+		new_opts["map"] = "endless"      # Vorgabe bis zur Fassung mit fester Karte war „Groß“
 	mp_name = cf.get_value("multiplayer", "name", mp_name)
 	mp_ip = cf.get_value("multiplayer", "ip", mp_ip)
 	mp_port = cf.get_value("multiplayer", "port", mp_port)

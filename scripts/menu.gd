@@ -269,7 +269,7 @@ const MODE_DESC := {
 	"normal": "Kreaturen werden erst durch Smog aggressiv, Wetter mit Meteoriten und Gewittern.",
 	"survival": "Wenig Startausrüstung, Schmelzen von Hand dauert doppelt so lange, aggressive Kreaturen, heftigeres Wetter.",
 }
-const MAPS := [["small", "Klein (2 × 2 km)"], ["medium", "Mittel (3,4 × 3,4 km)"], ["large", "Groß (4,7 × 4,7 km)"]]
+const MAPS := [["endless", "Endlos"], ["small", "Insel, klein (2 × 2 km)"], ["medium", "Insel, mittel (3,4 × 3,4 km)"], ["large", "Insel, groß (4,7 × 4,7 km)"]]
 const RESS := [["low", "Wenig"], ["normal", "Normal"], ["high", "Viel"]]
 
 
@@ -311,7 +311,7 @@ func _build_new() -> void:
 	new_desc.custom_minimum_size = Vector2(440, 44)
 	v.add_child(new_desc)
 	opt_mode.item_selected.connect(func(_i): _upd_desc())
-	opt_map = _option(v, "Kartengröße", MAPS, o.get("map", "large"))
+	opt_map = _option(v, "Kartengröße", MAPS, o.get("map", "endless"))
 	opt_res = _option(v, "Rohstoffe", RESS, o.get("res", "normal"))
 	new_seed = _field(v, "Welt-Seed", "")
 	new_seed.placeholder_text = "leer = zufällig"
@@ -357,7 +357,7 @@ func _start_new() -> void:
 	if new_seed.text.strip_edges() != "":
 		sd = int(new_seed.text) if new_seed.text.is_valid_int() else new_seed.text.hash()
 	Settings.new_opts = {"mode": MODES[opt_mode.selected][0], "map": MAPS[opt_map.selected][0],
-		"res": RESS[opt_res.selected][0], "seed": sd}
+		"res": RESS[opt_res.selected][0], "seed": sd, "v": 2}
 	Settings.save_settings()
 	if new_host:
 		_mp_host(false)

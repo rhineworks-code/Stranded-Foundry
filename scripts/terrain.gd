@@ -30,6 +30,7 @@ var _w: FastNoiseLite                    # Generator 4: Großformen
 var _k: FastNoiseLite                    #   wo Klippen stehen
 var _u: FastNoiseLite                    #   sanfte Bodenwellen
 var _sites := {}
+var _lock := Mutex.new()                 # die Zwischenspeicher füllen auch Hintergrundaufgaben
 var _ring := {}
 
 
@@ -70,8 +71,11 @@ func setup(p_seed: int) -> void:
 
 # ---------------------------------------------------------------- Landschaften
 func _site(c: Vector2i) -> Vector3:      # Mitte (rel. zur Kartenmitte) und Art
-	if _sites.has(c):
-		return _sites[c]
+	_lock.lock()
+	var da = _sites.get(c)
+	_lock.unlock()
+	if da != null:
+		return da
 	var s: int = world.seed_value % 9973
 	var hx: int = world._hash(c.x + 500, c.y + 500, 311 + s) % 1000
 	var hy: int = world._hash(c.x + 500, c.y + 500, 312 + s) % 1000
@@ -94,7 +98,10 @@ func warm(x: float, y: float) -> void:
 		for dx in range(-2, 3):
 			var k := c + Vector2i(dx, dy)
 			if not _sites.has(k):
-				_sites[k] = _site(k)
+				var st := _site(k)
+				_lock.lock()
+				_sites[k] = st
+				_lock.unlock()
 
 
 ## Anteile (Rostwüste, Eis, Vulkan, Pilzwald); Grasland ist der Rest
@@ -297,13 +304,10 @@ func _in_rock(x: float, y: float, mts: Array) -> float:
 	return 1.0 - smoothstep(0.02, 0.09, f)
 
 
-func _fill4(c: Vector2i) -> void:
+func _fill4(c: Vector2i, mts: Array) -> Array:
 	var CH: int = world.CHUNK
-	var W: int = world.W
 	var x0 := c.x * CH
 	var y0 := c.y * CH
-	warm(x0 + 8, y0 + 8)
-	var mts := mts_for(Rect2(x0, y0, CH, CH))
 	var S := CH + 3
 	var v := PackedFloat32Array()
 	v.resize(S * S)
@@ -320,8 +324,8 @@ func _fill4(c: Vector2i) -> void:
 			if h > 0.0 and not mts.is_empty():
 				h *= _in_rock(x0 + i, y0 + j, mts)
 			hh[j * (CH + 1) + i] = h
-			if x0 + i < W and y0 + j < W:
-				world.hc[(y0 + j) * W + x0 + i] = h
+	var sl := PackedByteArray()
+	sl.resize(CH * CH)
 	for j in CH:
 		for i in CH:
 			var k := j * (CH + 1) + i
@@ -330,7 +334,8 @@ func _fill4(c: Vector2i) -> void:
 			var d := hh[k + CH + 1]
 			var e := hh[k + CH + 2]
 			var df := maxf(maxf(a, b), maxf(d, e)) - minf(minf(a, b), minf(d, e))
-			world.slope[(y0 + j) * W + x0 + i] = 0 if df < EVEN4 else (1 if df < 0.62 else 2)
+			sl[j * CH + i] = 0 if df < EVEN4 else (1 if df < 0.62 else 2)
+	return [hh, sl]
 
 
 func _build4(x0: int, y0: int, CH: int) -> Array:
@@ -380,7 +385,15 @@ func _build4(x0: int, y0: int, CH: int) -> Array:
 			vs[j * N + i] = pt[k]
 			var n := (pt[k + S] - pt[k - S]).cross(pt[k + 1] - pt[k - 1])
 			ns[j * N + i] = n.normalized() if n.length() > 1e-6 else Vector3.UP
-	return [vs, ns, _indices(vs, N)]
+	return [_rel(vs, x0, y0), ns, _indices(vs, N)]
+
+
+## Punkte ab der Chunkecke: genau bleibt es so auch weit weg vom Nullpunkt
+static func _rel(vs: PackedVector3Array, x0: int, y0: int) -> PackedVector3Array:
+	var o := Vector3(x0, 0, y0)
+	for i in vs.size():
+		vs[i] -= o
+	return vs
 
 
 ## Dreiecke; die Diagonale folgt der Kante
@@ -423,17 +436,13 @@ func shape(v: float, g: float, x: float, y: float) -> Vector3:
 	return Vector3(h, bd, w)
 
 
-## Eckhöhen und Hangneigung eines Chunks in die Weltfelder schreiben
-func fill_chunk(c: Vector2i) -> void:
+## Eckhöhen (17 x 17) und Hangneigung (16 x 16) eines Chunks; mts = mts_for(Chunk)
+func fill_chunk(c: Vector2i, mts: Array) -> Array:
 	if world.gen >= 4:
-		_fill4(c)
-		return
+		return _fill4(c, mts)
 	var CH: int = world.CHUNK
-	var W: int = world.W
 	var x0 := c.x * CH
 	var y0 := c.y * CH
-	warm(x0 + 8, y0 + 8)
-	var mts := mts_for(Rect2(x0, y0, CH, CH))
 	var S := CH + 3                 # Ecken von -1 bis CH + 1
 	var r := PackedFloat32Array()
 	r.resize(S * S)
@@ -443,18 +452,19 @@ func fill_chunk(c: Vector2i) -> void:
 			var v := raw(x0 + i - 1, y0 + j - 1, mts)
 			r[j * S + i] = v
 			hi = maxf(hi, v)
-	if hi < LV[0] - 0.2:
-		return                       # ganz eben, Felder stehen schon auf 0
 	var hh := PackedFloat32Array()
 	hh.resize((CH + 1) * (CH + 1))
+	hh.fill(0.0)
+	if hi < LV[0] - 0.2:
+		return [hh, world._block(CH * CH, 0)]      # ganz eben
 	for j in CH + 1:
 		for i in CH + 1:
 			var k := (j + 1) * S + i + 1
 			var g := Vector2(r[k + 1] - r[k - 1], r[k + S] - r[k - S]).length() * 0.5
 			var h := shape(r[k], g, x0 + i, y0 + j).x
 			hh[j * (CH + 1) + i] = h
-			if x0 + i < W and y0 + j < W:
-				world.hc[(y0 + j) * W + x0 + i] = h
+	var sl := PackedByteArray()
+	sl.resize(CH * CH)
 	for j in CH:
 		for i in CH:
 			var k := j * (CH + 1) + i
@@ -463,7 +473,8 @@ func fill_chunk(c: Vector2i) -> void:
 			var d := hh[k + CH + 1]
 			var e := hh[k + CH + 2]
 			var df := maxf(maxf(a, b), maxf(d, e)) - minf(minf(a, b), minf(d, e))
-			world.slope[(y0 + j) * W + x0 + i] = 0 if df < 0.06 else (1 if df < 0.62 else 2)
+			sl[j * CH + i] = 0 if df < 0.06 else (1 if df < 0.62 else 2)
+	return [hh, sl]
 
 
 ## Netz eines Chunks für die 3D-Ansicht: [Punkte, Normalen, Indizes]. Halbe Kacheln,
@@ -534,4 +545,4 @@ func build_chunk(x0: int, y0: int, CH: int) -> Array:
 				else:
 					n = Vector3.UP
 			ns[k] = n.normalized() if n.length() > 1e-6 else Vector3.UP
-	return [vs, ns, _indices(vs, N)]
+	return [_rel(vs, x0, y0), ns, _indices(vs, N)]

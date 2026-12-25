@@ -14,6 +14,7 @@ var _shape: FastNoiseLite
 var _ridge: FastNoiseLite
 var _rough: FastNoiseLite
 var _starter = null
+var _lock := Mutex.new()         # around() rufen auch Hintergrundaufgaben auf
 
 
 func setup(seed_value: int) -> void:
@@ -55,9 +56,13 @@ func start_gate() -> Vector2:
 
 
 func _region(r: Vector2i):
-	if _cache.has(r):
-		return _cache[r]
-	var out = null
+	_lock.lock()
+	var have := _cache.has(r)
+	var out = _cache.get(r)
+	_lock.unlock()
+	if have:
+		return out
+	out = null
 	var h: int = world._hash(r.x + 300, r.y + 300, 611 + world.seed_value % 971)
 	if h % 100 < 86:
 		var rng := RandomNumberGenerator.new()
@@ -68,10 +73,13 @@ func _region(r: Vector2i):
 		var c := Vector2(r * REGION) + Vector2(rng.randf_range(m, REGION - m), rng.randf_range(m, REGION - m))
 		var d: float = c.distance_to(world.center())
 		var st := _start_mountain()
-		var edge: float = maxf(absf(c.x - world.W / 2.0), absf(c.y - world.H / 2.0))
+		var mid: Vector2 = world.center()
+		var edge: float = maxf(absf(c.x - mid.x), absf(c.y - mid.y))
 		if d > 120.0 + a and edge < world.map_limit() - a - 24.0 and c.distance_to(st["c"]) > a + 70.0:
 			out = _make(c, a, b, rng.randf() * PI, h)
+	_lock.lock()
 	_cache[r] = out
+	_lock.unlock()
 	return out
 
 
@@ -250,12 +258,12 @@ func sample(list: Array, x: float, y: float) -> Vector2:
 
 
 ## freie 2x2-Fläche in einer Kammer, ganz innerhalb eines Chunks
-func loot_spot(m: Dictionary, nd: Dictionary) -> Vector2i:
+func loot_spot(m: Dictionary, nd: Dictionary):
 	var list := [{"m": m, "segs": m["segs"]}]
 	for k in 24:
 		var o := Vector2.from_angle(k * 2.4) * (0.6 + k * 0.13)
-		var lp := Vector2i(nd["p"] + o)
-		if lp.x % 16 > 14 or lp.y % 16 > 14:
+		var lp := Vector2i((nd["p"] + o).floor())
+		if (lp.x & 15) > 14 or (lp.y & 15) > 14:
 			continue
 		var ok := true
 		for q in 4:
@@ -263,7 +271,7 @@ func loot_spot(m: Dictionary, nd: Dictionary) -> Vector2i:
 				ok = false
 		if ok:
 			return lp
-	return Vector2i(-1, -1)
+	return null
 
 
 ## Geländehöhe des Berges (0 = Ebene)
@@ -406,6 +414,11 @@ func build_chunk(x0: int, y0: int, list: Array) -> Dictionary:
 			for i in N:
 				gu[j * N + i] = Vector2(0.0, gd[(j + 1) * S + i + 1])
 		out["gnd"] = gu
+	# Punkte ab der Chunkecke: genau bleibt es so auch weit weg vom Nullpunkt
+	var o := Vector3(x0, 0, y0)
+	for a in [ev, cv, kv]:
+		for i in a.size():
+			a[i] -= o
 	out["ext"] = [ev, en, ei]
 	out["cave"] = [cv, cn, ci]
 	out["cap"] = [kv, ku, ki]
@@ -431,7 +444,7 @@ func build_far(m: Dictionary) -> Dictionary:
 			var g: float = world.land.sockel(x, y, wide) if world.gen >= 4 and f > -0.25 else 0.0
 			fs.append(f)
 			hs.append(h + g)
-			v.append(Vector3(x, h + g if f > 0.0 else g - 0.5, y))
+			v.append(Vector3(i * st, h + g if f > 0.0 else g - 0.5, j * st))
 	var nn := PackedVector3Array()
 	for j in n:
 		for i in n:
@@ -446,4 +459,4 @@ func build_far(m: Dictionary) -> Dictionary:
 			var a := j * n + i
 			if fs[a] > 0.0 or fs[a + 1] > 0.0 or fs[a + n] > 0.0 or fs[a + n + 1] > 0.0:
 				ix.append_array([a, a + 1, a + n + 1, a, a + n + 1, a + n])
-	return {"ext": [v, nn, ix]}
+	return {"ext": [v, nn, ix], "at": o}
