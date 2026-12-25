@@ -31,7 +31,7 @@ func on_new_world() -> void:
 
 
 func lagen() -> int:
-	return [0, 5, 7, 9][clampi(Settings.quality, 0, 3)] if Settings.quality >= 0 else 6
+	return [0, 7, 11, 15][Settings.stufe()]
 
 
 func update(dt: float, night: float, mitte: Vector2, vr: float) -> void:
@@ -146,8 +146,13 @@ func _stellen(n: Dictionary, a: Dictionary, dt: float, night: float, kam: Vector
 	if not root.visible:
 		return
 	# Fell nur in der Nähe
-	var will := lagen() if fern < (17.0 if a.has("p") else 12.0) and Settings.quality > 0 and not (a.has("p") and view.fp and fern < 0.5) else 0
-	if n.get("lagen", 0) != will and (will == 0 or n.get("lagen", 0) == 0):
+	var war: int = n.get("lagen", 0)
+	var will := 0
+	if fern < (17.0 if a.has("p") else 14.0) and not (a.has("p") and view.fp and fern < 0.5):
+		# nah dicht, weiter weg weniger Schalen (Grenzen mit Spiel, damit nichts flackert)
+		var f1 := fern - (0.5 if war == lagen() else 0.0)
+		will = lagen() if f1 < 3.5 else ceili(lagen() * (0.6 if fern - (0.7 if war > lagen() * 0.5 else 0.0) < 7.0 else 0.35))
+	if war != will:
 		n["lagen"] = will
 		if will > 0 and float(n["l"].get("fell", 0.0)) > 0.0:
 			n["mi"].material_override = _pelz(n["art"], will)

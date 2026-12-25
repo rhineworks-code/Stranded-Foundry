@@ -24,17 +24,15 @@ def bau():
     for n in "vmh":
         a, b, c, d = [np.array(q) for q in B[n][1:]]; g.kegel(a, b, 0.0165, 0.0125, n + "ob_r", k=0.015); g.kegel(b, c, 0.0125, 0.0068, n + "un_r", k=0.008); g.kegel(c, d, 0.0068, 0.0060, n + "fu_r", k=0.005)
     g.spiegel(n0)
-    f = t.gruppe(1, 0.0036, 0.004, 1200, "fuehler"); f.kegel((0.232, 0.105, 0.026), (0.275, 0.165, 0.055), 0.0058, 0.0042, "fuehl_r"); f.ball((0.279, 0.171, 0.058), (0.0105, 0.0085, 0.0085), "fuehl_r"); f.kegel((0.246, 0.070, 0.016), (0.268, 0.060, 0.010), 0.0065, 0.003, "kopf"); f.spiegel()
+    f = t.gruppe(1, 0.0036, 0.004, 1200, "fuehler"); f.kegel((0.232, 0.105, 0.026), (0.275, 0.165, 0.055), 0.0058, 0.0042, "fuehl_r"); f.ball((0.279, 0.171, 0.058), (0.0105, 0.0085, 0.0085), "fuehl_r"); f.kegel((0.244, 0.066, 0.014), (0.256, 0.058, 0.009), 0.0060, 0.0040, "kopf"); f.spiegel()
     k = t.gruppe(3, 0.0040, 0.0, 2600, "leucht")
     for i in range(1, S - 1):
         for s in (1, -1):
             a = np.radians(38); q = np.array([X[i] + 0.006, 0.055 + H[i] * np.cos(a), W[i] * np.sin(a) * s]); k.ball(q, (0.0135, 0.0060, 0.0100), f"r{i}", (38 * s, 0, 0))
-    au = t.gruppe(2, 0.0030, 0.0, 700, "auge"); au.ball((0.2320, 0.0960, 0.0340), 0.0165, "kopf"); au.spiegel()
+    au = t.gruppe(2, 0.0030, 0.0, 700, "auge"); au.ball((0.2300, 0.0980, 0.0355), (0.0130, 0.0145, 0.0125), "kopf"); au.spiegel(); au.auge = (np.array([0.2300, 0.0980, 0.0355]), np.array([0.0130, 0.0145, 0.0125]), np.array([0.70, 0.25, 0.67]))
     def farbe(T, g, v, n):
         x, y, z = v.T; az = np.abs(z)
-        if g.mat == 2:
-            q = np.stack([x - 0.232, y - 0.096, az - 0.034], 1); q /= np.linalg.norm(q, axis=1, keepdims=True); b = np.array([0.72, 0.25, 0.65]); return np.clip(q @ (b / np.linalg.norm(b)), 0, 1), 0.0
         if g.mat == 3: return 1.0, 0.0
         if g.mat == 4: return 0.55 * smooth(0.055, 0.02, y) + 0.25 * (rausch(v, 60, 2) > 0.5), 0.0
         return 0.0, smooth(0.10, 0.16, az)
-    t.bauen(farbe); return t
+    t.bauen(farbe); t.wachsen("kopf", 1.15); return t

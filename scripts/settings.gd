@@ -259,6 +259,11 @@ func apply_graphics() -> void:
 	graphics_changed.emit()
 
 
+## Stufe 0–3 für alles ohne eigenen Regler. Bei „Benutzerdefiniert“ richtet sie sich nach der Pflanzendichte.
+func stufe() -> int:
+	return clampi(quality if quality >= 0 else (vegetation if quality == -1 else 0), 0, 3)
+
+
 ## Voreinstellung übernehmen (Niedrig … Ultra)
 func set_quality(q: int) -> void:
 	quality = clampi(q, 0, PRESETS.size() - 1)

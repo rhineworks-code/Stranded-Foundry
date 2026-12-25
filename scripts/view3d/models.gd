@@ -259,7 +259,7 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	# zerbrochenes Wrack: solange noch wenig repariert ist
 	p["wreck"] = AUR.wreck(r)
 	# Feuer & Rauch (Schaden)
-	var low := Settings.quality <= 0
+	var low := Settings.stufe() <= 0
 	p["mound_mat"] = AUR.ground_mat(1)
 	AUR.mound(p["wreck"]["root"], p["mound_mat"], low)
 	p["fires"] = AUR.flames(r, Vector3(-0.62, 0.40, 0.06), 0.62, 1 if low else 3) + AUR.flames(r, Vector3(-1.95, 0.44, -0.42), 0.42, 1 if low else 2)

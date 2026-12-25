@@ -92,7 +92,7 @@ func _exit_tree() -> void:
 
 func setup(p_main) -> void:
 	# Detailstufe der Modelle: „Niedrig“ spart Dreiecke bei Rundungen
-	M.G.detail = 0.5 if Settings.quality == 0 else 1.0
+	M.G.detail = 0.5 if Settings.stufe() == 0 else 1.0
 	main = p_main
 	world = main.world
 	foot.setup(world)
@@ -1003,7 +1003,10 @@ func _tilt_basis(c: Vector2) -> Basis:
 ## Gebäude auf den Boden stellen
 func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int) -> void:
 	var y := gy(c.x, c.y)
-	var sc := root.scale
+	# Grundgröße nur einmal lesen: am Hang streckt _tilt_basis das Modell, sonst wüchse es bei jedem Aufruf weiter
+	if not root.has_meta("grund"):
+		root.set_meta("grund", root.scale)
+	var sc: Vector3 = root.get_meta("grund")
 	var b := Basis(Vector3.UP, -dir * PI * 0.5).scaled_local(sc)
 	if world.gen >= 3 and type != "ship":
 		if _tilts(type):

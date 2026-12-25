@@ -8,26 +8,26 @@ const ORDNER := "res://assets/tiere/"
 
 # Aussehen je Art. netz = Datei, gr = Größe, gang = Bewegungsart, fell = Haarlänge (0 = keine), beine = [[Name, Phase], ...]
 const LOOK := {
-	"rako": {"netz": "rako", "gr": 1.0, "gang": "bein", "fell": 0.022, "oben": "b0673a", "unten": "f1e3cb", "zeich": "2a1c19", "horn": "2b2522", "auge": "f0a526", "glut": "38e0e8",
-		"beine": [["v", 0.0], ["m", 0.5], ["h", 0.0]], "schritt": 0.40, "hub": 0.075},
-	"dornruecken": {"netz": "dornruecken", "gr": 1.0, "gang": "bein", "korn": 4.2, "oben": "a5734a", "unten": "d9b98c", "zeich": "5a3524", "horn": "e2cfae", "panzer": "8a3f22", "auge": "ffb43a", "glut": "ffb050",
+	"rako": {"netz": "rako", "gr": 1.0, "gang": "bein", "fell": 0.017, "oben": "a35a2a", "unten": "e8dac2", "zeich": "2a1a15", "horn": "1c1614", "auge": "87501f", "pupille": 0.50, "iris": 0.84, "lid": "3a231a", "glut": "7fe8dc", "glutk": 0.5,
+		"beine": [["v", 0.0], ["h", 0.5]], "schritt": 0.34, "hub": 0.06, "mitte": Vector3(-0.08, 0.36, 0)},
+	"dornruecken": {"netz": "dornruecken", "gr": 1.0, "gang": "bein", "korn": 4.2, "oben": "a5734a", "unten": "d9b98c", "zeich": "5a3524", "horn": "d8c6a6", "panzer": "7d3d25", "auge": "6e4018", "pupille": 0.52, "iris": 0.90, "lid": "8a6242", "glut": "ffb050",
 		"beine": [["v", 0.0], ["m", 0.5], ["h", 0.0]], "schritt": 0.30, "hub": 0.06, "mitte": Vector3(-0.1, 0.40, 0)},
-	"glutmolch": {"netz": "glutmolch", "gr": 1.0, "gang": "bein", "korn": 6.0, "rau": 0.52, "oben": "2b2324", "unten": "c4602a", "zeich": "120e10", "horn": "3a2c28", "auge": "ffd23c", "glut": "ff4a0c", "glutk": 1.7,
+	"glutmolch": {"netz": "glutmolch", "gr": 1.0, "gang": "bein", "korn": 6.0, "rau": 0.52, "oben": "2b2324", "unten": "c4602a", "zeich": "120e10", "horn": "3a2c28", "auge": "a05a18", "pupille": 0.56, "iris": 0.90, "lid": "2b2324", "glut": "ff4a0c", "glutk": 1.7,
 		"beine": [["v", 0.0], ["h", 0.5]], "schritt": 0.30, "hub": 0.05, "mitte": Vector3(-0.2, 0.20, 0), "flach": true},
-	"frostschwinge": {"netz": "frostschwinge", "gr": 1.0, "gang": "vogel", "fell": 0.012, "oben": "8fa9c4", "unten": "f4f8fb", "zeich": "2c3d57", "horn": "2a2f38", "panzer": "c9a24a", "feder": "a9c1d8", "auge": "ffcf3f", "glut": "7fdcff", "glutk": 1.1,
+	"frostschwinge": {"netz": "frostschwinge", "gr": 1.0, "gang": "vogel", "fell": 0.013, "haarm": 0.62, "oben": "c4d0dc", "unten": "f0f3f6", "zeich": "47536a", "horn": "2a2d34", "panzer": "3a3d44", "feder": "c6d3e0", "auge": "c07f1c", "pupille": 0.62, "iris": 0.92, "lid": "8d97a5", "glut": "7fdcff", "glutk": 1.1,
 		"beine": [["b", 0.0]], "schritt": 0.26, "hub": 0.06, "mitte": Vector3(-0.05, 0.38, 0)},
-	"sporenling": {"netz": "sporenling", "gr": 1.0, "gang": "schwebt", "korn": 2.2, "rau": 0.45, "schleim": 1.0, "oben": "7b3fa8", "unten": "e9d6ee", "zeich": "3b1c66", "auge": "42e6d8", "glut": "58f2e0", "glutk": 1.5, "mitte": Vector3(0, 0.5, 0)},
-	"huepfling": {"netz": "huepfling", "gr": 1.0, "gang": "huepft", "fell": 0.012, "oben": "a98a63", "unten": "f6ecd9", "zeich": "4a3426", "auge": "3b2416", "glut": "9fe8ff", "beine": [["h", 0.0]], "mitte": Vector3(-0.05, 0.2, 0)},
+	"sporenling": {"netz": "sporenling", "gr": 1.0, "gang": "schwebt", "korn": 2.2, "rau": 0.45, "schleim": 1.0, "oben": "7b3fa8", "unten": "e9d6ee", "zeich": "3b1c66", "auge": "1f6f72", "pupille": 0.56, "iris": 0.90, "lid": "bfa6c8", "glut": "58f2e0", "glutk": 1.5, "mitte": Vector3(0, 0.5, 0)},
+	"huepfling": {"netz": "huepfling", "gr": 1.0, "gang": "huepft", "fell": 0.0105, "haarm": 1.35, "oben": "93744f", "unten": "eadfca", "zeich": "3c2a1e", "auge": "4a2c18", "pupille": 0.58, "iris": 0.92, "lid": "4a3426", "glut": "9fe8ff", "beine": [["h", 0.0]], "mitte": Vector3(-0.05, 0.2, 0)},
 	"huepfling_sand": {"wie": "huepfling", "oben": "d99a5a", "unten": "fff0d6", "zeich": "7a3b1e", "auge": "4a2410"},
 	"huepfling_eis": {"wie": "huepfling", "gr": 1.1, "fell": 0.019, "oben": "e9f0f6", "unten": "ffffff", "zeich": "6f8fb0", "auge": "17324f"},
-	"huepfling_pilz": {"wie": "huepfling", "oben": "6d4a8c", "unten": "dcc7ea", "zeich": "37e0cf", "auge": "1b0f2a", "glut": "37e0cf", "zeich_glut": 0.9, "glutk": 1.0},
-	"stelzer": {"netz": "stelzer", "gr": 1.0, "gang": "bein", "korn": 3.0, "oben": "3f7d78", "unten": "dfe3c4", "zeich": "1e3a44", "horn": "3a4a44", "feder": "d2683c", "auge": "2a1a10", "glut": "ffd86a", "glutk": 1.8,
+	"huepfling_pilz": {"wie": "huepfling", "oben": "5f4a78", "unten": "d3c3de", "zeich": "2a1d3e", "auge": "2a1a38", "lid": "3a2a50"},
+	"stelzer": {"netz": "stelzer", "gr": 1.0, "gang": "bein", "korn": 3.0, "oben": "3f7d78", "unten": "dfe3c4", "zeich": "1e3a44", "horn": "3a4a44", "feder": "b9603a", "auge": "3a2314", "pupille": 0.58, "iris": 0.92, "lid": "234a4c", "glut": "ffd86a", "glutk": 1.8,
 		"beine": [["v", 0.0], ["h", 0.5]], "schritt": 0.95, "hub": 0.16, "mitte": Vector3(0.05, 1.15, 0)},
 	"stelzer_eis": {"wie": "stelzer", "oben": "b9cfdf", "unten": "ffffff", "zeich": "5c7fa3", "horn": "8fa6b8", "feder": "7fc4e8", "auge": "12263a", "glut": "8fe6ff"},
-	"rollkaefer": {"netz": "rollkaefer", "gr": 1.0, "gang": "rollt", "korn": 9.0, "rau": 0.5, "oben": "5a3a28", "unten": "a5764a", "zeich": "2c1a12", "horn": "e0b070", "panzer": "b5602a", "auge": "1a1008", "glut": "ffc860", "glutk": 0.8,
+	"rollkaefer": {"netz": "rollkaefer", "gr": 1.0, "gang": "rollt", "korn": 9.0, "rau": 0.5, "oben": "5a3a28", "unten": "a5764a", "zeich": "2c1a12", "horn": "e0b070", "panzer": "a5592c", "auge": "120b07", "pupille": 0.80, "iris": 0.97, "glut": "ffc860", "glutk": 0.8,
 		"beine": [["v", 0.0], ["m", 0.5], ["h", 0.0]], "schritt": 0.10, "hub": 0.02, "mitte": Vector3(0, 0.1, 0)},
 	"rollkaefer_glut": {"wie": "rollkaefer", "gr": 1.15, "oben": "2a2020", "unten": "5a3020", "zeich": "120c0c", "horn": "7a4a34", "panzer": "2e2829", "glut": "ff5a14", "glutk": 2.2},
-	"segler": {"netz": "segler", "gr": 1.0, "gang": "segelt", "korn": 1.6, "rau": 0.45, "oben": "3d6276", "unten": "dbe7e6", "zeich": "1d3340", "auge": "101820", "glut": "5fe9ff", "glutk": 1.3, "mitte": Vector3(-0.2, 0, 0)},
+	"segler": {"netz": "segler", "gr": 1.0, "gang": "segelt", "korn": 1.6, "rau": 0.45, "oben": "3d6276", "unten": "dbe7e6", "zeich": "1d3340", "auge": "182630", "pupille": 0.58, "iris": 0.92, "lid": "2c4a5a", "glut": "5fe9ff", "glutk": 1.3, "mitte": Vector3(-0.2, 0, 0)},
 	"segler_rost": {"wie": "segler", "oben": "a5532c", "unten": "f0d3a8", "zeich": "4a2014", "glut": "ffc04a"},
 	"segler_pilz": {"wie": "segler", "oben": "4b2a78", "unten": "c9a6e8", "zeich": "20103c", "glut": "ff6ae0", "glutk": 1.8},
 	"segler_glut": {"wie": "segler", "oben": "2a2426", "unten": "7a4030", "zeich": "0e0a0a", "glut": "ff6a1c", "glutk": 2.2},
@@ -74,9 +74,13 @@ static func _toene(m: ShaderMaterial, l: Dictionary) -> void:
 	m.set_shader_parameter("haut_n", load(ORDNER + "haut_n.png"))
 	m.set_shader_parameter("haar", load(ORDNER + "haar.png"))
 	m.set_shader_parameter("macro", Gfx.terrain("macro"))
-	for k in ["oben", "unten", "zeich", "horn", "panzer", "feder", "auge", "glut"]:
+	for k in ["oben", "unten", "zeich", "horn", "panzer", "feder", "auge", "glut", "wange"]:
 		if l.has(k):
 			m.set_shader_parameter("ton_" + k, Color(l[k]))
+	m.set_shader_parameter("pupille", float(l.get("pupille", 0.36)))
+	m.set_shader_parameter("iris", float(l.get("iris", 0.74)))
+	m.set_shader_parameter("haarm", float(l.get("haarm", 1.0)))
+	m.set_shader_parameter("ton_lid", Color(l.get("lid", l["oben"])))
 	m.set_shader_parameter("fell", 1.0 if float(l.get("fell", 0.0)) > 0.0 or l.get("strich", false) else 0.0)
 	m.set_shader_parameter("korn", float(l.get("korn", 5.0)))
 	m.set_shader_parameter("rau", float(l.get("rau", 0.82)))
@@ -295,11 +299,17 @@ static func _beine(p: Dictionary, st: Dictionary, dt: float, ph: float, schritt:
 		bein(sk, b, ziel, neig * lauf + liegen * 0.4)
 
 
+## Blinzeln, schlafen (zu) und vor Freude zukneifen (froh)
 static func _lid(p: Dictionary, tun: String, dt: float) -> void:
-	var zu := 1.0 if tun in ["schlaf", "aus"] else (1.0 if fposmod(p["t"] * 0.21, 1.0) > 0.975 else 0.0)
+	var ziel := 1.0 if tun in ["schlaf", "aus"] or fposmod(p["t"] * 0.21, 1.0) > 0.970 else 0.0
+	var zu := move_toward(float(p["lid"]), ziel, dt * (14.0 if ziel > 0.5 else 8.0))
 	if zu != p["lid"]:
 		p["lid"] = zu
 		p["mi"].set_instance_shader_parameter("zu", zu)
+	var froh := move_toward(float(p.get("lach", 0.0)), 1.0 if tun == "freude" else 0.0, dt * 7.0)
+	if froh != float(p.get("lach", 0.0)):
+		p["lach"] = froh
+		p["mi"].set_instance_shader_parameter("froh", froh)
 
 
 # ---------------------------------------------------------------- Vogel

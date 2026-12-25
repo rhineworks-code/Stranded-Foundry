@@ -12,4 +12,4 @@ func _model(id: String) -> Node3D:
 	return p["root"]
 
 func _dir(id: String) -> Vector3:
-	return Vector3(0.75, 0.9 if id.begins_with("segler") else 0.28, 1.0).normalized()
+	return Vector3(1.05, 0.9 if id.begins_with("segler") else 0.28, 0.78).normalized()

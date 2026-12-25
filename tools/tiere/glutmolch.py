@@ -13,23 +13,24 @@ def bau():
         t.paar(n + "ob", e, a); t.paar(n + "un", n + "ob", b); t.paar(n + "fu", n + "un", c)
     for i, x in enumerate((0.27, 0.285, 0.30)):
         t.paar(f"kie{i}", "hals", (x, 0.262 - i * 0.022, 0.085))
-    g = t.gruppe(0, 0.0052, 0.06, 13000, "haut"); g.gelenk = 0.026
+    g = t.gruppe(0, 0.0042, 0.06, 16000, "haut"); g.gelenk = 0.026
     g.kegel((-0.28, 0.195, 0), (-0.08, 0.200, 0), 0.098, 0.106, "huefte", 1.18, 0.86); g.kegel((-0.10, 0.200, 0), (0.10, 0.205, 0), 0.106, 0.104, "lende", 1.18, 0.86)
     g.kegel((0.08, 0.205, 0), (0.22, 0.212, 0), 0.104, 0.088, "brust", 1.15, 0.88); g.kegel((0.20, 0.212, 0), (0.33, 0.235, 0), 0.086, 0.078, "hals", 1.15, 0.90)
     g.ball((0.385, 0.252, 0), (0.115, 0.062, 0.112), "kopf", (0, 0, -5), k=0.05); g.ball((0.462, 0.243, 0), (0.078, 0.040, 0.086), "kopf", (0, 0, -8), k=0.05)
     g.kette([(-0.30, 0.198, 0), (-0.45, 0.180, 0), (-0.63, 0.150, 0), (-0.81, 0.134, 0), (-1.02, 0.130, 0)], [0.092, 0.074, 0.054, 0.034, 0.007], ["schw1", "schw2", "schw3", "schw4"], 0.86, 1.08)
     n0 = len(g.P)
-    g.ball((0.418, 0.300, 0.068), (0.040, 0.034, 0.034), "kopf", k=0.028); g.ball((0.434, 0.305, 0.096), 0.020, "kopf", k=0.01, ab=True); g.ball((0.532, 0.258, 0.026), (0.007, 0.006, 0.006), "kopf", k=0.006, ab=True)
+    g.ball((0.415, 0.292, 0.066), (0.044, 0.034, 0.036), "kopf", k=0.03); g.ball((0.532, 0.258, 0.026), (0.007, 0.006, 0.006), "kopf", k=0.006, ab=True)
     for n, dk in (("v", 1.0), ("h", 1.12)):
         a, b, c, d = [np.array(q) for q in B[n][1:]]
         g.kegel(a, b, 0.045 * dk, 0.031 * dk, n + "ob_r", k=0.05); g.kegel(b, c, 0.031 * dk, 0.0215, n + "un_r", k=0.018); g.ball(c + (0.012, -0.022, 0.004), (0.032, 0.018, 0.029), n + "fu_r", k=0.025)
         for w in (-52, -18, 16, 50):
             r = np.array([np.cos(np.radians(w + 18)), 0, np.sin(np.radians(w + 18))]); q = c + (0.014, -0.034, 0.004)
             g.kegel(q, q + r * 0.058, 0.0125, 0.0085, n + "fu_r", k=0.012); g.ball(q + r * 0.064 + (0, 0.001, 0), (0.0135, 0.0095, 0.0135), n + "fu_r", k=0.006)
+    OF = (0.60, 0.90); AR = 0.0225
+    AM, RR = auge_echt(t, g, (0.500, 0.3080, 0.17), AR, "kopf", 0.14, OF, kipp=2, raus=0.48, lid=0.13, k=0.012, hoch=0.10, achse=(-0.48, 0, -0.88))
     g.spiegel(n0)
     u = t.gruppe(0, 0.0048, 0.03, 1500, "kiefer"); u.ball((0.400, 0.216, 0), (0.105, 0.022, 0.098), "kiefer", (0, 0, 3)); u.ball((0.468, 0.217, 0), (0.066, 0.019, 0.076), "kiefer", (0, 0, 3))
     zu = t.gruppe(7, 0.006, 0.01, 200); zu.ball((0.43, 0.231, 0), (0.06, 0.007, 0.040), "kiefer")
-    au = t.gruppe(2, 0.0032, 0.0, 900, "auge"); au.ball((0.426, 0.3045, 0.0795), 0.0235, "kopf"); au.spiegel()
     # Rückenkamm und Kiemenäste glühen
     k = t.gruppe(3, 0.0045, 0.012, 5000, "kamm")
     for x, y, lg, kn in [(0.15, 0.292, 0.075, "brust"), (0.075, 0.296, 0.098, "brust"), (-0.005, 0.293, 0.112, "lende"), (-0.09, 0.289, 0.115, "lende"), (-0.175, 0.284, 0.108, "huefte"), (-0.26, 0.276, 0.096, "huefte"), (-0.345, 0.263, 0.084, "schw1"), (-0.43, 0.248, 0.074, "schw1"),
@@ -45,8 +46,6 @@ def bau():
     ks.spiegel()
     def farbe(T, g, v, n):
         x, y, z = v.T; az = np.abs(z)
-        if g.mat == 2:
-            d = np.stack([x - 0.426, y - 0.3045, az - 0.0795], 1); d /= np.linalg.norm(d, axis=1, keepdims=True); b = np.array([0.66, 0.22, 0.72]); b /= np.linalg.norm(b); return np.clip(d @ b, 0, 1), 0.0
         if g.mat == 3 and g.bem == "kamm": return smooth(0.0, 0.09, y - 0.235 + 0.02 * (x < -0.5) + np.clip(-0.35 - x, 0, 1) * 0.19), 0.0
         if g.mat == 3: return smooth(0.085, 0.20, az), 0.0
         if g.mat != 0: return 0.0, 0.0
@@ -58,5 +57,8 @@ def bau():
         ader = smooth(0.0085, 0.002, rand) * smooth(0.05, 0.55, rausch(v, 9, 8) + 0.35) * (n[:, 1] > -0.35) * (y > 0.05)
         ader = np.where((x > 0.36) & (y > 0.24), ader * 0.6, ader)
         glut = np.maximum(ader, smooth(0.05, 0.02, np.abs(rausch(v, 14, 6) - 0.55)) * bauch * 0.0)
-        return np.maximum(bauch * 0.75, glut), np.maximum(glut, 0.6 * smooth(0.3, 0.8, rausch(v, 17, 7)) * (n[:, 1] > 0))
-    t.bauen(farbe); return t
+        lid = lidmaske(v, AM, RR, AR, OF, 0.9); kopf = x > 0.33
+        lippe = 0.7 * kopf * smooth(0.246, 0.232, y) * smooth(0.36, 0.42, x)                                      # hellere Kehle und Lippen
+        glut = np.where(kopf, glut * 0.4, glut)
+        return np.maximum.reduce([bauch * 0.75, glut, lippe, lid * 0.8]), np.maximum(glut, 0.6 * smooth(0.3, 0.8, rausch(v, 17, 7)) * (n[:, 1] > 0) * (1 - lid))
+    t.bauen(farbe); t.wachsen("kopf", 1.14); return t

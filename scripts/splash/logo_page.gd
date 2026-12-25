@@ -134,7 +134,7 @@ func _light() -> void:
 	e.glow_intensity = 0.55
 	e.glow_bloom = 0.03
 	e.glow_hdr_threshold = 1.15
-	e.ssao_enabled = Settings.quality >= 1
+	e.ssao_enabled = Settings.stufe() >= 1
 	e.ssao_radius = 0.5
 	var we := WorldEnvironment.new()
 	we.environment = e

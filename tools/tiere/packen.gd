@@ -13,19 +13,20 @@ func _init() -> void:
 		var g := f.get_buffer(n * 16).to_float32_array()
 		var t := f.get_buffer(int(k["dreiecke"]) * 12).to_int32_array()
 		var hl := f.get_buffer(n * 4).to_float32_array()
+		var st := f.get_buffer(n * 4).to_float32_array()
 		for j in range(0, t.size(), 3):
 			var q := t[j + 1]; t[j + 1] = t[j + 2]; t[j + 2] = q          # Umlaufsinn von Godot
-		var ruhe := PackedFloat32Array(); ruhe.resize(n * 3)
+		var ruhe := PackedFloat32Array(); ruhe.resize(n * 4)
 		var rn := PackedFloat32Array(); rn.resize(n * 4)
 		for j in n:
-			ruhe[j * 3] = v[j].x; ruhe[j * 3 + 1] = v[j].y; ruhe[j * 3 + 2] = v[j].z
+			ruhe[j * 4] = v[j].x; ruhe[j * 4 + 1] = v[j].y; ruhe[j * 4 + 2] = v[j].z; ruhe[j * 4 + 3] = st[j]
 			rn[j * 4] = no[j].x; rn[j * 4 + 1] = no[j].y; rn[j * 4 + 2] = no[j].z
-			rn[j * 4 + 3] = clampf((c[j].a - 0.25) * 1.6, 0.15, 1.0) * hl[j]       # in Falten kurzes Fell
+			rn[j * 4 + 3] = hl[j] if int(c[j].b * 16.0) == 2 else clampf((c[j].a - 0.25) * 1.6, 0.15, 1.0) * hl[j]       # in Falten kurzes Fell; beim Auge die Lage zur Seite
 		var arr := []; arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = no; arr[Mesh.ARRAY_COLOR] = c; arr[Mesh.ARRAY_INDEX] = t
 		arr[Mesh.ARRAY_BONES] = kn; arr[Mesh.ARRAY_WEIGHTS] = g; arr[Mesh.ARRAY_CUSTOM0] = ruhe; arr[Mesh.ARRAY_CUSTOM1] = rn
 		var im := ImporterMesh.new()
-		var fl := (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+		var fl := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, null, "", fl)
 		im.generate_lods(25.0, 60.0, [])
 		var m := im.get_mesh()

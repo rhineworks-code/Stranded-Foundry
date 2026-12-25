@@ -1,11 +1,11 @@
-"""Frostschwinge: Greifvogel der Eisregion. Jede Schwungfeder hat einen eigenen Knochen."""
+"""Frostschwinge: Schneeeule der Eisregion, am Kopf kleine Eiskristalle. Jede Schwungfeder hat einen eigenen Knochen."""
 import numpy as np
 from form import *
 ARM = [(0.115, 0.415, 0.085), (0.150, 0.425, 0.335), (0.205, 0.425, 0.610), (0.160, 0.425, 0.800)]     # Schulter, Ellbogen, Handgelenk, Handspitze
 
 def bau():
     t = Tier("frostschwinge"); K = t.knochen
-    K("wurzel", None, (0, 0.33, 0)); K("rumpf", "wurzel", (-0.02, 0.35, 0)); K("hals", "rumpf", (0.145, 0.425, 0)); K("kopf", "hals", (0.215, 0.520, 0)); K("kiefer", "kopf", (0.255, 0.508, 0)); K("schw", "rumpf", (-0.215, 0.335, 0))
+    K("wurzel", None, (0, 0.33, 0)); K("rumpf", "wurzel", (-0.02, 0.35, 0)); K("hals", "rumpf", (0.105, 0.425, 0)); K("kopf", "hals", (0.150, 0.490, 0)); K("kiefer", "kopf", (0.255, 0.500, 0)); K("schw", "rumpf", (-0.215, 0.335, 0))
     t.paar("ober", "rumpf", ARM[0]); t.paar("unter", "ober", ARM[1]); t.paar("hand", "unter", ARM[2])
     B = {"b": ("rumpf", (-0.005, 0.290, 0.062), (0.045, 0.215, 0.080), (-0.035, 0.110, 0.080), (-0.005, 0.018, 0.080))}
     for n, (e, a, b, c, d) in B.items(): t.paar(n + "ob", e, a); t.paar(n + "un", n + "ob", b); t.paar(n + "fu", n + "un", c)
@@ -19,33 +19,40 @@ def bau():
         u = (i + 0.4) / 4; w = A[0] + (A[1] - A[0]) * u; F.append((f"t{i}", "ober", w, np.array([-0.99, 0, -0.10 + 0.08 * u]), 0.255 + 0.05 * u, 0.080))
     for n, e, w, *_ in F: t.paar(n, e, w)
     for i in range(5): t.paar(f"sf{i}", "schw", (-0.235, 0.335, 0.008 + 0.011 * i))
-    g = t.gruppe(0, 0.0050, 0.05, 11000, "fell"); g.gelenk = 0.02
-    g.kegel((-0.17, 0.335, 0), (-0.02, 0.350, 0), 0.066, 0.100, "rumpf", 0.98); g.kegel((-0.04, 0.350, 0), (0.105, 0.385, 0), 0.102, 0.094, "rumpf", 1.0); g.kegel((-0.25, 0.335, 0), (-0.15, 0.335, 0), 0.030, 0.062, "schw", 1.2, k=0.05)
-    g.kegel((0.10, 0.395, 0), (0.205, 0.515, 0), 0.080, 0.056, "hals", 1.0); g.ball((0.225, 0.535, 0), (0.068, 0.058, 0.058), "kopf", k=0.04)
-    n0 = len(g.P); g.ball((0.262, 0.553, 0.030), (0.034, 0.014, 0.020), "kopf", (0, -14, -10), k=0.02)
+    g = t.gruppe(0, 0.0036, 0.05, 14000, "fell"); g.gelenk = 0.02
+    g.kegel((-0.17, 0.335, 0), (-0.03, 0.345, 0), 0.074, 0.110, "rumpf", 1.0); g.kegel((-0.04, 0.345, 0), (0.080, 0.380, 0), 0.112, 0.100, "rumpf", 1.0); g.kegel((-0.25, 0.335, 0), (-0.15, 0.335, 0), 0.030, 0.070, "schw", 1.2, k=0.05)
+    g.kegel((0.080, 0.395, 0), (0.145, 0.490, 0), 0.094, 0.086, "hals", 1.0)
+    HM, HR = (0.172, 0.540, 0), (0.104, 0.092, 0.106); g.ball(HM, HR, "kopf", k=0.04); n0 = len(g.P)
+    g.ball((0.226, 0.528, 0.042), (0.046, 0.062, 0.056), "kopf", (0, -26, 0), k=0.03)                      # Gesichtsschleier
+    g.ball((0.262, 0.566, 0.030), (0.030, 0.011, 0.026), "kopf", (0, -22, -14), k=0.018)                    # Brauen
+    OF = (0.72, 0.92); AR = 0.0265
+    AM, RR = auge_echt(t, g, (0.420, 0.5420, 0.0560), AR, "kopf", 0.20, OF, kipp=0, raus=0.30, lid=0.08, k=0.012, achse=(-1, 0, -0.06))
     g.kegel(A[0] + (-0.02, -0.005, -0.02), A[1], 0.050, 0.030, "ober_r", 1, 0.8, k=0.05); g.kegel(A[1], A[2], 0.030, 0.023, "unter_r", 1, 0.8, k=0.03); g.kegel(A[2], A[3], 0.023, 0.012, "hand_r", 1, 0.8, k=0.02)
-    a, b, c, d = [np.array(q) for q in B["b"][1:]]; g.kegel(a + (0, 0.02, 0), b, 0.058, 0.034, "bob_r", k=0.045); g.kegel(b, b + (c - b) * 0.72, 0.033, 0.0155, "bun_r", k=0.02)
+    a, b, c, d = [np.array(q) for q in B["b"][1:]]; g.kegel(a + (0, 0.02, 0), b, 0.066, 0.044, "bob_r", k=0.045); g.kegel(b, b + (c - b) * 0.85, 0.043, 0.0250, "bun_r", k=0.02)
     g.spiegel(n0)
-    s = t.gruppe(4, 0.0038, 0.012, 3200, "fuss"); s.kegel(b + (c - b) * 0.62, c, 0.0125, 0.0115, "bun_r"); s.kegel(c, d + (0, 0.010, 0), 0.0112, 0.0125, "bfu_r")
+    s = t.gruppe(4, 0.0038, 0.012, 3200, "fuss"); s.kegel(b + (c - b) * 0.70, c, 0.0165, 0.0155, "bun_r"); s.kegel(c, d + (0, 0.010, 0), 0.0155, 0.0165, "bfu_r")
     kr = t.gruppe(1, 0.0030, 0.004, 3000, "kralle")
-    for w, l in ((-28, 0.066), (0, 0.078), (28, 0.066), (180, 0.048)):
-        r = np.array([np.cos(np.radians(w)), 0, np.sin(np.radians(w))]); m = d + (0, 0.008, 0); e = m + r * l + (0, -0.006, 0); s.kegel(m, e, 0.0115, 0.0085, "bfu_r"); kr.kegel(e, e + r * 0.020 + (0, 0.004, 0), 0.0078, 0.0050, "bfu_r"); kr.kegel(e + r * 0.020 + (0, 0.004, 0), e + r * 0.036 + (0, -0.012, 0), 0.0050, 0.001, "bfu_r")
+    for w, l in ((-30, 0.052), (0, 0.062), (30, 0.052), (180, 0.036)):
+        r = np.array([np.cos(np.radians(w)), 0, np.sin(np.radians(w))]); m = d + (0, 0.008, 0); e = m + r * l + (0, -0.006, 0); s.kegel(m, e, 0.0150, 0.0125, "bfu_r"); kr.kegel(e, e + r * 0.016 + (0, -0.002, 0), 0.0098, 0.0055, "bfu_r")
     s.spiegel(); kr.spiegel()
-    sn = t.gruppe(1, 0.0032, 0.010, 1600, "schnabel"); sn.kegel((0.262, 0.532, 0), (0.312, 0.528, 0), 0.026, 0.0165, "kopf", 0.80); sn.kegel((0.312, 0.528, 0), (0.336, 0.500, 0), 0.0155, 0.003, "kopf", 0.72)
-    su = t.gruppe(1, 0.0032, 0.006, 500, "schnabel"); su.kegel((0.258, 0.512, 0), (0.312, 0.506, 0), 0.0155, 0.0075, "kiefer", 0.95, 0.6)
-    au = t.gruppe(2, 0.0026, 0.0, 800, "auge"); au.ball((0.2555, 0.5400, 0.0395), 0.0175, "kopf"); au.spiegel()
-    ks = t.gruppe(3, 0.0036, 0.003, 2400, "kristall")
-    for x, y, z, l, dz in ((0.235, 0.585, 0, 0.115, 0), (0.200, 0.583, 0.022, 0.105, 0.16), (0.200, 0.583, -0.022, 0.105, -0.16), (0.172, 0.565, 0.036, 0.080, 0.34), (0.172, 0.565, -0.036, 0.080, -0.34), (0.190, 0.590, 0, 0.140, 0)):
-        r = np.array([-0.80, 0.55, dz]); r /= np.linalg.norm(r); p = np.array([x, y, z]); ks.kegel(p - r * 0.015, p + r * l * 0.45, 0.0095, 0.0120, "kopf"); ks.kegel(p + r * l * 0.45, p + r * l, 0.0120, 0.0008, "kopf")
+    sn = t.gruppe(1, 0.0030, 0.008, 900, "schnabel"); sn.kegel((0.262, 0.532, 0), (0.290, 0.524, 0), 0.0165, 0.0115, "kopf", 0.80); sn.kegel((0.290, 0.524, 0), (0.300, 0.500, 0), 0.0110, 0.0020, "kopf", 0.75)
+    su = t.gruppe(1, 0.0030, 0.006, 300, "schnabel"); su.kegel((0.258, 0.512, 0), (0.284, 0.506, 0), 0.0110, 0.0060, "kiefer", 0.9, 0.6)
+    ks = t.gruppe(3, 0.0036, 0.003, 1800, "kristall")
+    for sg in (1, -1):
+        for x, y, z, l, dz, dx in ((0.150, 0.622, 0.052, 0.050, 0.45, -0.75), (0.124, 0.610, 0.062, 0.036, 0.70, -0.95), (0.172, 0.626, 0.042, 0.030, 0.30, -0.55)):
+            r = np.array([dx, 0.85, dz * sg]); r /= np.linalg.norm(r); p = np.array([x, y, z * sg]); ks.kegel(p - r * 0.018, p + r * l * 0.45, 0.0075, 0.0085, "kopf"); ks.kegel(p + r * l * 0.45, p + r * l, 0.0085, 0.0010, "kopf")
     def farbe(T, g, v, n):
         x, y, z = v.T; az = np.abs(z)
-        if g.mat == 2:
-            q = np.stack([x - 0.2555, y - 0.54, az - 0.0395], 1); q /= np.linalg.norm(q, axis=1, keepdims=True); b = np.array([0.62, 0.02, 0.78]); return np.clip(q @ (b / np.linalg.norm(b)), 0, 1), 0.0
-        if g.mat == 3: return smooth(0.57, 0.68, y), 0.0
+        if g.mat == 3: return smooth(0.610, 0.660, y), 0.0
         if g.mat != 0: return 0.0, 0.0
-        m1 = np.maximum(smooth(0.25, -0.35, n[:, 1] - 0.5 * n[:, 0]) * (az < 0.13), smooth(0.500, 0.525, y) * (az < 0.1))
-        m2 = np.maximum(smooth(0.024, 0.010, np.abs(y - 0.540 + (x - 0.25) * 0.1)) * smooth(0.27, 0.20, x) * (x > 0.17) * (az > 0.03), 0.8 * smooth(0.30, 0.70, rausch(v * np.array([1, 1, 1]), 46, 2)) * (n[:, 1] > 0.15) * (y < 0.47))
-        kl = np.where(y > 0.49, 0.45, 1.0); kl = np.where(np.hypot(x - 0.2555, y - 0.54) < 0.032, 0.08, kl); return m1 * (1 - m2), m2, kl
+        d = am_auge(v, AM); kopf = (y > 0.445) & (x > 0.03); lid = lidmaske(v, AM, RR, AR, OF, 0.28)
+        ro = np.sqrt((y - 0.532) ** 2 + (az - 0.048) ** 2); ges = kopf * smooth(0.074, 0.056, ro) * smooth(0.17, 0.21, x)
+        m1 = np.maximum(smooth(0.25, -0.35, n[:, 1] - 0.5 * n[:, 0]) * (az < 0.13) * (y < 0.47), ges)
+        # feine Querbänderung wie bei jungen Schneeeulen
+        band = smooth(0.35, 0.85, np.sin(y * 330 + 3.0 * rausch(v, 24, 2)) * 0.5 + 0.5 * rausch(v, 50, 4))
+        m2 = np.maximum.reduce([0.40 * kopf * smooth(0.014, 0.004, np.abs(ro - 0.075)) * smooth(0.13, 0.17, x), 0.55 * band * (n[:, 1] > -0.2) * (y < 0.47) * smooth(0.10, 0.0, x), 0.50 * band * kopf * smooth(0.2, 0.7, n[:, 1]) * (1 - ges), 0.30 * band * (x > 0.0) * (y < 0.40), lid])
+        kl = np.where(kopf, np.minimum(0.55, 0.05 + 0.7 * smooth(AR * 1.05, AR * 1.8, d)), 1.0); st = np.where(ges > 0.3, 0.0, 0.0); st = np.where((n[:, 0] > 0.35) & ~kopf, 1.0, st); st = np.where(y < 0.29, 1.0, st)
+        return m1 * (1 - m2), m2, kl, st
     t.bauen(farbe)
     def anhaengen(n, w, r, l, b, hoch, m2s, sg):
         v, nn, tt = feder(w, r, (0, 1, 0), l, b, 0.05, 8); v[:, 1] += hoch; u = np.linalg.norm(v - np.array(w), axis=1) / l

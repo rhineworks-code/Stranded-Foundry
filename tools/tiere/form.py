@@ -185,11 +185,18 @@ class Tier:
         PA = np.concatenate(alle); KA = np.concatenate([g.K for g in s.gr if g.mat != 5]); VA = np.concatenate([g.V for g in s.gr if g.mat != 5])
         for g in s.gr:
             v, n, t, w = s._netz(g, verform.get(g.bem) if verform else None)
+            if g.bem == "mund":                    # Mund bewegt sich mit der Haut darunter
+                from scipy.spatial import cKDTree
+                h = [z for z in s.netze if z["mat"] == 0 and z["bem"] != "kiefer"]
+                _, i = cKDTree(np.concatenate([z["v"] for z in h])).query(v); w = np.concatenate([z["w"] for z in h])[i]
             ao = np.ones(len(v))
             for k, d in enumerate([0.012, 0.03, 0.07, 0.14]):
                 ao -= np.clip(d - _feld(v + n * d, PA, KA, VA), 0, d) / d * [0.10, 0.18, 0.24, 0.24][k]
-            m1, m2, *hl = farbe(s, g, v, n); hl = hl[0] if hl else 1.0
-            s.netze.append(dict(mat=g.mat, bem=g.bem, v=v, n=n, t=t, w=w, m1=np.broadcast_to(m1, len(v)), m2=np.broadcast_to(m2, len(v)), ao=np.clip(ao, 0.12, 1), hl=np.broadcast_to(hl, len(v))))
+            if getattr(g, "auge", None):
+                m1, m2, hl = _augfarbe(g.auge, v); ao = np.maximum(ao, 0.55); st = 0.0
+            else:
+                m1, m2, *hl = farbe(s, g, v, n); st = hl[1] if len(hl) > 1 else 0.0; hl = hl[0] if hl else 1.0
+            s.netze.append(dict(mat=g.mat, bem=g.bem, v=v, n=n, t=t, w=w, m1=np.broadcast_to(m1, len(v)), m2=np.broadcast_to(m2, len(v)), ao=np.clip(ao, 0.12, 1), hl=np.broadcast_to(hl, len(v)), st=np.broadcast_to(st, len(v))))
 
     def platte(s, mat, v, n, t, w, m1=0.0, m2=0.0, ao=1.0, bem=None):
         """fertiges Netz anhängen (Federn, Flughäute); w: Knochenname je Punkt oder Matrix"""
@@ -201,7 +208,17 @@ class Tier:
                     for a, b in k.items(): W[i, s.kn[a]] = b
                 else: W[i, s.kn[k]] = 1
             w = W
-        s.netze.append(dict(mat=mat, bem=bem, v=v, n=np.asarray(n, float), t=np.asarray(t, int), w=w, m1=np.broadcast_to(m1, L), m2=np.broadcast_to(m2, L), ao=np.broadcast_to(ao, L), hl=np.ones(L)))
+        s.netze.append(dict(mat=mat, bem=bem, v=v, n=np.asarray(n, float), t=np.asarray(t, int), w=w, m1=np.broadcast_to(m1, L), m2=np.broadcast_to(m2, L), ao=np.broadcast_to(ao, L), hl=np.ones(L), st=np.zeros(L)))
+
+    def wachsen(s, kn, f, mitte=None):
+        """Körperteil ab Knochen kn samt allem, was daran hängt, weich vergrößern (Jungtier: größerer Kopf)"""
+        k0 = s.kn[kn]; dazu = {k0}
+        for i, e in enumerate(s.eltern):
+            if e in dazu: dazu.add(i)
+        C = np.array(s.kopf[k0] if mitte is None else mitte, float); ix = sorted(dazu)
+        for z in s.netze:
+            w = z["w"] / z["w"].sum(1, keepdims=True); a = w[:, ix].sum(1)[:, None]; a = a * a * (3 - 2 * a); z["v"] = z["v"] + (z["v"] - C) * (f - 1) * a
+        for i in ix: s.kopf[i] = list(map(float, C + (np.array(s.kopf[i]) - C) * f))
 
     def speichern(s, ordner):
         # ein Netz: Punkte, Normalen, Farbe (m1, m2, Material/16, AO), 4 Knochen + Gewichte
@@ -212,14 +229,83 @@ class Tier:
             g = np.take_along_axis(w, idx, 1); g[g < 0.02 * g[:, :1]] = 0; g /= g.sum(1, keepdims=True)
             V.append(z["v"]); N.append(z["n"]); I.append(idx); W4.append(g); T.append(z["t"] + o); o += len(z["v"])
             C.append(np.stack([z["m1"], z["m2"], np.full(len(z["v"]), z["mat"] / 16.0 + 1 / 255.0), z["ao"]], 1))
-        H = np.concatenate([z["hl"] for z in s.netze]).astype("<f4")
+        H = np.concatenate([z["hl"] for z in s.netze]).astype("<f4"); R = np.concatenate([z["st"] for z in s.netze]).astype("<f4")
         V = np.concatenate(V).astype("<f4"); N = np.concatenate(N).astype("<f4"); C = np.clip(np.concatenate(C), 0, 1).astype("<f4")
         I = np.concatenate(I).astype("<i4"); W4 = np.concatenate(W4).astype("<f4"); T = np.concatenate(T).astype("<i4")
         kopf = json.dumps(dict(name=s.name, punkte=len(V), dreiecke=len(T), knochen=[dict(n=a, e=b, p=c) for a, b, c in zip(s.namen, s.eltern, s.kopf)])).encode()
         with open(f"{ordner}/{s.name}.tier", "wb") as f:
             f.write(struct.pack("<I", len(kopf))); f.write(kopf)
-            for a in (V, N, C, I, W4, T, H): f.write(a.tobytes())
+            for a in (V, N, C, I, W4, T, H, R): f.write(a.tobytes())
         print(f"{s.name}: {len(V)} Punkte, {len(T)} Dreiecke, {len(s.namen)} Knochen, Maße {np.round(V.min(0),2)} bis {np.round(V.max(0),2)}")
+
+
+def _augfarbe(auge, v):
+    """Lage auf dem Auge: nach vorn (r), nach oben (g), zur Seite (Haarlänge). Pupille, Lichtpunkte und Lider malt der Shader."""
+    m, r, b = auge; sg = np.sign(v[:, 2:3]); sp = np.concatenate([np.ones_like(sg), np.ones_like(sg), sg], 1)
+    d = (v - m * sp) / r; d /= np.linalg.norm(d, axis=1, keepdims=True); B = b * sp
+    S = np.cross(np.array([0.0, 1.0, 0.0]), B); S /= np.linalg.norm(S, axis=1, keepdims=True); O = np.cross(B, S)
+    return np.clip((d * B).sum(1), 0, 1), (d * O).sum(1) * 0.5 + 0.5, (d * S).sum(1) * 0.5 + 0.5
+
+
+def augen(t, kopf_m, kopf_r, richtung, r, raus, kn, blick, fein=0.0028, ziel=1100):
+    """Augenpaar in einen eiförmigen Kopf einbetten: richtung = Ort auf dem Kopf, raus = wie weit es vorsteht. Rückgabe: Mitte, sichtbarer Radius"""
+    q = np.array(richtung, float); q /= np.linalg.norm(q); R = np.array(kopf_r, float)
+    ob = np.array(kopf_m, float) + q / np.sqrt(((q / R) ** 2).sum()); n = (ob - kopf_m) / R ** 2; n /= np.linalg.norm(n)
+    rr = np.array([r] * 3 if np.ndim(r) == 0 else r, float); m = ob - n * (rr.mean() - raus)
+    b = np.array(blick, float); b /= np.linalg.norm(b)
+    g = t.gruppe(2, fein, 0.0, ziel, "auge"); g.ball(m, tuple(rr), kn); g.spiegel(); g.auge = (m, rr, b)
+    return m, float(np.sqrt(max(rr.mean() ** 2 - (rr.mean() - raus) ** 2, 1e-6))) * 1.12
+
+
+def auge_echt(t, g, von, r, kn, vor=0.45, offen=(0.52, 0.88), kipp=0.0, lid=0.09, raus=0.36, fein=0.0020, ziel=1400, k=0.010, hoch=0.0, achse=(0, 0, -1)):
+    """Augapfel mit Lidern in den Schädel einpassen. von = Startpunkt neben dem Kopf, von dort geht es entlang achse bis auf die Haut.
+    Die Lider sind Haut der Gruppe g, die Öffnung ist mandelförmig (Höhe, Breite in Augenradien, kipp in Grad) und steht quer zur Schädelfläche.
+    Der Blick ist um vor nach vorn gedreht. Vor g.spiegel() aufrufen. Rückgabe: Mitte, Achsen (Öffnung nach außen, oben, zur Seite)"""
+    P = np.array(g.P, float); K = np.array(g.K, float); V = np.array(g.V, float); p = np.array(von, float)[None, :]; a = np.array(achse, float); a /= np.linalg.norm(a)
+    for _ in range(200): p = p + a * np.maximum(_feld(p, P, K, V)[0] * 0.7, 1e-5)
+    p = p[0]; w = r * 0.8; n = np.array([_feld(p[None] + np.eye(3)[i] * w, P, K, V)[0] - _feld(p[None] - np.eye(3)[i] * w, P, K, V)[0] for i in range(3)]); n /= np.linalg.norm(n)
+    n[1] = n[1] * 0.5 + hoch; b = n / np.linalg.norm(n); m = p - b * r * (1 - raus)
+    se = np.cross(b, np.array([0.0, 1.0, 0.0])); se /= np.linalg.norm(se); se *= np.sign(-se[0]) if abs(se[0]) > 0.05 else 1.0        # se zeigt nach hinten außen
+    ob = np.array([0.0, 1.0, 0.0]) - b * b[1]; ob /= np.linalg.norm(ob)
+    c = np.radians(kipp); o2 = ob * np.cos(c) - se * np.sin(c); s2 = se * np.cos(c) + ob * np.sin(c); R = np.stack([b, o2, s2], 1)
+    def form(q0, rad, ab, kk):
+        q = np.zeros(23); q[0] = 1; q[1:4] = q0; q[11:20] = R.T.reshape(9); q[20:23] = rad; g._neu(q, kn, kk, ab)
+    form(m, (r * (1 + lid),) * 3, False, k)
+    form(m + b * r * 1.02, (r * 0.80, r * offen[0], r * offen[1]), True, r * 0.10)
+    bl = b * (1 - vor) + np.array([1.0, 0.03, 0.12]) * vor; bl /= np.linalg.norm(bl)
+    e = t.gruppe(2, fein, 0.0, ziel, "auge"); e.ball(m, r, kn); e.spiegel(); e.auge = (m, np.array([r] * 3), bl)
+    return m, R
+
+
+def lidmaske(v, m, R, r, offen, breit=1.0):
+    """1 auf dem Lidrand (dunkle, feuchte Haut), fällt nach außen ab"""
+    w = v.copy(); w[:, 2] = np.abs(w[:, 2]); q = (w - m) @ R
+    d = np.sqrt((q[:, 1] / (r * offen[0])) ** 2 + (q[:, 2] / (r * offen[1])) ** 2)
+    return smooth(1.0 + 0.42 * breit, 1.0 + 0.16 * breit, d) * (q[:, 0] > 0)
+
+
+def am_auge(v, m, n=None):
+    """Abstand zur Augenmitte (beide Seiten)"""
+    return np.sqrt((v[:, 0] - m[0]) ** 2 + (v[:, 1] - m[1]) ** 2 + (np.abs(v[:, 2]) - m[2]) ** 2)
+
+
+def mund(t, gruppen, pts, dicke, kn, raus=0.0, mat=6, fein=0.0022, ziel=500, start=1.2, achse=(-1, 0, 0)):
+    """Mundlinie: Punkte (y, z) von vorn auf die Oberfläche legen (oder mit achse aus einer anderen Richtung)"""
+    P = np.concatenate([np.array(g.P) for g in gruppen]); K = np.concatenate([g.K for g in gruppen]); V = np.concatenate([g.V for g in gruppen])
+    a = np.array(achse, float); o = []
+    for p in pts:
+        q = (np.array([start, p[0], p[1]]) if len(p) == 2 else np.array(p, float))[None, :].copy()
+        for _ in range(160): q = q + a * np.maximum(_feld(q, P, K, V)[0] * 0.8, 1e-5)
+        e = 0.002; n = np.array([_feld(q + np.eye(3)[i] * e, P, K, V)[0] - _feld(q - np.eye(3)[i] * e, P, K, V)[0] for i in range(3)]); n /= np.linalg.norm(n) + 1e-9
+        o.append(q[0] + n * raus)
+    g = t.gruppe(mat, fein, 0.003, ziel, "mund")
+    for i in range(len(o) - 1): g.kegel(o[i], o[i + 1], dicke * (0.62 if i == 0 else 1), dicke * (0.62 if i == len(o) - 2 else 1), kn)
+    return g
+
+
+def bogen(y, breite, hoch, n=11, w=0.0):
+    """Lächeln: Mundwinkel um hoch über der Mitte; w > 0 gibt die Katzenform mit zwei Bögen"""
+    return [(y + hoch * u * u - w * np.sin(np.pi * abs(u)), breite * u) for u in np.linspace(-1, 1, n)]
 
 
 def smooth(a, b, x):

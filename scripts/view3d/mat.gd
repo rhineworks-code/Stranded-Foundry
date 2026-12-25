@@ -204,7 +204,7 @@ static func puff(additive := false) -> StandardMaterial3D:
 		if additive:
 			m.albedo_color = Color(1.5, 1.5, 1.5)
 		else:
-			m.proximity_fade_enabled = Settings.quality >= 1 and not Settings.is_compat()
+			m.proximity_fade_enabled = Settings.stufe() >= 1 and not Settings.is_compat()
 			m.proximity_fade_distance = 0.3
 		_cache[key] = m
 	return _cache[key]

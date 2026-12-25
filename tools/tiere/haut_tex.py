@@ -20,8 +20,14 @@ d, _ = cKDTree(alle).query(np.stack([x, y], -1).reshape(-1, 2), k=2); e = ((d[:,
 s = np.minimum(e, .34) / .34; s = np.sqrt(np.clip(1 - (1 - s) ** 2, 0, 1)); s = gaussian_filter(s, 1.0, mode="wrap") + 0.05 * gaussian_filter(r.randn(N, N), 1.4, mode="wrap") * 4
 sx, sy = norm(s, 2.6)
 cv2.imwrite(ziel + "/haut_n.png", (np.stack([sx, fy, fx, sy], -1) * 255).astype(np.uint8))      # B=Schuppe x, G=Fell y, R=Fell x, A=Schuppe y
-# Haardichte: Höhe je Haar (Punkte mit Kuppe) und Tönung
-M = 256; p = r.uniform(0, M, (5200, 2)); hh = r.uniform(.25, 1, 5200) ** .8; alle = np.concatenate([p + (a * M, b * M) for a in (-1, 0, 1) for b in (-1, 0, 1)])
-y, x = np.mgrid[0:M, 0:M]; d, i = cKDTree(alle).query(np.stack([x, y], -1).reshape(-1, 2)); i = i % 5200
-haar = np.clip(hh[i] * np.clip(1.25 - d / 2.4, 0, 1), 0, 1).reshape(M, M); ton = r.uniform(0, 1, 5200)[i].reshape(M, M)
-cv2.imwrite(ziel + "/haar.png", (np.stack([np.zeros((M, M)), ton, haar], -1) * 255).astype(np.uint8))
+# Haare: einzelne Strähnen längs x, zu den Spitzen dünner. R = Höhe, G = Tönung je Haar, B = Büschel
+M = 512; hoch = np.zeros((M, M), np.float32); ton = np.zeros((M, M), np.float32) + .5
+for i in range(5200):
+    L = int(r.uniform(50, 150)); x0, y0 = r.uniform(0, M, 2); hh = r.uniform(.30, 1.0) ** .7; br = r.uniform(1.0, 1.9); bg = r.uniform(-7, 7); wl = r.uniform(-2, 2); tn = r.uniform(0, 1)
+    u = np.linspace(0, 1, L); yy = y0 + bg * u * u + wl * np.sin(u * 3.1); xx = (x0 + u * L).astype(int) % M
+    p = hh * np.minimum(1, u * 7) * (1 - u ** 3.0)
+    for k in range(-2, 3):
+        yi = np.floor(yy).astype(int) + k; q = p * np.clip(1.15 - np.abs(yi + .5 - yy) / (br * (1.1 - .6 * u)), 0, 1); yi %= M
+        m = q > hoch[yi, xx]; hoch[yi[m], xx[m]] = q[m]; ton[yi[m], xx[m]] = tn
+b = gaussian_filter(r.randn(M, M), (9, 34), mode="wrap"); b = np.clip(b / b.std() * .22 + .5, 0, 1)
+cv2.imwrite(ziel + "/haar.png", (np.stack([b, ton, np.clip(hoch, 0, 1)], -1) * 255).astype(np.uint8))

@@ -61,7 +61,7 @@ var bereit := false              # im Intro: alles aufgebaut
 
 func _ready() -> void:
 	rng.seed = 77
-	low = Settings.quality <= 0
+	low = Settings.stufe() <= 0
 	cam = Camera3D.new()
 	cam.far = 6000.0
 	cam.near = 0.05
@@ -116,7 +116,7 @@ func _base_env() -> Environment:
 	e.glow_bloom = 0.06
 	e.glow_hdr_threshold = 1.05
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if false else Environment.GLOW_BLEND_MODE_ADDITIVE
-	e.ssao_enabled = Settings.quality >= 2
+	e.ssao_enabled = Settings.stufe() >= 2
 	e.ssao_radius = 0.6
 	return e
 

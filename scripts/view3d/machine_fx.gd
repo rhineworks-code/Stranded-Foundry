@@ -45,7 +45,7 @@ static var _head_mats := {}
 static func attach(p: Dictionary, type: String) -> void:
 	var root: Node3D = p["root"]
 	var fx := {"t": randf() * 3.0, "wear": -1}
-	if SPARKS.has(type) and Settings.quality >= 1:
+	if SPARKS.has(type) and Settings.stufe() >= 1:
 		var c: Array = SPARKS[type]
 		fx["sparks"] = _sparks(root, c[0], c[1])
 	if STEAM.has(type):
@@ -91,7 +91,7 @@ static func _lamp(root: Node3D, c: Array, fx: Dictionary) -> void:
 		_head_mats[key] = M.emissive_unique(Color(c[3].x, c[3].y, c[3].z), 0.0)
 	M.rbox(h, Vector3(0.02, 0.09, 0.21), _head_mats[key], Vector3(0.10, 0, 0), 0.008).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cone(root, top + d * 0.12, aim, 1.25, c[3], fx)
-	if Settings.quality >= 1:
+	if Settings.stufe() >= 1:
 		var s := SpotLight3D.new()
 		s.position = top + d * 0.15
 		s.basis = Basis.looking_at(d, Vector3.FORWARD if absf(d.y) > 0.98 else Vector3.UP)
@@ -125,7 +125,7 @@ static func _pole_lamp(root: Node3D, fx: Dictionary) -> void:
 	M.rbox(root, Vector3(0.12, 0.012, 0.27), _head_mats["mast"], Vector3(0, 1.921, -0.525), 0.004).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var top := Vector3(0, 1.91, -0.525)
 	_cone(root, top, Vector3(0, 0, -0.72), 0.95, WARM, fx)
-	if Settings.quality >= 1 and not Settings.is_compat():
+	if Settings.stufe() >= 1 and not Settings.is_compat():
 		var s := SpotLight3D.new()
 		s.position = top
 		s.basis = Basis.looking_at(Vector3(0, -1.0, -0.10).normalized(), Vector3.FORWARD)
@@ -265,7 +265,7 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 		var h: float = b.heat
 		fx["ingot"].visible = h > 0.25
 		fx["ingot_m"].emission_energy_multiplier = h * (2.2 + 0.4 * sin(Time.get_ticks_msec() * 0.006 + b.pos.x))
-	if near and Settings.quality >= 1 and not b.type in NO_WEAR:
+	if near and Settings.stufe() >= 1 and not b.type in NO_WEAR:
 		var lv := clampi(int(b.wear * 6.0 + 0.2), 0, 6)
 		if lv != fx["wear"]:
 			fx["wear"] = lv
