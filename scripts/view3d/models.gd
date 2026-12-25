@@ -24,16 +24,19 @@ const WHITE := Color(0.88, 0.89, 0.9)
 ## Größere Gebäude (Weltgenerator 3): Modelle werden mitskaliert
 const POLE_K := 1.35
 
-static func vis_scale(type: String) -> Vector3:
+static func vis_scale(type: String, b = null) -> Vector3:
 	if not Data.big:
 		return Vector3.ONE
+	if Data.is_drill(type):
+		# Bohrer sind auch in großen Welten klein; nur alte Bohrer aus früheren Spielständen haben noch ihre alte Größe
+		return Vector3.ONE * (1.5 if b != null and b.size != Data.building_size(type, b.dir) else 1.0)
 	if type == "ship":
 		return Vector3.ONE * 1.75
 	if type in ["pole", "lightning_rod"]:
 		return Vector3(1.15, POLE_K, 1.15)
 	if type == "wall":
 		return Vector3(1.0, 1.35, 1.0)
-	if Data.orig_size(type) == Vector2i.ONE or type == "splitter":
+	if Data.orig_size(type) == Vector2i.ONE or Data.is_splitter(type):
 		return Vector3.ONE
 	return Vector3.ONE * (1.4 if type == "oil_refinery" else 1.5)
 
@@ -43,11 +46,13 @@ static func build(type: String, b = null) -> Dictionary:
 		var sp := _build(type, b)
 		sp["root"].scale = vis_scale(type)
 		return sp
-	var key := ("B_" if Data.big else "") + type + (str(b.mode) if type == "underground_belt" and b != null else "")
+	var key := ("B_" if Data.big else "") + type + (str(b.mode) if Data.is_tunnel(type) and b != null else "")
+	if Data.is_drill(type) and vis_scale(type, b).x > 1.2:
+		key += "_alt"
 	if not BK.has(key):
 		BK.store(key, _build(type, b))
 	var p := BK.instance(key)
-	p["root"].scale = vis_scale(type)
+	p["root"].scale = vis_scale(type, b)
 	return p
 
 
@@ -55,10 +60,11 @@ static func _build(type: String, b = null) -> Dictionary:
 	var root := Node3D.new()
 	var p := {"root": root}
 	if type in P4.TYPES:
-		P4.build(type, root, p, str(b.mode) if b != null and type == "underground_belt" else "in", ARM_L1, ARM_L2)
-		if not type in ["pole", "wall", "underground_belt", "splitter", "pipe", "lightning_rod"]:
-			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "inserter": 1.6, "burner_inserter": 1.6, "rover": 1.8, "oil_refinery": 4.8}
-			p["status"] = M.status_sprite(root, hy.get(type, 2.9))
+		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
+		P4.build(type, root, p, str(b.mode) if b != null and Data.is_tunnel(type) else "in", al, al)
+		if not (type in ["pole", "wall", "pipe", "lightning_rod"] or Data.is_tunnel(type) or Data.is_splitter(type)):
+			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "rover": 1.8, "oil_refinery": 4.8, "electric_furnace": 2.1, "electric_furnace_2": 2.5}
+			p["status"] = M.status_sprite(root, 1.6 if Data.is_inserter(type) or type == "teleport_belt" else hy.get(type, 2.9))
 		return p
 	if type == "ship":
 		_ship(root, p)
@@ -85,15 +91,18 @@ static func update_inserter(p: Dictionary, b, dt: float) -> void:
 	p["turret"].rotation.y = PI - PI * rot
 	var up := sin(ph * PI)
 	up = clampf(up * 1.6, 0.0, 1.0)
-	var reach := lerpf(0.98, 0.58, up)
-	var height := lerpf(0.32, 0.72, up)      # Handgelenk über dem Boden
+	var l1: float = p["l1"]
+	var l2: float = p["l2"]
+	var far: float = float(b.reach) - 0.02
+	var reach := lerpf(far, 0.58 if b.reach == 1 else 1.25, up)
+	var height := lerpf(0.32, 0.72 if b.reach == 1 else 1.0, up)      # Handgelenk über dem Boden
 	# 2-Gelenk-IK in der Armebene
 	var dx := reach
 	var dy := height - ARM_SH
-	var d := clampf(sqrt(dx * dx + dy * dy), 0.05, ARM_L1 + ARM_L2 - 0.002)
-	var c2 := clampf((d * d - ARM_L1 * ARM_L1 - ARM_L2 * ARM_L2) / (2.0 * ARM_L1 * ARM_L2), -1.0, 1.0)
+	var d := clampf(sqrt(dx * dx + dy * dy), absf(l1 - l2) + 0.02, l1 + l2 - 0.002)
+	var c2 := clampf((d * d - l1 * l1 - l2 * l2) / (2.0 * l1 * l2), -1.0, 1.0)
 	var a2 := acos(c2)
-	var a1 := atan2(dy, dx) + atan2(ARM_L2 * sin(a2), ARM_L1 + ARM_L2 * cos(a2))
+	var a1 := atan2(dy, dx) + atan2(l2 * sin(a2), l1 + l2 * cos(a2))
 	p["shoulder"].rotation.z = a1
 	p["elbow"].rotation.z = -a2
 	p["wrist"].rotation.z = -(a1 - a2)
@@ -106,13 +115,13 @@ static func update_inserter(p: Dictionary, b, dt: float) -> void:
 	fs[1].position.z = 0.035 + o * 0.04
 	fs[0].rotation.x = -o * 0.25
 	fs[1].rotation.x = o * 0.25
-	var it: MeshInstance3D = p["item"]
-	if b.hand != "":
-		it.mesh = IT.mesh(b.hand)
-		it.visible = true
-	else:
-		it.visible = false
-	if p.has("glow_mat"):
+	var its: Array = p["items"]
+	for k in its.size():
+		var it: MeshInstance3D = its[k]
+		it.visible = b.hand != "" and k < b.hand_n
+		if it.visible:
+			it.mesh = IT.mesh(b.hand)
+	if p.has("glow_mat") and b.burner:
 		p["glow_mat"].emission_energy_multiplier = (2.0 + sin(Time.get_ticks_msec() * 0.01)) if b.has_fuel() else 0.0
 
 
@@ -394,8 +403,37 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["glow_mat"].emission_energy_multiplier = (2.5 + sin(b.anim * 12.0)) if b.working else 0.0
 			p["smoke"].emitting = b.working
 			p["light"].light_energy = (0.8 + 1.6 * night) if b.working else 0.0
-		"inserter", "burner_inserter":
+		"burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter":
 			update_inserter(p, b, dt)
+		"electric_furnace", "electric_furnace_2":
+			var hz: float = b.heat
+			var tm := Time.get_ticks_msec()
+			p["glow_mat"].emission_energy_multiplier = hz * (2.6 + 0.3 * sin(tm * 0.004 + b.pos.x))
+			var lampe: StandardMaterial3D = p["lamp"]
+			lampe.emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12)
+			lampe.emission_energy_multiplier = 3.0
+			if p.has("rods"):
+				# Lichtbogen flackert, Elektroden regeln nach
+				var fl := hz * (0.55 + 0.45 * absf(sin(tm * 0.031 + b.pos.x) * sin(tm * 0.047 + b.pos.y)))
+				p["arc_mat"].emission_energy_multiplier = fl * 9.0
+				p["light"].light_energy = fl * (1.4 + 2.4 * night)
+				var rods: Array = p["rods"]
+				for k in rods.size():
+					rods[k].position.y = 0.12 + (1.0 - hz) * 0.30 + hz * 0.02 * sin(tm * 0.003 + k * 2.1)
+			else:
+				p["light"].light_energy = hz * (0.7 + 1.9 * night)
+		"teleport_belt":
+			var on: float = 1.0 if b.mate() != null and b._on() else 0.0
+			p["an"] = lerpf(float(p.get("an", 0.0)), on, minf(1.0, dt * 5.0))
+			var ton := Color(0.15, 0.75, 1.0) if b.mode == "in" else Color(1.0, 0.50, 0.12)
+			var dm: ShaderMaterial = p["disc_mat"]
+			dm.set_shader_parameter("an", p["an"])
+			dm.set_shader_parameter("blitz", b.flash)
+			dm.set_shader_parameter("ton", ton)
+			p["glow_mat"].emission = ton
+			p["glow_mat"].emission_energy_multiplier = 0.25 + 2.2 * float(p["an"]) + b.flash * 2.0
+			p["light"].light_color = ton
+			p["light"].light_energy = float(p["an"]) * (0.35 + 0.8 * night + b.flash * 0.6)
 		"gun_turret", "laser_turret":
 			p["turret_head"].rotation.y = -b.aim + b.dir * PI * 0.5
 			var fm: StandardMaterial3D = p["flash"]

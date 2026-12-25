@@ -60,10 +60,16 @@ var items := {
 	"circuit": {"name": "Schaltkreis", "color": Color(0.30, 0.80, 0.35)},
 	"belt": {"name": "Förderband", "color": Color(0.95, 0.80, 0.20)},
 	"inserter": {"name": "Greifarm", "color": Color(0.95, 0.75, 0.25)},
-	"burner_inserter": {"name": "Kohle-Greifarm", "color": Color(0.55, 0.4, 0.3)},
+	"burner_inserter": {"name": "Befeuerter Greifarm", "color": Color(0.55, 0.4, 0.3)},
+	"long_inserter": {"name": "Langer Greifarm", "color": Color(0.85, 0.20, 0.15)},
+	"fast_inserter": {"name": "Schneller Greifarm", "color": Color(0.20, 0.50, 0.95)},
+	"bulk_inserter": {"name": "Massengreifarm", "color": Color(0.30, 0.75, 0.25)},
+	"stack_inserter": {"name": "Stapelgreifarm", "color": Color(0.90, 0.92, 0.95)},
 	"burner_drill": {"name": "Brenner-Bohrer", "color": Color(0.55, 0.45, 0.35)},
 	"electric_drill": {"name": "Elektro-Bohrer", "color": Color(0.35, 0.55, 0.75)},
 	"furnace": {"name": "Steinofen", "color": Color(0.70, 0.60, 0.45)},
+	"electric_furnace": {"name": "Elektroofen Stufe 1", "color": Color(0.80, 0.84, 0.90)},
+	"electric_furnace_2": {"name": "Elektroofen Stufe 2", "color": Color(0.45, 0.80, 1.0)},
 	"assembler": {"name": "Montagemaschine", "color": Color(0.55, 0.65, 0.75)},
 	"chest": {"name": "Eisenkiste", "color": Color(0.60, 0.55, 0.45)},
 	"pole": {"name": "Strommast", "color": Color(0.55, 0.40, 0.25)},
@@ -118,8 +124,17 @@ var items := {
 	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
 	"lab": {"name": "Labor", "color": Color(0.3, 0.55, 0.9)},
 	"fast_belt": {"name": "Schnelles Förderband", "color": Color(0.85, 0.22, 0.15)},
+	"express_belt": {"name": "Sehr schnelles Förderband", "color": Color(0.20, 0.50, 0.95)},
+	"hyper_belt": {"name": "Hyperspeed-Förderband", "color": Color(0.70, 0.35, 1.0)},
 	"splitter": {"name": "Bandteiler", "color": Color(0.95, 0.75, 0.25)},
-	"underground_belt": {"name": "Unterirdisches Band", "color": Color(0.95, 0.7, 0.2)},
+	"fast_splitter": {"name": "Schneller Bandteiler", "color": Color(0.85, 0.22, 0.15)},
+	"express_splitter": {"name": "Sehr schneller Bandteiler", "color": Color(0.20, 0.50, 0.95)},
+	"hyper_splitter": {"name": "Hyperspeed-Bandteiler", "color": Color(0.70, 0.35, 1.0)},
+	"underground_belt": {"name": "Tunnelband", "color": Color(0.95, 0.7, 0.2)},
+	"fast_underground_belt": {"name": "Schnelles Tunnelband", "color": Color(0.85, 0.22, 0.15)},
+	"express_underground_belt": {"name": "Sehr schnelles Tunnelband", "color": Color(0.20, 0.50, 0.95)},
+	"hyper_underground_belt": {"name": "Hyperspeed-Tunnelband", "color": Color(0.70, 0.35, 1.0)},
+	"teleport_belt": {"name": "Teleportband", "color": Color(0.25, 0.95, 0.95)},
 	"radar": {"name": "Radar", "color": Color(0.6, 0.65, 0.7)},
 	"survey_bot": {"name": "Sonar-Roboter", "color": Color(0.9, 0.62, 0.2)},
 	"survey_bot_mk2": {"name": "Sonar-Roboter Mk2", "color": Color(0.25, 0.7, 1.0)},
@@ -179,10 +194,12 @@ const HAND_SMELT := {
 # Handwerks-Kategorien (Reiter im Handwerk)
 const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
-	["Logistik", ["belt", "fast_belt", "splitter", "underground_belt", "burner_inserter", "inserter", "chest", "pole"]],
-	["Produktion", ["burner_drill", "electric_drill", "furnace", "assembler", "generator", "solar_panel", "lab", "radar"]],
+	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
+		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "chest", "pole"]],
+	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
+	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "generator", "solar_panel", "lab", "radar"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
-	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "titanium_armor", "titanium_armor", "night_vision", "reach_module"]],
+	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science", "speed_module", "speed_module_2"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
@@ -193,8 +210,23 @@ const CRAFT_CATS := [
 const EXTRA_RECIPES := {
 	"lab": {"in": {"circuit": 10, "iron_gear": 10, "belt": 4}, "out": 1, "time": 2.0},
 	"fast_belt": {"in": {"iron_gear": 5, "belt": 1}, "out": 1, "time": 0.5},
+	"express_belt": {"in": {"fast_belt": 1, "iron_gear": 6, "steel_plate": 1}, "out": 1, "time": 0.5},
+	"hyper_belt": {"in": {"express_belt": 1, "titanium_plate": 1, "copper_cable": 6, "advanced_circuit": 1}, "out": 1, "time": 0.5},
 	"splitter": {"in": {"circuit": 5, "iron_plate": 5, "belt": 4}, "out": 1, "time": 1.0},
+	"fast_splitter": {"in": {"splitter": 1, "iron_gear": 10, "circuit": 5}, "out": 1, "time": 2.0},
+	"express_splitter": {"in": {"fast_splitter": 1, "iron_gear": 10, "circuit": 10, "steel_plate": 4}, "out": 1, "time": 2.0},
+	"hyper_splitter": {"in": {"express_splitter": 1, "titanium_plate": 6, "advanced_circuit": 6}, "out": 1, "time": 2.0},
 	"underground_belt": {"in": {"iron_plate": 10, "belt": 5}, "out": 2, "time": 1.0},
+	"fast_underground_belt": {"in": {"underground_belt": 2, "iron_gear": 20}, "out": 2, "time": 2.0},
+	"express_underground_belt": {"in": {"fast_underground_belt": 2, "iron_gear": 20, "steel_plate": 5}, "out": 2, "time": 2.0},
+	"hyper_underground_belt": {"in": {"express_underground_belt": 2, "titanium_plate": 8, "advanced_circuit": 4}, "out": 2, "time": 2.0},
+	"teleport_belt": {"in": {"express_belt": 2, "titanium_plate": 4, "advanced_circuit": 5, "battery": 5}, "out": 2, "time": 6.0},
+	"long_inserter": {"in": {"inserter": 1, "iron_gear": 1, "iron_plate": 1}, "out": 1, "time": 0.5},
+	"fast_inserter": {"in": {"inserter": 1, "circuit": 2, "iron_plate": 2}, "out": 1, "time": 0.5},
+	"bulk_inserter": {"in": {"fast_inserter": 1, "iron_gear": 15, "circuit": 15, "advanced_circuit": 1}, "out": 1, "time": 0.5},
+	"stack_inserter": {"in": {"bulk_inserter": 1, "processing_unit": 1, "titanium_plate": 5}, "out": 1, "time": 0.5},
+	"electric_furnace": {"in": {"steel_plate": 8, "circuit": 8, "stone_brick": 10}, "out": 1, "time": 4.0},
+	"electric_furnace_2": {"in": {"electric_furnace": 1, "titanium_plate": 6, "advanced_circuit": 6}, "out": 1, "time": 5.0},
 	"radar": {"in": {"iron_plate": 10, "iron_gear": 5, "circuit": 5}, "out": 1, "time": 0.5},
 	"survey_bot": {"in": {"iron_plate": 10, "iron_gear": 6, "circuit": 6}, "out": 1, "time": 4.0},
 	"survey_bot_mk2": {"in": {"steel_plate": 8, "engine_unit": 2, "circuit": 15}, "out": 1, "time": 6.0},
@@ -234,9 +266,10 @@ const START_UNLOCKED := ["belt", "burner_inserter", "inserter", "burner_drill", 
 # Technologien. tier = Forschungsstufe, cost = Einheiten, time = Sekunden pro Einheit (1 Labor, 100 %)
 const TECHS := {
 	# ---------- Stufe 1 ----------
-	"automation": {"name": "Automatisierung", "tier": 1, "cost": 10, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["assembler"], "desc": "Montagemaschinen stellen Gegenstände selbstständig her."},
-	"electric_mining": {"name": "Elektrischer Bergbau", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["electric_drill"], "desc": "Elektro-Bohrer mit großem 5×5-Abbaubereich."},
-	"logistics": {"name": "Logistik", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["fast_belt", "splitter", "underground_belt"], "desc": "Schnelle Förderbänder, Bandteiler und unterirdische Bänder."},
+	"automation": {"name": "Automatisierung", "tier": 1, "cost": 10, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["assembler", "long_inserter"], "desc": "Montagemaschinen stellen Gegenstände selbstständig her. Lange Greifarme reichen zwei Felder weit."},
+	"fast_inserters": {"name": "Schnelle Greifarme", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": ["fast_inserter"], "desc": "Schneller Greifarm: gut zweieinhalbmal so schnell wie der normale."},
+	"electric_mining": {"name": "Elektrischer Bergbau", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["electric_drill"], "desc": "Elektro-Bohrer: kleine Stellfläche, aber ein großer 7×7-Abbaubereich."},
+	"logistics": {"name": "Logistik", "tier": 1, "cost": 20, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["fast_belt", "splitter", "underground_belt", "fast_splitter", "fast_underground_belt"], "desc": "Schnelle Förderbänder, Bandteiler und Tunnelbänder."},
 	"military": {"name": "Verteidigung", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["ammo", "machine_gun", "wall", "gun_turret"], "desc": "Munition, Maschinengewehr, Steinmauern und Geschütztürme gegen die einheimischen Kreaturen."},
 	"weather_protection": {"name": "Wetterschutz", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["lightning_rod"], "desc": "Blitzableiter fangen Einschläge im Umkreis von 10 Feldern ab."},
 	"geology": {"name": "Geologie", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["survey_bot"], "desc": "Baue weitere Sonar-Roboter. Mehr Roboter erkunden den Umkreis der AURORA schneller nach Bodenschätzen."},
@@ -256,6 +289,10 @@ const TECHS := {
 	"advanced_electronics": {"name": "Erweiterte Elektronik", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["advanced_circuit"], "desc": "Erweiterte Schaltkreise für komplexe Bauteile."},
 	"hull_construction": {"name": "Rumpfbau", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["hull_plate", "heat_shield"], "desc": "Rumpfplatten und Hitzeschild-Kacheln für das Schiff."},
 	"solar_energy": {"name": "Solarenergie", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["solar_panel"], "desc": "Saubere Energie – aber nur tagsüber."},
+	"logistics_2": {"name": "Logistik 2", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistics", "logistic_science", "steel_processing"], "unlocks": ["express_belt", "express_splitter", "express_underground_belt"], "desc": "Sehr schnelle Förderbänder (dreifaches Tempo) mit passendem Bandteiler und Tunnelband."},
+	"electric_smelting": {"name": "Elektroöfen", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["steel_processing", "logistic_science"], "unlocks": ["electric_furnace"], "desc": "Elektroofen Stufe 1: schmilzt mit Strom statt Kohle, doppelt so schnell wie der Steinofen und ohne Rauch."},
+	"electric_smelting_2": {"name": "Elektroöfen 2", "tier": 2, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_smelting", "advanced_electronics", "titanium_works"], "unlocks": ["electric_furnace_2"], "desc": "Elektroofen Stufe 2: Lichtbogenofen mit vierfachem Tempo."},
+	"bulk_inserters": {"name": "Massengreifarme", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["fast_inserters", "advanced_electronics"], "unlocks": ["bulk_inserter"], "desc": "Massengreifarm: so schnell wie der schnelle Greifarm, trägt aber vier Teile auf einmal."},
 	"inserter_speed": {"name": "Schnellere Greifarme", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science"], "unlocks": [], "bonus": {"inserter": 0.4}, "desc": "+40 % Tempo aller Greifarme."},
 	"mining_productivity": {"name": "Bergbau-Effizienz 1", "tier": 2, "cost": 75, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_mining", "logistic_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "+25 % Abbautempo aller Bohrer."},
 	"research_speed_2": {"name": "Forschungstempo 2", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["research_speed_1", "logistic_science"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit."},
@@ -264,6 +301,11 @@ const TECHS := {
 	"modules": {"name": "Tempo-Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics"], "unlocks": ["speed_module"], "desc": "Module beschleunigen Labore um je +30 % (2 Plätze)."},
 	"space_science": {"name": "Raumfahrt-Forschung", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "engines", "batteries"], "unlocks": ["blue_science"], "desc": "Schaltet das blaue Raumfahrt-Forschungspaket frei."},
 	# ---------- Stufe 3 ----------
+	"logistics_3": {"name": "Hyperspeed-Logistik", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["logistics_2", "titanium_works", "space_science"], "unlocks": ["hyper_belt", "hyper_splitter", "hyper_underground_belt"], "desc": "Hyperspeed-Förderbänder: sechsfaches Tempo, gleiche Teile rücken zu Stapeln zusammen. Mit Bandteiler und Tunnelband."},
+	"teleport_logistics": {"name": "Teleportbänder", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["logistics_2", "batteries", "titanium_works", "space_science"], "unlocks": ["teleport_belt"], "desc": "Zwei Teleportbänder im Umkreis von 24 Feldern verbinden: Was am Eingang ankommt, erscheint sofort am Ausgang. Beide brauchen Strom."},
+	"teleport_range": {"name": "Teleport-Reichweite", "tier": 3, "cost": 250, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["teleport_logistics"], "unlocks": [], "bonus": {"teleport": 24.0}, "desc": "Teleportbänder verbinden sich über 48 statt 24 Felder."},
+	"stack_inserters": {"name": "Stapelgreifarme", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["bulk_inserters", "processors", "titanium_works"], "unlocks": ["stack_inserter"], "desc": "Stapelgreifarm: legt bis zu vier gleiche Teile übereinander aufs Förderband. So passt viermal so viel auf ein Band."},
+	"inserter_capacity": {"name": "Greifarm-Kapazität", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["bulk_inserters", "space_science"], "unlocks": [], "bonus": {"hand": 4.0}, "desc": "Massen- und Stapelgreifarme tragen vier Teile mehr auf einmal."},
 	"rocket_fuel_tech": {"name": "Treibstoffchemie", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["rocket_fuel"], "desc": "Treibstoffzellen für den Rückflug."},
 	"uranium_processing": {"name": "Uranverarbeitung", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["centrifuge", "enriched_uranium"], "desc": "Zentrifugen reichern Uranerz an – Uran gibt es nur weit draußen."},
 	"energy_storage": {"name": "Energiespeicher", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing"], "unlocks": ["power_cell"], "desc": "Energiezellen mit angereichertem Uran für die Bordsysteme."},
@@ -301,9 +343,15 @@ var buildings := {
 	"belt": {"size": Vector2i(1, 1)},
 	"inserter": {"size": Vector2i(1, 1), "power": 15.0},
 	"burner_inserter": {"size": Vector2i(1, 1), "fuel_kw": 30.0},
+	"long_inserter": {"size": Vector2i(1, 1), "power": 20.0},
+	"fast_inserter": {"size": Vector2i(1, 1), "power": 45.0},
+	"bulk_inserter": {"size": Vector2i(1, 1), "power": 90.0},
+	"stack_inserter": {"size": Vector2i(1, 1), "power": 110.0},
 	"burner_drill": {"size": Vector2i(2, 2), "fuel_kw": 150.0, "speed": 0.25},
 	"electric_drill": {"size": Vector2i(3, 3), "power": 90.0, "speed": 0.5},
 	"furnace": {"size": Vector2i(2, 2), "fuel_kw": 90.0, "speed": 1.0},
+	"electric_furnace": {"size": Vector2i(2, 2), "power": 180.0, "speed": 2.0},
+	"electric_furnace_2": {"size": Vector2i(2, 2), "power": 360.0, "speed": 4.0},
 	"assembler": {"size": Vector2i(3, 3), "power": 150.0, "speed": 0.75},
 	"chest": {"size": Vector2i(1, 1)},
 	"pole": {"size": Vector2i(1, 1)},
@@ -312,8 +360,17 @@ var buildings := {
 	"ship": {"size": Vector2i(6, 4)},
 	"lab": {"size": Vector2i(3, 3), "power": 60.0},
 	"fast_belt": {"size": Vector2i(1, 1)},
+	"express_belt": {"size": Vector2i(1, 1)},
+	"hyper_belt": {"size": Vector2i(1, 1)},
 	"splitter": {"size": Vector2i(1, 2)},
+	"fast_splitter": {"size": Vector2i(1, 2)},
+	"express_splitter": {"size": Vector2i(1, 2)},
+	"hyper_splitter": {"size": Vector2i(1, 2)},
 	"underground_belt": {"size": Vector2i(1, 1)},
+	"fast_underground_belt": {"size": Vector2i(1, 1)},
+	"express_underground_belt": {"size": Vector2i(1, 1)},
+	"hyper_underground_belt": {"size": Vector2i(1, 1)},
+	"teleport_belt": {"size": Vector2i(1, 1), "power": 120.0},
 	"radar": {"size": Vector2i(2, 2), "power": 80.0},
 	"pipe": {"size": Vector2i(1, 1)},
 	"wall": {"size": Vector2i(1, 1), "hp": 350.0},
@@ -338,10 +395,12 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 	"lab", "pole", "generator", "electric_drill", "assembler", "fast_belt"]
 
 # Reihenfolge im Handwerksmenü
-const CRAFT_ORDER := ["belt", "fast_belt", "splitter", "underground_belt", "radar",
+const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
+	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "radar",
 	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
-	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "burner_drill", "electric_drill", "furnace", "assembler", "lab", "chest",
+	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
+	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "lab", "chest",
 	"pole", "generator", "solar_panel", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
@@ -470,6 +529,7 @@ func deco_is_tree(v: int) -> bool:
 
 
 # Ab Weltgenerator 3 sind Gebäude rund 50 % und die AURORA 75 % größer. Alte Welten behalten ihre Maße.
+# Bohrer bleiben klein: Sie stehen dicht an dicht auf dem Erz und nehmen sonst zu viel Platz weg.
 const BIG := {2: 3, 3: 5, 4: 7, 5: 7}
 const SHIP_BIG := Vector2i(11, 7)
 var big := false
@@ -486,9 +546,21 @@ func set_scale(gen: int) -> void:
 		if big:
 			if id == "ship":
 				s = SHIP_BIG
-			elif id != "splitter" and s != Vector2i.ONE:
+			elif not is_splitter(id) and not is_drill(id) and s != Vector2i.ONE:
 				s = Vector2i(BIG[s.x], BIG[s.y])
 		buildings[id]["size"] = s
+
+
+## Frühere Bohrergröße in großen Welten; gilt nur noch für alte Bohrer, deren Anschlüsse sonst abreißen würden
+func old_drill_size(id: String) -> Vector2i:
+	return Vector2i(5, 5) if id == "electric_drill" else Vector2i(3, 3)
+
+
+## So viele Felder reicht der Abbaubereich über den Bohrer hinaus
+func drill_ring(id: String) -> int:
+	if id == "electric_drill":
+		return 2 if big else 1
+	return 1 if big else 0
 
 
 func orig_size(id: String) -> Vector2i:
@@ -506,6 +578,8 @@ var tech_of := {}   # Rezept -> Technologie, die es freischaltet
 
 
 func _ready() -> void:
+	for k in FLAT_BELTS + TUNNELS + ["teleport_belt"]:
+		_belts[k] = true
 	for k in EXTRA_RECIPES:
 		recipes[k] = EXTRA_RECIPES[k]
 	for k in HAND_SMELT:
@@ -524,8 +598,66 @@ func tech_for(recipe: String) -> String:
 	return tech_of.get(recipe, "")
 
 
+# ---------------------------------------------------------------- Bauarten
+## Bandstufen: Tempo (Kacheln je Sekunde), Mindestabstand der Teile, Tunnellänge
+const BELT_SPEED := [2.0, 4.0, 6.0, 12.0]
+const BELT_GAP := [0.25, 0.25, 0.25, 0.5]
+const TUNNEL_GAP := [5, 7, 9, 13]
+const BELT_COL := [Color(1.0, 0.62, 0.06), Color(1.0, 0.16, 0.06), Color(0.10, 0.45, 1.0), Color(0.66, 0.22, 1.0)]
+const FLAT_BELTS := ["belt", "fast_belt", "express_belt", "hyper_belt"]
+const TUNNELS := ["underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt"]
+const SPLITTERS := ["splitter", "fast_splitter", "express_splitter", "hyper_splitter"]
+const INSERTERS := ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]
+const FURNACES := ["furnace", "electric_furnace", "electric_furnace_2"]
+const STACK := 4                  # so viele gleiche Teile liegen höchstens übereinander auf einem Band
+const TELEPORT_R := 24.0          # Umkreis in Kacheln, in dem sich Teleportbänder verbinden lassen
+var _belts := {}
+
+
 func is_belt(t: String) -> bool:
-	return t == "belt" or t == "fast_belt" or t == "underground_belt"
+	return _belts.has(t)
+
+
+## Einfaches Band ohne Tunnel und Teleport
+func is_flat_belt(t: String) -> bool:
+	return t in FLAT_BELTS
+
+
+func is_tunnel(t: String) -> bool:
+	return t in TUNNELS
+
+
+func is_splitter(t: String) -> bool:
+	return t in SPLITTERS
+
+
+func is_inserter(t: String) -> bool:
+	return t in INSERTERS
+
+
+func is_drill(t: String) -> bool:
+	return t == "burner_drill" or t == "electric_drill"
+
+
+func is_furnace(t: String) -> bool:
+	return t in FURNACES
+
+
+## Stufe 0..3 eines Bands, Tunnels oder Bandteilers
+func tier(t: String) -> int:
+	for l in [FLAT_BELTS, TUNNELS, SPLITTERS]:
+		var i: int = l.find(t)
+		if i >= 0:
+			return i
+	return 3
+
+
+## Darf a direkt durch b ersetzt werden (Aufrüsten durch Darüberbauen)?
+func same_kind(a: String, b: String) -> bool:
+	for l in [FLAT_BELTS, TUNNELS, SPLITTERS, INSERTERS, FURNACES]:
+		if a in l:
+			return b in l
+	return false
 
 
 func hand_craftable(id: String) -> bool:

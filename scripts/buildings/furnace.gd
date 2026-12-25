@@ -1,5 +1,5 @@
 extends "res://scripts/buildings/building.gd"
-## Steinofen: schmilzt Erze mit Kohle oder Holz.
+## Ofen: schmilzt Erze. Der Steinofen verbrennt Kohle oder Holz, die Elektroöfen brauchen nur Strom.
 
 const SRC_MAX := 50
 const OUT_MAX := 100
@@ -10,15 +10,31 @@ var out_item := ""
 var out_count := 0
 var progress := 0.0
 var fuel_kw := 90.0
+var speed := 1.0
+var electric := false
 var heat := 0.0   # für weiches Ein-/Ausblenden des Feuers
 
 
 func _init_building() -> void:
-	fuel_kw = Data.buildings[type]["fuel_kw"]
+	var def: Dictionary = Data.buildings[type]
+	electric = def.has("power")
+	fuel_kw = def.get("fuel_kw", 0.0)
+	speed = def["speed"]
+
+
+func wants_power() -> bool:
+	return electric and _ready_to_smelt()
+
+
+func _ready_to_smelt() -> bool:
+	if src_count == 0:
+		return false
+	var rec: Dictionary = Data.smelting[src_item]
+	return src_count >= int(rec["in"]) and out_count < OUT_MAX and (out_count == 0 or out_item == rec["out"])
 
 
 func accepts(item: String) -> bool:
-	if Data.FUEL_VALUE.has(item):
+	if Data.FUEL_VALUE.has(item) and not electric:
 		return accepts_fuel(item)
 	if not Data.smelting.has(item):
 		return false
@@ -32,7 +48,7 @@ func accepts(item: String) -> bool:
 func insert(item: String) -> bool:
 	if not accepts(item):
 		return false
-	if Data.FUEL_VALUE.has(item):
+	if Data.FUEL_VALUE.has(item) and not electric:
 		return add_fuel(item)
 	src_item = item
 	src_count += 1
@@ -71,15 +87,18 @@ func tick(dt: float) -> void:
 		progress = 0.0
 		return
 	var rec: Dictionary = Data.smelting[src_item]
-	if src_count < int(rec["in"]):
+	if not _ready_to_smelt():
 		return
-	if out_count >= OUT_MAX or (out_count > 0 and out_item != rec["out"]):
-		return
-	if not burn(fuel_kw * dt):
+	var rate := speed
+	if electric:
+		rate *= power_sat
+		if rate <= 0.0:
+			return
+	elif not burn(fuel_kw * dt):
 		return
 	working = true
 	heat = minf(1.0, heat + dt * 2.4)
-	progress += dt / float(rec["time"])
+	progress += dt * rate / float(rec["time"])
 	if progress >= 1.0:
 		progress = 0.0
 		src_count -= int(rec["in"])
@@ -96,7 +115,7 @@ func draw_shadow(c: CanvasItem) -> void:
 
 func draw(c: CanvasItem) -> void:
 	body(c, Gfx.b["furnace"])
-	if src_count > 0 and not has_fuel():
+	if not electric and src_count > 0 and not has_fuel():
 		draw_status_icon(c, "fuel")
 
 
@@ -115,11 +134,14 @@ func draw_fx(c: CanvasItem) -> void:
 		draw_smoke(c, center_px() + Vector2(0, -2), heat * 0.6, pos.y * 0.41)
 
 func ui_slots() -> Array:
-	return [["Brennstoff", fuel_item, fuel], ["Eingang", src_item, src_count], ["Ausgang", out_item, out_count]]
+	var r := [["Eingang", src_item, src_count], ["Ausgang", out_item, out_count]]
+	if not electric:
+		r.push_front(["Brennstoff", fuel_item, fuel])
+	return r
 
 
 func info() -> String:
-	var s := fuel_text() + "\n"
+	var s := ("Strom: %d%%\n" % int(power_sat * 100) if electric else fuel_text() + "\n")
 	s += "Eingang: %s\n" % ("leer" if src_count == 0 else "%s × %d" % [Data.item_name(src_item), src_count])
 	s += "Ausgang: %s\n" % ("leer" if out_count == 0 else "%s × %d" % [Data.item_name(out_item), out_count])
 	s += "Fortschritt: %d%%" % int(progress * 100)
@@ -127,11 +149,13 @@ func info() -> String:
 
 
 func save_state() -> Dictionary:
-	return save_fuel({"src": src_item, "srcn": src_count, "out": out_item, "outn": out_count, "progress": progress})
+	var d := {"src": src_item, "srcn": src_count, "out": out_item, "outn": out_count, "progress": progress}
+	return d if electric else save_fuel(d)
 
 
 func load_state(d: Dictionary) -> void:
-	load_fuel(d)
+	if not electric:
+		load_fuel(d)
 	src_item = str(d.get("src", ""))
 	src_count = int(d.get("srcn", 0))
 	out_item = str(d.get("out", ""))

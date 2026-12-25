@@ -27,6 +27,7 @@ var fuel_max := 20
 
 # Zustand (Schaden durch Kreaturen, Blitze, Meteoriten)
 var hp := 100.0
+var full_hp := 100.0  # max_hp(), einmal beim Aufstellen berechnet
 var stun := 0.0      # durch Blitz lahmgelegt (Sekunden)
 var wear := 0.0      # Alterung 0..1 (nur Optik): wächst mit der Betriebszeit
 var hit_t := 0.0     # kürzlich getroffen – keine Selbstreparatur
@@ -110,15 +111,17 @@ func fluid_text() -> String:
 	return ", ".join(parts) if not parts.is_empty() else "keine Flüssigkeit"
 
 
-func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world) -> void:
+## p_size: abweichende Größe (nur für Bohrer aus alten Spielständen)
+func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world, p_size := Vector2i.ZERO) -> void:
 	type = p_type
 	pos = p_pos
 	dir = p_dir
 	world = p_world
-	size = Data.building_size(type, dir)
+	size = Data.building_size(type, dir) if p_size == Vector2i.ZERO else p_size
 	var def: Dictionary = Data.buildings[type]
 	power_kw = def.get("power", 0.0)
-	hp = max_hp()
+	full_hp = max_hp()
+	hp = full_hp
 	_init_building()
 
 
@@ -169,10 +172,11 @@ func push_to_belt(item: String, dt: float, interval := 0.2) -> bool:
 	if (t.dir + 2) % 4 == dir:
 		return false          # Band läuft in die Maschine hinein
 	var entry := 0.0 if t.dir == dir else 0.5
-	var q: float = entry if t.can_insert_at(entry) else (t.find_slot(entry) if t.dir != dir else -1.0)
-	if q < 0.0:
-		return false
-	t.insert_at(item, q)
+	if not t.try_put(item, entry):
+		var q: float = t.find_slot(entry) if t.dir != dir else -1.0
+		if q < 0.0:
+			return false
+		t.insert_at(item, q)
 	_out_cd = interval
 	return true
 

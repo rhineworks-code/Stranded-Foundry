@@ -9,6 +9,7 @@ const T := 32
 
 var main = null
 var root: Control
+var bw_tp: HBoxContainer
 var open_b = null
 
 # HUD
@@ -940,7 +941,7 @@ func _build_inventory() -> void:
 	lp.theme_type_variation = "Inner"
 	lp.custom_minimum_size = Vector2(0, 300)
 	inv_grid = GridContainer.new()
-	inv_grid.columns = 7
+	inv_grid.columns = 9
 	inv_grid.add_theme_constant_override("h_separation", 3)
 	inv_grid.add_theme_constant_override("v_separation", 3)
 	lp.add_child(inv_grid)
@@ -1265,6 +1266,19 @@ func _build_building_window() -> void:
 	bw_take.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	bw_take.pressed.connect(_take_all)
 	v.add_child(bw_take)
+	# Teleportband: verbinden, umdrehen, trennen
+	bw_tp = HBoxContainer.new()
+	bw_tp.add_theme_constant_override("separation", 6)
+	for e in [["Verbinden …", func(): main.start_link(open_b)],
+			["Richtung umdrehen", func(): Net.request("tp_swap", [open_b.pos.x, open_b.pos.y]); _refresh_building()],
+			["Trennen", func(): Net.request("tp_unlink", [open_b.pos.x, open_b.pos.y]); _refresh_building()]]:
+		var tb := Button.new()
+		tb.text = e[0]
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.pressed.connect(e[1])
+		bw_tp.add_child(tb)
+	v.add_child(bw_tp)
 	bw_launch = Button.new()
 	bw_launch.text = "▲  AURORA starten!"
 	bw_launch.focus_mode = Control.FOCUS_NONE
@@ -1662,6 +1676,8 @@ func _status(b) -> Array:
 		return ["⚠ Kein Strom – Kohlegenerator bauen und mit Strommasten verbinden", Color(1, 0.4, 0.3)]
 	if b.is_consumer() and b.wants_power() and b.power_sat < 0.05:
 		return ["⚠ Kein Strom – Generator braucht Kohle", Color(1, 0.4, 0.3)]
+	if b.type == "teleport_belt" and b.mate() == null:
+		return ["Nicht verbunden", Color(1, 0.65, 0.25)]
 	if b.type in ["burner_drill", "furnace", "generator", "burner_inserter"] and not b.has_fuel():
 		return ["⚠ Kein Brennstoff", Color(1, 0.65, 0.25)]
 	if "exhausted" in b and b.exhausted:
@@ -1670,7 +1686,7 @@ func _status(b) -> Array:
 		return ["Wenig Strom (%d%%)" % int(b.power_sat * 100), Color(1, 0.85, 0.3)]
 	if b.working:
 		return ["● Arbeitet", Color(0.45, 1.0, 0.45)]
-	if b.type in ["belt", "fast_belt", "chest", "pole"]:
+	if Data.is_flat_belt(b.type) or b.type in ["chest", "pole"]:
 		return ["", Color.WHITE]
 	return ["Wartet", Color(0.95, 0.85, 0.5)]
 
@@ -1739,6 +1755,9 @@ func _refresh_building() -> void:
 			bw_insert.add_child(b)
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = not open_b.outputs().is_empty()
+	bw_tp.visible = open_b.type == "teleport_belt"
+	if bw_tp.visible:
+		bw_tp.get_child(2).disabled = open_b.mate() == null
 	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired()
 	bw_sonar.visible = open_b.type == "ship"
 	if bw_sonar.visible:
@@ -1839,13 +1858,21 @@ ERSTE SCHRITTE
    5. Montagemaschinen stellen die komplexen Schiffsteile her.
    6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
 
+LOGISTIK
+   Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
+   Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
+
 FLÜSSIGKEITEN
    Wasserpumpe ans Ufer → Rohr → Dampfkessel → Rohr → Dampfmaschinen (900 kW).
    Gebäude mit Ein- und Ausgang geben vorne (Pfeilrichtung) aus, die übrigen Seiten sind Eingänge.
    Ein Rohrnetz führt immer nur eine Flüssigkeit – Netze nicht vermischen.
    Öl gibt es weiter draußen: Ölpumpe → Raffinerie → Chemiefabrik (Kunststoff, Schwefel, Festbrennstoff).
    Uran und Xeno-Kristalle liegen am Kartenrand und brauchen den Elektro-Bohrer."""
-	v.add_child(l)
+	var roll := ScrollContainer.new()
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.custom_minimum_size = Vector2(980, 740)
+	roll.add_child(l)
+	v.add_child(roll)
 	var b := Button.new()
 	b.text = "Los geht's!"
 	b.focus_mode = Control.FOCUS_NONE

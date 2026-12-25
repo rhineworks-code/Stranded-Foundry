@@ -18,15 +18,30 @@ const NO_DECO := 255
 const SCRIPTS := {
 	"belt": preload("res://scripts/buildings/belt.gd"),
 	"fast_belt": preload("res://scripts/buildings/belt.gd"),
+	"express_belt": preload("res://scripts/buildings/belt.gd"),
+	"hyper_belt": preload("res://scripts/buildings/belt.gd"),
 	"underground_belt": preload("res://scripts/buildings/underground.gd"),
+	"fast_underground_belt": preload("res://scripts/buildings/underground.gd"),
+	"express_underground_belt": preload("res://scripts/buildings/underground.gd"),
+	"hyper_underground_belt": preload("res://scripts/buildings/underground.gd"),
 	"splitter": preload("res://scripts/buildings/splitter.gd"),
+	"fast_splitter": preload("res://scripts/buildings/splitter.gd"),
+	"express_splitter": preload("res://scripts/buildings/splitter.gd"),
+	"hyper_splitter": preload("res://scripts/buildings/splitter.gd"),
+	"teleport_belt": preload("res://scripts/buildings/teleport.gd"),
 	"radar": preload("res://scripts/buildings/radar.gd"),
 	"lab": preload("res://scripts/buildings/lab.gd"),
 	"inserter": preload("res://scripts/buildings/inserter.gd"),
 	"burner_inserter": preload("res://scripts/buildings/inserter.gd"),
+	"long_inserter": preload("res://scripts/buildings/inserter.gd"),
+	"fast_inserter": preload("res://scripts/buildings/inserter.gd"),
+	"bulk_inserter": preload("res://scripts/buildings/inserter.gd"),
+	"stack_inserter": preload("res://scripts/buildings/inserter.gd"),
 	"burner_drill": preload("res://scripts/buildings/drill.gd"),
 	"electric_drill": preload("res://scripts/buildings/drill.gd"),
 	"furnace": preload("res://scripts/buildings/furnace.gd"),
+	"electric_furnace": preload("res://scripts/buildings/furnace.gd"),
+	"electric_furnace_2": preload("res://scripts/buildings/furnace.gd"),
 	"assembler": preload("res://scripts/buildings/assembler.gd"),
 	"chest": preload("res://scripts/buildings/chest.gd"),
 	"pole": preload("res://scripts/buildings/pole.gd"),
@@ -67,6 +82,7 @@ signal map_seen(r: Rect2i)            # Minikarte in diesem Bereich auffrischen
 signal surveyed_area(r: Rect2i)       # Sonar hat Bodenschätze in diesem Bereich aufgedeckt
 
 var belt_version := 0
+var tick_no := 0               # Nummer des Simulationsschritts
 
 var seed_value := 0
 # Spieleinstellungen (beim Start gewählt, im Spielstand gespeichert)
@@ -124,6 +140,8 @@ var goals_done := 0
 
 var power = null
 var belts_dirty := true
+var order_dirty := true
+var tick_order: Array = []
 
 # Forschung
 var unlocked := {}
@@ -1085,28 +1103,50 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 				oil = true
 		if not oil:
 			return "Keine Ölquelle unter der Ölpumpe"
-	if type == "burner_drill" or type == "electric_drill":
-		var area := fp
-		if type == "electric_drill":
-			area = []
-			var ds := Data.building_size(type, d)
-			for x in range(-1, ds.x + 1):
-				for y in range(-1, ds.y + 1):
-					area.append(p + Vector2i(x, y))
+	if Data.is_drill(type):
+		var a := Rect2i(p, Data.building_size(type, d)).grow(Data.drill_ring(type))
 		var ok := false
-		for t in area:
-			if Data.res_minable(resource_type(t), "electric" if type == "electric_drill" else "burner"):
-				ok = true
-				break
+		for y in range(a.position.y, a.end.y):
+			for x in range(a.position.x, a.end.x):
+				ok = ok or Data.res_minable(resource_type(Vector2i(x, y)), "electric" if type == "electric_drill" else "burner")
 		if not ok:
 			return "Keine Ressourcen unter dem Bohrer"
 	return ""
 
 
-func place(type: String, p: Vector2i, d: int):
+## Gebäude, das durch Darüberbauen von type an p ersetzt würde (gleiche Bauart, gleiche Fläche), sonst null
+func upgradable(type: String, p: Vector2i, d: int):
+	var b = building_at(p)
+	if b == null or b.type == type or b.pos != p or not Data.same_kind(b.type, type):
+		return null
+	return b
+
+
+## Aufrüsten: ersetzt b durch type und übernimmt Richtung und Inhalt. Gibt zurück, was der Bauende erhält.
+func upgrade(b, type: String, d: int) -> Dictionary:
+	var st: Dictionary = b.save_state()
+	var had: Dictionary = b.contents()
+	var hurt: float = b.hp / maxf(1.0, b.max_hp())
+	var refund := {b.type: 1}
+	var dir: int = d if Data.is_flat_belt(type) else b.dir
+	_unplace(b)
+	var n = place(type, b.pos, dir)
+	n.load_state(st)
+	n.hp = n.max_hp() * hurt
+	# was im neuen Gebäude keinen Platz hat (z. B. Kohle aus dem Steinofen), geht zurück
+	var now: Dictionary = n.contents()
+	for k in had:
+		var rest: int = int(had[k]) - int(now.get(k, 0))
+		if rest > 0:
+			refund[k] = int(refund.get(k, 0)) + rest
+	return refund
+
+
+func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	var b = SCRIPTS[type].new()
-	b.setup(type, p, d, self)
+	b.setup(type, p, d, self, p_size)
 	buildings.append(b)
+	order_dirty = true
 	for t in b.tiles():
 		grid[t] = b
 	if b.is_consumer() or b.is_generator() or type == "pole":
@@ -1123,14 +1163,21 @@ func place(type: String, p: Vector2i, d: int):
 func remove(b) -> Dictionary:
 	var refund: Dictionary = b.contents()
 	refund[b.type] = refund.get(b.type, 0) + 1
+	if b.type == "teleport_belt":
+		b.unlink()
+	_unplace(b)
+	return refund
+
+
+func _unplace(b) -> void:
 	for t in b.tiles():
 		grid.erase(t)
 	buildings.erase(b)
+	order_dirty = true
 	power.dirty = true
 	fluids.dirty = true
 	belts_dirty = true
 	tiles_changed.emit(Rect2i(b.pos, b.size))
-	return refund
 
 
 func inv_count(item: String) -> int:
@@ -1345,6 +1392,7 @@ func hotbar_set(i: int, id: String) -> void:
 # ================= Simulation =================
 func simulate(dt: float) -> void:
 	time += dt
+	tick_no += 1
 	_research_speed = 1.0 + bonus("research") + ship_bonus()
 	if belts_dirty:
 		belts_dirty = false
@@ -1352,6 +1400,9 @@ func simulate(dt: float) -> void:
 			if Data.is_belt(b.type):
 				b.update_curve()
 		belt_version += 1
+		order_dirty = true
+	if order_dirty:
+		_order_buildings()
 	power.update(dt)
 	fluids.update(dt)
 	_stat_advance()
@@ -1361,18 +1412,41 @@ func simulate(dt: float) -> void:
 		sup += minf(n["supply"], n["demand"])
 		dem += n["demand"]
 	_stat_acc += Vector3(sup, dem, 1.0)
-	for b in buildings:
+	for b in tick_order:
 		if b.stun > 0.0:
 			b.stun -= dt
 			b.working = false
 			continue
 		if b.hit_t > 0.0:
 			b.hit_t -= dt
-		elif b.hp < b.max_hp() and b.hp > 0.0:
-			b.hp = minf(b.max_hp(), b.hp + dt * 2.0)
+		elif b.hp < b.full_hp and b.hp > 0.0:
+			b.hp = minf(b.full_hp, b.hp + dt * 2.0)
 		b.tick(dt)
-		b.wear = minf(1.0, b.wear + dt * (1.0 if b.working else 0.15) / 2700.0)
+		if b.wear < 1.0:
+			b.wear += dt * (0.00037 if b.working else 0.0000555)
 	hz.simulate(dt, not Net.is_client())
+
+
+## Reihenfolge der Simulation: Bänder vom Ziel zum Anfang, damit vor jedem Teil schon Platz gemacht ist
+## (sonst fließt auf langen Strecken weniger, als das Band schafft), danach alle übrigen Gebäude.
+func _order_buildings() -> void:
+	order_dirty = false
+	tick_order = []
+	var rest := []
+	var done := {}
+	for b in buildings:
+		if not Data.is_belt(b.type):
+			rest.append(b)
+			continue
+		var chain := []
+		var c = b
+		while c != null and not done.has(c):
+			done[c] = true
+			chain.append(c)
+			c = c.next_belt()
+		chain.reverse()
+		tick_order.append_array(chain)
+	tick_order.append_array(rest)
 
 
 func _process(delta: float) -> void:
@@ -1519,6 +1593,7 @@ func to_dict() -> Dictionary:
 		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
 	return {
 		"version": 3,
+		"small_drills": true,
 		"seed": seed_value,
 		"opts": opts,
 		"time": time,
@@ -1549,6 +1624,7 @@ func clear_buildings() -> void:
 	my_markers = []
 	tasks = []
 	buildings = []
+	order_dirty = true
 	grid = {}
 	power.dirty = true
 	fluids.dirty = true
@@ -1645,12 +1721,15 @@ func from_dict(d: Dictionary) -> bool:
 	if current_research != "" and not Data.TECHS.has(current_research):
 		current_research = ""
 	_recalc_bonuses()
+	if Data.big and not d.has("small_drills"):
+		_shrink_drills(d.get("buildings", []))
 	for bd in d.get("buildings", []):
 		var type := str(bd["type"])
 		if not SCRIPTS.has(type):
 			continue
-		var b = place(type, Vector2i(int(bd["x"]), int(bd["y"])), int(bd["dir"]))
 		var sd: Dictionary = bd.get("s", {})
+		var sz: Array = sd.get("sz", [])
+		var b = place(type, Vector2i(int(bd["x"]), int(bd["y"])), int(bd["dir"]), Vector2i(int(sz[0]), int(sz[1])) if sz.size() == 2 else Vector2i.ZERO)
 		b.load_state(sd)
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
@@ -1672,3 +1751,59 @@ func from_dict(d: Dictionary) -> bool:
 	fluids.dirty = true
 	belts_dirty = true
 	return true
+
+
+## Spielstände mit den früheren großen Bohrern: verkleinern, ohne dass eine Fabrik stehen bleibt.
+## Der kleine Bohrer rückt an die alte Ausgabekante, Ausgabefeld und Abbaubereich bleiben gleich.
+## Würde er dabei den Strommast oder einen zuliefernden Greifarm verlieren, behält er seine alte Größe.
+func _shrink_drills(list: Array) -> void:
+	var poles := []
+	var feeds := {}          # Felder, auf die Greifarme und andere Bohrer ablegen
+	for bd in list:
+		var t := str(bd["type"])
+		var p := Vector2i(int(bd["x"]), int(bd["y"]))
+		var dr: Vector2i = Data.DIRS[int(bd["dir"])]
+		if t == "pole":
+			poles.append(p)
+		elif Data.is_inserter(t):
+			feeds[p + dr] = true
+		elif Data.is_drill(t):
+			feeds[_front(p, Data.old_drill_size(t), int(bd["dir"]))] = true
+	for bd in list:
+		var t := str(bd["type"])
+		if not Data.is_drill(t):
+			continue
+		var dir := int(bd["dir"])
+		var old := Rect2i(Vector2i(int(bd["x"]), int(bd["y"])), Data.old_drill_size(t))
+		var sz: Vector2i = Data.building_size(t, dir)
+		# so verschieben, dass das Ausgabefeld dasselbe bleibt
+		var neu := Rect2i(old.position + _front(old.position, old.size, dir) - _front(old.position, sz, dir), sz)
+		var keep := false
+		for f in feeds:
+			keep = keep or (old.has_point(f) and not neu.has_point(f))
+		if t == "electric_drill":
+			var had := false
+			var has := false
+			for q in poles:
+				var area := Rect2i(q - Vector2i(2, 2), Vector2i(5, 5))
+				had = had or area.intersects(old)
+				has = has or area.intersects(neu)
+			keep = keep or (had and not has)
+		if not bd.has("s"):
+			bd["s"] = {}
+		if keep:
+			bd["s"]["sz"] = [old.size.x, old.size.y]
+			continue
+		var ar := old.grow(1) if t == "electric_drill" else old
+		bd["s"]["area"] = [ar.position.x, ar.position.y, ar.size.x, ar.size.y]
+		bd["x"] = neu.position.x
+		bd["y"] = neu.position.y
+
+
+## Ausgabefeld einer Maschine (wie building.gd front_tile)
+static func _front(p: Vector2i, s: Vector2i, dir: int) -> Vector2i:
+	match dir:
+		0: return Vector2i(p.x + s.x, p.y + (s.y - 1) / 2)
+		1: return Vector2i(p.x + s.x / 2, p.y + s.y)
+		2: return Vector2i(p.x - 1, p.y + s.y / 2)
+		_: return Vector2i(p.x + (s.x - 1) / 2, p.y - 1)

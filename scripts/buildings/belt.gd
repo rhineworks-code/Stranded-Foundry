@@ -1,18 +1,28 @@
 extends "res://scripts/buildings/building.gd"
-## Förderband: transportiert Gegenstände in Laufrichtung, mit Kurven.
+## Förderband: transportiert Gegenstände in Laufrichtung, mit Kurven. Vier Stufen (Data.BELT_SPEED).
+## Gleiche Teile dürfen zu Stapeln (bis Data.STACK) übereinander liegen: Stapelgreifarme legen sie so ab,
+## und auf dem Hyperspeed-Band rücken dicht folgende Teile von selbst zusammen.
 
-const SPEED := 2.0       # Kacheln pro Sekunde (gelbes Band)
-const SPACING := 0.25
-const CAPACITY := 4
 const FRAMES := 16
 
-var items: Array = []    # [{ "item": String, "p": float }] vorderster zuerst
+var items: Array = []    # [{ "item": String, "p": float, "n": int, "k": int }] vorderster zuerst; k = zuletzt bewegt
 var curve := 0           # 0 gerade, 1 Eingang rechts, -1 Eingang links
-var speed := SPEED
+var speed := 2.0         # Kacheln pro Sekunde
+var gap := 0.25          # Mindestabstand zweier Teile
+var cap := 4             # Plätze je Kachel
+var heap := false        # stapelt gleiche Teile von selbst
+var _rest_n := -1        # Zahl der Teile, wenn alles steht (-1: in Bewegung)
 
 
 func _init_building() -> void:
-	speed = SPEED * (2.0 if type == "fast_belt" else 1.0)
+	set_tier(Data.tier(type))
+
+
+func set_tier(t: int) -> void:
+	speed = Data.BELT_SPEED[t]
+	gap = Data.BELT_GAP[t]
+	cap = int(round(1.0 / gap))
+	heap = t >= 3
 
 
 func update_curve() -> void:
@@ -41,21 +51,55 @@ func input_tile() -> Vector2i:
 
 
 func can_insert_at(p: float) -> bool:
-	if items.size() >= CAPACITY:
+	if items.size() >= cap:
 		return false
 	for it in items:
-		if absf(it["p"] - p) < SPACING - 0.001:
+		if absf(it["p"] - p) < gap - 0.001:
 			return false
 	return true
 
 
-func insert_at(item: String, p: float) -> void:
+func insert_at(item: String, p: float, n := 1) -> void:
 	var idx := items.size()
 	for i in items.size():
 		if items[i]["p"] < p:
 			idx = i
 			break
-	items.insert(idx, {"item": item, "p": p})
+	_rest_n = -1
+	items.insert(idx, {"item": item, "p": p, "n": n, "k": world.tick_no})
+
+
+## Stapel, auf den n weitere gleiche Teile in der Nähe von p noch passen (-1: keiner)
+func _heap_at(item: String, p: float, n: int) -> int:
+	for i in items.size():
+		var it: Dictionary = items[i]
+		if it["item"] == item and absf(float(it["p"]) - p) < gap and int(it["n"]) + n <= Data.STACK:
+			return i
+	return -1
+
+
+## n gleiche Teile bei p auflegen; merge: notfalls auf einen gleichen Stapel legen
+func try_put(item: String, p: float, n := 1, merge := false) -> bool:
+	if can_insert_at(p):
+		insert_at(item, p, n)
+		return true
+	if merge or heap:
+		var i := _heap_at(item, p, n)
+		if i >= 0:
+			items[i]["n"] = int(items[i]["n"]) + n
+			return true
+	return false
+
+
+## Übergabe vom vorigen Band: over = Strecke, die das Teil in diesem Schritt schon zu weit ist.
+## So laufen Teile über Bandgrenzen hinweg gleichmäßig schnell.
+func hand_over(it: Dictionary, entry: float, over: float) -> bool:
+	var q := entry
+	if entry == 0.0 and over > 0.0:
+		q = over
+		if not items.is_empty():
+			q = clampf(float(items[-1]["p"]) - gap, 0.0, over)
+	return try_put(it["item"], q, int(it["n"])) or (q > entry and try_put(it["item"], entry, int(it["n"])))
 
 
 func find_slot(p: float) -> float:
@@ -66,16 +110,21 @@ func find_slot(p: float) -> float:
 	return -1.0
 
 
-func accepts(_item: String) -> bool:
-	return find_slot(0.5) >= 0.0
+func accepts(item: String) -> bool:
+	return find_slot(0.5) >= 0.0 or (heap and _heap_at(item, 0.5, 1) >= 0)
 
 
 func insert(item: String) -> bool:
+	return drop(item, 1)
+
+
+## Ablage durch einen Greifarm: n gleiche Teile als ein Stapel
+func drop(item: String, n: int, merge := false) -> bool:
 	var q := find_slot(0.5)
-	if q < 0.0:
-		return false
-	insert_at(item, q)
-	return true
+	if q >= 0.0:
+		insert_at(item, q, n)
+		return true
+	return try_put(item, 0.5, n, merge)
 
 
 func outputs() -> Array:
@@ -89,7 +138,10 @@ func outputs() -> Array:
 func take(item: String) -> bool:
 	for i in items.size():
 		if items[i]["item"] == item:
-			items.remove_at(i)
+			items[i]["n"] = int(items[i]["n"]) - 1
+			if items[i]["n"] <= 0:
+				items.remove_at(i)
+				_rest_n = -1
 			return true
 	return false
 
@@ -97,33 +149,80 @@ func take(item: String) -> bool:
 func contents() -> Dictionary:
 	var d := {}
 	for it in items:
-		add_to(d, it["item"], 1)
+		add_to(d, it["item"], int(it["n"]))
 	return d
 
 
 func tick(dt: float) -> void:
-	if items.is_empty():
+	if not items.is_empty():
+		_pass_on(_advance(speed * dt))
+
+
+## Band, an das dieses abgibt (für die Reihenfolge der Simulation)
+func next_belt():
+	var nb = world.building_at(pos + dir_vec())
+	return nb if nb != null and Data.is_belt(nb.type) and (nb.dir + 2) % 4 != dir else null
+
+
+## Teile vorrücken. Rückgabe: Strecke, die das vorderste Teil über das Bandende hinaus wäre
+func _advance(step: float, end := 1.0) -> float:
+	var n := items.size()
+	if n == _rest_n:
+		return 0.0                 # Stau: seit dem letzten Schritt hat sich nichts geändert
+	var over := 0.0
+	var now: int = world.tick_no
+	var moved := false
+	var limit := end
+	for it: Dictionary in items:
+		var p: float = it["p"]
+		if it["k"] != now:         # sonst in diesem Schritt schon auf dem vorigen Band bewegt
+			it["k"] = now
+			var q := p + step
+			if q > limit:
+				if limit == end:
+					over = q - end
+				q = limit
+			if q > p:
+				it["p"] = q
+				p = q
+				moved = true
+		else:
+			moved = true
+		limit = p - gap
+	_rest_n = -1 if moved else n
+	return over
+
+
+## vorderstes Teil weitergeben, wenn es am Ende angekommen ist
+func _pass_on(over: float) -> void:
+	if float(items[0]["p"]) < 1.0:
 		return
-	var step := speed * dt
-	for i in items.size():
-		var limit := 1.0 if i == 0 else float(items[i - 1]["p"]) - SPACING
-		var np := minf(float(items[i]["p"]) + step, limit)
-		items[i]["p"] = maxf(np, float(items[i]["p"]))
-	if float(items[0]["p"]) >= 1.0:
-		var nb = world.building_at(pos + dir_vec())
-		if nb == null:
+	var n := items.size()
+	_give(over)
+	if items.size() != n:
+		_rest_n = -1
+
+
+func _give(over: float) -> void:
+	var nb = world.building_at(pos + dir_vec())
+	if nb == null:
+		return
+	if Data.is_belt(nb.type):
+		if (nb.dir + 2) % 4 == dir:
 			return
-		if Data.is_belt(nb.type):
-			if (nb.dir + 2) % 4 == dir:
-				return
-			var entry := 0.0 if (nb.dir == dir or nb.input_tile() == pos) else 0.5
-			if nb.can_insert_at(entry):
-				nb.insert_at(items[0]["item"], entry)
-				items.remove_at(0)
-		# Maschinen nehmen nichts direkt vom Band – dafür gibt es Greifarme
-		elif (nb.type == "chest" or (nb.type == "splitter" and nb.dir == dir)) and nb.accepts(items[0]["item"]):
-			if nb.insert(items[0]["item"]):
-				items.remove_at(0)
+		var entry := 0.0 if (nb.dir == dir or nb.input_tile() == pos) else 0.5
+		if nb.hand_over(items[0], entry, over):
+			items.remove_at(0)
+	# Maschinen nehmen nichts direkt vom Band – dafür gibt es Greifarme
+	elif Data.is_splitter(nb.type):
+		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"])):
+			items.remove_at(0)
+	elif nb.type == "chest":
+		var it: Dictionary = items[0]
+		while int(it["n"]) > 0 and nb.accepts(it["item"]) and nb.insert(it["item"]):
+			it["n"] = int(it["n"]) - 1
+		if int(it["n"]) <= 0:
+			items.remove_at(0)
 
 
 ## Position eines Gegenstands (Fortschritt p) in Weltkoordinaten
@@ -141,7 +240,7 @@ func item_pos(p: float) -> Vector2:
 
 func draw(c: CanvasItem) -> void:
 	var frame := int(world.time * 32.0 * speed) % FRAMES
-	var tex: Texture2D = Gfx.b[type + ("_straight" if curve == 0 else "_curve")]
+	var tex: Texture2D = Gfx.b.get(type + ("_straight" if curve == 0 else "_curve"), Gfx.b["fast_belt_straight"])
 	c.draw_set_transform(center_px(), dir * PI * 0.5, Vector2(1, -1 if curve == -1 else 1))
 	c.draw_texture_rect_region(tex, Rect2(-16, -16, 32, 32), Rect2(frame * 64, 0, 64, 64))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -160,14 +259,21 @@ func ui_slots() -> Array:
 
 
 func info() -> String:
-	return "Inhalt: " + dict_text(contents())
+	return "%s Felder je Sekunde\nInhalt: %s" % [str(speed).trim_suffix(".0"), dict_text(contents())]
 
 
 func save_state() -> Dictionary:
-	return {"items": items}
+	var l := []
+	for it in items:
+		var e := {"item": it["item"], "p": snappedf(it["p"], 0.0001)}
+		if int(it["n"]) > 1:
+			e["n"] = int(it["n"])
+		l.append(e)
+	return {"items": l}
 
 
 func load_state(d: Dictionary) -> void:
+	_rest_n = -1
 	items = []
 	for it in d.get("items", []):
-		items.append({"item": str(it["item"]), "p": float(it["p"])})
+		items.append({"item": str(it["item"]), "p": float(it["p"]), "n": clampi(int(it.get("n", 1)), 1, Data.STACK), "k": -1})

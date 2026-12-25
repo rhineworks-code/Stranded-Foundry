@@ -1,20 +1,21 @@
 extends "res://scripts/buildings/belt.gd"
-## Unterirdisches Band: Eingang ("in") taucht ab, Ausgang ("out") bis zu MAX_GAP Kacheln weiter vorne.
+## Tunnelband: Eingang ("in") taucht ab, Ausgang ("out") bis zu max_gap Kacheln weiter vorne (je Stufe weiter).
+## Es verbinden sich nur Tunnel derselben Stufe.
 ## Der erste gesetzte wird Eingang; ein zweiter in gleicher Richtung dahinter wird automatisch Ausgang.
 
-const MAX_GAP := 5
+var max_gap := 5
 var mode := ""            # "in" / "out"
 var partner = null
 
 
 func _init_building() -> void:
 	super._init_building()
-	speed = SPEED
+	max_gap = Data.TUNNEL_GAP[Data.tier(type)]
 	# Liegt hinter mir ein freier Eingang gleicher Richtung? Dann bin ich der Ausgang.
 	mode = "in"
-	for k in range(1, MAX_GAP + 2):
+	for k in range(1, max_gap + 2):
 		var b = world.building_at(pos - dir_vec() * k)
-		if b != null and b.type == "underground_belt" and b.dir == dir:
+		if b != null and b.type == type and b.dir == dir:
 			if b.mode == "in" and b._find_partner(pos) == null:
 				mode = "out"
 			break
@@ -22,12 +23,12 @@ func _init_building() -> void:
 
 ## nächster Ausgang vor einem Eingang (ignore = Kachel, die schon belegt werden soll)
 func _find_partner(extra := Vector2i(-99999, -99999)):
-	for k in range(1, MAX_GAP + 2):
+	for k in range(1, max_gap + 2):
 		var t: Vector2i = pos + dir_vec() * k
 		if t == extra:
 			return null
 		var b = world.building_at(t)
-		if b != null and b.type == "underground_belt" and b.dir == dir:
+		if b != null and b.type == type and b.dir == dir:
 			return b if b.mode == "out" else null
 	return null
 
@@ -41,25 +42,21 @@ func input_tile() -> Vector2i:
 	return pos - dir_vec()
 
 
-func tick(dt: float) -> void:
+func next_belt():
+	return partner if mode == "in" else super.next_belt()
+
+
+func _give(over: float) -> void:
 	if mode == "out":
-		super.tick(dt)
-		return
-	if items.is_empty():
-		return
-	var step := speed * dt
-	for i in items.size():
-		var limit := 1.0 if i == 0 else float(items[i - 1]["p"]) - SPACING
-		items[i]["p"] = maxf(minf(float(items[i]["p"]) + step, limit), float(items[i]["p"]))
-	if float(items[0]["p"]) >= 1.0 and partner != null and is_instance_valid(partner) and partner.can_insert_at(0.0):
-		partner.insert_at(items[0]["item"], 0.0)
+		super._give(over)
+	elif partner != null and is_instance_valid(partner) and partner.hand_over(items[0], 0.0, over):
 		items.remove_at(0)
 
 
 func info() -> String:
 	var s := ("Eingang" if mode == "in" else "Ausgang")
 	if mode == "in":
-		s += " – " + ("verbunden" if partner != null else "kein Ausgang in Reichweite (max. %d Felder)" % MAX_GAP)
+		s += " – " + ("verbunden" if partner != null else "kein Ausgang in Reichweite (max. %d Felder)" % max_gap)
 	return s + "\n" + super.info()
 
 

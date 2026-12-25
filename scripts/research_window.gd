@@ -81,7 +81,7 @@ func _ready() -> void:
 		tl.add_theme_font_size_override("font_size", 13)
 		col.add_child(tl)
 		var grid := GridContainer.new()
-		grid.columns = 2 if tier <= 2 else 1
+		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 6)
 		grid.add_theme_constant_override("v_separation", 6)
 		col.add_child(grid)
@@ -107,6 +107,10 @@ static func tech_icon(id: String) -> Texture2D:
 		return Gfx.icon("lab")
 	if b.has("mining"):
 		return Gfx.icon("electric_drill")
+	if b.has("teleport"):
+		return Gfx.icon("teleport_belt")
+	if b.has("hand"):
+		return Gfx.icon("bulk_inserter")
 	return Gfx.icon("inserter")
 
 
@@ -114,7 +118,7 @@ func _card(id: String) -> Control:
 	var t: Dictionary = Data.TECHS[id]
 	var b := Button.new()
 	b.theme_type_variation = "Slot"
-	b.custom_minimum_size = Vector2(236, 62)
+	b.custom_minimum_size = Vector2(230, 54)
 	b.focus_mode = Control.FOCUS_NONE
 	b.toggle_mode = true
 	b.pressed.connect(func(): _select(id))

@@ -801,12 +801,12 @@ func _on_ore_depleted(t: Vector2i) -> void:
 # Förderbänder & Gegenstände
 # ======================================================================
 func _setup_belts() -> void:
-	for bt in ["belt", "fast_belt"]:
+	for bt in Data.FLAT_BELTS:
 		for kind in ["straight", "curve"]:
 			var key: String = bt + "_" + kind
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = P4.belt_mesh(bt == "fast_belt", kind == "curve")
+			mm.mesh = P4.belt_mesh(Data.tier(bt), kind == "curve")
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -861,6 +861,16 @@ func _item_mm(id: String) -> MultiMesh:
 	return item_mms[id]
 
 
+## Höhe einer Lage im Stapel auf dem Band
+var _pile_h := {}
+
+
+func _pile(id: String) -> float:
+	if not _pile_h.has(id):
+		_pile_h[id] = clampf(Items3D.mesh(id).get_aabb().end.y * 0.62, 0.05, 0.13)
+	return _pile_h[id]
+
+
 func _update_items(center: Vector2, radius: float) -> void:
 	var lists := {}
 	var r2 := radius * radius
@@ -870,7 +880,11 @@ func _update_items(center: Vector2, radius: float) -> void:
 		if Vector2(b.pos).distance_squared_to(center) > r2:
 			continue
 		var ang: float = -b.dir * PI * 0.5
+		var tunnel: int = 0 if not Data.is_tunnel(b.type) else (1 if b.mode == "in" else -1)
 		for it in b.items:
+			# im Tunnel verschwinden die Teile unter der Haube
+			if tunnel != 0 and (float(it["p"]) - 0.5) * tunnel > 0.06:
+				continue
 			var id: String = it["item"]
 			if not lists.has(id):
 				lists[id] = []
@@ -879,7 +893,9 @@ func _update_items(center: Vector2, radius: float) -> void:
 			if b.curve != 0:
 				# in der Kurve mitdrehen
 				a += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
-			lists[id].append(Transform3D(Basis(Vector3.UP, a), Vector3(p.x, 0.12 + gy(p.x, p.y), p.y)))
+			var y0 := 0.12 + gy(p.x, p.y)
+			for k in int(it["n"]):      # Stapel: Teile liegen leicht verdreht übereinander
+				lists[id].append(Transform3D(Basis(Vector3.UP, a + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2)))), Vector3(p.x, y0 + k * _pile(id), p.y)))
 	for id in lists:
 		var mm := _item_mm(id)
 		var arr: Array = lists[id]
@@ -979,7 +995,7 @@ func update(dt: float) -> void:
 	# Gebäude synchronisieren
 	var seen := {}
 	for b in world.buildings:
-		if Data.is_belt(b.type) and b.type != "underground_belt":
+		if Data.is_flat_belt(b.type):
 			continue
 		var id: int = b.get_instance_id()
 		seen[id] = true
@@ -1409,8 +1425,10 @@ func fp_hit() -> Vector2:
 
 func _bheight(type: String) -> float:
 	match type:
-		"pole", "inserter", "burner_inserter", "fast_inserter", "long_inserter", "pipe", "wall", "solar_panel":
+		"pole", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter", "teleport_belt", "pipe", "wall", "solar_panel":
 			return 1.0
+		"burner_drill", "electric_drill":
+			return 2.5
 		"ship":
 			return 5.0 if Data.big else 3.0
 	return 3.6 if Data.big else 2.5
@@ -1579,6 +1597,23 @@ func _bar(a: Vector3, b: Vector3, col: Color, w: float) -> void:
 	m.basis = Basis(Vector3.UP, atan2(-d.z, d.x)).scaled_local(Vector3(maxf(d.length() + w * 0.55, w), w * 0.2, w * 0.55))
 
 
+## Energiebogen zwischen zwei Teleportbändern; wandernde Lichtpunkte zeigen die Richtung
+func ov_beam(a_px: Vector2, b_px: Vector2, col: Color) -> void:
+	var a := Vector3(a_px.x / T, 0.5 + gy(a_px.x / T, a_px.y / T), a_px.y / T)
+	var b := Vector3(b_px.x / T, 0.5 + gy(b_px.x / T, b_px.y / T), b_px.y / T)
+	var ln := a.distance_to(b)
+	var hub := clampf(ln * 0.16, 0.6, 4.0)
+	var n := clampi(int(ln * 1.2), 8, 40)
+	var t0 := fmod(Time.get_ticks_msec() * 0.0009, 1.0)
+	var prev := a
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var p := a.lerp(b, t) + Vector3(0, hub * 4.0 * t * (1.0 - t), 0)
+		var puls := pow(1.0 - fposmod(t0 - t * 2.0, 1.0), 5.0)
+		_bar(prev, p, Color(col.lerp(Color.WHITE, puls * 0.8), col.a * (0.35 + 0.65 * puls)), 0.05 + 0.07 * puls)
+		prev = p
+
+
 func ov_ring(center_px: Vector2, radius_px: float, col: Color) -> void:
 	if ov_gi >= ov_rings.size():
 		var mi := MeshInstance3D.new()
@@ -1616,14 +1651,14 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 	ov_ghost_used = true
 	if ghost_type != type and ghost_type != "":
 		ghost_cache[ghost_type]["root"].visible = false
-	if Data.is_belt(type):
+	if Data.is_flat_belt(type):
 		type = "_belt_" + type
 	if not ghost_cache.has(type):
 		var p: Dictionary
 		if type.begins_with("_belt_"):
 			var root := Node3D.new()
 			var mi := MeshInstance3D.new()
-			mi.mesh = P4.belt_mesh(type.substr(6) == "fast_belt", false, false)
+			mi.mesh = P4.belt_mesh(Data.tier(type.substr(6)), false, false)
 			root.add_child(mi)
 			p = {"root": root}
 		else:

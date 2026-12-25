@@ -687,17 +687,23 @@ static func turret(r: Node3D, p: Dictionary, laser: bool) -> void:
 
 # ================================================================== Logistik
 const BeltShader := preload("res://scripts/view3d/belt3d.gdshader")
+const PortalShader := preload("res://scripts/view3d/portal.gdshader")
 static var _belt_mats := {}
 
 
-static func belt_mat(fast: bool, moving := true) -> ShaderMaterial:
-	var k := "%s%s" % [fast, moving]
+## Lackfarbe der Bandstufen (Rahmen, Hauben)
+const TIER_PAINT := [Color(0.92, 0.58, 0.05), Color(0.85, 0.10, 0.06), Color(0.07, 0.28, 0.78), Color(0.40, 0.12, 0.72)]
+
+
+static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
+	var k := "%d%s" % [tier, moving]
 	if not _belt_mats.has(k):
 		var m := ShaderMaterial.new()
 		m.shader = BeltShader
-		m.set_shader_parameter("speed", 4.0 if fast else 2.0)
+		m.set_shader_parameter("speed", Data.BELT_SPEED[tier])
 		m.set_shader_parameter("moving", 1.0 if moving else 0.0)
-		m.set_shader_parameter("arrow", Color(1.0, 0.16, 0.06) if fast else Color(1.0, 0.62, 0.06))
+		m.set_shader_parameter("arrow", Data.BELT_COL[tier])
+		m.set_shader_parameter("magnet", 1.0 if tier == 3 else 0.0)
 		_belt_mats[k] = m
 	return _belt_mats[k]
 
@@ -724,10 +730,11 @@ static func belt_parts(curve: bool) -> Array:
 			return st.commit())]
 
 
-static func belt_mesh(fast: bool, curve: bool, moving := true) -> ArrayMesh:
+static func belt_mesh(tier: int, curve: bool, moving := true) -> ArrayMesh:
 	var parts := belt_parts(curve)
 	var m := ArrayMesh.new()
-	var mats := [belt_mat(fast, moving), M.chrome(Color(0.36, 0.37, 0.4), 0.42), M.paint(Color(0.85, 0.1, 0.06) if fast else Color(0.92, 0.58, 0.05), 0.4)]
+	var frame := M.chrome(Color(0.36, 0.37, 0.4), 0.42) if tier < 3 else M.chrome(Color(0.16, 0.16, 0.20), 0.3)
+	var mats := [belt_mat(tier, moving), frame, M.paint(TIER_PAINT[tier], 0.4) if tier < 2 else M.emissive(Data.BELT_COL[tier], 1.1 if tier == 2 else 2.4)]
 	for i in 3:
 		var st := SurfaceTool.new()
 		st.create_from(parts[i], 0)
@@ -738,9 +745,9 @@ static func belt_mesh(fast: bool, curve: bool, moving := true) -> ArrayMesh:
 	return m
 
 
-static func belt_piece(r: Node3D, pos: Vector3, len := 1.0) -> void:
+static func belt_piece(r: Node3D, pos: Vector3, len := 1.0, tier := 0) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = belt_mesh(false, false)
+	mi.mesh = belt_mesh(tier, false)
 	mi.position = pos
 	mi.scale.x = len
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -752,18 +759,23 @@ static func arrow(p: Node3D, pos: Vector3, dir: float, m: Material, s := 1.0) ->
 	off(M.tube(p, [pos + Vector3(-0.06 * dir, 0, -0.09) * s, pos + Vector3(0.05 * dir, 0, 0) * s, pos + Vector3(-0.06 * dir, 0, 0.09) * s], 0.014 * s, m, 0.02))
 
 
-static func splitter(r: Node3D, p: Dictionary) -> void:
+static func splitter(r: Node3D, p: Dictionary, tier := 0) -> void:
+	var col: Color = Data.BELT_COL[tier]
 	for z in [-0.5, 0.5]:
-		belt_piece(r, Vector3(0, 0, z))
+		belt_piece(r, Vector3(0, 0, z), 1.0, tier)
 	# Brückengehäuse: gewölbte Haube auf drei Stützen
 	for z in [-0.96, 0.0, 0.96]:
 		sl(r, 0.46, 0.34, 0.09, dk(), Vector3(0, 0.2, z), 0.035, 0.03)
-	sl(r, 0.54, 0.15, 1.98, yel(), Vector3(0, 0.45, 0), 0.16, 0.06)
+	sl(r, 0.54, 0.15, 1.98, yel() if tier == 0 else M.paint(TIER_PAINT[tier], 0.38), Vector3(0, 0.45, 0), 0.16, 0.06)
 	sl(r, 0.36, 0.03, 1.74, dk(), Vector3(0, 0.525, 0), 0.12, 0.012)
 	for z in [-0.5, 0.5]:
-		arrow(r, Vector3(0.0, 0.545, z), 1.0, M.emissive(ORANGE, 1.8))
+		if tier < 2:
+			arrow(r, Vector3(0.0, 0.545, z), 1.0, M.emissive(ORANGE, 1.8))
+		else:
+			for k in tier:      # schnellere Stufen: mehrere Pfeile hintereinander
+				arrow(r, Vector3((k - (tier - 1) * 0.5) * 0.11, 0.545, z), 1.0, M.emissive(col.lightened(0.3), 2.0))
 		for x in [-0.24, 0.24]:
-			off(M.tube(r, [Vector3(x, 0.375, z - 0.36), Vector3(x, 0.375, z + 0.36)], 0.012, M.emissive(CYAN, 1.6)))
+			off(M.tube(r, [Vector3(x, 0.375, z - 0.36), Vector3(x, 0.375, z + 0.36)], 0.012, M.emissive(CYAN if tier < 2 else col, 1.6)))
 	var flap := Node3D.new()
 	flap.position = Vector3(0.0, 0.55, 0)
 	r.add_child(flap)
@@ -772,9 +784,9 @@ static func splitter(r: Node3D, p: Dictionary) -> void:
 	p["flap"] = flap
 
 
-static func underground(r: Node3D, _p: Dictionary, mode: String) -> void:
+static func underground(r: Node3D, _p: Dictionary, mode: String, tier := 0) -> void:
 	var s := 1.0 if mode == "in" else -1.0
-	belt_piece(r, Vector3(-0.22 * s, 0, 0), 0.56)
+	belt_piece(r, Vector3(-0.22 * s, 0, 0), 0.56, tier)
 	# Tunnelhaube: sinkt von der Mündung bis zum Boden ab
 	var hood := G.cached("ug_hood", func():
 		var rings := []
@@ -785,7 +797,7 @@ static func underground(r: Node3D, _p: Dictionary, mode: String) -> void:
 			var hh := 0.03 + 0.46 * pow(cos(a), 0.75) if t < 1.0 else 0.03
 			rings.append([Vector3(-0.11 + 0.6 * sin(a), 0, 0), Vector3(0, hh, 0), Vector3(0, 0, 0.492 - 0.09 * pow(t, 4.0)), 3.6])
 		return G.loft(rings, 56, true, true, 1.0))
-	var h := M.add(r, hood, yel(), Vector3.ZERO)
+	var h := M.add(r, hood, yel() if tier == 0 else M.paint(TIER_PAINT[tier], 0.38), Vector3.ZERO)
 	h.rotation.y = 0.0 if s > 0 else PI
 	var n := Node3D.new()
 	n.rotation.y = h.rotation.y
@@ -801,9 +813,51 @@ static func underground(r: Node3D, _p: Dictionary, mode: String) -> void:
 		arc.append(Vector3(-0.135, 0.03 + pow(absf(sa), e) * 0.42, signf(ca) * pow(absf(ca), e) * 0.43))
 		arc2.append(Vector3(-0.15, 0.03 + pow(absf(sa), e) * 0.375, signf(ca) * pow(absf(ca), e) * 0.385))
 	M.add(n, G.cached("ug_frame", func(): return G.sweep(arc, 0.038)), dk())
-	off(M.add(n, G.cached("ug_light", func(): return G.sweep(arc2, 0.012)), M.emissive(CYAN, 1.8)))
+	off(M.add(n, G.cached("ug_light", func(): return G.sweep(arc2, 0.012)), M.emissive(CYAN if tier < 2 else Data.BELT_COL[tier], 1.8)))
 	M.add(n, G.cached("ug_dark", func(): return G.loft([[Vector3(-0.138, 0.02, 0), Vector3(0, 0.4, 0), Vector3(0, 0, 0.41), 3.6], [Vector3(-0.134, 0.02, 0), Vector3(0, 0.4, 0), Vector3(0, 0, 0.41), 3.6]], 32)), black())
-	arrow(n, Vector3(0.02, 0.487, 0), s, M.emissive(ORANGE, 1.8), 1.1)
+	for k in maxi(1, tier):
+		arrow(n, Vector3(0.02 + (k - (maxi(1, tier) - 1) * 0.5) * 0.12, 0.487 - k * 0.012, 0), s, M.emissive(ORANGE if tier < 2 else Data.BELT_COL[tier].lightened(0.3), 1.8), 1.1)
+
+
+## Teleportband: kurzes Band durch einen stehenden Portalring; dahinter Energiekerne und Spulen
+static func teleport(r: Node3D, p: Dictionary) -> void:
+	belt_piece(r, Vector3.ZERO, 1.0, 3)
+	var g := M.emissive_unique(CYAN, 1.0)
+	p["glow_mat"] = g
+	# zwei Sockel mit Spulen links und rechts des Bands
+	for z in [-1, 1]:
+		sl(r, 0.46, 0.16, 0.16, dk(), Vector3(0, 0.08, z * 0.46), 0.05, 0.02)
+		M.turned(r, "tp_s", [[0.0, 0.0], [0.10, 0.0], [0.10, 0.03], [0.07, 0.05], [0.07, 0.20], [0.10, 0.22], [0.09, 0.27], [0.0, 0.28]], light_hull(), Vector3(0, 0.14, z * 0.455))
+		for k in 3:
+			M.ring(r, 0.082, 0.013, copper(), Vector3(0, 0.21 + k * 0.045, z * 0.455))
+		for x in [-0.17, 0.17]:
+			off(cy(r, 0.022, 0.022, 0.02, g, Vector3(x, 0.165, z * 0.46)))
+	# Portalring (steht quer zur Laufrichtung)
+	var c := Vector3(0, 0.50, 0)
+	M.ring(r, 0.43, 0.055, light_hull(), c, Z90)
+	M.ring(r, 0.43, 0.030, dk(), c + Vector3(0.045, 0, 0), Z90)
+	M.ring(r, 0.43, 0.030, dk(), c + Vector3(-0.045, 0, 0), Z90)
+	off(M.ring(r, 0.385, 0.014, g, c, Z90))
+	for k in 8:
+		var a := k * TAU / 8 + PI / 8
+		M.rbox(r, Vector3(0.15, 0.07, 0.10), dk(), c + Vector3(0, sin(a) * 0.45, cos(a) * 0.45), 0.018, Vector3(-a, 0, 0))
+		off(M.rbox(r, Vector3(0.155, 0.018, 0.05), g, c + Vector3(0, sin(a) * 0.478, cos(a) * 0.478), 0.006, Vector3(-a + PI * 0.5, 0, 0)))
+	# Energiefeld im Ring
+	var disc := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.80, 0.80)
+	disc.mesh = q
+	disc.position = c
+	disc.rotation.y = PI * 0.5
+	var m := ShaderMaterial.new()
+	m.shader = PortalShader
+	disc.material_override = m
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(disc)
+	p["disc"] = disc
+	p["disc_mat"] = m
+	p["light"] = M.light(r, c, CYAN, 2.2)
+	M.tube(r, [Vector3(0.2, 0.05, 0.46), Vector3(0.40, 0.05, 0.46), Vector3(0.40, 0.05, 0.34)], 0.018, hose(), 0.05)
 
 
 static func pipe(r: Node3D, p: Dictionary) -> void:
@@ -830,11 +884,20 @@ static func pipe(r: Node3D, p: Dictionary) -> void:
 	p["fluid_mat"] = fm
 
 
-static func inserter(r: Node3D, p: Dictionary, burner: bool, l1: float, l2: float) -> void:
-	var paint := M.paint(Color(0.72, 0.1, 0.07) if burner else Color(0.92, 0.58, 0.05), 0.38)
+const ARM_PAINT := {"burner_inserter": Color(0.30, 0.17, 0.10), "inserter": Color(0.92, 0.58, 0.05), "long_inserter": Color(0.80, 0.08, 0.05),
+	"fast_inserter": Color(0.06, 0.28, 0.80), "bulk_inserter": Color(0.16, 0.50, 0.10), "stack_inserter": Color(0.82, 0.84, 0.87)}
+
+
+## l1, l2: Länge von Ober- und Unterarm. Massen- und Stapelgreifarm: kräftiger Arm, breiter Greifer mit vier Fingern
+static func inserter(r: Node3D, p: Dictionary, type: String, l1: float, l2: float) -> void:
+	var burner := type == "burner_inserter"
+	var big := type in ["bulk_inserter", "stack_inserter"]
+	var th := 1.35 if big else (1.12 if type == "long_inserter" else 1.0)      # Dicke der Armteile
+	var paint := M.paint(ARM_PAINT[type], 0.38)
+	var led := {"fast_inserter": Color(0.35, 0.65, 1.0), "bulk_inserter": GREEN, "stack_inserter": PURPLE}.get(type, CYAN) as Color
 	M.turned(r, "in_b", [[0.0, 0.0], [0.38, 0.0], [0.39, 0.025], [0.34, 0.06], [0.27, 0.09], [0.25, 0.16], [0.0, 0.17]], dk(), Vector3.ZERO)
 	bolts(r, 0.32, 8, Vector3(0, 0.055, 0), Vector3.ZERO, 0.02)
-	off(M.ring(r, 0.262, 0.01, M.emissive(ORANGE if burner else CYAN, 1.7), Vector3(0, 0.12, 0)))
+	off(M.ring(r, 0.262, 0.01, M.emissive(ORANGE if burner else led, 1.7), Vector3(0, 0.12, 0)))
 	if burner:
 		sl(r, 0.24, 0.24, 0.26, M.paint(Color(0.17, 0.16, 0.16), 0.65), Vector3(0, 0.14, 0.32), 0.07, 0.035)
 		var glow := fire_mat()
@@ -847,46 +910,61 @@ static func inserter(r: Node3D, p: Dictionary, burner: bool, l1: float, l2: floa
 	r.add_child(turret)
 	M.turned(turret, "in_t", [[0.0, -0.02], [0.235, -0.02], [0.24, 0.02], [0.2, 0.08], [0.12, 0.12], [0.0, 0.12]], paint, Vector3.ZERO)
 	for z in [-1, 1]:
-		M.taper(turret, [Vector3(0, 0.06, z * 0.12), Vector3(0, 0.26, z * 0.1)], 0.055, [1.3, 1.05], paint)
+		M.taper(turret, [Vector3(0, 0.06, z * 0.12 * th), Vector3(0, 0.26, z * 0.1 * th)], 0.055, [1.3, 1.05], paint)
+	if type == "long_inserter":
+		# Gegengewicht für den langen Arm
+		sl(turret, 0.20, 0.13, 0.20, dk(), Vector3(-0.17, 0.10, 0), 0.05, 0.03)
 	var shoulder := Node3D.new()
 	shoulder.position = Vector3(0, 0.26, 0)
 	turret.add_child(shoulder)
-	cy(shoulder, 0.078, 0.078, 0.27, dk(), Vector3.ZERO, X90)
-	cy(shoulder, 0.045, 0.045, 0.29, steel(), Vector3.ZERO, X90)
-	M.taper(shoulder, [Vector3(0, 0, 0), Vector3(l1 * 0.35, 0.02, 0), Vector3(l1, 0, 0)], 0.055, [1.2, 1.05, 0.8], paint)
+	cy(shoulder, 0.078, 0.078, 0.27 * th, dk(), Vector3.ZERO, X90)
+	cy(shoulder, 0.045, 0.045, 0.29 * th, steel(), Vector3.ZERO, X90)
+	M.taper(shoulder, [Vector3(0, 0, 0), Vector3(l1 * 0.35, 0.02, 0), Vector3(l1, 0, 0)], 0.055 * th, [1.2, 1.05, 0.8], paint)
 	# Hydraulikzylinder oben auf dem Oberarm
 	cy(shoulder, 0.024, 0.024, l1 * 0.45, dk(), Vector3(l1 * 0.3, 0.085, 0), Z90)
 	cy(shoulder, 0.013, 0.013, l1 * 0.45, steel(), Vector3(l1 * 0.68, 0.08, 0), Z90)
 	var elbow := Node3D.new()
 	elbow.position = Vector3(l1, 0, 0)
 	shoulder.add_child(elbow)
-	cy(elbow, 0.062, 0.062, 0.15, dk(), Vector3.ZERO, X90)
-	cy(elbow, 0.036, 0.036, 0.165, steel(), Vector3.ZERO, X90)
-	M.taper(elbow, [Vector3(0, 0, 0), Vector3(l2 * 0.4, 0.012, 0), Vector3(l2, 0, 0)], 0.043, [1.1, 1.0, 0.7], paint)
+	cy(elbow, 0.062 * th, 0.062 * th, 0.15 * th, dk(), Vector3.ZERO, X90)
+	cy(elbow, 0.036, 0.036, 0.165 * th, steel(), Vector3.ZERO, X90)
+	M.taper(elbow, [Vector3(0, 0, 0), Vector3(l2 * 0.4, 0.012, 0), Vector3(l2, 0, 0)], 0.043 * th, [1.1, 1.0, 0.7], paint)
+	if type in ["fast_inserter", "bulk_inserter", "stack_inserter"]:
+		# Lichtstreifen auf dem Unterarm
+		off(M.tube(elbow, [Vector3(l2 * 0.2, 0.05 * th, 0), Vector3(l2 * 0.75, 0.042 * th, 0)], 0.009, M.emissive(led, 2.2)))
 	M.tube(elbow, [Vector3(-0.02, 0.06, 0.05), Vector3(l2 * 0.4, 0.075, 0.04), Vector3(l2 * 0.9, 0.03, 0.03)], 0.011, hose(), 0.1)
 	var wrist := Node3D.new()
 	wrist.position = Vector3(l2, 0, 0)
 	elbow.add_child(wrist)
 	cy(wrist, 0.042, 0.042, 0.1, dk(), Vector3.ZERO, X90)
 	M.turned(wrist, "in_w", [[0.0, -0.085], [0.05, -0.085], [0.055, -0.07], [0.045, -0.045], [0.026, -0.03], [0.026, 0.0], [0.0, 0.0]], dk(), Vector3.ZERO)
+	if big:
+		sl(wrist, 0.24, 0.05, 0.16, dk(), Vector3(0, -0.075, 0), 0.04, 0.015)
 	var fingers := []
 	for side in [-1, 1]:
 		var f := Node3D.new()
 		f.position = Vector3(0, -0.07, side * 0.05)
 		wrist.add_child(f)
-		M.taper(f, [Vector3(0, 0, 0), Vector3(0, -0.045, side * 0.022), Vector3(0, -0.09, side * 0.014), Vector3(0, -0.12, -side * 0.012)], 0.014, [1.1, 1.1, 1.0, 0.7], steel())
+		for x in ([-0.085, 0.085] if big else [0.0]):
+			M.taper(f, [Vector3(x, 0, 0), Vector3(x, -0.045, side * 0.022), Vector3(x, -0.09, side * 0.014), Vector3(x, -0.12, -side * 0.012)], 0.014 * th, [1.1, 1.1, 1.0, 0.7], steel())
 		fingers.append(f)
-	var item := MeshInstance3D.new()
-	item.position = Vector3(0, -0.26, 0)
-	item.visible = false
-	wrist.add_child(item)
+	# getragene Teile: bei den großen Greifern ein kleiner Stapel
+	var items := []
+	for k in (4 if big else 1):
+		var item := MeshInstance3D.new()
+		item.position = Vector3(0, -0.26 - 0.06 * k, 0)
+		item.visible = false
+		wrist.add_child(item)
+		items.append(item)
 	p["turret"] = turret
 	p["shoulder"] = shoulder
 	p["elbow"] = elbow
 	p["wrist"] = wrist
 	p["fingers"] = fingers
-	p["item"] = item
+	p["items"] = items
 	p["claw"] = 1.0
+	p["l1"] = l1
+	p["l2"] = l2
 
 
 # ================================================================== Rover
@@ -1009,6 +1087,95 @@ static func furnace(r: Node3D, p: Dictionary) -> void:
 	p["fire"] = M.particles(r, c + Vector3(0, 2.32, 0), "fire")
 	p["smoke"] = M.particles(r, c + Vector3(0, 2.42, 0), "smoke")
 	p["light"] = M.light(r, c + Vector3(0, 0.45, 1.3), ORANGE, 4.0)
+	outlet(r, 2, 0.8, 0.3)
+
+
+## Elektroofen Stufe 1: Induktionsofen – glühender Tiegel hinter Kupferspulen
+static func electric_furnace(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 1.92, 0.12)
+	var c := Vector3(-0.06, 0.12, 0)
+	var g := fire_mat()
+	M.turned(r, "ef_b", [[0.0, 0.0], [0.70, 0.0], [0.73, 0.04], [0.73, 0.16], [0.66, 0.22], [0.0, 0.22]], dk(), c)
+	bolts(r, 0.69, 14, c + Vector3(0, 0.19, 0), Vector3.ZERO, 0.018)
+	off(cy(r, 0.48, 0.48, 0.78, g, c + Vector3(0, 0.58, 0)))
+	for k in 6:
+		M.ring(r, 0.575, 0.043, copper(), c + Vector3(0, 0.30 + k * 0.112, 0))
+	for k in 6:
+		var a := k * TAU / 6 + PI / 6
+		var d := Vector3(cos(a), 0, sin(a))
+		sl(r, 0.10, 0.80, 0.13, light_hull(), c + d * 0.66 + Vector3(0, 0.58, 0), 0.03, 0.025, Vector3(0, -a, 0))
+	M.turned(r, "ef_t", [[0.0, 0.0], [0.72, 0.0], [0.75, 0.05], [0.73, 0.18], [0.60, 0.30], [0.36, 0.37], [0.34, 0.44], [0.0, 0.45]], light_hull(), c + Vector3(0, 0.96, 0))
+	M.ring(r, 0.735, 0.018, M.paint(Color(0.92, 0.58, 0.05), 0.4), c + Vector3(0, 1.05, 0))
+	off(M.ring(r, 0.61, 0.013, M.emissive(CYAN, 1.9), c + Vector3(0, 1.262, 0)))
+	SF.fan(r, c + Vector3(0, 1.43, 0), 0.22)
+	# Umrichterschrank mit Kabeln, Kühlleitung und Anzeige
+	sl(r, 0.34, 0.92, 0.36, light_hull(), Vector3(-0.74, 0.58, 0.74), 0.06, 0.035)
+	vent(r, Vector3(-0.74, 0.62, 0.925), 0.0, 0.22, 0.34, 6)
+	off(sl(r, 0.18, 0.08, 0.02, M.emissive(CYAN, 1.7), Vector3(-0.74, 0.92, 0.92), 0.015, 0.006))
+	for k in 3:
+		M.tube(r, [Vector3(-0.80 + k * 0.07, 1.02, 0.70), Vector3(-0.78 + k * 0.07, 1.30, 0.62), Vector3(-0.45 + k * 0.05, 1.34, 0.42)], 0.024, hose(), 0.12)
+	M.tube(r, [Vector3(-0.78, 0.16, -0.40), Vector3(-0.78, 0.16, -0.78), Vector3(-0.40, 0.16, -0.78), Vector3(-0.30, 0.80, -0.62)], 0.034, M.chrome(Color(0.35, 0.55, 0.75), 0.3), 0.1)
+	console(r, Vector3(0.62, 0.12, 0.76), 0.0, 0.8)
+	lampe(r, c + Vector3(0.44, 1.24, -0.32), p)
+	p["glow_mat"] = g
+	p["light"] = M.light(r, c + Vector3(0.3, 0.6, 0.9), ORANGE, 3.6)
+	outlet(r, 2, 0.8, 0.3)
+
+
+## Elektroofen Stufe 2: Lichtbogenofen – drei Graphitelektroden tauchen in die offene Schmelze
+static func electric_furnace_2(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 1.92, 0.12)
+	var c := Vector3(-0.06, 0.12, 0)
+	var ice := Color(0.45, 0.75, 1.0)
+	var g := fire_mat()
+	var arc := M.emissive_unique(ice, 0.0)
+	arc.albedo_color = Color(0.2, 0.25, 0.3)
+	# Wanne auf Kippwiege
+	for z in [-1, 1]:
+		sl(r, 0.80, 0.34, 0.12, dk(), c + Vector3(0, 0.17, z * 0.56), 0.05, 0.03, Vector3.ZERO, 0.10)
+	M.turned(r, "e2_b", [[0.0, 0.0], [0.42, 0.0], [0.62, 0.10], [0.74, 0.28], [0.77, 0.50], [0.77, 0.66], [0.70, 0.68], [0.68, 0.52], [0.0, 0.50]], light_hull(), c + Vector3(0, 0.10, 0))
+	M.ring(r, 0.775, 0.022, dk(), c + Vector3(0, 0.46, 0))
+	off(M.ring(r, 0.785, 0.014, M.emissive(ice, 2.0), c + Vector3(0, 0.58, 0)))
+	off(cy(r, 0.68, 0.68, 0.03, g, c + Vector3(0, 0.68, 0)))
+	for k in 10:
+		var a := k * TAU / 10
+		M.rbox(r, Vector3(0.05, 0.26, 0.12), dk(), c + Vector3(cos(a) * 0.765, 0.40, sin(a) * 0.765), 0.015, Vector3(0, -a, 0))
+	# Deckelring mit Glutspalt
+	M.turned(r, "e2_l", [[0.40, 0.0], [0.74, 0.0], [0.76, 0.05], [0.70, 0.17], [0.52, 0.26], [0.40, 0.26], [0.40, 0.0]], hull(), c + Vector3(0, 0.90, 0))
+	for k in 5:
+		var a := k * TAU / 5 + 0.3
+		cy(r, 0.032, 0.032, 0.22, steel(), c + Vector3(cos(a) * 0.70, 0.84, sin(a) * 0.70))
+	# drei Elektroden mit Haltern am Mast
+	var mast := Vector3(-0.76, 0.12, -0.74)
+	cy(r, 0.10, 0.13, 0.10, dk(), mast + Vector3(0, 0.05, 0))
+	cy(r, 0.065, 0.075, 1.95, light_hull(), mast + Vector3(0, 0.98, 0))
+	off(M.ring(r, 0.074, 0.012, M.emissive(ice, 2.0), mast + Vector3(0, 1.80, 0)))
+	var rods := []
+	for k in 3:
+		var a := k * TAU / 3 + 0.5
+		var q := c + Vector3(cos(a) * 0.20, 0, sin(a) * 0.20)
+		var rod := Node3D.new()
+		rod.position = q
+		r.add_child(rod)
+		cy(rod, 0.062, 0.062, 1.05, M.paint(Color(0.05, 0.05, 0.055), 0.6), Vector3(0, 1.32, 0))
+		M.ring(rod, 0.075, 0.020, copper(), Vector3(0, 1.62, 0))
+		off(M.sphere(rod, 0.075, arc, Vector3(0, 0.79, 0), Vector3(1, 0.9, 1)))
+		rods.append(rod)
+		var h := mast + Vector3(0, 1.45 + k * 0.17, 0)
+		M.tube(r, [h, Vector3(q.x, h.y, q.z) + Vector3(-0.06, 0, -0.06)], 0.032, yel(), 0.05)
+		M.tube(r, [mast + Vector3(0.05, 0.5, 0.08), mast + Vector3(0.12, 1.2 + k * 0.1, 0.16), h + Vector3(0.18, 0.05, 0.16), Vector3(q.x, 1.80, q.z)], 0.020, hose(), 0.2)
+	p["rods"] = rods
+	# Transformator und Leitstand
+	sl(r, 0.36, 0.70, 0.42, dk(), Vector3(-0.73, 0.47, 0.70), 0.05, 0.03)
+	for k in 5:
+		sl(r, 0.40, 0.56, 0.025, hull(), Vector3(-0.73, 0.45, 0.54 + k * 0.08), 0.02, 0.008)
+	for k in 3:
+		M.turned(r, "e2_i", [[0.0, 0.0], [0.045, 0.0], [0.03, 0.03], [0.045, 0.06], [0.03, 0.09], [0.04, 0.12], [0.0, 0.14]], M.paint(Color(0.36, 0.16, 0.09), 0.2), Vector3(-0.73, 0.82, 0.58 + k * 0.12))
+	console(r, Vector3(0.62, 0.12, 0.76), 0.0, 0.8)
+	lampe(r, c + Vector3(0.50, 1.10, -0.30), p)
+	p["glow_mat"] = g
+	p["arc_mat"] = arc
+	p["light"] = M.light(r, c + Vector3(0.0, 1.05, 0.0), ice, 4.6)
 	outlet(r, 2, 0.8, 0.3)
 
 
@@ -1226,11 +1393,23 @@ static func rod(r: Node3D, p: Dictionary) -> void:
 
 
 const TYPES := ["chest", "burner_drill", "electric_drill", "assembler", "boiler", "steam_engine", "solar_panel", "pole",
-	"radar", "offshore_pump", "pumpjack", "centrifuge", "wall", "gun_turret", "laser_turret", "splitter", "underground_belt",
-	"pipe", "rover", "inserter", "burner_inserter", "furnace", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod"]
+	"radar", "offshore_pump", "pumpjack", "centrifuge", "wall", "gun_turret", "laser_turret",
+	"splitter", "fast_splitter", "express_splitter", "hyper_splitter",
+	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt",
+	"pipe", "rover", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
+	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod"]
 
 
 static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.46, l2 := 0.46) -> void:
+	if Data.is_inserter(type):
+		inserter(r, p, type, l1, l2)
+		return
+	if Data.is_splitter(type):
+		splitter(r, p, Data.tier(type))
+		return
+	if Data.is_tunnel(type):
+		underground(r, p, mode, Data.tier(type))
+		return
 	match type:
 		"chest": chest(r, p)
 		"burner_drill": burner_drill(r, p)
@@ -1247,13 +1426,12 @@ static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.
 		"wall": wall(r, p)
 		"gun_turret": turret(r, p, false)
 		"laser_turret": turret(r, p, true)
-		"splitter": splitter(r, p)
-		"underground_belt": underground(r, p, mode)
+		"teleport_belt": teleport(r, p)
 		"pipe": pipe(r, p)
 		"rover": rover(r, p)
-		"inserter": inserter(r, p, false, l1, l2)
-		"burner_inserter": inserter(r, p, true, l1, l2)
 		"furnace": furnace(r, p)
+		"electric_furnace": electric_furnace(r, p)
+		"electric_furnace_2": electric_furnace_2(r, p)
 		"lab": lab(r, p)
 		"generator": generator(r, p)
 		"oil_refinery": refinery(r, p)

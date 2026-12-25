@@ -16,6 +16,7 @@ const LAMPS := {
 	"assembler": [Vector3(-1.34, 0.0, 1.34), 3.2, Vector3(0.5, 0, 0.0), COOL],
 	"chemical_plant": [Vector3(-1.34, 0.0, 1.34), 3.3, Vector3(0.5, 0, 0.0), COOL],
 	"oil_refinery": [Vector3(-2.3, 0.0, 2.3), 4.6, Vector3(-0.2, 0, 0.6), WARM],
+	"electric_furnace": [Vector3(-0.84, 0.0, -0.84), 2.5, Vector3(0.2, 0, 0.2), COOL],
 	"lab": [Vector3(1.34, 0.0, 1.34), 2.9, Vector3(0.2, 0, 0.4), COOL],
 	"generator": [Vector3(-0.86, 0.0, 1.36), 2.7, Vector3(0.3, 0, 0.0), WARM],
 	"steam_engine": [Vector3(-1.36, 0.0, 0.86), 2.6, Vector3(0.0, 0, 0.0), WARM],
@@ -26,14 +27,14 @@ const LAMPS := {
 # Funken: [Ort, Menge, Dauer s, Pause s]
 const SPARKS := {
 	"electric_drill": [Vector3(0, 0.30, 0), 16, 0.35, 1.3], "burner_drill": [Vector3(0.1, 0.25, 0.1), 12, 0.3, 1.6],
-	"assembler": [Vector3(0.0, 1.72, 0.55), 22, 0.5, 1.1], "furnace": [Vector3(-0.08, 0.5, 0.9), 8, 0.6, 1.8], "generator": [Vector3(0.0, 0.55, 0.9), 6, 0.4, 2.6],
+	"assembler": [Vector3(0.0, 1.72, 0.55), 22, 0.5, 1.1], "furnace": [Vector3(-0.08, 0.5, 0.9), 8, 0.6, 1.8], "electric_furnace_2": [Vector3(-0.06, 0.95, 0.0), 14, 0.4, 0.9], "generator": [Vector3(0.0, 0.55, 0.9), 6, 0.4, 2.6],
 }
 # Dampfstöße: [Orte]
 const STEAM := {
 	"assembler": [Vector3(0.92, 1.62, 0.92), Vector3(-0.92, 1.62, -0.92)], "chemical_plant": [Vector3(-0.9, 2.0, -0.6)], "steam_engine": [Vector3(0.9, 1.0, 0.5)],
 	"oil_refinery": [Vector3(1.0, 2.6, 1.4), Vector3(-1.6, 3.0, -1.2)], "pumpjack": [Vector3(-0.8, 0.9, 0.7)], "centrifuge": [Vector3(0.8, 1.4, -0.8)],
 }
-const NO_WEAR := ["belt", "fast_belt", "ship", "rover", "wall"]
+const NO_WEAR := ["belt", "fast_belt", "express_belt", "hyper_belt", "teleport_belt", "ship", "rover", "wall"]
 
 static var _wear_mats := {}
 static var _cone_mats := {}
@@ -52,7 +53,7 @@ static func attach(p: Dictionary, type: String) -> void:
 		for q in STEAM[type]:
 			list.append(_steam(root, q))
 		fx["steam"] = list
-	if type == "furnace":
+	if Data.is_furnace(type):
 		# frisch gegossener, glühender Barren auf der Rutsche
 		var g := StandardMaterial3D.new()
 		g.albedo_color = Color(0.20, 0.07, 0.03)

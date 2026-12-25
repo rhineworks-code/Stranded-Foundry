@@ -120,6 +120,30 @@ schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**).
 Schneller forschen: mehr Labore · Forschungstempo 1–3 · Tempo-Module im Labor (+30 % je Modul, 2 Plätze) ·
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
+## Logistik
+| Förderband | Tempo | Tunnel | Forschung |
+|---|---|---|---|
+| Förderband (gelb) | 2 Felder/s, 8 Teile/s | 5 Felder | von Anfang an |
+| Schnelles Förderband (rot) | 4 Felder/s, 16 Teile/s | 7 Felder | Logistik |
+| Sehr schnelles Förderband (blau) | 6 Felder/s, 24 Teile/s | 9 Felder | Logistik 2 |
+| Hyperspeed-Förderband (violett) | 12 Felder/s, bis 96 Teile/s in Stapeln | 13 Felder | Hyperspeed-Logistik |
+
+Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
+mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
+
+| Greifarm | Tempo | Besonderheit |
+|---|---|---|
+| Befeuerter Greifarm | 0,6× | braucht Kohle oder Holz statt Strom |
+| Greifarm | 1× | Standard |
+| Langer Greifarm | 1,25× | reicht zwei Felder weit |
+| Schneller Greifarm | 2,6× | |
+| Massengreifarm | 2,6× | trägt 4 Teile (mit Forschung 8) |
+| Stapelgreifarm | 2,6× | trägt 8 Teile (mit Forschung 12) und legt Viererstapel aufs Band |
+
+**Aufrüsten:** Bänder, Bandteiler, Tunnel, Greifarme und Öfen einfach mit der besseren Stufe überbauen. Inhalt und Richtung bleiben, das alte Teil kommt zurück ins Inventar.
+
+**Öfen:** Steinofen (Kohle, 1×) · Elektroofen Stufe 1 (180 kW, 2×) · Elektroofen Stufe 2 (360 kW, 4×).
+
 ## Steuerung (Auszug)
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
@@ -133,15 +157,15 @@ M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen 
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
 - Zufällig generierte Karte (2432×2432 Felder) mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
-- Förderbänder (Ziehen zum Verlegen, Seiteneinspeisung), Greifarme, Kisten
-- Brenner-Bohrer, Elektro-Bohrer (5×5 Abbaubereich), Steinöfen (Eisen, Kupfer, Ziegel, Stahl)
+- Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten
+- Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen mit wählbarem Rezept
 - Stromnetz: Kohlegenerator, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
 - Minikarte und große Karte (M): verschieben, zoomen, Marker mit Name, Beschreibung, Symbol und Farbe; in der Welt als Lichtsäule mit Entfernung, wahlweise als verfolgtes Ziel
 - Spielmodi beim Start (Friedlich / Normal / Überleben), Kartengröße, Rohstoffmenge, Seed
-- Bandteiler, unterirdische Bänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)
+- Bandteiler, Tunnelbänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen

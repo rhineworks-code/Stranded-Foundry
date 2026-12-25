@@ -809,7 +809,7 @@ func _step_sound() -> void:
 ## Maschinen- und Umgebungsgeräusche rund um die Kamera
 var _snd_t := 0.0
 var _snd_cave := 0.0
-const LOOP_OF := {"furnace": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
+const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
 	"assembler": "loop_assembler", "generator": "loop_generator", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge"}
@@ -1031,6 +1031,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_place_drag(_ghost_pos())
 				else:
 					var b = world.building_at(hover_tile)
+					if link_from != null:
+						_finish_link(b)
+						return
 					var feat: Array = world.hz.feature_at(hover_tile)
 					if b != null:
 						if in_reach(b.center_px(), BUILD_REACH + max(b.size.x, b.size.y) * 0.5):
@@ -1046,6 +1049,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					else:
 						ui.close_building()
 			MOUSE_BUTTON_RIGHT:
+				if link_from != null:
+					link_from = null
+					ui.toast("Verbinden abgebrochen")
+					return
 				rmb = true
 				mine_progress = 0.0
 				mine_tile = hover_tile
@@ -1057,6 +1064,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if k == KEY_ESCAPE:
 			if outro:
+				return
+			if link_from != null:
+				link_from = null
+				ui.toast("Verbinden abgebrochen")
 				return
 			if selected != "":
 				selected = ""
@@ -1298,6 +1309,10 @@ func _ghost_pos() -> Vector2i:
 	if selected == "":
 		return hover_tile
 	var s := Data.building_size(selected, rot)
+	# über einem Gebäude gleicher Bauart rastet die Vorschau ein: so lässt es sich direkt aufrüsten
+	var hb = world.building_at(hover_tile)
+	if hb != null and hb.type != selected and Data.same_kind(hb.type, selected):
+		return hb.pos
 	return hover_tile - Vector2i((s.x - 1) / 2, (s.y - 1) / 2)
 
 
@@ -1315,7 +1330,7 @@ func _place_drag(p: Vector2i) -> void:
 			if world.building_at(cur2) == null:
 				_try_place("pipe", cur2, 0, false)
 		return
-	if Data.is_belt(selected) and selected != "underground_belt" and last_belt_pos.x > -9000 and prev.x > -9000:
+	if Data.is_flat_belt(selected) and last_belt_pos.x > -9000 and prev.x > -9000:
 		var cur: Vector2i = prev
 		while cur != hover_tile:
 			var step := Vector2i.ZERO
@@ -1335,7 +1350,7 @@ func _place_drag(p: Vector2i) -> void:
 				break
 		return
 	var ok := _try_place(selected, p, rot, true)
-	if Data.is_belt(selected) and selected != "underground_belt":
+	if Data.is_flat_belt(selected):
 		last_belt_pos = p if ok else Vector2i(-9999, -9999)
 
 
@@ -1344,6 +1359,8 @@ func placement_error(type: String, p: Vector2i, d: int) -> String:
 	var r := Rect2(Vector2(p * T), Vector2(s * T))
 	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		return "Außer Reichweite – lauf näher heran"
+	if world.upgradable(type, p, d) != null:
+		return ""
 	var err: String = world.can_place(type, p, d)
 	if err != "":
 		return err
@@ -1354,7 +1371,7 @@ func placement_error(type: String, p: Vector2i, d: int) -> String:
 
 func _try_place(type: String, p: Vector2i, d: int, verbose: bool) -> bool:
 	var existing = world.building_at(p)
-	if Data.is_belt(type) and existing != null and existing.type == type and type != "underground_belt":
+	if Data.is_flat_belt(type) and existing != null and existing.type == type:
 		if existing.dir != d:
 			Net.request("orient", [p.x, p.y, d])
 		return true
@@ -1602,7 +1619,7 @@ func format_time(t: float) -> String:
 # ======================================================================
 func _overlay() -> void:
 	view.overlay_begin()
-	var power_view := selected in ["pole", "inserter", "electric_drill", "assembler", "generator", "solar_panel", "lab", "radar",
+	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "solar_panel", "lab", "radar",
 		"steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]
 	if power_view:
 		for b in world.buildings:
@@ -1621,6 +1638,7 @@ func _overlay() -> void:
 		view.ov_frame(Rect2(Vector2(hover_tile * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
 		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
+	_teleport_overlay(hb)
 	if selected != "" and not over_ui:
 		_ghost(hb)
 	view.overlay_end()
@@ -1633,13 +1651,69 @@ func _overlay() -> void:
 		ui.set_mine_bar(false, Vector2.ZERO, 0.0)
 
 
+# ---------------- Teleportbänder verbinden ----------------
+var link_from = null         # Teleportband, zu dem gerade die Gegenstelle gesucht wird
+
+
+func start_link(b) -> void:
+	link_from = b
+	selected = ""
+	ui.close_building()
+	ui.toast("Klicke auf das Teleportband, das der Ausgang werden soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))
+
+
+func _finish_link(b) -> void:
+	var a = link_from
+	link_from = null
+	if a == null or not world.buildings.has(a):
+		return
+	if b == null or b.type != "teleport_belt" or b == a:
+		ui.toast("Kein anderes Teleportband angeklickt – Verbindung abgebrochen", Color(1, 0.7, 0.4))
+		return
+	if not a.in_reach_of(b.pos):
+		ui.toast("Zu weit weg – Teleportbänder verbinden sich über höchstens %d Felder" % int(a.reach()), Color(1, 0.7, 0.4))
+		return
+	Net.request("tp_link", [a.pos.x, a.pos.y, b.pos.x, b.pos.y])
+	Sfx.play("deliver")
+	ui.toast("Teleportbänder verbunden", Color(0.6, 1.0, 1.0))
+
+
+## Umkreis, mögliche Ziele und bestehende Verbindungen zeigen
+func _teleport_overlay(hb) -> void:
+	var cy := Color(0.3, 1.0, 1.0, 0.9)
+	var a = link_from
+	if a != null:
+		view.ov_ring(a.center_px(), a.reach() * T, Color(0.3, 1.0, 1.0, 0.6))
+		view.ov_frame(a.rect_px().grow(3), cy)
+		for b in world.buildings:
+			if b != a and b.type == "teleport_belt" and a.in_reach_of(b.pos):
+				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+		if hb != null and hb != a and hb.type == "teleport_belt" and a.in_reach_of(hb.pos):
+			view.ov_beam(a.center_px(), hb.center_px(), cy)
+		return
+	var show := []
+	if selected == "teleport_belt":
+		show = world.buildings.filter(func(b): return b.type == "teleport_belt" and b.mode == "in" and world.view_rect.intersects(b.rect_px().grow(T * 30.0)))
+	else:
+		for b in [hb, ui.open_b]:
+			if b != null and b.type == "teleport_belt":
+				show.append(b)
+				if b.mate() == null:
+					view.ov_ring(b.center_px(), b.reach() * T, Color(0.3, 1.0, 1.0, 0.45))
+	for b in show:
+		var m = b.mate()
+		if m != null:
+			var f = b if b.mode == "in" else m
+			view.ov_beam(f.center_px(), f.mate().center_px(), Color(0.3, 1.0, 1.0, 0.8))
+
+
 func _ghost(hb) -> void:
 	var p := _ghost_pos()
 	var s := Data.building_size(selected, rot)
 	var r := Rect2(Vector2(p * T), Vector2(s * T))
 	var err := placement_error(selected, p, rot)
 	var ok: bool = err == "" and world.inv_count(selected) > 0
-	if Data.is_belt(selected) and hb != null and hb.type == selected:
+	if Data.is_flat_belt(selected) and hb != null and hb.type == selected:
 		ok = true
 	view.ov_ghost(selected, r, rot, ok)
 	view.ov_rect(r, Color(0.4, 1.0, 0.5, 0.18) if ok else Color(1.0, 0.3, 0.25, 0.22), 0.025)
@@ -1651,21 +1725,25 @@ func _ghost(hb) -> void:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
-	if selected == "electric_drill":
-		view.ov_frame(Rect2(Vector2((p - Vector2i(1, 1)) * T), Vector2(s + Vector2i(2, 2)) * T), Color(1, 0.85, 0.3, 0.8), 0.05)
+	if Data.is_drill(selected):
+		var ar := Rect2i(p, s).grow(Data.drill_ring(selected))
+		view.ov_frame(Rect2(Vector2(ar.position * T), Vector2(ar.size * T)), Color(1, 0.85, 0.3, 0.8), 0.05)
 	if selected == "radar":
 		view.ov_ring(ctr, 7.0 * 16.0 * T, Color(0.5, 0.9, 1.0, 0.5))
-	if selected == "underground_belt":
-		for k in range(1, 6):
+	if Data.is_tunnel(selected):
+		for k in range(1, Data.TUNNEL_GAP[Data.tier(selected)] + 2):
 			var t: Vector2i = p + Data.DIRS[rot] * k
 			view.ov_rect(Rect2(Vector2(t * T), Vector2(T, T)), Color(1, 0.85, 0.3, 0.1), 0.02)
 	if selected == "pole":
 		view.ov_rect(Rect2(Vector2((p - Vector2i(2, 2)) * T), Vector2(5, 5) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
 		view.ov_ring(ctr, 7.5 * T, Color(1.0, 0.7, 0.3, 0.6))
-	if selected in ["inserter", "burner_inserter"]:
-		view.ov_frame(Rect2(ctr - d * T - Vector2(13, 13), Vector2(26, 26)), Color(0.4, 0.7, 1.0, 0.9), 0.05)
-		view.ov_frame(Rect2(ctr + d * T - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
-	if selected in ["burner_drill", "electric_drill", "furnace", "assembler", "chemical_plant", "centrifuge"]:
+	if Data.is_inserter(selected):
+		var rd := d * T * float(world.SCRIPTS[selected].KINDS[selected]["reach"])
+		view.ov_frame(Rect2(ctr - rd - Vector2(13, 13), Vector2(26, 26)), Color(0.4, 0.7, 1.0, 0.9), 0.05)
+		view.ov_frame(Rect2(ctr + rd - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
+	if selected == "teleport_belt":
+		view.ov_ring(ctr, (Data.TELEPORT_R + world.bonus("teleport")) * T, Color(0.3, 1.0, 1.0, 0.55))
+	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge"]:
 		var ft := _drill_front(p, s)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
 	if selected in ["boiler", "oil_refinery", "chemical_plant"]:

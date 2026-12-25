@@ -9,6 +9,7 @@ var out_item := ""
 var cursor := 0
 var area: Array = []
 var exhausted := false
+var alt_area := Rect2i()     # früherer Abbaubereich eines verkleinerten Bohrers
 
 
 func _init_building() -> void:
@@ -16,13 +17,17 @@ func _init_building() -> void:
 	var def: Dictionary = Data.buildings[type]
 	speed = def["speed"]
 	fuel_kw = def.get("fuel_kw", 0.0)
+	# alte große Bohrer (abweichende Größe) behalten ihren früheren Bereich
+	var ring: int = Data.drill_ring(type) if size == Data.building_size(type, dir) else (1 if electric else 0)
+	_set_area(Rect2i(pos, size).grow(ring))
+
+
+## Abbaubereich; bei Bohrern aus alten Spielständen kommt er aus dem Spielstand (alt_area)
+func _set_area(r: Rect2i) -> void:
 	area = []
-	if electric:
-		for x in range(-1, size.x + 1):
-			for y in range(-1, size.y + 1):
-				area.append(pos + Vector2i(x, y))
-	else:
-		area = tiles()
+	for x in range(r.position.x, r.end.x):
+		for y in range(r.position.y, r.end.y):
+			area.append(Vector2i(x, y))
 
 
 func wants_power() -> bool:
@@ -160,7 +165,12 @@ func info() -> String:
 
 
 func save_state() -> Dictionary:
-	return save_fuel({"progress": progress, "out": out_item, "cursor": cursor})
+	var d := save_fuel({"progress": progress, "out": out_item, "cursor": cursor})
+	if alt_area.has_area():
+		d["area"] = [alt_area.position.x, alt_area.position.y, alt_area.size.x, alt_area.size.y]
+	if size != Data.building_size(type, dir):
+		d["sz"] = [size.x, size.y]
+	return d
 
 
 func load_state(d: Dictionary) -> void:
@@ -168,3 +178,7 @@ func load_state(d: Dictionary) -> void:
 	progress = float(d.get("progress", 0.0))
 	out_item = str(d.get("out", ""))
 	cursor = int(d.get("cursor", 0))
+	var a: Array = d.get("area", [])
+	if a.size() == 4:
+		alt_area = Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))
+		_set_area(alt_area)

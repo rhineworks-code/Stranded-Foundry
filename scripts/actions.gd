@@ -12,14 +12,43 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var pos := Vector2i(p[1], p[2])
 			var d: int = p[3]
 			var ex = world.building_at(pos)
-			if Data.is_belt(type) and ex != null and ex.type == type:
+			if Data.is_flat_belt(type) and ex != null and ex.type == type:
 				ex.dir = d
 				world.belts_dirty = true
 				return {"inv": {type: 1}}
+			var up = world.upgradable(type, pos, d)
+			if up != null:
+				return {"inv": world.upgrade(up, type, d)}
 			var err: String = world.can_place(type, pos, d)
 			if err != "":
 				return {"err": err, "inv": {type: 1}}
-			world.place(type, pos, d)
+			var nb = world.place(type, pos, d)
+			if type == "teleport_belt":
+				nb.auto_link()
+			return {}
+		"tp_link":
+			var a1 = world.building_at(Vector2i(p[0], p[1]))
+			if a1 == null or a1.type != "teleport_belt":
+				return {}
+			var e: String = a1.connect_to(world.building_at(Vector2i(p[2], p[3])))
+			return {"err": e} if e != "" else {}
+		"tp_unlink":
+			var a2 = world.building_at(Vector2i(p[0], p[1]))
+			if a2 != null and a2.type == "teleport_belt":
+				a2.unlink()
+			return {}
+		"tp_swap":
+			# Richtung der Verbindung umdrehen
+			var a3 = world.building_at(Vector2i(p[0], p[1]))
+			if a3 != null and a3.type == "teleport_belt":
+				var m = a3.mate()
+				if m != null:
+					if a3.mode == "in":
+						m.connect_to(a3)
+					else:
+						a3.connect_to(m)
+				else:
+					a3.mode = "out" if a3.mode == "in" else "in"
 			return {}
 		"orient":
 			var b = world.building_at(Vector2i(p[0], p[1]))
@@ -55,8 +84,9 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			for n in int(p[2]):
 				if b.items.is_empty():
 					break
-				var it: String = b.items.pop_front()["item"]
-				got[it] = got.get(it, 0) + 1
+				var e: Dictionary = b.items.pop_front()
+				b._rest_n = -1
+				got[e["item"]] = got.get(e["item"], 0) + int(e["n"])
 			return {"inv": got}
 		"insert":
 			var b = world.building_at(Vector2i(p[0], p[1]))

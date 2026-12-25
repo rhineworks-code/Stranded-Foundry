@@ -90,8 +90,9 @@ func _dir(id: String) -> Vector3:
 		"ship": return Vector3(0.75, 0.62, 1.2)
 		"solar_panel": return Vector3(1.25, 0.75, 0.85)
 		"water", "crude_oil", "petroleum", "steam": return Vector3(0.3, 0.25, 1.0)
-		"belt", "fast_belt", "splitter": return Vector3(0.8, 1.15, 1.2)
-		"underground_belt": return Vector3(-0.85, 0.75, 1.1)
+		"belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter": return Vector3(0.8, 1.15, 1.2)
+		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt": return Vector3(-0.85, 0.75, 1.1)
+		"teleport_belt": return Vector3(1.25, 0.62, 0.9)
 		"pumpjack", "wall": return Vector3(0.6, 0.55, 1.3)
 	return Vector3(1.0, 0.8, 1.2)
 
@@ -103,16 +104,28 @@ func _model(id: String) -> Node3D:
 		return mo.gun(id)["root"]
 	if id in ["survey_bot", "survey_bot_mk2"]:
 		return load("res://scripts/view3d/hazard_models.gd").bot(id == "survey_bot_mk2")["root"]
-	if id in ["belt", "fast_belt"]:
+	if data.is_flat_belt(id):
 		var n := Node3D.new()
 		var mi := MeshInstance3D.new()
-		mi.mesh = load("res://scripts/view3d/pack4.gd").belt_mesh(id == "fast_belt", false, false)
+		mi.mesh = load("res://scripts/view3d/pack4.gd").belt_mesh(data.tier(id), false, false)
 		n.add_child(mi)
 		return n
 	if data.buildings.has(id):
 		var p: Dictionary = mo.build(id)
 		if p.has("glow_mat"):
 			p["glow_mat"].emission_energy_multiplier = 1.6
+		if p.has("arc_mat"):
+			p["arc_mat"].emission_energy_multiplier = 5.0
+		if p.has("disc_mat"):
+			p["disc_mat"].set_shader_parameter("an", 1.0)
+			p["disc_mat"].set_shader_parameter("blitz", 0.4)
+		if p.has("l1"):
+			# Greifarm in Arbeitshaltung: leicht angehoben, Greifer offen
+			var al: float = p["l1"]
+			p["turret"].rotation.y = 0.35
+			p["shoulder"].rotation.z = 1.05
+			p["elbow"].rotation.z = -1.45 if al < 0.6 else -1.25
+			p["wrist"].rotation.z = 0.40 if al < 0.6 else 0.20
 		if p.has("lamp") and id == "rover":
 			p["lamp"].emission_energy_multiplier = 0.6
 		if p.has("arms"):
