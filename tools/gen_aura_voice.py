@@ -1,31 +1,32 @@
-"""Stimme der Bord-KI AURA: Supertonic 3 (MIT/OpenRAIL-M, sherpa-onnx), Deutsch, 44,1 kHz.
-python3 tools/gen_aura_voice.py <Modellordner> assets/sfx
-Nur leichter Funkklang: die Sprache muss immer klar verständlich bleiben."""
+"""Stimme der Bord-KI AURA: Supertonic 3 (MIT/OpenRAIL-M, sherpa-onnx), Deutsch, 44,1 kHz, stereo.
+python3 tools/gen_aura_voice.py <Modellordner> assets/sfx [name ...]     (braucht sherpa-onnx, pyworld, scipy, soundfile)
+Klang wie im Promo-Video: ruhiges Tempo, leicht elektronisch. Die Grundstimme bleibt, darunter liegt eine
+auf Halbtöne gezogene zweite Stimme. Die Sprache muss immer klar verständlich bleiben."""
 import sys, os
-import numpy as np, soundfile as sf, sherpa_onnx
+import numpy as np, soundfile as sf, sherpa_onnx, pyworld as pw
 from scipy.signal import butter, sosfilt, fftconvolve
 
-# Name: (Text, Störung 0..1, Tempo)
+# Name: (Text, Tempo). Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
 LINES = {
-    "aura_status": ("Systemstatus: kritisch. Hüllenintegrität bei vierzehn Prozent.", 1.0, 0.99),
-    "aura_life": ("Lebenserhaltungssysteme auf Notstrom. Sauerstoffreserve: zwölf Minuten.", 0.8, 0.99),
-    "aura_evac": ("Empfehlung: sofortige Evakuierung der Kapsel.", 0.6, 1.02),
-    "aura_air": ("Atmosphäre atembar, aber mit erhöhter Staubkonzentration. Filter aktiv.", 0.3, 0.99),
-    "aura_core": ("Warnung: Treibstoffzellen zerstört. Antriebskern offline.", 0.4, 0.99),
-    "aura_iron": ("Metallische Signatur erkannt: Eisenerz.", 0.15, 0.99),
-    "aura_handover": ("Notfall-Fertigungsprotokoll initialisiert. Manueller Abbau von Rohstoffen empfohlen.", 0.25, 1.02),
-    "aura_luck": ("Übergebe Kontrolle. Viel Glück.", 0.1, 0.90),
-    "aura_marked": ("Zwei Ziele markiert: ein Wrackteil und Eisenerz.", 0.0, 0.99),
-    "aura_mountain": ("Gute Arbeit. Ich messe Hohlräume in einem Berg. Dort könnten seltene Rohstoffe liegen.", 0.0, 0.99),
-    "aura_cave": ("Kein Tageslicht. Helmlampe aktiv.", 0.0, 0.99),
-    "aura_storm": ("Achtung. Eine Gewitterfront nähert sich. Blitzableiter prüfen.", 0.0, 0.99),
-    "aura_sand": ("Sandsturm voraus. Die Sicht wird schlecht.", 0.0, 0.99),
-    "aura_meteor": ("Warnung! Meteoritenschauer. Bitte Deckung suchen.", 0.0, 1.02),
-    "aura_rain": ("Regen setzt ein. Das Wasser ist unbedenklich.", 0.0, 0.99),
-    "aura_ice": ("Eisregion erreicht. Außentemperatur: minus vierzig Grad.", 0.0, 0.99),
-    "aura_lava": ("Vulkangebiet. Vorsicht, der Boden ist hier flüssig.", 0.0, 0.99),
-    "aura_shroom": ("Unbekannte Biolumineszenz. Der ganze Wald leuchtet.", 0.0, 0.96),
-    "aura_rust": ("Rostwüste. Hoher Eisenanteil im Boden.", 0.0, 0.99),
+    "aura_status": ("Systemstatus: kritisch. Hüllenintegrität bei vierzehn Prozent.", 0.90),
+    "aura_life": ("Lebenserhaltungssysteme auf Notstrom. Sauerstoffreserve: zwölf Minuten.", 0.90),
+    "aura_evac": ("Empfehlung: sofortige Evakuierung der Kapsel.", 0.92),
+    "aura_air": ("Atmosphäre atembar, aber mit erhöhter Staubkonzentration. Filter aktiv.", 0.90),
+    "aura_core": ("Warnung: Treibstoffzellen zerstört. Antriebskern offline.", 0.90),
+    "aura_iron": ("Metallische Signatur erkannt: Eisenerz.", 0.90),
+    "aura_handover": ("Notfall-Fertigungsprotokoll initialisiert. Manueller Abbau von Rohstoffen empfohlen.", 0.92),
+    "aura_luck": ("Übergebe Kontrolle. Viel Glück.", 0.85),
+    "aura_marked": ("Zwei Ziele markiert: ein Wrackteil und Eisenerz.", 0.90),
+    "aura_mountain": ("Gute Arbeit. Ich messe Hohlräume in einem Berg. Dort könnten seltene Rohstoffe liegen.", 0.90),
+    "aura_cave": ("Kein Tageslicht. Helmlampe aktiv.", 0.90),
+    "aura_storm": ("Achtung. Eine Gewitterfront nähert sich. Blitzableiter prüfen.", 0.90),
+    "aura_sand": ("Sandsturm voraus. Die Sicht wird schlecht.", 0.90),
+    "aura_meteor": ("Warnung! Meteoritenschauer. Bitte Deckung suchen.", 0.92),
+    "aura_rain": ("Regen setzt ein. Das Wasser ist unbedenklich.", 0.90),
+    "aura_ice": ("Eisregion erreicht. Außentemperatur: minus vierzig Grad.", 0.90),
+    "aura_lava": ("Vulkangebiet. Vorsicht, der Boden ist hier flüssig.", 0.90),
+    "aura_shroom": ("Unbekannte Biolumineszenz. Der ganze Wald leuchtet.", 0.87),
+    "aura_rust": ("Rostwüste. Hoher Eisenanteil im Boden.", 0.90),
 }
 d = sys.argv[1].rstrip("/") + "/"
 OUT = sys.argv[2]
@@ -36,42 +37,70 @@ cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(num_t
 T = sherpa_onnx.OfflineTts(cfg)
 
 
-def say(text, speed):
+def say(text, speed, lang="de"):
+    if not isinstance(text, str):
+        teile = []
+        for la, t in text:
+            x, sr = say(t, speed, la)
+            teile += [x, np.zeros(int(sr * 0.22))]
+        return np.concatenate(teile[:-1]), sr
     g = sherpa_onnx.GenerationConfig()
-    g.sid, g.speed, g.num_steps, g.extra = 4, speed, 24, {"lang": "de"}
+    g.sid, g.speed, g.num_steps, g.extra = 4, speed, 32, {"lang": lang}
     a = T.generate(text, g)
-    return np.array(a.samples, np.float32), a.sample_rate
-
-
-for k, (text, dirt, speed) in LINES.items():
-    r = np.random.default_rng(sum(map(ord, k)))
-    x, SR = say(text, speed)
+    x = np.array(a.samples, np.float64)
     nz = np.nonzero(np.abs(x) > 0.01)[0]
-    x = x[max(0, nz[0] - 400):nz[-1] + 3000]
-    # Stottern nur am Satzanfang und nur bei stark gestörtem Funk
-    if dirt >= 0.6:
-        n = int(SR * 0.13)
-        s = x[400:400 + n].copy()
-        e = 400
-        s[:e] *= np.linspace(0, 1, e); s[-e:] *= np.linspace(1, 0, e)
-        gap = np.zeros(int(SR * 0.05), np.float32)
-        x = np.concatenate([s * 0.7, gap] * (2 if dirt > 0.9 else 1) + [x])
-    # Helmlautsprecher: leichte zweite Stimme, Tiefen weg, kurzer Raum
-    y = x.copy()
-    dl = int(SR * 0.013)
-    y[dl:] += 0.22 * x[:-dl]
-    y = sosfilt(butter(2, 170, "high", fs=SR, output="sos"), y)
-    ir = np.exp(-np.arange(int(SR * 0.16)) / (SR * 0.035)) * r.standard_normal(int(SR * 0.16))
-    ir /= np.sqrt((ir ** 2).sum())
-    y = np.concatenate([y, np.zeros(int(SR * 0.2))])
-    y = y + 0.10 * fftconvolve(y, ir)[:len(y)]
-    # Funkrauschen liegt leise unter der Sprache und knackt nur in den Pausen
-    env = np.sqrt(np.convolve(y ** 2, np.ones(1500) / 1500, "same"))
-    quiet = np.clip(1.0 - env / (env.max() * 0.25), 0, 1)
-    nz = sosfilt(butter(2, [700, 6000], "band", fs=SR, output="sos"), r.standard_normal(len(y)))
-    y = y + nz * dirt * (0.006 + 0.022 * quiet)
-    fi = int(SR * 0.03)
-    y[:fi] *= np.linspace(0, 1, fi); y[-fi * 3:] *= np.linspace(1, 0, fi * 3)
-    y = np.tanh(y / np.abs(y).max() * 1.5) * 0.86
-    sf.write(os.path.join(OUT, k + ".wav"), y.astype(np.float32), SR, subtype="PCM_16")
-    print(k, round(len(y) / SR, 2))
+    return x[max(0, nz[0] - 400):nz[-1] + 3000], a.sample_rate
+
+
+def band(o, lo, hi, sr):
+    return sosfilt(butter(2, [lo, hi], "band", fs=sr, output="sos"), o)
+
+
+def elektro(x, sr):
+    f0, t = pw.harvest(x, sr, f0_floor=90, f0_ceil=500)
+    sp = pw.cheaptrick(x, f0, t, sr)
+    ap = pw.d4c(x, f0, t, sr)
+    v = f0 > 0
+    m = np.exp(np.log(f0[v]).mean())
+    c = np.zeros_like(f0)
+    c[v] = 12 * np.log2(f0[v] / m) * 0.55                      # Melodie flacher
+    q = np.convolve(np.pad(np.round(c), 2, "edge"), np.ones(5) / 5, "valid")      # Halbtonstufen, kurze Übergänge
+    f = np.where(v, m * 2 ** (q / 12), 0.0)
+    rms = lambda s: np.sqrt((s ** 2).mean()) + 1e-9
+
+    def synth(fz, luft):
+        y = pw.synthesize(fz, sp, np.clip(ap * luft, 0, 1), sr)[:len(x)]
+        y = np.pad(y, (0, len(x) - len(y)))
+        return y * rms(x) / rms(y)
+
+    s = 0.62 * x + 0.62 * synth(f, 0.75) + 0.13 * synth(f * 0.5, 0.6)
+    s = s * (0.90 + 0.10 * np.sin(2 * np.pi * 62 * np.arange(len(s)) / sr))       # ganz leichtes Schnarren
+    z = np.concatenate([s, np.zeros(int(sr * 0.7))])
+    o = z.copy()
+    for ms, a in [(7.3, 0.20), (11.9, -0.14), (17.1, 0.10)]:                      # Helmlautsprecher
+        k = int(sr * ms / 1000)
+        o[k:] += a * z[:-k]
+    o = sosfilt(butter(2, 150, "high", fs=sr, output="sos"), o)
+    o = o + 0.35 * np.tanh(band(o, 2500, 7000, sr) * 4) / 4 * 2
+    n = int(sr * 0.7)
+    out = []
+    for keim, verz in [(5, 0.21), (6, 0.27)]:                                     # Raum und Echo, links und rechts verschieden
+        ir = np.exp(-np.arange(n) / (sr * 0.15)) * np.random.default_rng(keim).standard_normal(n)
+        ir = band(ir, 400, 7000, sr)
+        ir /= np.sqrt((ir ** 2).sum())
+        dl = int(sr * verz)
+        e = np.zeros_like(o)
+        e[dl:] = o[:-dl]
+        out.append(o + 0.13 * fftconvolve(o, ir)[:len(o)] + 0.05 * band(e, 600, 4500, sr))
+    o = np.stack(out, 1)
+    return np.tanh(o / np.abs(o).max() * 1.5) * 0.86
+
+
+if __name__ == "__main__":
+    for k, (text, speed) in LINES.items():
+        if len(sys.argv) > 3 and k not in sys.argv[3:]:
+            continue
+        x, SR = say(text, speed)
+        y = elektro(x, SR)
+        sf.write(os.path.join(OUT, k + ".wav"), y.astype(np.float32), SR, subtype="PCM_16")
+        print(k, round(len(x) / SR, 2), round(len(y) / SR, 2))
