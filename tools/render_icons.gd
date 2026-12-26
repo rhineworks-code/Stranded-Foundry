@@ -89,11 +89,12 @@ func _dir(id: String) -> Vector3:
 		"exoskeleton": return Vector3(0.7, 0.35, 1.2)
 		"ship": return Vector3(0.75, 0.62, 1.2)
 		"solar_panel": return Vector3(1.25, 0.75, 0.85)
-		"water", "crude_oil", "petroleum", "steam": return Vector3(0.3, 0.25, 1.0)
+		"water", "crude_oil", "petroleum", "steam", "bio_spirit": return Vector3(0.3, 0.25, 1.0)
 		"belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter": return Vector3(0.8, 1.15, 1.2)
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt": return Vector3(-0.85, 0.75, 1.1)
 		"teleport_belt": return Vector3(1.25, 0.62, 0.9)
 		"pumpjack", "wall": return Vector3(0.6, 0.55, 1.3)
+		"brush_cutter": return Vector3(0.25, 0.55, 1.3)
 	return Vector3(1.0, 0.8, 1.2)
 
 

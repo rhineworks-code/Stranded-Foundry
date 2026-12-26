@@ -67,6 +67,7 @@ const CREATURE := {
 const EMISSION := {     # Smog je Sekunde bei Betrieb
 	"burner_drill": 0.25, "furnace": 0.12, "generator": 0.6, "boiler": 0.6, "electric_drill": 0.15,
 	"pumpjack": 0.12, "oil_refinery": 0.35, "chemical_plant": 0.2, "assembler": 0.04, "centrifuge": 0.05,
+	"shredder": 0.02, "bale_press": 0.02, "fermenter": 0.03, "bio_plant": 0.08,
 }
 
 

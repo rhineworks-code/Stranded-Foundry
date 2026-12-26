@@ -62,8 +62,8 @@ static func of(b) -> Dictionary:
 	var r := {}
 	match b.type:
 		"burner_drill", "electric_drill": r = _drill(b)
-		"furnace", "electric_furnace", "electric_furnace_2": r = _furnace(b)
-		"assembler", "oil_refinery", "chemical_plant", "centrifuge": r = _assembler(b)
+		"furnace", "electric_furnace", "electric_furnace_2", "shredder", "bale_press": r = _furnace(b)
+		"assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter": r = _assembler(b)
 		"lab": r = _lab(b, w)
 		"boiler":
 			if float(b.fluids.get("water", 0.0)) < 1.0:
@@ -73,6 +73,11 @@ static func of(b) -> Dictionary:
 				r = _r("setup", "Kein Rohr angeschlossen")
 			elif float(b.fluids.get("steam", 0.0)) < 1.0:
 				r = _r("missing", "Es fehlt Dampf – Kessel prüfen", "steam")
+			elif b.network < 0:
+				r = _r("setup", "Nicht mit einem Strommast verbunden")
+		"bio_plant":
+			if not b.has_fuel() and b.sprit() < 1.0:
+				r = _r("fuel", "Kein Brennstoff – Grünhäcksel, Grünbriketts, Holz oder Blätter einfüllen", "mulch")
 			elif b.network < 0:
 				r = _r("setup", "Nicht mit einem Strommast verbunden")
 		"generator", "solar_panel", "wind_turbine":
@@ -136,8 +141,12 @@ static func _furnace(b) -> Dictionary:
 	if b.out_count >= b.OUT_MAX:
 		return _r("full", "%s wird nicht abgeholt (Ausgang voll)" % _nm(b.out_item), b.out_item)
 	if b.src_count == 0:
+		if b.type == "shredder":
+			return _r("missing", "Es fehlen Blätter oder Holz zum Häckseln", "leaves")
+		if b.type == "bale_press":
+			return _r("missing", "Es fehlt Grünhäcksel zum Pressen", "mulch")
 		return _r("missing", "Es fehlt Erz zum Schmelzen", "iron_ore")
-	var rec: Dictionary = Data.smelting[b.src_item]
+	var rec: Dictionary = b.tab[b.src_item]
 	if b.src_count < int(rec["in"]):
 		return _r("missing", "Es fehlt %s (%d von %d)" % [_nm(b.src_item), b.src_count, int(rec["in"])], b.src_item)
 	if b.out_count > 0 and b.out_item != rec["out"]:
@@ -206,12 +215,14 @@ static func _inserter(b) -> Dictionary:
 ## Kann dieses Ziel das Teil überhaupt je annehmen?
 static func _never(t, item: String) -> bool:
 	match t.type:
-		"assembler", "oil_refinery", "chemical_plant", "centrifuge":
+		"assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter":
 			return t.recipe == "" or not Data.recipes[t.recipe]["in"].has(item)
-		"furnace", "electric_furnace", "electric_furnace_2":
-			if Data.FUEL_VALUE.has(item):
+		"bio_plant":
+			return not item in Data.PLANT_FUEL or (t.fuel > 0 and t.fuel_item != item)
+		"furnace", "electric_furnace", "electric_furnace_2", "shredder", "bale_press":
+			if Data.FUEL_VALUE.has(item) and not t.tab.has(item):
 				return t.electric or (t.fuel > 0 and t.fuel_item != item)
-			return not Data.smelting.has(item) or (t.src_count > 0 and t.src_item != item)
+			return not t.tab.has(item) or (t.src_count > 0 and t.src_item != item)
 		"lab":
 			return not item in Data.PACKS
 	return false

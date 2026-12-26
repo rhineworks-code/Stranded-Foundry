@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-9"
+const VERSION := "fg-mp-10"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -195,8 +195,19 @@ func _public_players() -> Dictionary:
 # ======================================================================
 # Server: Verbindungen
 # ======================================================================
-func _on_peer_connected(_id: int) -> void:
-	pass   # Wartet auf _hello
+func _on_peer_connected(id: int) -> void:
+	if is_server():          # Mitspieler erfahren auch voneinander, verbunden sind sie nur mit dem Server
+		_geduld(id)          # wartet auf _hello
+
+
+## Verbindung hält auch lange Ladepausen aus: erst nach 25 bis 60 s ohne Antwort gilt sie als abgerissen
+func _geduld(id: int) -> void:
+	var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if mp == null:
+		return
+	var p := mp.get_peer(id)
+	if p != null:
+		p.set_timeout(64, 25000, 60000)
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -276,6 +287,7 @@ func _kick(id: int, reason: String) -> void:
 # Client: Beitritt
 # ======================================================================
 func _on_connected() -> void:
+	_geduld(1)
 	rpc_id(1, "_hello", player_name, password, VERSION)
 
 

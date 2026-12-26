@@ -209,6 +209,62 @@ static func _make(b: B, id: String) -> void:
 			for q in [Vector3(0, 0.05, -0.05), Vector3(0, 0.05, 0.05), Vector3(0, 0.13, 0)]:
 				b.put(_cyl(0.045, 0.048, 0.29), Color(0.4, 0.26, 0.15), MATT, q, Vector3(0, 0, PI * 0.5))
 				b.put(_cyl(0.036, 0.036, 0.296), Color(0.8, 0.62, 0.4), MATT, q, Vector3(0, 0, PI * 0.5))
+		"leaves":
+			# Fächer frischer Blätter mit heller Mittelrippe
+			var lf: Mesh = G.cached("i_blatt", func():
+				var sf := SurfaceTool.new()
+				sf.begin(Mesh.PRIMITIVE_TRIANGLES)
+				var n := 9
+				for k in n:
+					for s in [-1.0, 1.0]:
+						var q := []
+						for u in [k / float(n), (k + 1) / float(n)]:
+							var w: float = 0.040 * pow(sin(PI * pow(u, 0.78)), 0.85)
+							var h: float = 0.030 * sin(u * PI * 0.9) - 0.012 * u
+							q.append(Vector3(0.17 * u, h, 0))
+							q.append(Vector3(0.17 * u - w * 0.18, h + w * 0.30, s * w))
+						for t in [[0, 2, 3], [0, 3, 1], [3, 2, 0], [1, 3, 0]]:
+							for j in t:
+								sf.set_normal(Vector3(-0.10, 0.93, -s * 0.36).normalized())
+								sf.set_uv(Vector2.ZERO)
+								sf.add_vertex(q[j])
+				sf.index()
+				return sf.commit())
+			for i in 8:
+				var a := i * 2.4 + 0.5
+				var lp := Vector3(cos(a) * 0.012, 0.018 + 0.011 * i, sin(a) * 0.012)
+				var lr := Vector3(0, -a, 0.10 + 0.085 * i)
+				b.put(lf, [Color(0.13, 0.38, 0.07), Color(0.22, 0.50, 0.10), Color(0.38, 0.52, 0.14)][i % 3], MATT, lp, lr)
+				b.put(G.cached("i_rippe", func(): return G.sweep([Vector3(0.0, 0.001, 0), Vector3(0.04, 0.018, 0), Vector3(0.085, 0.026, 0), Vector3(0.15, 0.010, 0)], 0.0028, 6)), Color(0.62, 0.74, 0.36), MATT, lp, lr)
+		"mulch":
+			b.put(G.blob(Vector3(0.115, 0.075, 0.105), 10, 0.25, 1.2, 171), Color(0.20, 0.32, 0.08), MATT, Vector3(0, 0.055, 0))
+			for i in 46:
+				var a := i * 2.4
+				var r := 0.115 * sqrt(i / 46.0)
+				b.put(_rbox(0.046, 0.007, 0.016, 0.002), [Color(0.26, 0.48, 0.10), Color(0.42, 0.56, 0.18), Color(0.58, 0.50, 0.26)][i % 3], MATT, Vector3(cos(a) * r, 0.034 + 0.10 * (1.0 - pow(r / 0.13, 2.0)), sin(a) * r), Vector3(sin(i * 1.7) * 0.6, i * 1.3, cos(i * 2.1) * 0.6))
+		"bio_brick":
+			var hx: Mesh = G.cached("i_brk", func(): return G.turned([[0.0, -0.125], [0.052, -0.125], [0.060, -0.115], [0.060, 0.115], [0.052, 0.125], [0.0, 0.125]], 6))
+			for q in [Vector3(0, 0.055, -0.056), Vector3(0, 0.055, 0.056), Vector3(0, 0.150, 0)]:
+				b.put(hx, Color(0.26, 0.33, 0.10), MATT, q, Vector3(0, 0, PI * 0.5))
+				b.put(_cyl(0.017, 0.017, 0.254), Color(0.07, 0.08, 0.03), MATT, q, Vector3(0, 0, PI * 0.5))
+				for x in [-0.06, 0.06]:
+					b.put(G.cached("i_brb", func(): return G.turned([[0.0, -0.008], [0.0625, -0.008], [0.0625, 0.008], [0.0, 0.008]], 6)), Color(0.46, 0.55, 0.18), MATT, q + Vector3(x, 0, 0), Vector3(0, 0, PI * 0.5))
+		"brush_cutter":
+			# Motor hinten, langes Rohr mit Bügelgriff, unten die Messerscheibe
+			var og := Color(0.95, 0.42, 0.06)
+			b.put(_slab(0.15, 0.13, 0.12, 0.04, 0.03), og, GLOSS, Vector3(-0.27, 0.31, 0), Vector3(0, 0, -0.62))
+			b.put(_slab(0.09, 0.07, 0.10, 0.03, 0.02), dk, MATT, Vector3(-0.31, 0.24, 0), Vector3(0, 0, -0.62))
+			b.put(_cyl(0.030, 0.030, 0.02), st, METAL, Vector3(-0.27, 0.31, 0.066), Vector3(PI * 0.5, 0, 0))
+			b.put(G.cached("i_bcr", func(): return G.sweep([Vector3(-0.24, 0.29, 0), Vector3(0.0, 0.165, 0), Vector3(0.24, 0.045, 0)], 0.012, 10)), st, METAL)
+			b.put(G.cached("i_bcg", func(): return G.sweep(G.smooth([Vector3(-0.09, 0.30, -0.10), Vector3(-0.07, 0.215, -0.07), Vector3(-0.06, 0.20, 0), Vector3(-0.07, 0.215, 0.07), Vector3(-0.09, 0.30, 0.10)], [], 5)[0], 0.009, 8)), dk, MATT)
+			for q in [-1.0, 1.0]:
+				b.put(_cyl(0.016, 0.016, 0.06), dk, MATT, Vector3(-0.094, 0.305, 0.10 * q), Vector3(0, 0, 0.2))
+			b.put(_cyl(0.034, 0.040, 0.05), dk, METAL, Vector3(0.25, 0.045, 0))
+			b.put(_cyl(0.105, 0.105, 0.006), st, METAL, Vector3(0.25, 0.018, 0))
+			for i in 14:
+				var a := i * TAU / 14
+				b.put(_rbox(0.034, 0.006, 0.014, 0.002), st, METAL, Vector3(0.25 + cos(a) * 0.112, 0.018, sin(a) * 0.112), Vector3(0, -a + 0.7, 0))
+			b.put(G.cached("i_bcs", func(): return G.turned([[0.0, 0.03], [0.05, 0.028], [0.115, 0.0], [0.112, 0.008], [0.05, 0.036], [0.0, 0.038]], 20)), og, GLOSS, Vector3(0.235, 0.032, 0), Vector3.ZERO, Vector3(0.9, 1.0, 0.8))
 		"iron_plate": _plate(b, Color(0.76, 0.8, 0.85))
 		"copper_plate": _plate(b, Color(0.93, 0.5, 0.27))
 		"steel_plate": _plate(b, Color(0.48, 0.53, 0.61))
@@ -348,8 +404,8 @@ static func _make(b: B, id: String) -> void:
 			for i in 5:
 				for q in [-1.0, 1.0]:
 					b.put(_rbox(0.022, 0.014, 0.035, 0.004), Color(0.95, 0.7, 0.25), METAL, Vector3(-0.08 + i * 0.04, 0.022, q * 0.13))
-		"water", "crude_oil", "petroleum":
-			var fc: Color = {"water": Color(0.12, 0.5, 1.0), "crude_oil": Color(0.05, 0.04, 0.05), "petroleum": Color(0.72, 0.28, 0.8)}[id]
+		"water", "crude_oil", "petroleum", "bio_spirit":
+			var fc: Color = {"bio_spirit": Color(0.55, 0.88, 0.10), "water": Color(0.12, 0.5, 1.0), "crude_oil": Color(0.05, 0.04, 0.05), "petroleum": Color(0.72, 0.28, 0.8)}[id]
 			var dp := []
 			for i in 25:
 				var t := i / 24.0

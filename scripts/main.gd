@@ -7,6 +7,7 @@ const View3D := preload("res://scripts/view3d/view3d.gd")
 const T := 32
 const MINE_TIME := 0.6
 const DECON_TIME := 0.35
+const BUSCH_TIME := 0.42
 const TREE_TIME := 1.0
 const ROCK_TIME := 2.0
 const BUILD_REACH := 10.0       # Kacheln
@@ -620,7 +621,7 @@ var _fall_v := 0.0
 
 
 func _solid_at(t: Vector2i) -> bool:
-	if (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or world.deco_at(t) != world.NO_DECO or (riding and world.slope_at(t) == 2):
+	if (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or Data.deco_fest(world.deco_at(t)) or (riding and world.slope_at(t) == 2):
 		return true
 	var b = world.building_at(t)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
@@ -990,7 +991,7 @@ func _update_suit(delta: float) -> void:
 		elif moving:
 			_fuel_t -= delta
 			if _fuel_t <= 0.0:
-				for f in ["solid_fuel", "coal", "wood"]:
+				for f in ["solid_fuel", "bio_brick", "coal", "wood"]:
 					if world.inv_count(f) > 0:
 						world.inv_add(f, -1)
 						_fuel_t = Data.FUEL_VALUE[f] / 300.0
@@ -1006,6 +1007,8 @@ func mining_time(t: Vector2i) -> float:
 	if b != null:
 		return 0.0 if b.type == "ship" else DECON_TIME
 	var dv: int = world.deco_at(t)
+	if Data.deco_is_busch(dv):
+		return BUSCH_TIME if world.inv_count("brush_cutter") <= 0 else BUSCH_TIME * 0.7
 	if dv != world.NO_DECO:
 		return TREE_TIME if Data.deco_is_tree(dv) else ROCK_TIME
 	if Data.res_minable(world.resource_type(t), "hand"):
@@ -1025,7 +1028,7 @@ func _tile_in_mine_reach(t: Vector2i) -> bool:
 func _space_target() -> Vector2i:
 	if _minable_nature(hover_tile) and _tile_in_mine_reach(hover_tile):
 		return hover_tile
-	if _minable_nature(space_target) and _tile_in_mine_reach(space_target):
+	if _minable_nature(space_target) and _tile_in_mine_reach(space_target) and not Data.deco_is_busch(world.deco_at(space_target)):
 		return space_target
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var best := Vector2i(-9999, -9999)
@@ -1037,6 +1040,8 @@ func _space_target() -> Vector2i:
 			if not _minable_nature(t) or not _tile_in_mine_reach(t):
 				continue
 			var d := player_pos.distance_squared_to(Vector2(t * T) + Vector2(16, 16))
+			if Data.deco_is_busch(world.deco_at(t)):
+				d += 1.0e6                  # Erz, Bäume und Felsen gehen vor; Unterholz nur, wenn sonst nichts da ist
 			if d < bd:
 				bd = d
 				best = t
@@ -1081,10 +1086,24 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 		return
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
-		Net.request("deco", [t.x, t.y])
-		ui.refresh_minimap_tile(t)
-		Sfx.play_at("tree_fall" if Data.deco_is_tree(dv) else "rock_break", center)
 		var got: Dictionary = Data.deco_yield(dv)
+		if Data.deco_is_busch(dv):
+			var r: float = preload("res://scripts/actions.gd").SENSE_R if world.inv_count("brush_cutter") > 0 else 0.0
+			if r > 0.0:
+				got = {}
+				for y in range(-int(r), int(r) + 1):
+					for x in range(-int(r), int(r) + 1):
+						var bv: int = world.deco_at(t + Vector2i(x, y))
+						if Vector2(x, y).length() <= r + 0.3 and Data.deco_is_busch(bv):
+							var e: Dictionary = Data.deco_yield(bv)
+							for k in e:
+								got[k] = int(got.get(k, 0)) + int(e[k])
+			Net.request("deco", [t.x, t.y, r])
+			Sfx.play_at("sense" if r > 0.0 else "rascheln", center, 0.8)
+		else:
+			Net.request("deco", [t.x, t.y])
+			Sfx.play_at("tree_fall" if Data.deco_is_tree(dv) else "rock_break", center)
+		ui.refresh_minimap_tile(t)
 		var msg := []
 		for k in got:
 			_count_mined(k, got[k])
@@ -1104,7 +1123,9 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 func _hit_sound(t: Vector2i) -> void:
 	var p := Vector2(t * T) + Vector2(16, 16)
 	var dv: int = world.deco_at(t)
-	if dv != world.NO_DECO:
+	if Data.deco_is_busch(dv):
+		Sfx.play_at("rascheln", p, 0.7)
+	elif dv != world.NO_DECO:
 		Sfx.play_at("chop" if Data.deco_is_tree(dv) else "mine_stone", p, 0.9)
 	elif world.resource_type(t) != 0:
 		var rt: int = world.resource_type(t)
@@ -1139,7 +1160,8 @@ var _snd_cave := 0.0
 const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
 	"assembler": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
-	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge"}
+	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge",
+	"shredder": "loop_shredder", "bale_press": "loop_assembler", "fermenter": "loop_chem", "bio_plant": "loop_furnace"}
 
 
 func _update_sound(delta: float) -> void:
@@ -1256,8 +1278,9 @@ func _mine_info(t: Vector2i) -> Array:
 		return ["%s abbauen" % Data.item_name(b.type), b.type]
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
-		var it := "wood" if dv < 4 else "stone"
-		var nm := "Baum fällen" if dv < 4 else "Felsen zerschlagen"
+		var ert: Dictionary = Data.deco_yield(dv)
+		var it: String = ert.keys()[0]
+		var nm := "Baum fällen" if Data.deco_is_tree(dv) else ("%s schneiden" % Data.deco_name(dv) if Data.deco_is_busch(dv) else "Felsen zerschlagen")
 		if mine_item == it and mine_count > 0:
 			return ["%s  ·  %s +%d" % [nm, Data.item_name(it), mine_count], it]
 		return ["%s  →  %s" % [nm, Data.item_name(it)], it]
@@ -2015,7 +2038,7 @@ func format_time(t: float) -> String:
 # ======================================================================
 func _overlay() -> void:
 	view.overlay_begin()
-	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "wind_turbine", "solar_panel", "lab", "radar",
+	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "wind_turbine", "solar_panel", "lab", "radar", "shredder", "bale_press", "fermenter", "bio_plant",
 		"steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]
 	if power_view:
 		for b in world.buildings:
@@ -2035,7 +2058,7 @@ func _overlay() -> void:
 		pass
 	elif selected == "" and hb != null and not outro:
 		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
-	elif selected == "" and not outro and (world.deco_at(hover_tile) != world.NO_DECO or world.resource_type(hover_tile) != 0):
+	elif selected == "" and not outro and (Data.deco_fest(world.deco_at(hover_tile)) or world.resource_type(hover_tile) != 0):
 		view.ov_frame(Rect2(Vector2(hover_tile * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
 		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
@@ -2201,10 +2224,10 @@ func _ghost(hb) -> void:
 		view.ov_frame(Rect2(ctr + rd - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
 	if selected == "teleport_belt":
 		view.ov_ring(ctr, (Data.TELEPORT_R + world.bonus("teleport")) * T, Color(0.3, 1.0, 1.0, 0.55))
-	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge"]:
+	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
 		var ft := _drill_front(p, s)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
-	if selected in ["boiler", "oil_refinery", "chemical_plant"]:
+	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter"]:
 		# Flüssigkeits-Ausgang: ganze Vorderseite
 		for k in (s.y if rot % 2 == 0 else s.x):
 			var t2: Vector2i

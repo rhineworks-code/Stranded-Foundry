@@ -40,10 +40,14 @@ const FLUIDS := {
 	"steam": {"name": "Dampf", "color": Color(0.85, 0.88, 0.92)},
 	"crude_oil": {"name": "Rohöl", "color": Color(0.12, 0.1, 0.12)},
 	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
+	"bio_spirit": {"name": "Grünsprit", "color": Color(0.62, 0.86, 0.16)},
 }
 
 # Brennwert in kJ
-const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0, "glow_spore": 7000.0}
+const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0, "glow_spore": 7000.0,
+	"leaves": 500.0, "mulch": 1500.0, "bio_brick": 8000.0}
+const PLANT_FUEL := ["bio_brick", "mulch", "wood", "leaves"]        # nur das verheizt der Grünmeiler
+const SPRIT_KJ := 300.0          # Brennwert einer Einheit Grünsprit
 
 var items := {
 	"iron_ore": {"name": "Eisenerz", "color": Color(0.55, 0.62, 0.72)},
@@ -51,6 +55,15 @@ var items := {
 	"coal": {"name": "Kohle", "color": Color(0.15, 0.15, 0.15)},
 	"stone": {"name": "Stein", "color": Color(0.75, 0.68, 0.52)},
 	"wood": {"name": "Holz", "color": Color(0.55, 0.38, 0.2)},
+	"leaves": {"name": "Blätter", "color": Color(0.30, 0.58, 0.18)},
+	"mulch": {"name": "Grünhäcksel", "color": Color(0.42, 0.60, 0.20)},
+	"bio_brick": {"name": "Grünbrikett", "color": Color(0.32, 0.36, 0.14)},
+	"bio_spirit": {"name": "Grünsprit", "color": Color(0.62, 0.86, 0.16)},
+	"shredder": {"name": "Häcksler", "color": Color(0.55, 0.72, 0.30)},
+	"bale_press": {"name": "Brikettpresse", "color": Color(0.45, 0.60, 0.32)},
+	"fermenter": {"name": "Gärkessel", "color": Color(0.70, 0.80, 0.35)},
+	"bio_plant": {"name": "Grünmeiler", "color": Color(0.35, 0.65, 0.35)},
+	"brush_cutter": {"name": "Motorsense", "color": Color(0.95, 0.55, 0.15)},
 	"iron_plate": {"name": "Eisenplatte", "color": Color(0.80, 0.84, 0.88)},
 	"copper_plate": {"name": "Kupferplatte", "color": Color(0.95, 0.55, 0.30)},
 	"stone_brick": {"name": "Ziegel", "color": Color(0.65, 0.40, 0.30)},
@@ -188,6 +201,7 @@ const MACHINE_RECIPES := {
 	"plastic_bar": {"machine": "chemical_plant", "in": {"coal": 1}, "fin": {"petroleum": 20}, "out": 2, "time": 1.0},
 	"sulfur": {"machine": "chemical_plant", "in": {}, "fin": {"petroleum": 30, "water": 30}, "out": 2, "time": 1.0},
 	"solid_fuel": {"machine": "chemical_plant", "in": {}, "fin": {"petroleum": 20}, "out": 1, "time": 2.0},
+	"fermenting": {"machine": "fermenter", "name": "Grünhäcksel vergären", "in": {"mulch": 4}, "fin": {"water": 40}, "fout": {"bio_spirit": 30}, "out": 0, "time": 4.0, "icon": "bio_spirit"},
 	"enriched_uranium": {"machine": "centrifuge", "in": {"uranium_ore": 10}, "out": 1, "time": 12.0},
 }
 
@@ -204,9 +218,9 @@ const CRAFT_CATS := [
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt", "chest", "pole", "hypertube", "hypertube_pylon"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
-	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "generator", "wind_turbine", "solar_panel", "lab", "radar"]],
+	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "generator", "wind_turbine", "solar_panel", "shredder", "bale_press", "fermenter", "bio_plant", "lab", "radar"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
-	["Ausrüstung", ["survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
+	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science", "speed_module", "speed_module_2"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
@@ -236,6 +250,11 @@ const EXTRA_RECIPES := {
 	"stack_inserter": {"in": {"bulk_inserter": 1, "processing_unit": 1, "titanium_plate": 5}, "out": 1, "time": 0.5},
 	"electric_furnace": {"in": {"steel_plate": 8, "circuit": 8, "stone_brick": 10}, "out": 1, "time": 4.0},
 	"electric_furnace_2": {"in": {"electric_furnace": 1, "titanium_plate": 6, "advanced_circuit": 6}, "out": 1, "time": 5.0},
+	"brush_cutter": {"in": {"iron_gear": 4, "iron_plate": 4, "pipe": 2}, "out": 1, "time": 3.0},
+	"shredder": {"in": {"iron_gear": 8, "iron_plate": 8, "circuit": 2}, "out": 1, "time": 2.0},
+	"bale_press": {"in": {"iron_gear": 6, "iron_plate": 12, "stone_brick": 4, "circuit": 3}, "out": 1, "time": 3.0},
+	"fermenter": {"in": {"steel_plate": 8, "copper_plate": 8, "pipe": 8, "circuit": 5}, "out": 1, "time": 5.0},
+	"bio_plant": {"in": {"iron_gear": 6, "iron_plate": 12, "pipe": 6, "stone_brick": 6}, "out": 1, "time": 3.0},
 	"radar": {"in": {"iron_plate": 10, "iron_gear": 5, "circuit": 5}, "out": 1, "time": 0.5},
 	"survey_bot": {"in": {"iron_plate": 10, "iron_gear": 6, "circuit": 6}, "out": 1, "time": 4.0},
 	"survey_bot_mk2": {"in": {"steel_plate": 8, "engine_unit": 2, "circuit": 15}, "out": 1, "time": 6.0},
@@ -285,6 +304,8 @@ const TECHS := {
 	"deep_sonar": {"name": "Tiefensonar", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["geology", "engines"], "unlocks": ["survey_bot_mk2"], "desc": "Sonar-Roboter Mk2: doppelt so schnell, größerer Suchradius und doppelte Reichweite um die AURORA."},
 	"radar_tech": {"name": "Radar", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["radar"], "desc": "Ein Radar deckt die Karte in großem Umkreis von selbst auf."},
 	"steel_processing": {"name": "Stahlverarbeitung", "tier": 1, "cost": 30, "time": 5.0, "packs": ["red_science"], "pre": [], "unlocks": ["steel_plate"], "desc": "Öfen können Eisenplatten zu Stahl schmelzen."},
+	"green_power": {"name": "Grünkraft", "tier": 1, "cost": 25, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["shredder", "bio_plant", "brush_cutter"], "desc": "Strom aus dem Unterholz: Der Häcksler zerkleinert Blätter und Holz zu Grünhäcksel, der Grünmeiler verheizt es fast ohne Smog. Die Motorsense mäht einen ganzen Kreis auf einmal."},
+	"briquettes": {"name": "Presstechnik", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["green_power"], "unlocks": ["bale_press"], "desc": "Die Brikettpresse verdichtet Grünhäcksel zu Grünbriketts mit doppelt so viel Brennwert wie Kohle. Passt in jeden Ofen, Kessel und Rover."},
 	"research_speed_1": {"name": "Forschungstempo 1", "tier": 1, "cost": 30, "time": 15.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit aller Labore."},
 	"wind_energy": {"name": "Windkraft", "tier": 1, "cost": 40, "time": 10.0, "packs": ["red_science"], "pre": ["steel_processing"], "unlocks": ["wind_turbine"], "desc": "Windkrafträder liefern Tag und Nacht Strom ohne Brennstoff. Am meisten bringen sie auf freien Anhöhen und bei stürmischem Wetter."},
 	"logistic_science": {"name": "Logistik-Forschung", "tier": 1, "cost": 40, "time": 5.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": ["green_science"], "desc": "Schaltet das grüne Logistik-Forschungspaket frei."},
@@ -294,6 +315,7 @@ const TECHS := {
 	"suit_modules": {"name": "Anzugmodule", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["engines", "logistic_science"], "unlocks": ["night_vision", "reach_module"], "desc": "Module für den Raumanzug: Nachtsicht und Greifverstärker (größere Reichweite)."},
 	"suit_modules_2": {"name": "Anzugmodule 2", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["suit_modules", "space_science"], "unlocks": ["exoskeleton", "shield_module"], "desc": "Exoskelett (+35 % Tempo) und Schildgenerator gegen Kreaturen."},
 	"oil_processing_tech": {"name": "Ölverarbeitung", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["pumpjack", "oil_refinery", "chemical_plant", "oil_processing", "plastic_bar", "sulfur", "solid_fuel"], "desc": "Ölpumpe, Raffinerie und Chemiefabrik – Kunststoff, Schwefel und Festbrennstoff."},
+	"fermentation": {"name": "Vergärung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["briquettes", "logistic_science", "steel_processing"], "unlocks": ["fermenter", "fermenting"], "desc": "Der Gärkessel macht aus Grünhäcksel und Wasser flüssigen Grünsprit. Über Rohre versorgt er Grünmeiler, die damit doppelt so viel Strom liefern."},
 	"batteries": {"name": "Batterien", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["battery"], "desc": "Energiespeicher aus Eisen, Kupfer und Schwefel."},
 	"engines": {"name": "Motoren", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["engine_unit"], "desc": "Motoreinheiten für Triebwerke."},
 	"advanced_electronics": {"name": "Erweiterte Elektronik", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["advanced_circuit"], "desc": "Erweiterte Schaltkreise für komplexe Bauteile."},
@@ -349,6 +371,20 @@ var smelting := {
 	"iron_plate": {"in": 5, "out": "steel_plate", "time": 16.0},
 }
 
+# Weitere Maschinen, die ihr Rezept selbst am Eingelegten erkennen (wie ein Ofen)
+const PROCESS := {
+	"shredder": {
+		"leaves": {"in": 4, "out": "mulch", "n": 2, "time": 2.0},
+		"wood": {"in": 1, "out": "mulch", "n": 2, "time": 2.0},
+	},
+	"bale_press": {"mulch": {"in": 4, "out": "bio_brick", "n": 1, "time": 3.0}},
+}
+
+
+func process_table(type: String) -> Dictionary:
+	return PROCESS.get(type, smelting)
+
+
 # Gebäude: Größe, Strombedarf (kW), etc.
 var buildings := {
 	"belt": {"size": Vector2i(1, 1)},
@@ -368,6 +404,10 @@ var buildings := {
 	"pole": {"size": Vector2i(1, 1)},
 	"generator": {"size": Vector2i(2, 3), "supply": 900.0},
 	"wind_turbine": {"size": Vector2i(2, 2), "supply": 200.0},
+	"shredder": {"size": Vector2i(2, 2), "power": 60.0, "speed": 1.0},
+	"bale_press": {"size": Vector2i(2, 2), "power": 90.0, "speed": 1.0},
+	"fermenter": {"size": Vector2i(3, 3), "power": 80.0, "speed": 1.0},
+	"bio_plant": {"size": Vector2i(2, 3), "supply": 1200.0},
 	"solar_panel": {"size": Vector2i(3, 3), "supply": 60.0},
 	"ship": {"size": Vector2i(6, 4)},
 	"lab": {"size": Vector2i(3, 3), "power": 60.0},
@@ -415,7 +455,7 @@ const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitt
 	"rover", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
 	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "lab", "chest",
-	"pole", "generator", "wind_turbine", "solar_panel", "iron_gear", "copper_cable", "circuit", "pipe",
+	"pole", "generator", "wind_turbine", "solar_panel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
 	"thruster", "power_cell", "nav_computer"]
@@ -530,16 +570,56 @@ func is_building(id: String) -> bool:
 ## Felsige Deko (liefert Stein); alles andere sind Bäume und Pflanzen (Holz)
 const DECO_ROCKS := [4, 5, 8, 11, 13]
 
+## Unterholz: ab dieser Nummer Farne, Sträucher, Gräser. Man läuft hindurch, und beim Bauen verschwindet es von selbst.
+const BUSCH := 17
+## Nummer -> [Name, Blätter, Holz, Beute dazu (Anteil in %)]
+const BUSCH_ART := {
+	17: ["Farn", 3, 0], 18: ["Riesenblatt", 5, 0], 19: ["Strauch", 4, 1], 20: ["Blütenstrauch", 3, 1], 21: ["Beerenstrauch", 2, 1, "berry", 70],
+	22: ["Hohes Gras", 2, 0], 23: ["Schilf", 3, 0],
+	24: ["Steppengras", 1, 0], 25: ["Dornbusch", 1, 2, "thorn_fruit", 20], 26: ["Feueragave", 4, 0],
+	27: ["Reifgras", 1, 0], 28: ["Reifbusch", 2, 1, "frost_berry", 20],
+	29: ["Glutstrauch", 0, 2], 30: ["Glutfarn", 3, 0],
+	31: ["Leuchtfarn", 3, 0, "glow_spore", 25], 32: ["Aderblatt", 4, 0], 33: ["Pilzbüschel", 1, 0, "glow_spore", 60],
+}
+
+
+func deco_is_busch(v: int) -> bool:
+	return v >= BUSCH and v != 255
+
+
+## Versperrt den Weg und den Bauplatz (Bäume, Felsen); durch Unterholz kommt man einfach durch
+func deco_fest(v: int) -> bool:
+	return v < BUSCH
+
+
+func deco_name(v: int) -> String:
+	if BUSCH_ART.has(v):
+		return BUSCH_ART[v][0]
+	return "Baum" if deco_is_tree(v) else "Felsen"
+
+
 func deco_yield(v: int) -> Dictionary:
+	if BUSCH_ART.has(v):
+		var a: Array = BUSCH_ART[v]
+		var y := {}
+		if a[1] > 0:
+			y["leaves"] = a[1]
+		if a[2] > 0:
+			y["wood"] = a[2]
+		return y
 	if v == 11:
 		return {"cryo_ice": 3, "stone": 5}
 	if v >= 14:
 		return {"wood": 3, "glow_spore": 2}
-	return {"wood": 4} if deco_is_tree(v) else {"stone": 20}
+	if not deco_is_tree(v):
+		return {"stone": 20}
+	return {"wood": 4, "leaves": 6} if v < 4 else ({"wood": 4} if v == 12 else {"wood": 4, "leaves": 2})
 
 
 ## Früchte, die beim Fällen mitunter abfallen: Lieblingsfutter der Tiere
 func deco_fruit(v: int) -> String:
+	if BUSCH_ART.has(v):
+		return BUSCH_ART[v][3] if BUSCH_ART[v].size() > 3 else ""
 	if v in [6, 7]:
 		return "thorn_fruit"
 	if v == 9:
@@ -547,8 +627,12 @@ func deco_fruit(v: int) -> String:
 	return "berry" if v in [0, 1, 2, 3] else ""
 
 
+func deco_fruit_chance(v: int) -> int:
+	return BUSCH_ART[v][4] if BUSCH_ART.has(v) and BUSCH_ART[v].size() > 4 else 45
+
+
 func deco_is_tree(v: int) -> bool:
-	return not (v in DECO_ROCKS)
+	return v < BUSCH and not (v in DECO_ROCKS)
 
 
 # Ab Weltgenerator 3 sind Gebäude rund 50 % und die AURORA 75 % größer. Alte Welten behalten ihre Maße.

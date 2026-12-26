@@ -1621,12 +1621,256 @@ static func rod(r: Node3D, p: Dictionary) -> void:
 	p["glow_mat"] = g
 
 
+# ================================================================== Grünkraft
+const LEAF := Color(0.45, 1.0, 0.18)
+
+
+static func gruen() -> Material: return M.paint(Color(0.16, 0.34, 0.13), 0.42)
+
+
+## Haufen aus Blättern oder Häcksel (kleine, zufällig liegende Karten)
+static func streu(p: Node3D, key: String, pos: Vector3, ext: Vector3, n: int, s: float, cols: Array, sd := 5) -> void:
+	for q in cols.size():
+		var m: Mesh = G.cached("streu_%s_%d" % [key, q], func():
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = sd + q * 31
+			for i in n:
+				var a := rng.randf() * TAU
+				var rr := sqrt(rng.randf())
+				var o := Vector3(cos(a) * rr * ext.x, ext.y * (1.0 - rr * rr) * rng.randf_range(0.55, 1.0), sin(a) * rr * ext.z)
+				var b := Basis.from_euler(Vector3(rng.randf_range(-0.7, 0.7), rng.randf() * TAU, rng.randf_range(-0.7, 0.7)))
+				var l := s * rng.randf_range(0.7, 1.3)
+				var w := l * rng.randf_range(0.32, 0.5)
+				var v := [o - b.x * l, o + b.z * w + b.y * w * 0.3, o + b.x * l, o - b.z * w + b.y * w * 0.3]
+				for t in [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]]:
+					var nn: Vector3 = (v[t[2]] - v[t[0]]).cross(v[t[1]] - v[t[0]]).normalized()
+					for k in t:
+						st.set_normal(nn if nn.y >= 0.0 else nn.lerp(-nn, 0.6).normalized())
+						st.add_vertex(v[k])
+			return st.commit())
+		M.add(p, m, M.paint(cols[q], 0.75), pos)
+
+
+## Häcksler: Trichter mit Blattwerk, zwei gegenläufige Messerwalzen hinter Glas, Auswurf nach vorn
+static func shredder(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 1.92, 0.12)
+	# Gehäuse auf Füßen
+	for x in [-0.62, 0.50]:
+		for z in [-0.60, 0.60]:
+			M.taper(r, [Vector3(x * 1.12, 0.12, z * 1.12), Vector3(x, 0.52, z)], 0.055, [1.25, 1.0], dk())
+	sl(r, 1.36, 0.62, 1.40, light_hull(), Vector3(-0.06, 0.78, 0), 0.16, 0.06)
+	sl(r, 1.40, 0.10, 1.44, gruen(), Vector3(-0.06, 0.56, 0), 0.17, 0.035)
+	# Trichter: vier schräge Bleche mit Wulst
+	var tr := Vector3(-0.06, 1.06, 0)
+	M.add(r, G.cached("sh_tr", func(): return G.with_tangents(G.loft([
+		[Vector3(0, 0.0, 0), Vector3(0.44, 0, 0), Vector3(0, 0, 0.46), 6.0],
+		[Vector3(0, 0.16, 0), Vector3(0.50, 0, 0), Vector3(0, 0, 0.52), 6.0],
+		[Vector3(0, 0.62, 0), Vector3(0.78, 0, 0), Vector3(0, 0, 0.82), 6.0],
+		[Vector3(0, 0.66, 0), Vector3(0.80, 0, 0), Vector3(0, 0, 0.84), 6.0]], 40, true, false))), gruen(), tr)
+	var innen: StandardMaterial3D = M.paint(Color(0.10, 0.20, 0.08), 0.6).duplicate()
+	innen.cull_mode = BaseMaterial3D.CULL_DISABLED
+	M.add(r, G.cached("sh_ti", func(): return G.with_tangents(G.loft([
+		[Vector3(0, 0.20, 0), Vector3(0.48, 0, 0), Vector3(0, 0, 0.50), 6.0],
+		[Vector3(0, 0.62, 0), Vector3(0.745, 0, 0), Vector3(0, 0, 0.785), 6.0],
+		[Vector3(0, 0.665, 0), Vector3(0.795, 0, 0), Vector3(0, 0, 0.835), 6.0]], 40, true, false))), innen, tr)
+	cy(r, 0.60, 0.60, 0.02, M.paint(Color(0.10, 0.22, 0.05), 0.8), tr + Vector3(0, 0.42, 0))
+	for z in [-1.0, 1.0]:
+		off(M.tube(r, [tr + Vector3(-0.66, 0.665, z * 0.80), tr + Vector3(0.66, 0.665, z * 0.80)], 0.014, M.emissive(LEAF, 1.7)))
+	streu(r, "sh", tr + Vector3(0, 0.40, 0), Vector3(0.60, 0.34, 0.62), 90, 0.085, [Color(0.13, 0.36, 0.06), Color(0.22, 0.48, 0.10), Color(0.38, 0.46, 0.12)])
+	for q in [[Vector3(-0.3, 0.45, 0.2), Vector3(0.25, 0.86, -0.28)], [Vector3(0.2, 0.42, 0.25), Vector3(-0.18, 0.92, 0.42)]]:
+		M.taper(r, [tr + q[0], tr + (q[0] + q[1]) * 0.5 + Vector3(0.02, 0.02, 0), tr + q[1]], 0.035, [1.2, 1.0, 0.8], M.paint(Color(0.30, 0.19, 0.10), 0.8))
+	# Messerwalzen im Schaufenster (vorne, +Z)
+	sl(r, 1.0, 0.42, 0.06, black(), Vector3(-0.06, 0.80, 0.69), 0.08, 0.02)
+	var walzen := []
+	for k in 2:
+		var w := Node3D.new()
+		w.position = Vector3(-0.28 + k * 0.44, 0.80, 0.60)
+		r.add_child(w)
+		cy(w, 0.085, 0.085, 0.34, steel(), Vector3.ZERO, X90)
+		for i in 9:
+			var a := i * TAU / 9.0
+			M.rbox(w, Vector3(0.09, 0.028, 0.30), steel(), Vector3(cos(a), sin(a), 0) * 0.125, 0.006, Vector3(0, 0, a + 0.5))
+		walzen.append(w)
+	p["walzen"] = walzen
+	off(sl(r, 0.98, 0.40, 0.02, F.glass(Color(0.6, 0.95, 0.6), 0.14), Vector3(-0.06, 0.80, 0.745), 0.07, 0.008))
+	M.tube(r, [Vector3(-0.56, 0.60, 0.75), Vector3(0.44, 0.60, 0.75), Vector3(0.44, 1.0, 0.75), Vector3(-0.56, 1.0, 0.75), Vector3(-0.56, 0.60, 0.75)], 0.022, yel(), 0.05)
+	# Motor mit Riemenscheibe an der Rückseite
+	cy(r, 0.21, 0.21, 0.52, dk(), Vector3(-0.35, 0.42, -0.62), Z90)
+	for k in 7:
+		M.ring(r, 0.212, 0.014, hull(), Vector3(-0.54 + k * 0.065, 0.42, -0.62), Z90)
+	for q in [[Vector3(0.02, 0.42, -0.62), 0.12], [Vector3(0.02, 0.86, -0.74), 0.20]]:
+		cy(r, q[1], q[1], 0.06, steel(), q[0], Z90)
+		M.ring(r, q[1], 0.018, black(), q[0], Z90)
+	console(r, Vector3(-0.74, 0.12, 0.74), 0.0, 0.72)
+	lampe(r, Vector3(0.52, 1.09, 0.56), p)
+	streu(r, "sha", Vector3(0.98, 0.12, 0.0 if Data.big else -0.5), Vector3(0.12, 0.05, 0.14), 26, 0.032, [Color(0.24, 0.44, 0.10), Color(0.42, 0.52, 0.18)], 40)
+	outlet(r, 2, 0.8, 0.3)
+
+
+## Brikettpresse: Säulenpresse, deren Stempel in eine Form fährt
+static func bale_press(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 1.92, 0.12)
+	var c := Vector3(-0.08, 0.12, 0)
+	sl(r, 1.30, 0.44, 1.30, gruen(), c + Vector3(0, 0.22, 0), 0.18, 0.06)
+	sl(r, 1.34, 0.06, 1.34, dk(), c + Vector3(0, 0.44, 0), 0.19, 0.02)
+	# vier Säulen, Kopfjoch
+	for x in [-0.48, 0.48]:
+		for z in [-0.48, 0.48]:
+			cy(r, 0.062, 0.062, 1.36, steel(), c + Vector3(x, 1.12, z))
+			for y in [0.52, 1.72]:
+				M.turned(r, "bp_n", [[0.0, 0.0], [0.11, 0.0], [0.11, 0.05], [0.085, 0.09], [0.0, 0.09]], dk(), c + Vector3(x, y - 0.03, z))
+	sl(r, 1.28, 0.30, 1.28, light_hull(), c + Vector3(0, 1.92, 0), 0.20, 0.08)
+	off(M.ring(r, 0.33, 0.014, M.emissive(LEAF, 1.8), c + Vector3(0, 2.075, 0)))
+	M.turned(r, "bp_z", [[0.0, 0.0], [0.30, 0.0], [0.30, 0.08], [0.24, 0.12], [0.24, 0.44], [0.20, 0.50], [0.0, 0.51]], hull(), c + Vector3(0, 2.05, 0))
+	bolts(r, 0.27, 10, c + Vector3(0, 2.13, 0), Vector3.ZERO, 0.018)
+	# Form mit Häcksel, warm glimmend
+	M.turned(r, "bp_f", [[0.27, 0.0], [0.36, 0.0], [0.36, 0.26], [0.33, 0.30], [0.27, 0.30], [0.27, 0.0]], brass(), c + Vector3(0, 0.46, 0))
+	var g := fire_mat()
+	off(cy(r, 0.265, 0.265, 0.02, g, c + Vector3(0, 0.62, 0)))
+	streu(r, "bp", c + Vector3(0, 0.62, 0), Vector3(0.25, 0.07, 0.25), 46, 0.04, [Color(0.24, 0.44, 0.10), Color(0.42, 0.52, 0.18)])
+	# Stempel
+	var st := Node3D.new()
+	st.position = c + Vector3(0, 1.10, 0)
+	r.add_child(st)
+	sl(st, 1.14, 0.13, 1.14, yel(), Vector3(0, 0.14, 0), 0.14, 0.03)
+	cy(st, 0.245, 0.245, 0.22, steel(), Vector3(0, 0.0, 0))
+	cy(st, 0.10, 0.10, 0.90, steel(), Vector3(0, 0.62, 0))
+	p["stempel"] = st
+	# Hydraulik: Tank und Schläuche, fertige Briketts als Stapel
+	cy(r, 0.17, 0.17, 0.62, dk(), Vector3(-0.78, 0.46, -0.68))
+	M.ring(r, 0.172, 0.014, yel(), Vector3(-0.78, 0.62, -0.68))
+	for k in 2:
+		M.tube(r, [Vector3(-0.78 + k * 0.08, 0.78, -0.68), Vector3(-0.80 + k * 0.08, 1.6, -0.74), Vector3(-0.60 + k * 0.05, 2.30, -0.40), c + Vector3(-0.22, 2.40, -0.05 + k * 0.1)], 0.026, hose(), 0.2)
+	for q in [Vector3(0, 0, 0), Vector3(0, 0, 0.17), Vector3(0, 0.085, 0.085)]:
+		M.add(r, G.cached("bp_br", func(): return G.turned([[0.0, -0.12], [0.075, -0.12], [0.082, -0.11], [0.082, 0.11], [0.075, 0.12], [0.0, 0.12]], 6)), M.paint(Color(0.17, 0.20, 0.07), 0.7), Vector3(-0.76, 0.21, 0.42) + q, Z90)
+	gauge(r, c + Vector3(0.30, 0.26, 0.665), 0.0, 0.085, LEAF)
+	vent(r, c + Vector3(-0.25, 0.24, 0.66), 0.0, 0.34, 0.18, 5)
+	lampe(r, c + Vector3(0.46, 2.08, 0.46), p)
+	p["glow_mat"] = g
+	p["light"] = M.light(r, c + Vector3(0.0, 0.8, 0.9), ORANGE, 2.6)
+	outlet(r, 2, 0.8, 0.3)
+
+
+## Gärkessel: großer runder Bottich mit Sichtglas, in dem es brodelt, daneben Kupferkolonne und Wasseranschluss
+static func fermenter(r: Node3D, p: Dictionary) -> void:
+	base(r, 2.92, 2.92, 0.15)
+	var c := Vector3(-0.30, 0.15, -0.18)
+	for k in 6:
+		var a := k * TAU / 6 + 0.25
+		M.taper(r, [c + Vector3(cos(a) * 0.98, 0, sin(a) * 0.98), c + Vector3(cos(a) * 0.84, 0.36, sin(a) * 0.84)], 0.06, [1.3, 1.0], dk())
+	M.turned(r, "fe_k", [[0.0, 0.10], [0.42, 0.13], [0.78, 0.26], [0.94, 0.46], [0.96, 0.62], [0.96, 0.66]], copper(), c)
+	# Glasmantel mit gärender Flüssigkeit
+	var fl := F.fluid(Color(0.55, 0.85, 0.12))
+	off(cy(r, 0.86, 0.86, 0.84, fl, c + Vector3(0, 1.02, 0)))
+	off(cy(r, 0.93, 0.93, 0.92, F.glass(Color(0.8, 1.0, 0.6), 0.15), c + Vector3(0, 1.10, 0)))
+	streu(r, "fe", c + Vector3(0, 1.43, 0), Vector3(0.80, 0.05, 0.80), 70, 0.05, [Color(0.30, 0.46, 0.10), Color(0.50, 0.56, 0.20)])
+	for k in 8:
+		var a := k * TAU / 8
+		cy(r, 0.028, 0.028, 0.94, steel(), c + Vector3(cos(a) * 0.955, 1.10, sin(a) * 0.955))
+	for y in [0.64, 1.56]:
+		M.ring(r, 0.965, 0.036, brass(), c + Vector3(0, y, 0))
+	M.turned(r, "fe_d", [[0.98, 0.0], [0.99, 0.05], [0.88, 0.22], [0.62, 0.40], [0.30, 0.50], [0.22, 0.52], [0.20, 0.62], [0.0, 0.62]], copper(), c + Vector3(0, 1.56, 0))
+	bolts(r, 0.90, 18, c + Vector3(0, 1.75, 0), Vector3.ZERO, 0.02)
+	# Rührwerk
+	cy(r, 0.16, 0.19, 0.30, dk(), c + Vector3(0, 2.30, 0))
+	M.ring(r, 0.175, 0.014, yel(), c + Vector3(0, 2.36, 0))
+	var sp := Node3D.new()
+	sp.position = c + Vector3(0, 1.05, 0)
+	r.add_child(sp)
+	cy(sp, 0.035, 0.035, 1.3, steel(), Vector3(0, 0.1, 0))
+	for k in 4:
+		M.rbox(sp, Vector3(0.62, 0.10, 0.025), brass(), Vector3(cos(k * PI * 0.5) * 0.36, -0.26 + (k % 2) * 0.38, sin(k * PI * 0.5) * 0.36), 0.01, Vector3(0.5, -k * PI * 0.5, 0))
+	p["spin"] = sp
+	# Destillierkolonne vorn rechts, Geistrohr vom Deckel
+	column(r, Vector3(0.98, 0.15, 0.72), 0.24, 1.95, copper())
+	M.tube(r, [c + Vector3(0.45, 1.95, 0.25), c + Vector3(0.62, 2.45, 0.42), Vector3(0.98, 2.62, 0.72), Vector3(0.98, 2.05, 0.72)], 0.055, copper(), 0.25)
+	tank(r, Vector3(1.02, 0.15, -0.28), 0.24, 1.0, Color(0.62, 0.90, 0.14))
+	M.tube(r, [Vector3(0.98, 0.55, 0.46), Vector3(1.10, 0.50, 0.20), Vector3(1.04, 0.42, 0.02)], 0.035, brass(), 0.1)
+	var gm := M.emissive_unique(LEAF, 0.6)
+	off(M.ring(r, 0.255, 0.014, gm, Vector3(0.98, 1.2, 0.72)))
+	p["glow_mat"] = gm
+	p["fl_mat"] = fl
+	p["blasen"] = M.particles(r, c + Vector3(0, 2.55, 0), "steam")
+	p["light"] = M.light(r, c + Vector3(0, 1.1, 1.3), LEAF, 3.4)
+	gauge(r, Vector3(0.98, 0.95, 0.965), 0.0, 0.07, LEAF)
+	console(r, Vector3(0.28, 0.16, 1.12), 0.0)
+	icon(r, 3.15, p)
+	lampe(r, Vector3(-1.18, 0.17, 1.18), p)
+	flange(r, Vector3(1.38, 0.4, 0.0), true, Color(0.55, 0.80, 0.12))
+	flange(r, Vector3(-1.38, 0.4, 0.0), true, Color(0.16, 0.34, 0.7))
+	for s in [-1.0, 1.0]:
+		flange(r, Vector3(0.0, 0.4, 1.38 * s), false, Color(0.16, 0.34, 0.7))
+
+
+## Grünmeiler: gedrungener Brennraum mit begrünter Haube, Filterkamin, Turbinenrad und Sprit-Anschluss
+static func bio_plant(r: Node3D, p: Dictionary) -> void:
+	base(r, 1.92, 2.92, 0.14)
+	var c := Vector3(-0.04, 0.14, 0.42)
+	# Brennraum: Kuppel aus grünem Blech mit Rippen
+	M.turned(r, "gm_k", [[0.0, 0.0], [0.80, 0.0], [0.84, 0.06], [0.84, 0.62], [0.80, 0.84], [0.66, 1.08], [0.42, 1.24], [0.26, 1.29], [0.0, 1.30]], gruen(), c)
+	for y in [0.14, 0.58]:
+		M.ring(r, 0.845, 0.028, dk(), c + Vector3(0, y, 0))
+	for k in 10:
+		var a := k * TAU / 10 + 0.31
+		var d := Vector3(cos(a), 0, sin(a))
+		M.taper(r, [c + d * 0.85 + Vector3(0, 0.62, 0), c + d * 0.82 + Vector3(0, 0.86, 0), c + d * 0.68 + Vector3(0, 1.10, 0), c + d * 0.42 + Vector3(0, 1.27, 0)], 0.026, [1.0, 1.0, 1.0, 0.8], light_hull())
+	# Feuertür vorne (+X), glüht grünlich-golden
+	var fire := fire_mat()
+	fire.emission = Color(1.0, 0.52, 0.06)
+	cy(r, 0.30, 0.33, 0.14, dk(), c + Vector3(0.80, 0.44, 0), Z90)
+	M.ring(r, 0.25, 0.036, brass(), c + Vector3(0.875, 0.44, 0), Z90)
+	off(cy(r, 0.235, 0.235, 0.03, fire, c + Vector3(0.866, 0.44, 0), Z90))
+	for k in 5:
+		cy(r, 0.013, 0.013, 0.44, dk(), c + Vector3(0.892, 0.44, -0.12 + k * 0.06))
+	p["glow_mat"] = fire
+	# Filterkamin mit Moosmatte: kaum Rauch
+	var ks := c + Vector3(0, 1.28, 0)
+	M.turned(r, "gm_c", [[0.0, 0.0], [0.24, 0.0], [0.20, 0.06], [0.15, 0.12], [0.15, 0.30], [0.27, 0.36], [0.27, 0.72], [0.15, 0.78], [0.14, 1.05], [0.18, 1.09], [0.18, 1.16], [0.0, 1.10]], light_hull(), ks)
+	for k in 12:
+		var a := k * TAU / 12
+		M.rbox(r, Vector3(0.02, 0.30, 0.05), gruen(), ks + Vector3(cos(a) * 0.272, 0.54, sin(a) * 0.272), 0.006, Vector3(0, -a, 0))
+	off(M.ring(r, 0.19, 0.012, M.emissive(LEAF, 1.8), ks + Vector3(0, 1.10, 0)))
+	p["smoke"] = M.particles(r, ks + Vector3(0, 1.22, 0), "steam")
+	# Turbine und Dynamo hinten (-Z)
+	var t := Vector3(-0.02, 0.70, -0.92)
+	M.turned(r, "gm_t", [[0.0, -0.62], [0.22, -0.62], [0.38, -0.55], [0.42, -0.42], [0.42, 0.30], [0.36, 0.44], [0.20, 0.50], [0.0, 0.50]], light_hull(), t, Vector3(0, 0, -PI * 0.5))
+	for x in [-0.30, -0.06, 0.18]:
+		M.ring(r, 0.425, 0.022, dk(), t + Vector3(x, 0, 0), Z90)
+	off(M.ring(r, 0.428, 0.012, M.emissive(LEAF, 1.6), t + Vector3(0.06, 0, 0), Z90))
+	for x in [-0.32, 0.26]:
+		sl(r, 0.18, 0.34, 0.70, dk(), Vector3(x, 0.30, t.z), 0.06, 0.03, Vector3.ZERO, 0.03)
+	M.ring(r, 0.30, 0.04, steel(), t + Vector3(0.52, 0, 0), Z90)
+	cy(r, 0.28, 0.28, 0.03, black(), t + Vector3(0.49, 0, 0), Z90)
+	var wheel := Node3D.new()
+	wheel.position = t + Vector3(0.54, 0, 0)
+	wheel.rotation.y = PI * 0.5
+	r.add_child(wheel)
+	for k in 10:
+		var a := k * TAU / 10
+		M.rbox(wheel, Vector3(0.22, 0.07, 0.014), steel(), Vector3(cos(a), sin(a), 0) * 0.15, 0.005, Vector3(0.55, 0, a))
+	M.turned(wheel, "se_n", [[0.0, 0.0], [0.09, 0.0], [0.09, 0.03], [0.06, 0.09], [0.0, 0.12]], brass(), Vector3.ZERO, Vector3(PI * 0.5, 0, 0))
+	p["wheel"] = wheel
+	M.tube(r, [c + Vector3(-0.45, 0.95, -0.52), Vector3(-0.55, 1.45, -0.45), Vector3(-0.30, 1.42, -0.92), Vector3(-0.30, 1.05, -0.92)], 0.065, copper(), 0.18)
+	# Sprit-Zulauf mit Schauglas
+	M.tube(r, [Vector3(-0.86, 0.34, -0.30), Vector3(-0.86, 0.34, 0.10), c + Vector3(-0.78, 0.24, 0.0)], 0.045, M.paint(Color(0.50, 0.75, 0.10), 0.35), 0.1)
+	off(cy(r, 0.06, 0.06, 0.16, M.emissive(LEAF, 1.1), Vector3(-0.86, 0.34, -0.10), X90))
+	flange(r, Vector3(-0.88, 0.34, -0.5), true, Color(0.55, 0.80, 0.12))
+	gauge(r, c + Vector3(0.60, 0.82, 0.50), 0.85, 0.075, LEAF)
+	# Blätter und Häcksel in der Beschickungsluke
+	sl(r, 0.46, 0.16, 0.34, dk(), Vector3(0.62, 0.22, 1.26), 0.05, 0.03)
+	streu(r, "gm", Vector3(0.62, 0.29, 1.26), Vector3(0.20, 0.10, 0.14), 50, 0.05, [Color(0.16, 0.40, 0.07), Color(0.40, 0.50, 0.15)])
+	p["light"] = M.light(r, Vector3(1.05, 0.7, 0.42), ORANGE, 3.0)
+
+
 const TYPES := ["chest", "burner_drill", "electric_drill", "assembler", "boiler", "steam_engine", "solar_panel", "pole",
 	"radar", "offshore_pump", "pumpjack", "centrifuge", "wall", "gun_turret", "laser_turret",
 	"splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "teleport_belt",
 	"pipe", "rover", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
-	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod", "hypertube", "hypertube_pylon", "wind_turbine"]
+	"furnace", "electric_furnace", "electric_furnace_2", "lab", "generator", "oil_refinery", "chemical_plant", "lightning_rod", "hypertube", "hypertube_pylon", "wind_turbine",
+	"shredder", "bale_press", "fermenter", "bio_plant"]
 
 
 static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.46, l2 := 0.46) -> void:
@@ -1666,6 +1910,10 @@ static func build(type: String, r: Node3D, p: Dictionary, mode := "in", l1 := 0.
 		"electric_furnace_2": electric_furnace_2(r, p)
 		"lab": lab(r, p)
 		"generator": generator(r, p)
+		"shredder": shredder(r, p)
+		"bale_press": bale_press(r, p)
+		"fermenter": fermenter(r, p)
+		"bio_plant": bio_plant(r, p)
 		"oil_refinery": refinery(r, p)
 		"chemical_plant": chem_plant(r, p)
 		"lightning_rod": rod(r, p)

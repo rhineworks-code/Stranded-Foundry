@@ -845,7 +845,7 @@ func _mini_color(t: Vector2i) -> Color:
 			return Color(0.55, 0.2, 0.6)
 		return Data.RES_COLOR[rt].darkened(0.1) if rt != 3 else Color(0.1, 0.1, 0.1)
 	var dv: int = w.deco_at(t)
-	if dv != w.NO_DECO:
+	if Data.deco_fest(dv):
 		if w.gen >= 3 and w.biome_at(t) > 0 and Data.deco_is_tree(dv):
 			return [Color.BLACK, Color(0.60, 0.20, 0.12), Color(0.52, 0.64, 0.74), Color(0.07, 0.06, 0.06), Color(0.10, 0.62, 0.55)][w.biome_at(t)]
 		return Color(0.13, 0.22, 0.08) if Data.deco_is_tree(dv) else Color(0.45, 0.43, 0.4)
@@ -1559,7 +1559,7 @@ func _build_building_window() -> void:
 	bw_recipes_box.add_child(rp)
 	v.add_child(bw_recipes_box)
 	var all_r: Array = Data.machine_recipes("assembler")
-	for m in ["oil_refinery", "chemical_plant", "centrifuge"]:
+	for m in ["oil_refinery", "chemical_plant", "centrifuge", "fermenter"]:
 		all_r += Data.machine_recipes(m)
 	for rid in all_r:
 		var b := slot(Data.recipe_icon(rid), 0, 42, false)
@@ -1648,7 +1648,7 @@ func _build_building_window() -> void:
 	root.add_child(bwin)
 
 
-const RECIPE_MACHINES := ["assembler", "oil_refinery", "chemical_plant", "centrifuge"]
+const RECIPE_MACHINES := ["assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"]
 
 
 func open_building(b) -> void:
@@ -2239,6 +2239,13 @@ HALLEN & GEBÄUDE  [Y]
    Bänder und Rohre laufen einfach durch die Wand: Die Öffnung entsteht von selbst. Kreaturen kommen nicht durch Wände und Türen,
    greifen sie aber an. Maschinen stehen auf Bodenplatten; auf Zwischendecken kannst nur du laufen.
 
+UNTERHOLZ & GRÜNKRAFT
+   Büsche, Farne und Gräser wachsen überall. Du läufst hindurch und erntest sie wie Bäume: Gräser geben Blätter, Sträucher auch Holz.
+   Wer baut, räumt den Bewuchs von selbst weg und bekommt den Ertrag. Mit der Motorsense im Gepäck mähst du einen ganzen Kreis auf einmal.
+   Häcksler: Blätter oder Holz → Grünhäcksel.   Brikettpresse: Grünhäcksel → Grünbriketts (doppelter Brennwert von Kohle).
+   Gärkessel: Grünhäcksel + Wasser → Grünsprit (vorne ans Rohr).   Der Grünmeiler macht daraus Strom, fast ohne Smog:
+   600 kW mit festem Brennstoff, 1200 kW mit Grünsprit.
+
 WINDKRAFT
    Windräder laufen Tag und Nacht, je nach Wind mit 25 bis 130 % (bei Gewitter und Sandsturm am stärksten).
    Am besten stehen sie frei auf einer Anhöhe. Bäume und andere Windräder in der Nähe bremsen den Wind.
@@ -2604,7 +2611,12 @@ func _update_tip() -> void:
 	elif w.is_water(t):
 		txt = "Wasser"
 	elif w.deco_at(t) != w.NO_DECO:
-		txt = ("Baum – Rechtsklick halten: Holz" if Data.deco_is_tree(w.deco_at(t)) else "Felsen – Rechtsklick halten: Stein")
+		var dv: int = w.deco_at(t)
+		if Data.deco_is_busch(dv):
+			var y: Dictionary = Data.deco_yield(dv)
+			txt = "%s – Rechtsklick halten: %s" % [Data.deco_name(dv), ", ".join(y.keys().map(func(k): return Data.item_name(k)))]
+		else:
+			txt = ("Baum – Rechtsklick halten: Holz und Blätter" if Data.deco_is_tree(dv) else "Felsen – Rechtsklick halten: Stein")
 	else:
 		var rt: int = w.resource_type(t)
 		if rt != 0:

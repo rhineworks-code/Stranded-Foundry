@@ -169,7 +169,7 @@ void fragment() {
 		float big = lin(textureLod(ground_a, vec3(uv * 0.13 + 0.3, 1.0), 2.0)).g;
 		a.rgb *= mix(1.0, clamp(big / 0.145, 0.5, 1.6), 0.38);
 		a.rgb *= mix(vec3(0.86, 0.96, 0.86), vec3(1.08, 1.10, 0.84), smoothstep(0.3, 0.7, mac2.b));
-		a.rgb *= mix(0.84, 1.16, mac.g);
+		a.rgb *= mix(0.84, 1.16, mac.g) * vec3(0.80, 1.03, 0.80);          // sattes Tropengrün
 		if (w_dirt > 0.01) {
 			layer(2, uv, dx, dy, k, b, m);
 			b.rgb = mix(b.rgb, dot(b.rgb, vec3(0.4)) * vec3(1.95, 0.98, 0.56), rust * smoothstep(40.0, 16.0, distance(tp, ship_c) + (mac2.r - 0.5) * 16.0));

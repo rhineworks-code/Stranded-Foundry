@@ -19,7 +19,7 @@ func _init_building() -> void:
 
 
 func has_fluids() -> bool:
-	return type == "oil_refinery" or type == "chemical_plant"
+	return type in ["oil_refinery", "chemical_plant", "fermenter"]
 
 
 func fluid_inputs() -> Array:
@@ -35,7 +35,7 @@ func _fluid_in_possible() -> bool:
 
 
 func _fluid_out_possible() -> bool:
-	return type == "oil_refinery"
+	return type == "oil_refinery" or type == "fermenter"
 
 
 func fluid_cap(_f: String) -> float:

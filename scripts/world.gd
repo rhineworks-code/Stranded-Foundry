@@ -54,6 +54,10 @@ const SCRIPTS := {
 	"chest": preload("res://scripts/buildings/chest.gd"),
 	"pole": preload("res://scripts/buildings/pole.gd"),
 	"generator": preload("res://scripts/buildings/generator.gd"),
+	"shredder": preload("res://scripts/buildings/furnace.gd"),
+	"bale_press": preload("res://scripts/buildings/furnace.gd"),
+	"fermenter": preload("res://scripts/buildings/assembler.gd"),
+	"bio_plant": preload("res://scripts/buildings/bio_plant.gd"),
 	"solar_panel": preload("res://scripts/buildings/solar.gd"),
 	"wind_turbine": preload("res://scripts/buildings/wind.gd"),
 	"ship": preload("res://scripts/buildings/ship.gd"),
@@ -270,6 +274,8 @@ func generate(p_seed: int, _build_tex := true, p_stored := {}) -> void:
 	_cb_min = Vector2i(1 << 30, 1 << 30)
 	_cb_max = Vector2i(-(1 << 30), -(1 << 30))
 	stored = p_stored
+	if stored.is_empty():
+		alt_chunks = {}
 	for c in stored:
 		if stored[c][0] == 2:
 			_cb_min = _cb_min.min(c)
@@ -736,6 +742,8 @@ func _calc(q: Dictionary) -> Dictionary:
 				put = 4 + _hash(x, y, 5) % 2
 		if put != NO_DECO and not _near_water(x, y):
 			c_deco[i] = put
+		elif gen >= 3:
+			c_deco[i] = _unterholz(bio, x, y, dirt, sand, grav, dc)
 	return {"water": c_water, "relief": c_relief, "bio": c_bio, "res": c_res, "amt": c_amt, "deco": c_deco, "mask": c_mask, "slope": c_slope, "hc": hs[0] if gen >= 3 else PackedFloat32Array()}
 
 
@@ -785,15 +793,24 @@ func _commit(q: Dictionary, d: Dictionary, emit := true) -> void:
 			var am: PackedInt32Array = old[1]
 			var de: PackedByteArray = old[2]
 			var su: PackedByteArray = old[3]
+			var alt := alt_chunks.has(c)
 			for k in 256:
 				res_amount[o + k] = am[k]
-				deco[o + k] = de[k]
+				# Spielstand von vor dem Unterholz: was dort wächst, kommt jetzt dazu
+				if not (alt and de[k] == NO_DECO and deco[o + k] >= Data.BUSCH):
+					deco[o + k] = de[k]
 				surveyed[o + k] = su[k]
 			_list_deco(c, o)
 		if old[0] == 2:
 			cstate[s] = 2
 			fog[s] = 1.0
 			_fog_pixel(s)
+	if alt_chunks.has(c):
+		alt_chunks.erase(c)
+		if not grid.is_empty() or not bau.tiles.is_empty():
+			for t: Vector2i in deco_chunks[c].duplicate():
+				if deco[ixt(t)] >= Data.BUSCH and _nah_gebaut(t):
+					_still_weg(t)
 	_write_chunk_pixels(c)
 	if emit:
 		chunk_generated.emit(c)
@@ -802,6 +819,26 @@ func _commit(q: Dictionary, d: Dictionary, emit := true) -> void:
 
 
 static var _Z256 := _block(256, 0)
+var alt_chunks := {}                 # Chunks aus Spielständen von vor dem Unterholz (noch nicht aufgefüllt)
+
+
+## Steht im Umkreis von drei Kacheln etwas Gebautes? Dort wuchert das Unterholz alter Welten nicht hinein.
+func _nah_gebaut(t: Vector2i) -> bool:
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			var q := t + Vector2i(x, y)
+			if grid.has(q) or bau.belegt(q):
+				return true
+	return false
+
+
+func _still_weg(t: Vector2i) -> void:
+	var i := ixt(t)
+	deco[i] = NO_DECO
+	touched[i >> 8] = 1
+	var ck := chunk_of(t)
+	if deco_chunks.has(ck):
+		deco_chunks[ck].erase(t)
 
 
 func _list_deco(c: Vector2i, o: int) -> void:
@@ -1026,6 +1063,46 @@ func _biome_deco(b: int, h: float, x: int, y: int) -> int:
 				return 14 if r < 45 else (15 if r < 78 else 16)
 			if h > 0.994:
 				return 4
+	return NO_DECO
+
+
+## Farne, Sträucher und Gräser: Der Planet ist unberührt, fast überall wächst etwas. Arten stehen in Gruppen beisammen.
+func _unterholz(b: int, x: int, y: int, dirt: float, sand: float, grav: float, dc: float) -> int:
+	var h := float(_hash(x, y, 41) % 1000) / 1000.0
+	var nah := smoothstep(12.0, 26.0, dc)                       # an der Absturzstelle ist alles verbrannt
+	var f := _fn.get_noise_2d(x, y)
+	var p := _pn.get_noise_2d(x * 2.0 + 300.0, y * 2.0)
+	var r := _hash(x, y, 43) % 100
+	r = clampi(r + int(p * 70.0), 0, 99)
+	match b:
+		0:      # tropisches Grasland: am Wasser Schilf, im Wald Farne und Riesenblätter, auf Lichtungen Gräser und Blüten
+			var w := wet(x, y)
+			if w > 0.17:
+				if h < smoothstep(0.17, 0.25, w) * 0.80 * nah:
+					return 23 if r < 78 else 18
+				return NO_DECO
+			var offen := (1.0 - dirt * 0.45) * (1.0 - sand * 0.75) * (1.0 - grav * 0.35)
+			if h > (0.60 + 0.34 * smoothstep(-0.30, 0.35, f + p * 0.4)) * offen * nah:
+				return NO_DECO
+			if f > 0.10:
+				return 17 if r < 34 else (18 if r < 60 else (19 if r < 82 else (21 if r < 91 else 22)))
+			return 22 if r < 46 else (19 if r < 62 else (20 if r < 77 else (17 if r < 90 else 21)))
+		1:      # Rostwüste
+			if h > (0.28 + 0.36 * smoothstep(-0.25, 0.35, f + p * 0.5)) * (1.0 - grav * 0.45) * nah:
+				return NO_DECO
+			return 24 if r < 56 else (25 if r < 80 else 26)
+		2:      # Eis
+			if h > (0.26 + 0.36 * smoothstep(-0.25, 0.35, f + p * 0.5)) * (1.0 - grav * 0.4) * nah:
+				return NO_DECO
+			return 27 if r < 58 else 28
+		3:      # Vulkan
+			if h > (0.24 + 0.32 * smoothstep(-0.25, 0.35, f + p * 0.5)) * (1.0 - grav * 0.3) * nah:
+				return NO_DECO
+			return 29 if r < 54 else 30
+		4:      # Pilzwald
+			if h > (0.42 + 0.40 * smoothstep(-0.30, 0.30, f + p * 0.4)) * (1.0 - grav * 0.6) * nah:
+				return NO_DECO
+			return 31 if r < 44 else (32 if r < 74 else 33)
 	return NO_DECO
 
 
@@ -1384,6 +1461,29 @@ func remove_deco(t: Vector2i) -> void:
 	deco_removed.emit(t)
 
 
+## Unterholz auf diesen Kacheln schneiden. Gibt zurück, was dabei abfällt.
+func schneiden(tiles: Array) -> Dictionary:
+	var y := {}
+	for t: Vector2i in tiles:
+		var v := deco_at(t)
+		if not Data.deco_is_busch(v):
+			continue
+		var e := ernte(t, v)
+		for k in e:
+			y[k] = int(y.get(k, 0)) + int(e[k])
+		remove_deco(t)
+	return y
+
+
+## Ertrag einer Pflanze oder eines Felsens samt Früchten
+func ernte(t: Vector2i, v: int) -> Dictionary:
+	var y: Dictionary = Data.deco_yield(v).duplicate()
+	var frucht: String = Data.deco_fruit(v)
+	if frucht != "" and _hash(t.x, t.y, 733) % 100 < Data.deco_fruit_chance(v):
+		y[frucht] = int(y.get(frucht, 0)) + 1 + _hash(t.x, t.y, 734) % 2
+	return y
+
+
 ## Fläche freiräumen (Erz, Bäume, Wasser) – z. B. für das Raumschiff
 func clear_area(p: Vector2i, s: Vector2i) -> void:
 	for y in range(p.y, p.y + s.y):
@@ -1482,7 +1582,7 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole"])
 		if bt != "":
 			return bt
-		if deco_at(t) != NO_DECO:
+		if Data.deco_fest(deco_at(t)):
 			return "Baum oder Fels im Weg – mit Rechtsklick entfernen"
 		var ft: String = hz.blocked_text(t)
 		if ft != "":
@@ -1549,6 +1649,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	order_dirty = true
 	for t in b.tiles():
 		grid[t] = b
+		if Data.deco_is_busch(deco_at(t)):
+			remove_deco(t)
 	if b.is_consumer() or b.is_generator() or type == "pole":
 		power.dirty = true
 	if type == "pipe" or b.has_fluids():
@@ -2057,14 +2159,14 @@ func _pack_chunks() -> Array:
 		if cstate[s] != 2 and touched[s] == 0:
 			continue
 		var o := s << 8
-		head.append_array(PackedInt32Array([slot_c[s].x, slot_c[s].y, cstate[s] + (4 if touched[s] == 1 else 0)]))
+		head.append_array(PackedInt32Array([slot_c[s].x, slot_c[s].y, cstate[s] + (4 if touched[s] == 1 else 0) + 8]))
 		if touched[s] == 1:
 			am.append_array(res_amount.slice(o, o + 256).to_byte_array())
 			de.append_array(deco.slice(o, o + 256))
 			su.append_array(surveyed.slice(o, o + 256))
 	for c in stored:
 		var e: Array = stored[c]
-		head.append_array(PackedInt32Array([c.x, c.y, e[0] + (4 if e.size() > 1 else 0)]))
+		head.append_array(PackedInt32Array([c.x, c.y, e[0] + (4 if e.size() > 1 else 0) + (0 if alt_chunks.has(c) else 8)]))
 		if e.size() > 1:
 			am.append_array((e[1] as PackedInt32Array).to_byte_array())
 			de.append_array(e[2])
@@ -2094,6 +2196,8 @@ func _unpack_chunks(d: Dictionary) -> Dictionary:
 			e.append_array([am.slice(k * 256, k * 256 + 256), data.slice(n * 1024 + k * 256, n * 1024 + k * 256 + 256), data.slice(n * 1280 + k * 256, n * 1280 + k * 256 + 256)])
 			k += 1
 		out[Vector2i(head[i], head[i + 1])] = e
+		if head[i + 2] & 8 == 0:
+			alt_chunks[Vector2i(head[i], head[i + 1])] = true      # von vor dem Unterholz
 	return out
 
 
@@ -2153,14 +2257,18 @@ func from_dict(d: Dictionary) -> bool:
 	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99)), "seen_bio": int(o.get("seen_bio", 0)), "endless": bool(o.get("endless", false))}
 	_set_size()
 	var st: Dictionary
+	alt_chunks = {}
 	if d.has("chunk_list"):
 		st = _unpack_chunks(d)
 	else:
 		st = _unpack_old(d)
 		if st.is_empty():
 			return false
+		for c in st:
+			alt_chunks[c] = true
 	if not endless and _can_open(st):
 		opts["endless"] = true
+	var alt_da := not alt_chunks.is_empty()
 	hz.from_dict_pre(d.get("hazards", {}))
 	_keep_hz = true
 	await generate(int(d["seed"]), false, st)
@@ -2224,6 +2332,16 @@ func from_dict(d: Dictionary) -> bool:
 		if sd.has("_wear"):
 			b.wear = float(sd["_wear"])
 		await Lade.atem()
+	if alt_da:
+		# rund um bestehende Fabriken bleibt der Boden frei
+		var weg := {}
+		for t: Vector2i in grid.keys() + bau.tiles.keys():
+			for y in range(-3, 4):
+				for x in range(-3, 4):
+					weg[t + Vector2i(x, y)] = true
+		for q: Vector2i in weg:
+			if slots.has(chunk_of(q)) and Data.deco_is_busch(deco[ixt(q)]):
+				remove_deco(q)
 	hz.from_dict_post(d.get("hazards", {}))
 	suit = ["", "", "", ""]
 	var su: Array = d.get("suit", [])

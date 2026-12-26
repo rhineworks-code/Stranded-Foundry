@@ -12,6 +12,7 @@ uniform vec3 through = vec3(0.45, 0.60, 0.22);
 uniform float glow = 0.0;
 uniform float stiff = 1.0;
 uniform float flutter = 1.0;
+uniform float druck = 0.0;                 // Unterholz weicht der Figur aus
 #include "res://scripts/view3d/fade.gdshaderinc"
 varying vec3 wpos;
 varying vec4 vc;
@@ -23,6 +24,14 @@ void vertex() {
 	o += NORMAL * sin(TIME * 5.3 + VERTEX.x * 7.0 + VERTEX.y * 9.0 + VERTEX.z * 5.0) * 0.020 * tipk * flutter * min(wind, 2.0);
 	o.y += sin(TIME * 3.1 + VERTEX.z * 6.0 + COLOR.g * 20.0) * 0.022 * tipk * flutter * wind;
 	VERTEX += o;
+	if (druck > 0.0) {
+		vec3 w0 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec2 weg = w0.xz - player_pos.xz;
+		float nah = 1.0 - smoothstep(0.10, 0.75, length(weg));
+		nah *= smoothstep(0.02, 0.30, VERTEX.y) * step(abs(w0.y - player_pos.y), 1.6);
+		vec3 stoss = vec3(normalize(weg + vec2(0.001)) * nah * druck, -nah * druck * 0.75).xzy;
+		VERTEX += (inverse(mat3(MODEL_MATRIX)) * stoss);
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vc = COLOR;
 }

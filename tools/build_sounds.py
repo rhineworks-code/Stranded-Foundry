@@ -84,7 +84,7 @@ def save(name, x, peak=0.8, st=None):
     sf.write(os.path.join(OUT, name + ".wav"), (x if st is None else np.stack([x, st], 1)).astype(np.float32), SR, subtype="PCM_16")
 
 
-CAP = {"swim": .95, "step": .5, "step_cave": 1.1, "pickup": .45, "collect": .4, "rotate": .3, "mine_ore": .7, "mine_stone": .8, "chop": .55, "remove": .9, "ui": .4}
+CAP = {"swim": .95, "step": .5, "step_cave": 1.1, "pickup": .45, "collect": .4, "rotate": .3, "mine_ore": .7, "mine_stone": .8, "chop": .55, "rascheln": .7, "sense": .95, "remove": .9, "ui": .4}
 
 
 def one(name, x, peak=0.8, fo=0.06):
@@ -158,6 +158,13 @@ for i, n in enumerate((3, 12)):
     one(f"rock_break_{i}", room(lay((lp(pit(F(f"rock {n}"), .5), 3500), 1, 0), (pit(F(f"garbage pile hit {i + 1}"), .7), 0.4, 0.04), (F(f"rocks handle {n}"), 0.6, 0.12), (F(f"rocks handle {n + 9}"), 0.5, 0.35)), .6, .2), 0.8, .3)
     one(f"tree_fall_{i}", lay((pit(F("wood break"), .7) if "wood break" in IDX else pit(F("wood break 1"), .7), 1, 0), (pit(F(f"wood falling into bush {i + 1}"), .75), 0.8, 0.45), (lp(pit(F(f"body fall with lots of bass {i + 1}"), .7), 500), 0.9, 1.3), (F(f"wood hitting tree and falling into leaves {i + 2}"), 0.6, 0.9)), 0.8, .5)
 
+# Unterholz: Büsche ausreißen, Motorsense
+for i, n in enumerate((1, 5, 9, 19)):
+    one(f"rascheln_{i}", lay((F(f"bushes {n}"), 1.0, 0), (hp(F(f"leaves rustle {1 + i}"), 500)[:int(.6 * SR)], 0.55, 0.03), (lp(F(f"footstep grass {3 + i * 4}"), 1800), 0.35, 0.02)), 0.55, .2)
+for i, (a, n) in enumerate(((0.6, 2), (2.2, 11), (3.3, 15))):
+    saege = env(pit(bp(E("1-116765-A", a, .75), 160, 7000), 1.18), .05, .30)
+    one(f"sense_{i}", lay((saege, 0.75, 0), (F(f"bushes {n}"), 0.9, 0.06), (hp(F(f"leaves rustle {1 + i}"), 700)[:int(.7 * SR)], 0.6, 0.12)), 0.6, .28)
+
 # ------------------------------------------------------------------ Schritte
 for i in range(6):
     one(f"step_grass_{i}", lay((F(f"footstep grass {3 + i * 4}"), 1, 0), (lp(F(f"footstep dirt {2 + i * 3}"), 700), 0.5, 0)), 0.42)
@@ -209,6 +216,7 @@ loop("loop_electric_drill", [(lp(pit(lvl(E("5-231551-A", .3, 4.5)), .7), 4500), 
 loop("loop_assembler", [(lp(pit(prn, .8), 6000), .8), (lp(gears, 3000), .5), (lp(cold, 1200), .4)], 14, .42)
 loop("loop_belt", [(gears, .7), (lp(pit(spin, .9), 4000), .4), (lp(dryer, 350), .3)], 9, .4)
 loop("loop_generator", [(lvl(E("1-50661-A")), .9), (lvl(E("5-232272-A")), .4), (lp(dryer, 200), .4)], 9, .5)
+loop("loop_shredder", [(lp(lvl(E("5-222524-A")), 5200), .8), (lp(gears, 1800), .4), (lp(dryer, 260), .5)], 10, .5)
 loop("loop_lab", [(aircon, .7), (lp(cold, 1500), .5), (lp(bub, 1500), .18)], 16, .34)
 loop("loop_engine", [(lp(pit(lvl(E("5-182010-A")), .6), 900), .9), (lp(lvl(E("4-172732-A")), 1200), .5), (lp(dryer, 200), .6)], 12, .55)
 loop("loop_pump", [(drops, .7), (pool, .5), (pit(lvl(E("1-32373-A")), .8), .5)], 13, .42)

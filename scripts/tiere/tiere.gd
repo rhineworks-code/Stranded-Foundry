@@ -209,7 +209,7 @@ func _frei(art: String, von: Vector2i, t: Vector2i) -> bool:
 			pass
 		elif not (d.get("lava", false) and world.is_lava(t)):
 			return false
-	if world.deco_at(t) != world.NO_DECO and von != t:
+	if Data.deco_fest(world.deco_at(t)) and von != t:
 		return false
 	var b = world.building_at(t)
 	if b != null and not Data.is_flat_belt(b.type) and von != t:
@@ -409,7 +409,7 @@ func _platz(o: Vector2, art: String) -> Vector2:
 		for i in 8:
 			var z: Vector2 = o + Vector2.from_angle(i * TAU / 8.0 + 2.2) * r
 			var t := Vector2i(z.floor())
-			if _frei(art, t, t) and world.deco_at(t) == world.NO_DECO and world.building_at(t) == null and world.bau.blocks(Vector2i(o.floor()), t) == null:
+			if _frei(art, t, t) and not Data.deco_fest(world.deco_at(t)) and world.building_at(t) == null and world.bau.blocks(Vector2i(o.floor()), t) == null:
 				return z
 	return o
 

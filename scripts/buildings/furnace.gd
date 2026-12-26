@@ -1,5 +1,6 @@
 extends "res://scripts/buildings/building.gd"
 ## Ofen: schmilzt Erze. Der Steinofen verbrennt Kohle oder Holz, die Elektroöfen brauchen nur Strom.
+## Häcksler und Brikettpresse arbeiten genauso, nur mit eigener Tabelle (Data.PROCESS).
 
 const SRC_MAX := 50
 const OUT_MAX := 100
@@ -13,10 +14,12 @@ var fuel_kw := 90.0
 var speed := 1.0
 var electric := false
 var heat := 0.0   # für weiches Ein-/Ausblenden des Feuers
+var tab := {}     # Eingelegtes -> Ergebnis
 
 
 func _init_building() -> void:
 	var def: Dictionary = Data.buildings[type]
+	tab = Data.process_table(type)
 	electric = def.has("power")
 	fuel_kw = def.get("fuel_kw", 0.0)
 	speed = def["speed"]
@@ -29,16 +32,16 @@ func wants_power() -> bool:
 func _ready_to_smelt() -> bool:
 	if src_count == 0:
 		return false
-	var rec: Dictionary = Data.smelting[src_item]
+	var rec: Dictionary = tab[src_item]
 	return src_count >= int(rec["in"]) and out_count < OUT_MAX and (out_count == 0 or out_item == rec["out"])
 
 
 func accepts(item: String) -> bool:
 	if Data.FUEL_VALUE.has(item) and not electric:
 		return accepts_fuel(item)
-	if not Data.smelting.has(item):
+	if not tab.has(item):
 		return false
-	if not world.is_unlocked(Data.smelting[item]["out"]):
+	if not world.is_unlocked(tab[item]["out"]):
 		return false
 	if src_item == "" or src_count == 0:
 		return true
@@ -86,7 +89,7 @@ func tick(dt: float) -> void:
 	if src_count == 0:
 		progress = 0.0
 		return
-	var rec: Dictionary = Data.smelting[src_item]
+	var rec: Dictionary = tab[src_item]
 	if not _ready_to_smelt():
 		return
 	var rate := speed
@@ -105,8 +108,9 @@ func tick(dt: float) -> void:
 		if src_count == 0:
 			src_item = ""
 		out_item = rec["out"]
-		out_count += 1
-		world.on_produced(out_item, 1)
+		var n: int = rec.get("n", 1)
+		out_count += n
+		world.on_produced(out_item, n)
 
 
 func draw_shadow(c: CanvasItem) -> void:

@@ -83,3 +83,5 @@ Pfiffe, Zirpen, Gesänge und Körpergeräusche (tools/build_tierstimmen.py):
 - Toupie1.mp3 – Pierre Grandjean (http://www.freesound.org/people/Pierre%20Grandjean/sounds/203128/) [CC0]
 - burning-fire-steam.wav – laribum (http://www.freesound.org/people/laribum/sounds/213802/) [CC0]
 - CAT MEOW.wav – xtrgamr (http://www.freesound.org/people/xtrgamr/sounds/259169/) [CC-BY]
+- chainsaw.wav – UncleSigmund (http://www.freesound.org/people/UncleSigmund/sounds/116765/) [CC0]
+- wood chipper and chainsaw – Darrenlibrarian (http://www.freesound.org/people/Darrenlibrarian/sounds/222524/) [CC0]

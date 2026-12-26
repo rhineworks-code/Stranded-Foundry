@@ -21,6 +21,10 @@ const LAMPS := {
 	"generator": [Vector3(-0.86, 0.0, 1.36), 2.7, Vector3(0.3, 0, 0.0), WARM],
 	"steam_engine": [Vector3(-1.36, 0.0, 0.86), 2.6, Vector3(0.0, 0, 0.0), WARM],
 	"boiler": [Vector3(-0.86, 0.0, -0.86), 2.7, Vector3(0.2, 0, 0.3), WARM],
+	"shredder": [Vector3(0.86, 0.0, -0.86), 2.7, Vector3(-0.1, 0, 0.2), WARM],
+	"bale_press": [Vector3(0.86, 0.0, -0.86), 2.8, Vector3(-0.1, 0, 0.2), WARM],
+	"fermenter": [Vector3(1.34, 0.0, -1.34), 3.2, Vector3(-0.2, 0, 0.3), COOL],
+	"bio_plant": [Vector3(0.86, 0.0, -1.36), 2.8, Vector3(0.1, 0, 0.3), WARM],
 	"pumpjack": [Vector3(1.32, 0.0, -1.32), 3.0, Vector3(0.0, 0, 0.0), WARM],
 	"centrifuge": [Vector3(-1.34, 0.0, 1.34), 3.0, Vector3(0.3, 0, 0.0), COOL],
 }

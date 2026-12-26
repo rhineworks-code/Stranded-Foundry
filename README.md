@@ -182,6 +182,28 @@ ohne Forschung; beim Abreißen kommt alles zurück.
 - Kreaturen kommen nicht durch Wände und Türen, greifen sie aber an.
 - Maschinen stehen auf dem Boden oder auf Bodenplatten. Zwischendecken und Stege sind für dich begehbar, tragen aber noch keine Maschinen.
 
+### Unterholz und Grünkraft
+
+Der Planet ist unberührt und entsprechend zugewachsen: 17 Pflanzenarten bilden in jeder Landschaft ein eigenes Unterholz, vom Farn- und
+Blütendickicht im Grasland bis zu Glutsträuchern im Vulkangebiet. Man läuft einfach hindurch, die Pflanzen weichen aus.
+
+- **Ernten** wie bei Bäumen: Gräser und Farne geben Blätter, Sträucher auch Holz, einige tragen Früchte. Bäume geben jetzt ebenfalls Blätter.
+- Beim Bauen verschwindet der Bewuchs von selbst, der Ertrag landet im Inventar.
+- Die **Motorsense** (Forschung „Grünkraft“) muss nur im Inventar liegen und mäht dann einen Kreis von zwei Feldern.
+- **Häcksler**: 4 Blätter oder 1 Holz → 2 Grünhäcksel. **Brikettpresse**: 4 Grünhäcksel → 1 Grünbrikett.
+- **Gärkessel** (Forschung „Vergärung“): 4 Grünhäcksel + 40 Wasser → 30 Grünsprit, der vorne ins Rohr läuft.
+- **Grünmeiler**: nimmt nur Pflanzliches und macht kaum Smog. 600 kW mit festem Brennstoff, 1200 kW mit Grünsprit.
+
+| Brennstoff | Brennwert |
+|---|---|
+| Blätter | 0,5 MJ |
+| Grünhäcksel | 1,5 MJ |
+| Holz | 2 MJ |
+| Kohle | 4 MJ |
+| Grünbrikett | 8 MJ |
+
+Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebäude bleibt es frei.
+
 ### Windkraft
 
 **Windkrafträder** mit senkrechter Achse (Forschung „Windkraft“, nur rote Pakete) liefern Tag und Nacht Strom ohne Brennstoff: 200 kW bei kräftigem Wind, im Mittel etwa
@@ -254,9 +276,10 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten
 - Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen mit wählbarem Rezept
-- Stromnetz: Kohlegenerator, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
+- Stromnetz: Kohlegenerator, Grünmeiler, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
+- Dichtes Unterholz in jeder Landschaft, daraus Grünhäcksel, Grünbriketts und Grünsprit für den Grünmeiler
 - Minikarte und große Karte (M): verschieben, zoomen, Marker mit Name, Beschreibung, Symbol und Farbe; in der Welt als Lichtsäule mit Entfernung, wahlweise als verfolgtes Ziel
 - Spielmodi beim Start (Friedlich / Normal / Überleben), Kartengröße, Rohstoffmenge, Seed
 - Bandteiler, Tunnelbänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)

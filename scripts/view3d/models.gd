@@ -68,7 +68,7 @@ static func _build(type: String, b = null) -> Dictionary:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
 		P4.build(type, root, p, str(b.mode) if b != null and Data.is_tunnel(type) else "in", al, al)
 		if not (type in ["pole", "wall", "pipe", "lightning_rod"] or Data.is_tunnel(type) or Data.is_splitter(type)):
-			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "rover": 1.8, "oil_refinery": 4.8, "electric_furnace": 2.1, "hypertube": 1.5, "wind_turbine": 2.6, "hypertube_pylon": 4.9, "electric_furnace_2": 2.5}
+			var hy := {"chest": 1.1, "offshore_pump": 1.3, "radar": 2.4, "rover": 1.8, "oil_refinery": 4.8, "electric_furnace": 2.1, "hypertube": 1.5, "wind_turbine": 2.6, "hypertube_pylon": 4.9, "electric_furnace_2": 2.5, "shredder": 2.2, "bale_press": 2.9, "fermenter": 3.1, "bio_plant": 2.9}
 			p["status"] = M.at(root, 1.6 if Data.is_inserter(type) or type == "teleport_belt" else hy.get(type, 2.9))
 		return p
 	if type == "ship":
@@ -86,6 +86,12 @@ static func _build(type: String, b = null) -> Dictionary:
 const ARM_L1 := 0.46
 const ARM_L2 := 0.46
 const ARM_SH := 0.44      # Schulterhöhe über dem Boden
+
+
+static func _ampel(p: Dictionary, b) -> void:
+	var l: StandardMaterial3D = p["lamp"]
+	l.emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12)
+	l.emission_energy_multiplier = 3.0
 
 
 ## Greifarm bewegen: Drehen (Phase), Absenken an den Enden, Greifer auf/zu
@@ -385,6 +391,29 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["glow_mat"].emission_energy_multiplier = (2.5 + sin(b.anim * 12.0)) if b.working else 0.0
 			p["smoke"].emitting = b.working
 			p["light"].light_energy = (0.8 + 1.6 * night) if b.working else 0.0
+		"shredder":
+			var wz: Array = p["walzen"]
+			for k in 2:
+				wz[k].rotation.z += dt * b.heat * 9.0 * (1.0 if k == 0 else -1.0)
+			_ampel(p, b)
+		"bale_press":
+			# Stempel fährt langsam zu, presst und schnellt wieder hoch
+			var f: float = fmod(b.progress, 1.0) if b.working or b.progress > 0.0 else 0.0
+			var tief := smoothstep(0.05, 0.62, f) * (1.0 - smoothstep(0.86, 1.0, f))
+			p["stempel"].position.y = lerpf(p["stempel"].position.y, 1.40 - 0.50 * tief, minf(1.0, dt * 14.0))
+			p["glow_mat"].emission_energy_multiplier = tief * 2.2 * b.heat
+			p["light"].light_energy = tief * b.heat * (0.4 + 1.0 * night)
+			_ampel(p, b)
+		"bio_plant":
+			var last := clampf(b.last_kj * 60.0 / b.supply_kw, 0.0, 1.0)
+			if b.working:
+				p["wheel"].rotation.z -= dt * (2.0 + 8.0 * last)
+			var gf: StandardMaterial3D = p["glow_mat"]
+			gf.emission = Color(0.55, 1.0, 0.12) if b.fluessig else Color(1.0, 0.45, 0.05)
+			gf.emission_energy_multiplier = (2.6 + 0.6 * sin(b.anim * 11.0)) if b.working else 0.0
+			p["light"].light_color = gf.emission
+			p["light"].light_energy = (0.7 + 1.5 * night) if b.working else 0.0
+			p["smoke"].emitting = b.working
 		"burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter":
 			update_inserter(p, b, dt)
 		"electric_furnace", "electric_furnace_2":
@@ -470,7 +499,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			if b.working:
 				p["crank"].rotation.z += dt * 2.5
 			p["beam"].rotation.z = sin(p["crank"].rotation.z) * 0.22
-		"oil_refinery", "chemical_plant", "centrifuge":
+		"oil_refinery", "chemical_plant", "centrifuge", "fermenter":
 			if b.working and p.has("spin"):
 				p["spin"].rotation.y += dt * (9.0 if b.type == "centrifuge" else 3.0)
 			if b.type == "oil_refinery":
@@ -478,6 +507,10 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				p["glow_mat"].emission_energy_multiplier = 3.5 * ff if b.working else 0.0
 				p["fire"].emitting = b.working
 				p["light"].light_energy = (0.8 + 2.0 * night) * ff if b.working else 0.0
+			elif b.type == "fermenter":
+				p["glow_mat"].emission_energy_multiplier = 1.8 if b.working else 0.25
+				p["light"].light_energy = (0.35 + 1.1 * night) if b.working else 0.0
+				p["blasen"].emitting = b.working
 			elif b.type == "chemical_plant":
 				var lc: Color = Color(0.7, 0.35, 0.75)
 				if b.recipe == "sulfur":

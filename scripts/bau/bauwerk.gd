@@ -529,7 +529,7 @@ func build(a: Array) -> Dictionary:
 			for t in cells(p):
 				var dv: int = world.deco_at(t)
 				if dv != world.NO_DECO:
-					var y := Data.deco_yield(dv)
+					var y: Dictionary = world.ernte(t, dv)
 					for i in y:
 						back[i] = back.get(i, 0) + int(y[i])
 					world.remove_deco(t)

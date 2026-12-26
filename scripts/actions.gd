@@ -5,6 +5,9 @@ extends RefCounted
 ## {"inv": {...}} zurück, was der Auslöser bekommt bzw. zurückerstattet wird; optional {"err": Text}.
 
 
+const SENSE_R := 2.0           # Schnittradius der Motorsense in Kacheln
+
+
 static func exec(world, game, a: String, p: Array) -> Dictionary:
 	match a:
 		"place":
@@ -22,10 +25,11 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var err: String = world.can_place(type, pos, d)
 			if err != "":
 				return {"err": err, "inv": {type: 1}}
+			var gruen: Dictionary = world.schneiden(world.footprint(type, pos, d))      # Unterholz auf dem Bauplatz
 			var nb = world.place(type, pos, d)
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
-			return {}
+			return {} if gruen.is_empty() else {"inv": gruen}
 		"tier_futter":
 			return world.tiere.versorgen(int(p[0]), str(p[1]), str(p[2]))
 		"tier_partner":
@@ -123,12 +127,17 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var dv: int = world.deco_at(t)
 			if dv == world.NO_DECO:
 				return {}
+			if Data.deco_is_busch(dv):
+				# mit der Motorsense fällt alles im Umkreis
+				var r := clampf(float(p[2]), 0.0, SENSE_R) if p.size() > 2 else 0.0
+				var tiles := [t]
+				for y in range(-int(r), int(r) + 1):
+					for x in range(-int(r), int(r) + 1):
+						if (x != 0 or y != 0) and Vector2(x, y).length() <= r + 0.3:
+							tiles.append(t + Vector2i(x, y))
+				return {"inv": world.schneiden(tiles)}
 			world.remove_deco(t)
-			var y: Dictionary = Data.deco_yield(dv).duplicate()
-			var frucht: String = Data.deco_fruit(dv)
-			if frucht != "" and world._hash(t.x, t.y, 733) % 100 < 45:
-				y[frucht] = 1 + world._hash(t.x, t.y, 734) % 2
-			return {"inv": y}
+			return {"inv": world.ernte(t, dv)}
 		"mine":
 			var t := Vector2i(p[0], p[1])
 			var rt: int = world.resource_type(t)
@@ -170,7 +179,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {"inv": got}
 		"recipe":
 			var b = world.building_at(Vector2i(p[0], p[1]))
-			if b == null or not b.type in ["assembler", "oil_refinery", "chemical_plant", "centrifuge"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
+			if b == null or not b.type in ["assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
 				return {}
 			return {"inv": b.set_recipe(p[2])}
 		"research":

@@ -527,7 +527,7 @@ func _build_vchunk(c: Vector2i) -> void:
 	var by_v := {}
 	for t in world.deco_chunks.get(c, []):
 		var v: int = world.deco_at(t)
-		if v == world.NO_DECO:
+		if v == world.NO_DECO or v >= Data.BUSCH:
 			continue
 		if not by_v.has(v):
 			by_v[v] = []
@@ -561,6 +561,7 @@ func _build_vchunk(c: Vector2i) -> void:
 		e["nodes"].append(_mmi(mm, 160.0, true))
 		if v in Data.DECO_ROCKS:
 			foot.add_rocks(c, tree_meshes[v], tfs, false)
+	_unterholz(c, e)
 	_cliff_rocks(c, e)
 	# Erzvorkommen
 	var by_k := {}
@@ -611,6 +612,76 @@ func _build_vchunk(c: Vector2i) -> void:
 				e["tiles"].append(ti)
 			ore_inst[ti].append([mm, i])
 		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
+
+
+## Unterholz eines Chunks: je Art ein Satz nah und einer fern, auf jeder Kachel eine große und einige kleine Pflanzen
+const BUSCH_NAH := [14.0, 18.0, 23.0, 31.0]          # bis hierhin volle Modelle (nach Einstellung „Gras und Kleinpflanzen“)
+const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]
+const BUSCH_ZAHL := [1, 1, 2, 3]
+var busch_meshes := {}
+
+func _unterholz(c: Vector2i, e: Dictionary) -> void:
+	var by_v := {}
+	for t in world.deco_chunks.get(c, []):
+		var v: int = world.deco_at(t)
+		if Data.deco_is_busch(v):
+			if not by_v.has(v):
+				by_v[v] = []
+			by_v[v].append(t)
+	if by_v.is_empty():
+		return
+	var st: int = clampi(Settings.vegetation, 0, 3)
+	var zahl: int = BUSCH_ZAHL[st]
+	for v in by_v:
+		if not busch_meshes.has(v):
+			busch_meshes[v] = [Busch.eins(v, false), Busch.eins(v, true)]
+		var tiles: Array = by_v[v]
+		var pilz: bool = v == 33
+		var buf := PackedFloat32Array()
+		buf.resize(tiles.size() * zahl * 16)
+		var o := 0
+		var lo := INF
+		var hi := -INF
+		for t: Vector2i in tiles:
+			for k in zahl:
+				var s := (0.78 + _h(t.x, t.y, 509) * 0.55) * (1.0 if k == 0 else 0.42 + _h(t.x, t.y, 520 + k) * 0.30)
+				if pilz:
+					s *= 1.9
+				var a := _h(t.x, t.y, 511 + k) * TAU
+				var px := t.x + 0.5 + (_h(t.x, t.y, 531 + k) - 0.5) * (0.50 if k == 0 else 1.05)
+				var pz := t.y + 0.5 + (_h(t.x, t.y, 541 + k) - 0.5) * (0.50 if k == 0 else 1.05)
+				var y := gy(px, pz)
+				lo = minf(lo, y)
+				hi = maxf(hi, y)
+				var cs := cos(a) * s
+				var sn := sin(a) * s
+				var sy := s * (0.88 + _h(t.x, t.y, 551 + k) * 0.30)
+				buf[o] = cs; buf[o + 2] = sn; buf[o + 3] = px
+				buf[o + 5] = sy; buf[o + 7] = y - 0.01
+				buf[o + 8] = -sn; buf[o + 10] = cs; buf[o + 11] = pz
+				buf[o + 12] = 1.0; buf[o + 13] = 1.0; buf[o + 14] = _h(t.x, t.y, 561 + k); buf[o + 15] = 1.0
+				o += 16
+		var box := AABB(Vector3(c.x * CHUNK - 0.8, lo - 0.2, c.y * CHUNK - 0.8), Vector3(CHUNK + 1.6, hi - lo + 2.4, CHUNK + 1.6))
+		var satz := []
+		for fern in 2:
+			var mm := _mm(busch_meshes[v][fern], tiles.size() * zahl)
+			mm.buffer = buf
+			var mi := _mmi(mm, BUSCH_FERN[st] if fern == 1 else BUSCH_NAH[st], false)
+			mi.custom_aabb = box
+			if fern == 1:
+				mi.visibility_range_begin = BUSCH_NAH[st] * Settings.view_dist
+				mi.set_meta("ab", BUSCH_NAH[st])
+				if Settings.shadows >= 2 and not pilz:
+					# Schatten wirft nur das einfache Modell
+					var ms := _mmi(mm, BUSCH_NAH[st], true)
+					ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					ms.custom_aabb = box
+					e["nodes"].append(ms)
+			satz.append(mm)
+			e["nodes"].append(mi)
+		for i in tiles.size():
+			deco_inst[tiles[i]] = [satz, i * zahl, zahl]
+			e["tiles"].append(tiles[i])
 
 
 ## Gesteinston der Klippen je Landschaft (a: 0 kahl, 0.5 bewachsen, 1 verschneit)
@@ -681,7 +752,9 @@ func _free_vchunk(c: Vector2i) -> void:
 	vchunks.erase(c)
 
 
-const BIO_GRASS := [1.0, 0.16, 0.06, 0.0, 0.75]
+const BUSCH_SPLITTER := [Color(0.20, 0.34, 0.10), Color(0.60, 0.34, 0.14), Color(0.75, 0.86, 0.95), Color(0.20, 0.10, 0.08), Color(0.16, 0.40, 0.48)]
+const Busch := preload("res://scripts/view3d/busch.gd")
+const BIO_GRASS := [1.0, 0.34, 0.16, 0.0, 0.95]
 const PEB_TINT := [Color.WHITE, Color(1.45, 0.72, 0.45), Color(1.15, 1.3, 1.5), Color(0.38, 0.35, 0.36), Color(0.62, 0.72, 0.95)]
 const HERB0 := 4
 const PEB0 := 9
@@ -714,13 +787,13 @@ func _build_cchunk(c: Vector2i) -> void:
 			elif bio == 2 and world.relief[ti] == 0 and _h(x, y, 371) < 0.045:
 				var s := 0.18 + _h(x, y, 372) * 0.28
 				_put(lists, 14, Vector3(x + _h(x, y, 373), 0, y + _h(x, y, 374)), _h(x, y, 375) * TAU, Vector3(s, s, s), Color.WHITE)
-			var patchy: float = clampf(0.62 + world._wn.get_noise_2d(x * 3.1 + 400.0, y * 3.1) * 1.5, 0.12, 1.15)
+			var patchy: float = clampf(0.80 + world._wn.get_noise_2d(x * 3.1 + 400.0, y * 3.1) * 1.4, 0.35, 1.30)
 			var dens := clampf(open_g * patchy, 0.0, 1.0)
 			if _veg > 0.0 and dens > 0.03:
 				# Rasenstück: eine Instanz je Kachel, Dichte und Trockenheit stehen in der Farbe
 				var rot := int(_h(x, y, 240) * 4.0) * PI * 0.5
 				var mir := -1.0 if _h(x, y, 241) < 0.5 else 1.0
-				var hs := (0.8 + _h(x, y, 242) * 0.45) * (0.78 + patchy * 0.3)
+				var hs := (0.85 + _h(x, y, 242) * 0.55) * (0.72 + patchy * 0.5)
 				var cs := cos(rot)
 				var sn := sin(rot)
 				var ty := gy(x + 0.5, y + 0.5)
@@ -736,7 +809,7 @@ func _build_cchunk(c: Vector2i) -> void:
 				var fl: float = world._wn.get_noise_2d(x * 2.3 - 900.0, y * 2.3 + 300.0)
 				for k in (2 if bio == 0 else 0):
 					var r := _h(x, y, 270 + k)
-					if r > 0.30 * dens * minf(_veg, 1.2):
+					if r > 0.36 * dens * minf(_veg, 1.2):
 						continue
 					var kind := 0
 					var q := _h(x, y, 280 + k)
@@ -860,11 +933,15 @@ func apply_graphics() -> void:
 		_veg = vf
 		for c in cchunks.keys():
 			_free_cchunk(c)
+		for c in vchunks.keys():
+			_free_vchunk(c)
 	if not is_equal_approx(Settings.view_dist, _view_dist):
 		_view_dist = Settings.view_dist
 		for n in get_children():
 			if n is MultiMeshInstance3D and n.has_meta("vis"):
 				n.visibility_range_end = float(n.get_meta("vis")) * _view_dist
+				if n.has_meta("ab"):
+					n.visibility_range_begin = float(n.get_meta("ab")) * _view_dist
 
 
 func _free_cchunk(c: Vector2i) -> void:
@@ -917,7 +994,13 @@ func _on_deco_removed(t: Vector2i) -> void:
 	var k := t
 	if deco_inst.has(k):
 		var e: Array = deco_inst[k]
-		e[0].set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y)))
+		var weg := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y))
+		if e.size() == 3:          # Unterholz: mehrere Pflanzen je Kachel, nah und fern
+			for mm: MultiMesh in e[0]:
+				for i in e[2]:
+					mm.set_instance_transform(e[1] + i, weg)
+		else:
+			e[0].set_instance_transform(e[1], weg)
 		deco_inst.erase(k)
 	foot.remove_rock(t)
 
@@ -1277,7 +1360,11 @@ func mine_hit(t: Vector2i) -> void:
 	var pos := Vector3(ziel.x, 0, ziel.y)
 	var art := "erz"
 	var col := Color(0.42, 0.40, 0.37)
-	if dv != w.NO_DECO and Data.deco_is_tree(dv):
+	if Data.deco_is_busch(dv):
+		art = "holz"
+		col = Color(0.20, 0.34, 0.10) if w.biome_at(t) == 0 else (BUSCH_SPLITTER[w.biome_at(t)] as Color)
+		pos.y = foot.land(pos.x, pos.z) + 0.20
+	elif dv != w.NO_DECO and Data.deco_is_tree(dv):
 		art = "holz"
 		col = Color(0.50, 0.36, 0.22)
 		pos -= dir * minf(0.14, von.distance_to(ziel) * 0.5)
@@ -1678,7 +1765,7 @@ func fp_hit() -> Vector2:
 			return Vector2(p.x, p.z)
 		if world.is_rock(tile) and p.y < 2.0:
 			return Vector2(p.x, p.z)
-		if world.in_bounds(tile) and world.deco_at(tile) != world.NO_DECO:
+		if world.in_bounds(tile) and Data.deco_fest(world.deco_at(tile)):
 			var dv: int = world.deco_at(tile)
 			var dc := Vector2(tile) + Vector2(0.5, 0.5)
 			var tree := Data.deco_is_tree(dv)

@@ -36,7 +36,7 @@ void vertex() {
 		vec3 lush = mix(vec3(0.150, 0.215, 0.048), vec3(0.240, 0.260, 0.075), UV2.y);
 		vec3 straw = mix(vec3(0.255, 0.225, 0.090), vec3(0.42, 0.35, 0.165), UV2.y);
 		tint = mix(lush, straw, smoothstep(0.35, 1.25, dry) + step(0.93, UV2.y) * 0.5 * (1.0 - dry));
-		tint *= mix(vec3(0.86, 0.96, 0.86), vec3(1.08, 1.10, 0.84), smoothstep(0.3, 0.7, mac2.b)) * mix(0.84, 1.16, mac.g) * COLOR.g;
+		tint *= mix(vec3(0.86, 0.96, 0.86), vec3(1.08, 1.10, 0.84), smoothstep(0.3, 0.7, mac2.b)) * mix(0.84, 1.16, mac.g) * COLOR.g * vec3(0.78, 1.04, 0.80);
 		if (land > 0.5) {
 			vec4 b = textureLod(bio_tex, wp.xz / 768.0, 0.0);
 			float l = dot(tint, vec3(0.35, 0.55, 0.1));
