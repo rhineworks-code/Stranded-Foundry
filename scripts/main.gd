@@ -429,7 +429,7 @@ func tier_versorgen(a: Variant, aus_fenster := false) -> void:
 	var item := f if world.inv_count(f) > 0 and not satt and float(a["zu"].get(wer, 0.0)) < Tiere.VOLL else ""
 	Net.request("tier_futter", [int(a["id"]), wer, item])
 	ui.tier_hud.herzen(a["pos"], 6 if item != "" else 3)
-	view.tt.stimme(a, 0.9)
+	view.tt.stimme(a, 0.9, "froh")
 	if item == "" and not a.has("p") and float(a["zu"].get(wer, 0.0)) < 30.0:
 		ui.toast("%s mag %s" % [d["name"], Data.item_name(f)], Color(1.0, 0.85, 0.55))
 

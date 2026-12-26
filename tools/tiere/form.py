@@ -32,10 +32,16 @@ def _dist(px, py, pz, q):
 
 @njit(cache=True, fastmath=True)
 def _feld1(px, py, pz, P, K, V):
-    d = 1e9
+    d = 1e9; r = 1e9
     for i in range(P.shape[0]):
         e = _dist(px, py, pz, P[i])
         k = K[i]
+        if V[i] > 1.5 or V[i] < -2.5:      # Teil eines Rohrs: Teilstücke stoßen glatt aneinander, ohne an den Nähten dicker zu werden
+            h = max(0.012 - abs(r - e), 0.0) / 0.012
+            r = min(r, e) - h * h * 0.0006
+            if V[i] > 0 and V[i] < 2.5:
+                continue
+            e = r; r = 1e9
         if V[i] > 0:                       # verschmelzen
             h = max(k - abs(d - e), 0.0) / k if k > 0 else 0.0
             d = min(d, e) - h * h * k * 0.25
@@ -93,6 +99,25 @@ class Gruppe:
             s.kegel(pts[i], pts[i + 1], rs[i], rs[i + 1], kns[i] if isinstance(kns, (list, tuple)) else kns, w, h, k)
         return s
 
+    def rohr(s, st, kns, k=None, teil=5, ab=False):
+        """Glatter Schlauch durch Stützstellen (x, y, z, Halbmesser hoch, Halbmesser breit); kns = Knochen je Abschnitt.
+        Die Stellen werden mit einer Spline verbunden, der Querschnitt läuft stufenlos mit."""
+        st = np.array([list(q) + [q[3]] if len(q) == 4 else list(q) for q in st], float); n = len(st); o = []; b = []
+        for i in range(n - 1):
+            a0, a1, a2, a3 = st[max(i - 1, 0)], st[i], st[i + 1], st[min(i + 2, n - 1)]
+            l0, l1, l2 = [max(np.linalg.norm(q[:3]), 1e-4) for q in (a1 - a0, a2 - a1, a3 - a2)]
+            m1 = ((a1 - a0) / l0 * l1 + (a2 - a1) / l1 * l0) / (l0 + l1) * l1 if i > 0 else (a2 - a1)
+            m2 = ((a2 - a1) / l1 * l2 + (a3 - a2) / l2 * l1) / (l1 + l2) * l1 if i < n - 2 else (a2 - a1)
+            for j in range(teil):
+                u = j / teil; u2, u3 = u * u, u * u * u
+                o.append((2 * u3 - 3 * u2 + 1) * a1 + (u3 - 2 * u2 + u) * m1 + (3 * u2 - 2 * u3) * a2 + (u3 - u2) * m2); b.append(kns[i] if isinstance(kns, (list, tuple)) else kns)
+        o.append(st[-1]); kk = s.weich if k is None else k
+        for i in range(len(o) - 1):
+            p, q = o[i], o[i + 1]; w = (p[4] + q[4]) / max(p[3] + q[3], 1e-6)
+            s.kegel(p[:3], q[:3], max(p[3], 1e-4), max(q[3], 1e-4), b[i], w, 1.0, kk); s.V[-1] = (-3.0 if ab else 3.0) if i == len(o) - 2 else 2.0
+            if ab: s.loch = getattr(s, "loch", []) + [len(s.V) - 1]
+        return s
+
     def spiegel(s, ab=0):
         """alles ab Eintrag ab nach -Z spiegeln, Knochen *_r -> *_l"""
         for i in range(ab, len(s.P)):
@@ -102,6 +127,7 @@ class Gruppe:
             n = s.t.namen[s.B[i]]
             m = n[:-2] + "_l" if n.endswith("_r") else n
             s.P.append(q); s.K.append(s.K[i]); s.V.append(s.V[i]); s.B.append(s.t.kn[m])
+            if i in getattr(s, "loch", []): s.loch.append(len(s.V) - 1)
         return s
 
 
@@ -171,7 +197,7 @@ class Tier:
         t = t[gut]
         # Gewichte: nahe Formen ziehen am stärksten
         D = _einzeln(v, P)
-        D[:, V < 0] = 1e3
+        D[:, V < 0] = 1e3; D[:, getattr(g, 'loch', [])] = 1e3
         nb = len(s.namen); W = np.full((len(v), nb), 1e3)
         for j in range(P.shape[0]):
             W[:, B[j]] = np.minimum(W[:, B[j]], D[:, j])
@@ -195,7 +221,11 @@ class Tier:
             if getattr(g, "auge", None):
                 m1, m2, hl = _augfarbe(g.auge, v); ao = np.maximum(ao, 0.55); st = 0.0
             else:
-                m1, m2, *hl = farbe(s, g, v, n); st = hl[1] if len(hl) > 1 else 0.0; hl = hl[0] if hl else 1.0
+                m1, m2, *hl = farbe(s, g, v, n); st = hl[1] if len(hl) > 1 else 0.0
+                if hl: hl = hl[0]
+                else:                              # Schuppenhaut: um die Augen ohne Fleckenrauschen
+                    hl = np.ones(len(v))
+                    for m, r in getattr(s, "augen", []): hl = np.minimum(hl, smooth(r * 1.15, r * 2.2, am_auge(v, m)))
             s.netze.append(dict(mat=g.mat, bem=g.bem, v=v, n=n, t=t, w=w, m1=np.broadcast_to(m1, len(v)), m2=np.broadcast_to(m2, len(v)), ao=np.clip(ao, 0.12, 1), hl=np.broadcast_to(hl, len(v)), st=np.broadcast_to(st, len(v))))
 
     def platte(s, mat, v, n, t, w, m1=0.0, m2=0.0, ao=1.0, bem=None):
@@ -273,6 +303,7 @@ def auge_echt(t, g, von, r, kn, vor=0.45, offen=(0.52, 0.88), kipp=0.0, lid=0.09
     form(m, (r * (1 + lid),) * 3, False, k)
     form(m + b * r * 1.02, (r * 0.80, r * offen[0], r * offen[1]), True, r * 0.10)
     bl = b * (1 - vor) + np.array([1.0, 0.03, 0.12]) * vor; bl /= np.linalg.norm(bl)
+    t.augen = getattr(t, "augen", []) + [(m, r)]
     e = t.gruppe(2, fein, 0.0, ziel, "auge"); e.ball(m, r, kn); e.spiegel(); e.auge = (m, np.array([r] * 3), bl)
     return m, R
 

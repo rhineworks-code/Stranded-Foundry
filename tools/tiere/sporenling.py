@@ -1,4 +1,4 @@
-"""Sporenling: schwebendes Pilzwesen mit Hut, Gesicht und Tentakeln."""
+"""Sporenling: schwebendes Wesen zwischen Pilz und Qualle. Auf dem Hut leuchten Ringe aus Tupfen (Shader, muster 5)."""
 import numpy as np
 from form import *
 
@@ -21,8 +21,8 @@ def bau():
         a = i / 26 * 2 * np.pi; c, s = np.cos(a), np.sin(a); l.kegel((c * 0.07, 0.690, s * 0.07), (c * 0.225, 0.680, s * 0.225), 0.0052, 0.0040, "hut", 1, 4.2)
     k = t.gruppe(0, 0.0040, 0.05, 11000, "koerper"); k.gelenk = 0.02
     k.kegel((0, 0.70, 0), (0, 0.60, 0), 0.085, 0.118, "koerper"); k.ball((0.004, 0.585, 0), (0.128, 0.100, 0.128), "koerper"); n0 = len(k.P)
-    OF = (0.64, 0.86); AR = 0.0330
-    AM, RR = auge_echt(t, k, (0.300, 0.5980, 0.0640), AR, "koerper", 0.30, OF, kipp=0, raus=0.34, lid=0.12, k=0.018, achse=(-1, 0, 0))
+    OF = (0.62, 0.92); AR = 0.0270
+    AM, RR = auge_echt(t, k, (0.300, 0.5980, 0.0640), AR, "koerper", 0.30, OF, kipp=0, raus=0.32, lid=0.16, k=0.016, achse=(-1, 0, 0))
     k.kegel((0.045, 0.580, 0.100), (0.078, 0.518, 0.150), 0.026, 0.0165, "arm0_r", k=0.03); k.kegel((0.078, 0.518, 0.150), (0.112, 0.485, 0.158), 0.0165, 0.0195, "arm1_r", k=0.015); k.spiegel(n0)
     for i, (a, p, L) in enumerate(T):
         q = [p + np.array([np.cos(a) * 0.012 * j, -L * j / 4, np.sin(a) * 0.012 * j]) for j in range(5)]; r = [0.0265, 0.0205, 0.0160, 0.0115, 0.0055] if i % 2 else [0.022, 0.016, 0.012, 0.009, 0.005]
@@ -40,7 +40,8 @@ def bau():
             for a, r, s in FL:
                 fl = np.maximum(fl, smooth(s * 1.10, s * 0.92, np.hypot(x - np.cos(np.radians(a)) * r, z - np.sin(np.radians(a)) * r)))
             fl = np.where(n[:, 1] < 0.1, 0, fl); rand = smooth(0.245, 0.295, np.hypot(x, z)) * 0.55
-            return np.maximum(fl, 0.0), np.maximum(fl, rand)
-        lid = lidmaske(v, AM, RR, AR, OF, 0.45); mund_ = smooth(0.0060, 0.0015, np.abs(y - 0.5450 - 11.0 * z * z)) * smooth(0.036, 0.018, az) * (x > 0.08)
-        return (1.0 - 0.75 * smooth(0.45, 0.15, y)) * (1 - 0.65 * lid) * (1 - 0.8 * mund_), 0.55 * mund_
+            return 0.35 * fl, np.maximum(rand, 0.35 * smooth(0.0, 0.9, rausch(v, 14, 4)) * (n[:, 1] > 0.1))
+        lid = lidmaske(v, AM, RR, AR, OF, 0.6)
+        tupf = 0.32 * smooth(0.35, 0.8, rausch(v, 60, 3)) * smooth(0.62, 0.54, y)
+        return (1.0 - 0.75 * smooth(0.45, 0.15, y)) * (1 - 0.45 * lid) * (1 - tupf), 0.30 * lid
     t.bauen(farbe); return t

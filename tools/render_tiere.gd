@@ -11,5 +11,11 @@ func _model(id: String) -> Node3D:
 		Modell.bewegen(p, st, 1.0 / 60.0)
 	return p["root"]
 
+func _frame(n: Node3D, dir: Vector3, roll := 0.0) -> void:
+	cam.fov = 18.0
+	super(n, dir, roll)
+	cam.fov = 21.5   # Luft am Rand: die Pose reicht über die Maße der Ruhehaltung hinaus
+
+
 func _dir(id: String) -> Vector3:
 	return Vector3(1.05, 0.9 if id.begins_with("segler") else 0.28, 0.78).normalized()

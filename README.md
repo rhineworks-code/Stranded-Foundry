@@ -66,6 +66,8 @@ In allen Landschaften leben friedliche Tiere. Welche Art auftaucht, hängt von d
 - **Anfreunden:** Mit gehaltener **Strg**-Taste langsam herangehen (Rennen verscheucht die Tiere) und mit **H** dreimal das Lieblingsfutter geben.
   Beeren und Früchte fallen beim Fällen der Pflanzen in der jeweiligen Region ab. Ohne Futter streichelt H das Tier.
 - **Ein Partner je Spieler:** Er bekommt einen Namen, folgt dir, kämpft mit und bleibt im Spielstand. Wer eine andere Art möchte, lässt den alten Partner frei.
+- **Leuchten:** Jede Art trägt ein eigenes Leuchtmuster auf dem Rücken. Es pulsiert, wird bei Freude und im Kampf heller, im Schlaf schwächer, und nachts fällt der Schein auf den Boden.
+- **Verhalten:** Die Tiere sehen sich um, schnuppern, schütteln und strecken sich, setzen sich hin, gähnen und lauschen. Jede Art hat eigene Laute für Ruhe, Freude, Warnung und Schmerz.
 - **Befehle:** H ohne Tier in der Nähe (oder ein Klick auf den Partner) öffnet das Fenster: Folgen, Warten, Ort bewachen, füttern, umbenennen, freilassen.
 - Partner sterben nicht. Bei 0 Lebenspunkten ruhen sie sich aus, Futter hilft ihnen schneller auf die Beine. Die Bindung (5 Herzen) macht sie stärker.
 

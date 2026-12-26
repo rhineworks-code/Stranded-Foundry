@@ -1,6 +1,7 @@
 """Rollkäfer: gepanzerter Kugelkäfer, rollt sich ein und kullert davon."""
 import numpy as np
 from form import *
+from form import _einzeln
 
 def bau():
     t = Tier("rollkaefer"); K = t.knochen; K("wurzel", None, (0, 0.105, 0)); S = 7; R = 0.150
@@ -16,7 +17,7 @@ def bau():
     for n, (e, a, b, c, d) in B.items(): t.paar(n + "ob", e, a); t.paar(n + "un", n + "ob", b); t.paar(n + "fu", n + "un", c)
     H = [0.112, 0.136, 0.152, 0.162, 0.155, 0.137, 0.108]; W = [0.122, 0.146, 0.162, 0.172, 0.165, 0.147, 0.116]
     for i in range(S):
-        p = t.gruppe(4, 0.0046, 0.008, 1500, "panzer"); dr = [20, 10, 4, 0, -5, -13, -26][i]
+        p = t.gruppe(4, 0.0040, 0.008, 2200, "panzer"); p.nr = i; dr = [20, 10, 4, 0, -5, -13, -26][i]
         p.ball((X[i], 0.055, 0), (0.084, H[i], W[i]), f"r{i}", (0, 0, dr)); p.ball((X[i] - 0.004, 0.044, 0), (0.090, H[i] * 0.93, W[i] * 0.93), f"r{i}", (0, 0, dr), k=0.008, ab=True); p.ball((X[i], -0.175, 0), (0.4, 0.21, 0.4), f"r{i}", k=0.012, ab=True)
     g = t.gruppe(0, 0.0046, 0.02, 4200, "bauch"); g.gelenk = 0.012
     for i in range(S - 1): g.kegel((X[i], 0.070, 0), (X[i + 1], 0.070, 0), 0.052, 0.052, f"r{i}", 1.7, 0.9)
@@ -33,6 +34,10 @@ def bau():
     def farbe(T, g, v, n):
         x, y, z = v.T; az = np.abs(z)
         if g.mat == 3: return 1.0, 0.0
-        if g.mat == 4: return 0.55 * smooth(0.055, 0.02, y) + 0.25 * (rausch(v, 60, 2) > 0.5), 0.0
+        if g.mat == 4:                     # Glut in den Fugen: dort, wo die nächste Platte aufliegt
+            d = np.full(len(x), 1.0)
+            for q in T.gr:
+                if q.mat == 4 and abs(q.nr - g.nr) == 1: d = np.minimum(d, np.abs(_einzeln(v, np.array(q.P[:1]))[:, 0]))
+            return 0.55 * smooth(0.055, 0.02, y) + 0.12 * smooth(0.2, 0.8, rausch(v, 60, 2)), smooth(0.0075, 0.0015, d) * smooth(0.045, 0.080, y)
         return 0.0, smooth(0.10, 0.16, az)
     t.bauen(farbe); t.wachsen("kopf", 1.15); return t

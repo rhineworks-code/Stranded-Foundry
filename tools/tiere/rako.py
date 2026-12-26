@@ -1,83 +1,87 @@
-"""Rako: junger Fuchs des Graslands, gebaut wie ein echtes Tier. Alien ist nur die Reihe schwach leuchtender Tupfen am Rücken."""
+"""Rako: junger Fuchs des Graslands, gebaut nach den Maßen eines echten Rotfuchses. Auf dem Rücken trägt er eine leuchtende Zeichnung (Shader, muster 1)."""
 import numpy as np
 from form import *
 
 def bau():
     t = Tier("rako"); K = t.knochen
     K("wurzel", None, (0, 0.335, 0)); K("huefte", "wurzel", (-0.200, 0.335, 0)); K("lende", "wurzel", (-0.06, 0.342, 0)); K("brust", "lende", (0.07, 0.342, 0))
-    K("hals", "brust", (0.165, 0.385, 0)); K("kopf", "hals", (0.240, 0.480, 0)); K("kiefer", "kopf", (0.285, 0.470, 0))
-    t.paar("ohr", "kopf", (0.238, 0.548, 0.046))
-    K("schw1", "huefte", (-0.262, 0.350, 0)); K("schw2", "schw1", (-0.360, 0.330, 0)); K("schw3", "schw2", (-0.465, 0.296, 0)); K("schw4", "schw3", (-0.565, 0.278, 0))
-    B = {"v": ("brust", (0.105, 0.300, 0.046), (0.076, 0.212, 0.054), (0.092, 0.082, 0.052), (0.112, 0.018, 0.052)),
-         "h": ("huefte", (-0.205, 0.312, 0.046), (-0.152, 0.212, 0.060), (-0.226, 0.108, 0.054), (-0.200, 0.018, 0.054))}
+    K("hals", "brust", (0.150, 0.372, 0)); K("kopf", "hals", (0.226, 0.472, 0)); K("kiefer", "kopf", (0.272, 0.462, 0))
+    t.paar("ohr", "kopf", (0.222, 0.532, 0.040))
+    K("schw1", "huefte", (-0.262, 0.352, 0)); K("schw2", "schw1", (-0.360, 0.330, 0)); K("schw3", "schw2", (-0.465, 0.290, 0)); K("schw4", "schw3", (-0.565, 0.268, 0))
+    B = {"v": ("brust", (0.105, 0.300, 0.046), (0.070, 0.212, 0.050), (0.094, 0.082, 0.047), (0.106, 0.018, 0.047)),
+         "h": ("huefte", (-0.205, 0.312, 0.046), (-0.150, 0.214, 0.056), (-0.236, 0.112, 0.050), (-0.212, 0.018, 0.050))}
     for n, (e, a, b, c, d) in B.items():
         t.paar(n + "ob", e, a); t.paar(n + "un", n + "ob", b); t.paar(n + "fu", n + "un", c)
-    g = t.gruppe(0, 0.0030, 0.05, 20000, "fell"); g.gelenk = 0.018
-    # Rumpf: schmal, tiefe Brust, eingezogener Bauch
-    g.kegel((-0.205, 0.336, 0), (-0.08, 0.346, 0), 0.075, 0.068, "huefte", 0.86); g.kegel((-0.09, 0.346, 0), (0.05, 0.336, 0), 0.068, 0.084, "lende", 0.84, 1.03)
-    g.ball((0.080, 0.330, 0), (0.105, 0.092, 0.070), "brust"); g.ball((0.142, 0.330, 0), (0.052, 0.076, 0.052), "brust", (0, 0, 18), k=0.05)
-    g.kegel((0.130, 0.372, 0), (0.222, 0.468, 0), 0.068, 0.050, "hals", 0.90); g.ball((0.178, 0.402, 0), (0.060, 0.076, 0.058), "hals", (0, 0, 42), k=0.05)
-    # Kopf: flacher Schädel, Stirnabsatz, schmale Schnauze (Jungtier: etwas kürzer)
-    g.ball((0.262, 0.507, 0), (0.070, 0.055, 0.060), "kopf", k=0.04)
-    g.kegel((0.298, 0.489, 0), (0.374, 0.4715, 0), 0.0335, 0.0165, "kopf", 1.04, 0.86, k=0.035)
+    g = t.gruppe(0, 0.0028, 0.04, 26000, "fell"); g.gelenk = 0.020
+    # Rumpf nach dem Seitenriss eines Fuchses: tiefe Brust, eingezogener Bauch, leicht aufgewölbte Lende, abfallende Kruppe
+    g.rohr([(-0.292, 0.330, 0, 0.018, 0.016), (-0.262, 0.334, 0, 0.054, 0.042), (-0.215, 0.333, 0, 0.073, 0.057), (-0.150, 0.342, 0, 0.073, 0.058), (-0.085, 0.349, 0, 0.067, 0.055), (-0.020, 0.344, 0, 0.074, 0.060),
+            (0.045, 0.334, 0, 0.088, 0.067), (0.100, 0.331, 0, 0.094, 0.067), (0.142, 0.344, 0, 0.082, 0.058), (0.170, 0.352, 0, 0.055, 0.042)],
+           ["huefte", "huefte", "huefte", "lende", "lende", "lende", "brust", "brust", "brust"])
+    # Hals: kräftig, vorn mit Kragen
+    g.rohr([(0.098, 0.352, 0, 0.070, 0.056), (0.142, 0.384, 0, 0.068, 0.055), (0.180, 0.424, 0, 0.058, 0.050), (0.212, 0.468, 0, 0.049, 0.046), (0.226, 0.492, 0, 0.044, 0.044)], ["brust", "hals", "hals", "hals"], k=0.035)
+    g.ball((0.168, 0.366, 0), (0.044, 0.062, 0.044), "hals", (0, 0, 35), k=0.045)
+    # Kopf: flacher Schädel, sanfter Stirnabsatz, schmale Schnauze
+    g.rohr([(0.196, 0.486, 0, 0.030, 0.034), (0.214, 0.492, 0, 0.044, 0.050), (0.242, 0.4945, 0, 0.0475, 0.0545), (0.268, 0.490, 0, 0.0415, 0.0470), (0.290, 0.4805, 0, 0.0315, 0.0330), (0.312, 0.4730, 0, 0.0235, 0.0235),
+            (0.340, 0.4685, 0, 0.0185, 0.0178), (0.362, 0.4655, 0, 0.0155, 0.0150), (0.3745, 0.4640, 0, 0.0110, 0.0120)], "kopf", k=0.03, teil=6)
     n0 = len(g.P)
-    g.ball((0.274, 0.488, 0.034), (0.046, 0.034, 0.028), "kopf", (0, -16, -10), k=0.03)                    # Jochbein
-    g.ball((0.236, 0.472, 0.050), (0.046, 0.046, 0.024), "kopf", (0, -22, 24), k=0.035)                    # Backenbart
-    g.ball((0.292, 0.527, 0.024), (0.024, 0.009, 0.019), "kopf", (0, -18, -4), k=0.018)                   # Brauen
-    g.ball((0.366, 0.4680, 0.0105), (0.020, 0.012, 0.0105), "kopf", k=0.012)                               # Lefzen
-    # Ohren: dreieckig, nach vorn außen offen
-    g.ball((0.236, 0.594, 0.063), (0.0130, 0.072, 0.040), "ohr_r", (17, -28, 5), k=0.022); g.kegel((0.234, 0.632, 0.076), (0.230, 0.678, 0.090), 0.0085, 0.0035, "ohr_r", 2.0, k=0.022)
-    g.ball((0.2525, 0.596, 0.0690), (0.0125, 0.063, 0.029), "ohr_r", (17, -28, 5), k=0.008, ab=True)
-    a, b, c, d = [np.array(q) for q in B["v"][1:]]
-    g.ball((0.100, 0.322, 0.042), (0.048, 0.078, 0.030), "vob_r", (0, 0, 14), k=0.045); g.kegel(a, b, 0.036, 0.0225, "vob_r", 0.85, k=0.04)
-    g.kegel(b, c, 0.0220, 0.0140, "vun_r", 0.92, k=0.02); g.ball(c, (0.0155, 0.018, 0.0150), "vfu_r", k=0.012); g.kegel(c, d + (-0.008, 0.010, 0), 0.0140, 0.0150, "vfu_r", k=0.012)
-    a, b, c, d = [np.array(q) for q in B["h"][1:]]
-    g.ball((-0.198, 0.300, 0.044), (0.068, 0.086, 0.034), "hob_r", (0, 0, -24), k=0.05); g.kegel(a, b, 0.052, 0.0290, "hob_r", 0.72, k=0.045)
-    g.kegel(b, c, 0.0275, 0.0135, "hun_r", 0.88, k=0.025); g.ball(c + (-0.004, 0.002, 0), (0.0145, 0.018, 0.0125), "hfu_r", k=0.012); g.kegel(c, d + (-0.010, 0.010, 0), 0.0130, 0.0145, "hfu_r", k=0.012)
+    g.ball((0.246, 0.472, 0.040), (0.036, 0.026, 0.021), "kopf", (0, -14, -10), k=0.028)                   # Jochbein
+    g.ball((0.216, 0.462, 0.041), (0.034, 0.037, 0.022), "kopf", (0, -22, 26), k=0.03)                     # Backenbart
+    g.ball((0.275, 0.5135, 0.0235), (0.021, 0.0065, 0.0140), "kopf", (0, -22, -18), k=0.016)               # Brauen
+    g.ball((0.351, 0.4595, 0.0098), (0.0190, 0.0098, 0.0090), "kopf", k=0.010)                             # Lefzen
+    # Ohren: aufrecht, dreieckig, mit tiefer Muschel
+    g.rohr([(0.216, 0.520, 0.038, 0.0190, 0.0280), (0.215, 0.548, 0.044, 0.0165, 0.0285), (0.213, 0.578, 0.050, 0.0125, 0.0235), (0.211, 0.604, 0.055, 0.0085, 0.0150), (0.209, 0.628, 0.059, 0.0035, 0.0052)], "ohr_r", k=0.018)
+    g.rohr([(0.2360, 0.530, 0.0450, 0.0105, 0.0165), (0.2330, 0.553, 0.0495, 0.0125, 0.0200), (0.2265, 0.580, 0.0545, 0.0098, 0.0155), (0.2190, 0.606, 0.0580, 0.0040, 0.0060)], "ohr_r", k=0.006, ab=True)      # Muschel
+    # Vorderbein: Schulterblatt, Oberarm, schlanker Unterarm, Handgelenk
+    g.ball((0.092, 0.325, 0.043), (0.042, 0.074, 0.024), "vob_r", (0, 0, 20), k=0.04)
+    g.rohr([(0.098, 0.292, 0.044, 0.044, 0.026), (0.078, 0.246, 0.049, 0.034, 0.023), (0.072, 0.212, 0.050, 0.0255, 0.0195), (0.080, 0.165, 0.049, 0.0190, 0.0158), (0.089, 0.115, 0.048, 0.0140, 0.0128), (0.0935, 0.084, 0.047, 0.0148, 0.0140), (0.099, 0.052, 0.047, 0.0122, 0.0126), (0.104, 0.024, 0.047, 0.0135, 0.0150)],
+           ["vob_r", "vob_r", "vun_r", "vun_r", "vun_r", "vfu_r", "vfu_r"], k=0.028)
+    # Hinterbein: Keule, Knie, Sprunggelenk
+    g.ball((-0.196, 0.306, 0.040), (0.062, 0.080, 0.028), "hob_r", (0, 0, -22), k=0.045)
+    g.rohr([(-0.190, 0.292, 0.043, 0.060, 0.029), (-0.164, 0.244, 0.052, 0.046, 0.026), (-0.158, 0.208, 0.056, 0.0330, 0.0215), (-0.186, 0.164, 0.054, 0.0220, 0.0165), (-0.222, 0.126, 0.051, 0.0150, 0.0120), (-0.2370, 0.106, 0.050, 0.0142, 0.0118), (-0.230, 0.070, 0.050, 0.0118, 0.0118), (-0.219, 0.030, 0.050, 0.0125, 0.0140), (-0.215, 0.020, 0.050, 0.0125, 0.0145)],
+           ["hob_r", "hob_r", "hun_r", "hun_r", "hun_r", "hfu_r", "hfu_r", "hfu_r"], k=0.03)
     for n in "vh":
-        d = np.array(B[n][4]); g.ball(d + (0.006, 0.000, 0), (0.027, 0.0155, 0.0195), n + "fu_r", k=0.012)
-        for q, l in ((-0.0135, 0.020), (-0.0047, 0.026), (0.0047, 0.026), (0.0135, 0.020)): g.ball(d + (l, -0.004, q), (0.0125, 0.0108, 0.0058), n + "fu_r", k=0.005)
-    OF = (0.62, 0.90); AR = 0.0215
-    AM, RR = auge_echt(t, g, (0.3800, 0.5080, 0.115), AR, "kopf", 0.12, OF, kipp=-9, raus=0.35, achse=(-0.66, 0, -0.75))
+        d = np.array(B[n][4]); g.ball(d + (0.007, 0.000, 0), (0.0235, 0.0140, 0.0170), n + "fu_r", k=0.012)
+        for q, l in ((-0.0125, 0.017), (-0.0044, 0.024), (0.0044, 0.024), (0.0125, 0.017)): g.ball(d + (l, -0.0045, q), (0.0120, 0.0098, 0.0054), n + "fu_r", (0, -q * 900, 0), k=0.004)
+    OF = (0.60, 0.92); AR = 0.0160
+    AM, RR = auge_echt(t, g, (0.3500, 0.4950, 0.100), AR, "kopf", 0.10, OF, kipp=-7, raus=0.30, lid=0.10, achse=(-0.62, 0, -0.78), k=0.007, fein=0.0014)
     g.spiegel(n0)
-    # Buschige Rute, ruhig nach hinten getragen
-    g.kette([(-0.250, 0.352, 0), (-0.350, 0.334, 0), (-0.455, 0.298, 0), (-0.560, 0.278, 0), (-0.650, 0.292, 0)], [0.026, 0.043, 0.060, 0.052, 0.010], ["schw1", "schw2", "schw3", "schw4"], k=0.04)
-    u = t.gruppe(0, 0.0032, 0.014, 900, "kiefer"); u.kegel((0.288, 0.4700, 0), (0.358, 0.4625, 0), 0.0220, 0.0130, "kiefer", 1.08, 0.60)
-    na = t.gruppe(6, 0.0022, 0.006, 600, "nase"); na.ball((0.3915, 0.4765, 0), (0.0095, 0.0080, 0.0125), "kopf"); na.ball((0.3890, 0.4700, 0), (0.0080, 0.0080, 0.0060), "kopf")
-    mund(t, [g], [(0.3790, 0.4650, 0.06), (0.3660, 0.4625, 0.06), (0.3500, 0.4605, 0.06), (0.3330, 0.4615, 0.07), (0.3170, 0.4655, 0.08), (0.3040, 0.4715, 0.08), (0.2960, 0.4775, 0.08)], 0.0015, "kopf", 0.0002, fein=0.0013, ziel=360, achse=(0, 0, -1)); t.gr[-1].spiegel()
-    kr = t.gruppe(1, 0.0022, 0.0, 1100, "kralle")
+    # Rute: schmaler Ansatz, buschig, spitz auslaufend, in einem ruhigen Bogen
+    g.rohr([(-0.245, 0.348, 0, 0.026), (-0.290, 0.348, 0, 0.026), (-0.350, 0.332, 0, 0.034), (-0.420, 0.308, 0, 0.045), (-0.490, 0.285, 0, 0.051), (-0.555, 0.271, 0, 0.047), (-0.612, 0.270, 0, 0.031), (-0.655, 0.279, 0, 0.007)],
+           ["schw1", "schw1", "schw2", "schw2", "schw3", "schw4", "schw4"], k=0.03, teil=7)
+    u = t.gruppe(0, 0.0026, 0.012, 1100, "kiefer"); u.rohr([(0.262, 0.4590, 0, 0.0150, 0.0210), (0.300, 0.4545, 0, 0.0115, 0.0165), (0.335, 0.4530, 0, 0.0085, 0.0115), (0.357, 0.4530, 0, 0.0060, 0.0085)], "kiefer")
+    na = t.gruppe(6, 0.0014, 0.005, 1100, "nase"); na.ball((0.3790, 0.4690, 0), (0.0078, 0.0072, 0.0104), "kopf"); na.ball((0.3780, 0.4625, 0), (0.0060, 0.0062, 0.0040), "kopf")
+    na.ball((0.3862, 0.4680, 0.0052), (0.0040, 0.0021, 0.0026), "kopf", (0, 0, 20), k=0.0015, ab=True); na.ball((0.3862, 0.4680, -0.0052), (0.0040, 0.0021, 0.0026), "kopf", (0, 0, 20), k=0.0015, ab=True)
+    mund(t, [g], [(0.3700, 0.4570, 0.06), (0.3580, 0.4548, 0.06), (0.3420, 0.4538, 0.06), (0.3240, 0.4545, 0.07), (0.3080, 0.4565, 0.08), (0.2950, 0.4600, 0.08), (0.2860, 0.4640, 0.08)], 0.0010, "kopf", 0.0001, fein=0.0010, ziel=360, achse=(0, 0, -1)); t.gr[-1].spiegel()
+    kr = t.gruppe(1, 0.0018, 0.0, 1100, "kralle")
     for n in "vh":
         d = np.array(B[n][4])
-        for q, l in ((-0.0135, 0.031), (-0.0047, 0.037), (0.0047, 0.037), (0.0135, 0.031)): kr.kegel(d + (l, -0.004, q), d + (l + 0.011, -0.012, q), 0.0032, 0.0010, n + "fu_r")
+        for q, l in ((-0.0125, 0.027), (-0.0044, 0.034), (0.0044, 0.034), (0.0125, 0.027)): kr.kegel(d + (l, -0.004, q), d + (l + 0.0085, -0.0115, q), 0.0026, 0.0008, n + "fu_r")
     kr.spiegel()
 
     def farbe(T, g, v, n):
         x, y, z = v.T; az = np.abs(z)
         if g.mat != 0: return 0.0, 0.0
-        ohr = (y > 0.556) & (x > 0.15) & ((y > 0.575) | (az > 0.040)); kopf = (x > 0.195) & (y > 0.432) & ~ohr; rute = x < -0.275
-        bauch = smooth(0.05, -0.70, n[:, 1]) * (y > 0.22) * (y < 0.40) * ~rute * 0.9
-        kehle = smooth(-0.10, 0.50, n[:, 0] - 0.6 * n[:, 1]) * smooth(0.10, 0.16, x) * smooth(0.075, 0.045, az) * (y < 0.475) * (y > 0.24) * ~(kopf & (y > 0.48))
-        # Fuchsmaske: helle Lefzen, Kinn und Backen, dunkler Strich vom Auge zur Nase
-        backe = kopf * smooth(0.486, 0.468, y - 0.16 * np.clip(az - 0.03, 0, 1) + 0.10 * np.clip(x - 0.32, 0, 1))
-        spitze = smooth(-0.560, -0.600, x + 0.006 * rausch(v, 50, 1))
-        m1 = np.maximum.reduce([bauch, kehle, backe, spitze])
-        innen = smooth(0.10, 0.45, n[:, 0]) * ohr * smooth(0.672, 0.650, y); m1 = np.where(ohr, innen * 0.80, m1)
-        lid = lidmaske(v, AM, RR, AR, OF, 0.55); q = np.stack([x, y, az], 1)
+        ohr = (y > 0.528) & (x > 0.15) & (az > 0.018); ohr |= (y > 0.546) & (x > 0.15); kopf = (x > 0.182) & (y > 0.430) & ~ohr; rute = x < -0.282
+        bauch = smooth(-0.15, -0.80, n[:, 1]) * (y > 0.22) * (y < 0.40) * ~rute * (x < 0.10)
+        kehle = smooth(-0.15, 0.45, n[:, 0] - 0.7 * n[:, 1]) * smooth(0.09, 0.15, x) * smooth(0.066, 0.030, az + 0.16 * np.clip(0.30 - y, 0, 1)) * (y < 0.468) * (y > 0.23) * ~(kopf & (y > 0.468))
+        # Fuchsmaske: helle Lefzen, Kinn und Backen
+        backe = kopf * smooth(0.4735, 0.4555, y - 0.20 * np.clip(az - 0.030, 0, 1) + 0.10 * np.clip(x - 0.30, 0, 1) + 0.10 * np.clip(0.225 - x, 0, 1))
+        spitze = smooth(-0.560, -0.612, x)
+        m1 = np.maximum.reduce([bauch * 0.95, kehle, backe, spitze])
+        innen = smooth(0.05, 0.45, n[:, 0]) * ohr * smooth(0.612, 0.585, y) * smooth(0.522, 0.545, y); m1 = np.where(ohr, innen * 0.72, m1)
+        lid = lidmaske(v, AM, RR, AR, OF, 0.42); q = np.stack([x, y, az], 1)
         def strecke(a, b, r0, r1):
             a = np.array(a); b = np.array(b); u = np.clip(((q - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1); return smooth(r1, r0, np.linalg.norm(q - (a + u[:, None] * (b - a)), axis=1))
-        strich = kopf * strecke(AM + RR @ np.array([0.55, -0.1, -0.88]) * AR, (0.3360, 0.4940, 0.0280), 0.0015, 0.0070) * 0.55
-        socke = smooth(0.175, 0.095, y + 0.10 * np.clip(-x, 0, 1) * 0.4) * (x > -0.27)
-        hinten = ohr * smooth(0.10, -0.30, n[:, 0]) * smooth(0.575, 0.620, y)
-        ruecken = 0.34 * smooth(0.45, 0.95, n[:, 1]) * (y > 0.30) * ~kopf * ~ohr + 0.22 * kopf * smooth(0.5, 0.95, n[:, 1])
-        rutdunkel = 0.30 * smooth(-0.30, -0.45, x) * (1 - spitze) * (0.6 + 0.4 * smooth(-0.3, 0.6, n[:, 1]))
-        m2 = np.maximum.reduce([socke, hinten, ruecken, rutdunkel, lid, strich]); m1 = m1 * (1 - np.maximum.reduce([lid, strich, socke, hinten]))
-        tupf = np.zeros(len(x))
-        for i, qx in enumerate(np.linspace(-0.215, 0.085, 7)): tupf = np.maximum(tupf, smooth(0.0085, 0.0040, np.hypot(x - qx, az - 0.030 - 0.004 * (i % 2))) * (n[:, 1] > 0.5) * (y > 0.36))
-        m1 = np.maximum(m1, tupf); m2 = np.maximum(m2, tupf)
-        lang = np.ones(len(x)); lang = np.where(kopf, 0.40, lang); lang = np.where(kopf & (x > 0.315), 0.14, lang); lang = np.where(kopf & (az > 0.050) & (y < 0.50) & (x < 0.265), 1.0, lang)
-        d = am_auge(v, AM); lang = np.where(kopf, np.minimum(lang, 0.04 + 0.6 * smooth(AR * 1.05, AR * 1.9, d)), lang)
-        lang = np.where(ohr, np.where(innen > 0.3, 0.55, 0.22), lang); lang = np.where((y < 0.20) & ~rute, 0.32, lang); lang = np.where(rute, 0.9 + 1.0 * smooth(-0.27, -0.42, x), lang)
-        lang = np.where((x > 0.08) & (x < 0.235) & (y > 0.25) & (y < 0.44), 1.35, lang)
+        strich = kopf * strecke(AM + RR @ np.array([0.55, -0.12, -0.88]) * AR, (0.3260, 0.4760, 0.0190), 0.0008, 0.0075) * 0.62
+        socke = smooth(0.170, 0.085, y - 0.02 * (x < 0)) * (x > -0.275)
+        hinten = ohr * smooth(0.05, -0.35, n[:, 0]) * smooth(0.548, 0.592, y)
+        ruecken = 0.30 * smooth(0.35, 0.95, n[:, 1]) * (y > 0.30) * ~kopf * ~ohr + 0.20 * kopf * smooth(0.5, 0.95, n[:, 1]) * (x < 0.30)
+        rutdunkel = 0.32 * smooth(-0.30, -0.47, x) * (1 - spitze) * (0.55 + 0.45 * smooth(-0.3, 0.6, n[:, 1]))
+        m2 = np.maximum.reduce([socke, hinten, ruecken, rutdunkel, lid, strich]); m1 = m1 * (1 - np.maximum.reduce([lid, strich * 0.8, socke, hinten]))
+        lang = np.full(len(x), 0.95); lang = np.where(kopf, 0.34, lang); lang = np.where(kopf, np.maximum(0.10, lang * smooth(0.345, 0.285, x) + 0.10), lang); lang = np.where(kopf & (az > 0.036) & (y < 0.480) & (x < 0.245), 0.95, lang)
+        d = am_auge(v, AM); lang = np.where(kopf, np.minimum(lang, 0.02 + 0.55 * smooth(AR * 1.10, AR * 2.3, d)), lang)
+        lang = np.where(ohr, np.where(innen > 0.3, 0.55, 0.16), lang); bein = smooth(0.235, 0.165, y) * ~rute; lang = lang * (1 - bein) + 0.20 * bein; lang = np.where(rute, 0.85 + 1.05 * smooth(-0.282, -0.43, x) * smooth(-0.66, -0.60, x), lang)
+        lang = np.where((x > 0.10) & (y > 0.27) & ~kopf & ~ohr, 1.25, lang)
         st = smooth(0.285, 0.215, y) * ~rute * (x > -0.29); st = np.where(ohr, -1.0, st); st = np.where((x > 0.10) & (n[:, 0] > 0.35) & (y < 0.45), 1.0, st)
         return m1, m2, lang, st
-    t.bauen(farbe); t.wachsen("kopf", 1.17, (0.225, 0.478, 0)); return t
+    t.bauen(farbe); t.wachsen("kopf", 1.12, (0.212, 0.468, 0)); return t

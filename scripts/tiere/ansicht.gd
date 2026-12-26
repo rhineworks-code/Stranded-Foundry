@@ -36,6 +36,7 @@ func lagen() -> int:
 
 func update(dt: float, night: float, mitte: Vector2, vr: float) -> void:
 	_t += dt
+	_lichter = 0
 	var da := {}
 	var kam: Vector3 = view.cam.global_position - view.position
 	for a in world.tiere.liste:
@@ -162,7 +163,7 @@ func _stellen(n: Dictionary, a: Dictionary, dt: float, night: float, kam: Vector
 	n["rest"] = float(n.get("rest", 0.0)) + dt
 	if fern > 40.0 and (Engine.get_process_frames() + int(a["id"])) % 3 != 0:
 		return
-	var st := {"tempo": a["v"], "dreh": -df / 0.25, "tun": a["tun"], "flug": a["flug"], "steigt": clampf(steig * 0.35, -1.0, 1.0)}
+	var st := {"tempo": a["v"], "dreh": -df / 0.25, "tun": a["tun"], "flug": a["flug"], "steigt": clampf(steig * 0.35, -1.0, 1.0), "orts": true}
 	if fern < 22.0 and not a["flug"]:
 		st["boden"] = _fuss.bind(root, h)
 	st["blick"] = _blick(a, neu, n["face"])
@@ -170,13 +171,14 @@ func _stellen(n: Dictionary, a: Dictionary, dt: float, night: float, kam: Vector
 	n["mi"].set_instance_shader_parameter("treffer", n["hieb"])
 	Modell.bewegen(n, st, n["rest"])
 	n["rest"] = 0.0
-	if a["art"] == "glutmolch":
-		_leuchten(n, a, night)
+	_laute(n, a, fern)
+	_schein(n, a, dt)
+	_leuchten(n, a, night, fern)
 	n["stimme"] = float(n["stimme"]) - dt
 	if n["stimme"] <= 0.0:
 		n["stimme"] = randf_range(9.0, 26.0)
 		if fern < 24.0 and not a["tun"] in ["schlaf", "aus"]:
-			stimme(a, 0.35)
+			stimme(a, 0.35, "froh" if a["tun"] == "freude" or (a.has("p") and randf() < 0.4) else "")
 
 
 static var _pelze := {}
@@ -189,8 +191,39 @@ func _pelz(art: String, n: int) -> ShaderMaterial:
 	return _pelze[k]
 
 
-func stimme(a: Dictionary, laut := 0.7) -> void:
-	Sfx.play_at("tier_" + a["art"], a["pos"] * T, laut, 0.12)
+## laune: "" Ruf, "froh", "aua", "warn"
+func stimme(a: Dictionary, laut := 0.7, laune := "") -> void:
+	var n: String = "tier_" + a["art"]
+	if laune != "" and Sfx._pick(n + "_" + laune) != null:
+		n += "_" + laune
+	Sfx.play_at(n, a["pos"] * T, laut, 0.07)
+
+
+## Geräusche zu dem, was das Tier gerade tut
+func _laute(n: Dictionary, a: Dictionary, fern: float) -> void:
+	var tun: String = a["tun"]
+	if tun != n.get("tun_alt", ""):
+		n["tun_alt"] = tun
+		if tun == "angriff" and fern < 30.0:
+			stimme(a, 0.7, "warn")
+	if fern > 12.0:
+		return
+	var r: Dictionary = n.get("ruhe", {})
+	var was: String = r.get("was", "")
+	if was != n.get("ruhe_alt", ""):
+		n["ruhe_alt"] = was
+		var name_ := ""
+		match was:
+			"schnuppern": name_ = "tier_schnauben" if a["art"] == "dornruecken" else "tier_schnuppern"
+			"schuetteln": name_ = "tier_schuetteln"
+			"gaehnen": name_ = "tier_gaehnen" if a["art"] == "rako" else "tier_schnauben"
+		if name_ != "" and a["art"] != "glutmolch":
+			Sfx.play_at(name_, a["pos"] * T, 0.45, 0.08)
+	if n["l"]["gang"] == "vogel" and a["flug"]:
+		var z := floorf(float(n.get("fl", 0.0)) / TAU + 0.25)
+		if z != n.get("fl_alt", z) and float(n.get("k_schl", 0.0)) > 0.3:
+			Sfx.play_at("tier_fluegel", a["pos"] * T, 0.30, 0.12)
+		n["fl_alt"] = z
 
 
 ## Bodenhöhe unter einem Fuß, gemessen an der Höhe unter dem Körper
@@ -223,7 +256,47 @@ func _blick(a: Dictionary, ort: Vector3, face: float) -> Variant:
 	return Basis(Vector3.UP, face) * d
 
 
-func _leuchten(n: Dictionary, a: Dictionary, night: float) -> void:
+## Leuchtzeichnung: im Schlaf gedämpft, bei Freude und Gefahr heller
+func _schein(n: Dictionary, a: Dictionary, dt: float) -> void:
+	var ziel := 1.0
+	match str(a["tun"]):
+		"schlaf": ziel = 0.40
+		"aus": ziel = 0.12
+		"freude": ziel = 1.9
+		"angriff": ziel = 1.6
+	if a.has("p"):
+		ziel *= 1.15
+	var war: float = n.get("wach", -1.0)
+	var w := lerpf(war, ziel, minf(1.0, dt * 2.5)) if war >= 0.0 else ziel
+	if absf(w - war) > 0.004:
+		n["wach"] = w
+		n["mi"].set_instance_shader_parameter("wach", w)
+	if not n.has("saat_"):
+		n["saat_"] = true
+		n["mi"].set_instance_shader_parameter("saat", fposmod(int(a["id"]) * 0.377, 1.0))
+
+
+var _lichter := 0                # wie viele Tiere in diesem Bild schon Licht geben
+
+func _leuchten(n: Dictionary, a: Dictionary, night: float, fern: float) -> void:
+	if a["art"] != "glutmolch":
+		# die übrigen werfen nachts einen schwachen Schein auf den Boden ringsum (nur die nächsten paar)
+		var an: bool = night > 0.25 and fern < 15.0 and Settings.stufe() > 0 and _lichter < 5 and int(n["l"].get("muster", 0)) > 0
+		if an:
+			_lichter += 1
+			if not n.has("licht"):
+				var s := OmniLight3D.new()
+				s.light_color = Color(n["l"]["glut"])
+				var m: Vector3 = n["l"].get("mitte", Vector3(0, 0.4, 0))
+				s.position = Vector3(m.x, m.y * 1.7 + 0.2, 0)
+				s.shadow_enabled = false
+				s.omni_range = 1.6 + m.y * 1.6
+				n["root"].add_child(s)
+				n["licht"] = s
+			n["licht"].light_energy = clampf((night - 0.25) * 1.6, 0.0, 1.0) * clampf(float(n["l"].get("mitte", Vector3(0, 0.4, 0)).y) * 1.1, 0.2, 0.5) * float(n.get("wach", 1.0))
+		if n.has("licht"):
+			n["licht"].visible = an
+		return
 	if not n.has("licht"):
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.52, 0.20)
@@ -275,7 +348,7 @@ func _auf_fx(kind: String, pos: Vector2, extra) -> void:
 				n["hieb"] = 1.0
 			var a: Variant = world.tiere.nach_id(int(extra.x))
 			if a != null and randf() < 0.5:
-				stimme(a, 0.6)
+				stimme(a, 0.6, "aua")
 		"tier_glut":
 			var z := Vector3(extra.x, view.gy(extra.x, extra.y) + 0.4, extra.y)
 			var mi := MeshInstance3D.new()
