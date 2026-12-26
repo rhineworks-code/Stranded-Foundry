@@ -1,9 +1,9 @@
 extends PanelContainer
-## Einstellungsfenster (Hauptmenü und Pausenmenü) mit Reitern: Anzeige · Grafik · Spiel · Ton.
+## Einstellungsfenster (Hauptmenü und Pausenmenü) mit Reitern: Anzeige · Grafik · Spiel · Controller · Tasten · Ton.
 
 signal closed
 
-const TABS := ["Anzeige", "Grafik", "Spiel", "Ton"]
+const TABS := ["Anzeige", "Grafik", "Spiel", "Controller", "Tasten", "Ton"]
 static var last_tab := 0
 
 var _tab_btns: Array = []
@@ -16,7 +16,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	v.custom_minimum_size = Vector2(580, 0)
+	v.custom_minimum_size = Vector2(660, 0)
 	add_child(v)
 	var t := Label.new()
 	t.text = "Einstellungen"
@@ -34,7 +34,8 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = grp
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(110, 36)
+		b.set_meta("pad_reiter", "einstellungen")
+		b.custom_minimum_size = Vector2(104, 36)
 		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(_show_tab.bind(i))
 		tabs.add_child(b)
@@ -63,6 +64,7 @@ func _ready() -> void:
 func _show_tab(i: int) -> void:
 	_tab = i
 	last_tab = i
+	Eingabe.fang = Callable()
 	_tab_btns[i].button_pressed = true
 	for c in _page.get_children():
 		c.queue_free()
@@ -70,7 +72,9 @@ func _show_tab(i: int) -> void:
 		0: _build_display()
 		1: _build_graphics()
 		2: _build_game()
-		3: _build_sound()
+		3: _build_pad()
+		4: _build_tasten()
+		5: _build_sound()
 
 
 func _rebuild() -> void:
@@ -205,6 +209,110 @@ func _build_game() -> void:
 	_check(v, "Maus-Y invertieren (Ego-Ansicht)", Settings.invert_y, func(on): Settings.invert_y = on)
 	_check(v, "Updates automatisch herunterladen (Windows)", Settings.auto_update, func(on): Settings.auto_update = on)
 	_hint(v, "Spielkonsole: Taste ^ (links neben der 1) – alle Befehle in KONSOLE.md")
+
+
+# ---------------------------------------------------------------- Controller und Tasten
+func _rollfeld(h: float) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, h)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	sc.add_child(v)
+	if _roll_y.has(_tab):
+		sc.get_v_scroll_bar().changed.connect(func(): sc.scroll_vertical = _roll_y[_tab], CONNECT_ONE_SHOT)
+	sc.get_v_scroll_bar().value_changed.connect(func(y): _roll_y[_tab] = int(y))
+	return v
+
+var _roll_y := {}
+
+
+func _build_pad() -> void:
+	var da := Input.get_connected_joypads()
+	_hint(_page, ("Verbunden: %s" % Input.get_joy_name(da[0])) if not da.is_empty() else "Kein Controller verbunden. Sobald du einen Knopf darauf drückst, schaltet das Spiel von selbst um.")
+	var v := _rollfeld(400)
+	var e = Eingabe
+	_slider(v, "Umsehen in der Ich-Ansicht", 0.3, 2.5, 0.1, e.blick, func(x): e.blick = x; e.speichern(), "%.1f ×", 1.0)
+	_slider(v, "Tempo des Zielpunkts", 0.4, 2.5, 0.1, e.zeiger, func(x): e.zeiger = x; e.speichern(), "%.1f ×", 1.0)
+	_slider(v, "Totzone der Sticks", 0.05, 0.40, 0.01, e.tot, func(x): e.tot = x; e.speichern(), "%d %%", 100.0)
+	_slider(v, "Vibration", 0.0, 1.0, 0.1, e.rumpeln, func(x):
+		e.rumpeln = x
+		e.speichern()
+		e.ruckeln(0.6, 0.6, 0.18), "%d %%", 100.0)
+	_check(v, "Zielhilfe mit Waffen", e.zielhilfe, func(on): e.zielhilfe = on; e.speichern())
+	_check(v, "Hoch und runter beim Umsehen vertauschen", e.y_um, func(on): e.y_um = on; e.speichern())
+	_check(v, "Knopfhilfen einblenden", e.hinweise, func(on): e.hinweise = on; e.speichern())
+	_ueberschrift(v, "Belegung im Spiel")
+	for p in e.PAD:
+		_belegung(v, p[0], p[1], true)
+	_hint(v, "Die Sticks bewegen Figur und Ziel. In Fenstern bleiben die Knöpfe immer gleich.")
+	_standard(v, e.PAD, e.knoepfe)
+
+
+func _build_tasten() -> void:
+	var v := _rollfeld(430)
+	for t in Eingabe.TASTEN:
+		_belegung(v, t[0], t[1], false)
+	_hint(v, "Fest belegt: 1 bis 0 (Schnellleiste), Pfeiltasten (laufen), Esc (zurück), Enter (Nachricht), Pos1 (Norden), ^ (Konsole).")
+	_standard(v, Eingabe.TASTEN, Eingabe.tasten)
+
+
+func _ueberschrift(v: VBoxContainer, t: String) -> void:
+	var l := Label.new()
+	l.text = t
+	l.theme_type_variation = "Title"
+	l.add_theme_font_size_override("font_size", 15)
+	v.add_child(l)
+
+
+func _belegung(v: VBoxContainer, id: String, name_: String, ist_pad: bool) -> void:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = name_
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	var b := Button.new()
+	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var zeig := func():
+		b.text = Eingabe.knopf_text(id) if ist_pad else Eingabe.tasten_name(Eingabe.tasten[id])
+	zeig.call()
+	b.custom_minimum_size = Vector2(190, 32)
+	b.focus_mode = Control.FOCUS_NONE
+	if ist_pad:
+		b.add_theme_font_size_override("font_size", 19)
+	b.pressed.connect(func():
+		b.text = "Knopf drücken …" if ist_pad else "Taste drücken …"
+		b.add_theme_font_size_override("font_size", 15)
+		Eingabe.fang = func(wert: int, vom_pad: bool):
+			var fest: bool = wert in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME] or (wert >= KEY_0 and wert <= KEY_9)
+			if vom_pad == ist_pad and (ist_pad or not fest) and (not ist_pad or Eingabe.ZEICHEN.has(wert)):
+				Eingabe.belege(id, wert, ist_pad)
+				Sfx.play("ui_click", 0.7)
+			elif is_instance_valid(b) and fest and wert != KEY_ESCAPE:
+				Sfx.play("error", 0.5)
+			if is_inside_tree():
+				_rebuild())
+	h.add_child(b)
+	v.add_child(h)
+
+
+func _standard(v: VBoxContainer, liste: Array, ziel: Dictionary) -> void:
+	var b := Button.new()
+	b.text = "Alles auf Standard zurücksetzen"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 34)
+	b.pressed.connect(func():
+		for t in liste:
+			ziel[t[0]] = t[2]
+		Eingabe._neu()
+		Eingabe.speichern()
+		Eingabe.belegung.emit()
+		Eingabe._auffrischen()
+		_rebuild())
+	v.add_child(b)
 
 
 func _build_sound() -> void:

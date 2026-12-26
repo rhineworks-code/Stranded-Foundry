@@ -216,6 +216,7 @@ func _row(m: Dictionary, shared: bool) -> Control:
 	h.set_meta("m", m)
 	h.set_meta("d", d)
 	h.set_meta("by", ("  ·  für alle" + ((" (" + str(m["by"]) + ")") if str(m["by"]) != "" else "") if shared else "") if Net.is_multi() or shared else "")
+	h.set_meta("pad_klick", true)
 	h.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			ctr = _pos(m)
@@ -461,10 +462,8 @@ func _process(delta: float) -> void:
 		ctr = _anchor - (_anchor_px - map.size * 0.5) / zoom
 	if not typing():
 		var mv := Vector2.ZERO
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): mv.y += 1
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1
+		if not Eingabe.pad:                # der Controller schiebt selbst (eingabe/fokus.gd)
+			mv = Eingabe.bewegung()
 		if mv != Vector2.ZERO:
 			ctr += mv.normalized() * delta * 700.0 / zoom
 			_zoom_to = zoom
@@ -576,7 +575,7 @@ func _marker_at(p: Vector2) -> Array:
 
 
 func key(ev: InputEventKey) -> bool:
-	match ev.keycode:
+	match Eingabe.kanon(ev):
 		KEY_SPACE, KEY_HOME:
 			center_player()
 		KEY_PLUS, KEY_KP_ADD, KEY_EQUAL:

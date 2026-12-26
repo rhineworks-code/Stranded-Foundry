@@ -457,7 +457,7 @@ func start_inventory(mode: String) -> Dictionary:
 # Ziele / Meilensteine
 const GOALS := [
 	{"item": "iron_ore", "count": 10, "text": "Laufe zum Eisenerz und baue 10 Erz ab (Leertaste oder Rechtsklick halten)"},
-	{"item": "survey_start", "count": 1, "text": "Die übrigen Bodenschätze liegen verborgen: Schicke den Sonar-Roboter los – AURORA anklicken oder Taste J"},
+	{"item": "survey_start", "count": 1, "text": "Die übrigen Bodenschätze liegen verborgen: Schicke den Sonar-Roboter los – AURORA anklicken oder [J]"},
 	{"item": "iron_plate", "count": 50, "text": "Schmelze 50 Eisenplatten – Bohrer auf Erz, Ofen davor, Brennstoff rein"},
 	{"item": "copper_plate", "count": 30, "text": "Schmelze 30 Kupferplatten"},
 	{"item": "lab", "count": 1, "text": "Baue ein Labor (Schaltkreise, Zahnräder, Bänder) und stelle es auf"},

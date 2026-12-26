@@ -220,7 +220,31 @@ H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · 
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
 
+Alle Tasten lassen sich unter Einstellungen → Tasten ändern.
+
+### Controller (Xbox, PlayStation und andere)
+Anschließen und losspielen: Sobald du einen Knopf drückst, schaltet das Spiel um, zeigt überall die passenden Knopfsymbole und
+blendet unten ein, was gerade geht. Bewegst du die Maus, geht es mit Maus und Tastatur weiter.
+
+| Knopf | Wirkung |
+|---|---|
+| Linker Stick | laufen, leicht geneigt langsam · gedrückt: schleichen an/aus |
+| Rechter Stick | Ziel bewegen, in der Ich-Ansicht umsehen · gedrückt: Ich-Ansicht an/aus |
+| RT / LT | bauen und feuern / abbauen und abreißen (halten) |
+| A | Gebäude öffnen, Wrackteil durchsuchen · halten: Gebäude in die Hand nehmen |
+| B | zurück, Bauteil ablegen, Waffe wegstecken |
+| X | Tier füttern, Rover · halten: vom Förderband aufheben |
+| Y | Inventar & Handwerk, im Hallenbau das Baumenü |
+| LB / RB | Schnellleiste blättern · halten: Ringmenü (Forschung, Hallen, Waffe, Rover, Partner, Sonar, Marker …) / ganze Leiste als Ring |
+| Steuerkreuz | links/rechts drehen · hoch/runter Zoom, im Hallenbau die Höhe |
+| Start / Zurück | Pause / Karte |
+
+Das Ziel rastet von selbst auf Gebäude, Erz, Wrackteile und Tiere ein. In Fenstern wandert ein Rahmen mit Steuerkreuz oder linkem Stick
+von Knopf zu Knopf, LB/RB wechseln die Reiter, Y legt Gebäude in die Schnellleiste, und für Namen gibt es eine Bildschirmtastatur.
+Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Einstellungen → Controller.
+
 ## Inhalt
+- Controller-Unterstützung mit Ringmenüs, Bildschirmtastatur, Vibration und frei wählbarer Belegung
 - Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
 - Zufällig erzeugte, endlose Welt mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern

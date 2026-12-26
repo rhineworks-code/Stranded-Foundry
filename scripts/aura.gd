@@ -188,7 +188,7 @@ func _marker(g: Dictionary, fs: float) -> void:
 		draw_colored_polygon(PackedVector2Array([top, top + Vector2(-7, -10) * fs, top + Vector2(7, -10) * fs]), c)
 		_text(top - Vector2(0, 32 * fs), label, 17 * fs, CY)
 		if d < 9.0:
-			_text(top - Vector2(0, 14 * fs), g["tip"], 13 * fs, Color(0.85, 0.93, 0.96))
+			_text(top - Vector2(0, 14 * fs), Eingabe.text(g["tip"]), 13 * fs, Color(0.85, 0.93, 0.96))
 		return
 	# außerhalb des Bildes: Pfeil am Rand
 	var mid := safe.get_center()

@@ -48,6 +48,7 @@ func _ready() -> void:
 		var b := _knopf(Teile.KAT[i], func(): _gruppe(i), Vector2(190, 36))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("pad_reiter", "hallen")
 		links.add_child(b)
 		_knoepfe.append(b)
 	var lz := Control.new()

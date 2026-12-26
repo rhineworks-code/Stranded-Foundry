@@ -180,7 +180,7 @@ func strahl() -> Array:
 	if not probe.is_empty():
 		return probe
 	var v = main.view
-	var s: Vector2 = v.get_viewport().get_visible_rect().size * 0.5 if v.fp else v.get_viewport().get_mouse_position()
+	var s: Vector2 = v.get_viewport().get_visible_rect().size * 0.5 if v.fp else Eingabe.zeiger_pos(v.get_viewport())
 	return [v.cam.project_ray_origin(s) - v.position, v.cam.project_ray_normal(s)]
 
 
@@ -229,7 +229,7 @@ func update(dt: float) -> void:
 	hinweis = ""
 	plan = []
 	fehler = []
-	var ueber: bool = v.get_viewport().gui_get_hovered_control() != null and not v.fp
+	var ueber: bool = Eingabe.ueber_ui(v.get_viewport()) and not v.fp
 	if k == "abriss" or k == "farbe" or _weg:
 		var h := zeigen() if not ueber else {}
 		ziel_teil = h.get("p", {})
@@ -257,13 +257,13 @@ func update(dt: float) -> void:
 	var d := Teile.get_teil(k)
 	v.bv.nur_zu = (d.get("dach", false) or d.get("aufsatz", false) or d["art"] == "halle") and not v.fp
 	var z := _punkt()
-	var frei := Input.is_key_pressed(KEY_SHIFT)
+	var frei: bool = Eingabe.aktiv("frei")
 	# nur neu rechnen, wenn sich etwas geändert hat
 	_inv_t -= dt
 	if _inv_t <= 0.0:
 		_inv_t = 0.4
 		_inv_h = main.world.inventory.hash()
-	var sig := [k, (z["p"] * 5.0).round(), roundf(float(z["y"]) * 5.0), r, lift, c, werk.hash(), text, _zieht, not _start.is_empty(), frei, bau.rev, _inv_h, (main.player_pos / 64.0).round(), Input.is_key_pressed(KEY_CTRL)]
+	var sig := [k, (z["p"] * 5.0).round(), roundf(float(z["y"]) * 5.0), r, lift, c, werk.hash(), text, _zieht, not _start.is_empty(), frei, bau.rev, _inv_h, (main.player_pos / 64.0).round(), Eingabe.aktiv("schleichen")]
 	if sig == _sig:
 		plan = _alt[0]
 		fehler = _alt[1]
@@ -699,7 +699,7 @@ func _plan_kante(d: Dictionary, z: Dictionary, frei: bool) -> Array:
 				q["r"] = (aussen + 2) % 4
 		elif r % 2 == 1:
 			q["r"] = (aussen + 2) % 4         # umdrehen
-	elif giebel and Input.is_key_pressed(KEY_CTRL):
+	elif giebel and Eingabe.aktiv("schleichen"):
 		q["s"] = 1
 	if d.has("an_wand"):
 		# Lampen und Schilder zeigen zur Seite, auf der man steht bzw. auf die man zeigt
@@ -818,7 +818,7 @@ func _aussen_ist(a: Dictionary, tief: int, ax: int) -> bool:
 func _plan_halle(d: Dictionary, z: Dictionary) -> Array:
 	var w = main.world
 	var p: Vector2 = z["p"]
-	var o := _raster(p, Vector2i(4, 4), Input.is_key_pressed(KEY_SHIFT))
+	var o := _raster(p, Vector2i(4, 4), Eingabe.aktiv("frei"))
 	var a := o
 	if not _start.is_empty() and _zieht:
 		a = _start.get("anfang", Vector2i(_start["x"], _start["y"]))

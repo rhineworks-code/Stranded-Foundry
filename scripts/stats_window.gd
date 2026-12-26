@@ -30,6 +30,7 @@ func _ready() -> void:
 		var b := Button.new()
 		b.text = RANGES[i][0]
 		b.toggle_mode = true
+		b.set_meta("pad_reiter", "statistik")
 		b.focus_mode = Control.FOCUS_NONE
 		var ii := i
 		b.pressed.connect(func(): _set_range(ii))

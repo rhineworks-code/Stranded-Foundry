@@ -132,6 +132,7 @@ func _los() -> void:
 	player_prev = player_pos
 	_ui_ruht(false)
 	bereit = true
+	Eingabe.spiel = preload("res://scripts/eingabe/pad_spiel.gd").new(self)
 
 
 ## Solange keine Welt da ist, bleibt die Oberfläche unsichtbar und rechnet nichts
@@ -574,7 +575,7 @@ func _physics_process(delta: float) -> void:
 			_combat(delta)
 		_update_suit(delta)
 	is_mining = false
-	var space: bool = Input.is_key_pressed(KEY_SPACE) and not ui.blocks_input() and not paused
+	var space: bool = Eingabe.aktiv("abbau") and not ui.blocks_input() and not paused
 	if rmb and not outro and tube.is_empty():
 		_handle_mining(delta, hover_tile)
 	elif space and not outro and tube.is_empty():
@@ -594,6 +595,7 @@ func _physics_process(delta: float) -> void:
 		var ph1 := fmod(mining_anim * 1.6, TAU)
 		if (ph0 < PI * 1.5 and ph1 >= PI * 1.5) or (ph1 < ph0 and ph0 < PI * 1.5):
 			_hit_sound(mine_tile)
+			Eingabe.ruckeln(0.30, 0.22, 0.07)
 			view.mine_hit(mine_tile)
 	else:
 		mine_pause += delta
@@ -782,25 +784,23 @@ func _move_player(delta: float) -> void:
 		return
 	var mv := Vector2.ZERO
 	if not paused and not outro and not ui.blocks_input():
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): mv.y -= 1
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): mv.y += 1
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): mv.x -= 1
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): mv.x += 1
+		mv = Eingabe.bewegung()
 	mv = view.rotate_input(mv)
 	walk(mv, delta)
 	if mv != Vector2.ZERO and _tube_cd <= 0.0 and not world.tubes.is_empty():
 		_tube_door(mv.normalized())
 
 
-## Strg gedrückt: langsam gehen, damit Tiere nicht erschrecken
+## Schleichen (Strg bzw. linker Stick gedrückt): langsam gehen, damit Tiere nicht erschrecken
 func schleicht() -> bool:
-	return Input.is_key_pressed(KEY_CTRL) and not riding and not ui.blocks_input()
+	return Eingabe.aktiv("schleichen") and not riding and not ui.blocks_input()
 
 
 ## Figur in Richtung mv bewegen (auch von den Tests benutzt)
 func walk(mv: Vector2, delta: float) -> void:
 	swim = view.foot.swim(player_pos.x / T, player_pos.y / T) if not riding else 0.0
-	var vel := mv.normalized() * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim) * (0.36 if schleicht() else 1.0)
+	# mit dem Stick gibt die Neigung das Tempo vor
+	var vel := mv.limit_length(1.0) * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim) * (0.36 if schleicht() else 1.0)
 	moving = mv != Vector2.ZERO
 	if swim > 0.6 and not _swimming:
 		Sfx.play("splash", 0.9, 0.08)
@@ -1214,7 +1214,7 @@ func _pickup_from_belts(delta: float) -> void:
 			parts.append("+%d %s" % [_pick_sum[k], Data.item_name(k)])
 		ui.toast("  ".join(parts), Color(0.85, 1.0, 0.85))
 		_pick_sum = {}
-	if not Input.is_key_pressed(KEY_F) or ui.blocks_input() or paused or outro:
+	if not Eingabe.aktiv("aufheben") or ui.blocks_input() or paused or outro:
 		_pick_t = 0.0
 		return
 	_pick_t -= delta
@@ -1403,7 +1403,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				mine_progress = 0.0
 				mine_tile = hover_tile
 	elif event is InputEventKey and event.pressed and not event.echo:
-		var k: int = event.keycode
+		var k: int = Eingabe.kanon(event)
 		if ui.map_win.visible and not k in [KEY_ESCAPE, KEY_M]:
 			if ui.map_win.key(event):
 				get_viewport().set_input_as_handled()
@@ -1531,7 +1531,7 @@ func draw_weapon(id: String) -> void:
 		bau.aus()
 	_wpn_cd = 0.25
 	Sfx.play("pickup", 0.7, 0.05)
-	ui.toast("%s gezogen – Linksklick (halten) feuert · U wechselt/steckt weg · Munition: %d" % [Data.item_name(id), world.inv_count("ammo")], Color(1.0, 0.85, 0.5))
+	ui.toast("%s gezogen – Linksklick (halten) feuert · [U] wechselt/steckt weg · Munition: %d" % [Data.item_name(id), world.inv_count("ammo")], Color(1.0, 0.85, 0.5))
 
 
 ## U: keine Waffe → Pistole → Maschinengewehr → keine
@@ -1591,6 +1591,7 @@ func _fire_weapon() -> void:
 			end = muzzle + dir * maxf(aim.distance_to(muzzle), T * 2.0)
 		Net.request("shoot", ["x"])
 	weapon_kick = 1.0
+	Eingabe.ruckeln(0.35, 0.55 if weapon == "pistol" else 0.35, 0.07)
 	view.fx_shot(muzzle + dir * T * 0.6, end, false, 0.6 if view.fp else 0.66)
 	Sfx.play("shot", 0.55 if weapon == "pistol" else 0.45, 0.12)
 
@@ -1623,8 +1624,8 @@ func _ray_enemy(from: Vector2, dir: Vector2, rng: float) -> Dictionary:
 func toggle_first_person() -> void:
 	view.set_fp(not view.fp)
 	if view.fp:
-		ui.toast("Ego-Ansicht – Maus schaut · Linksklick bauen/öffnen · Rechtsklick abbauen · V zurück", Color(0.8, 0.9, 1.0))
-	else:
+		ui.toast("Ich-Ansicht – Maus schaut · Linksklick bauen/öffnen · Rechtsklick abbauen · [V] zurück", Color(0.8, 0.9, 1.0))
+	elif not Eingabe.pad:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.set_crosshair(view.fp)
 
@@ -1633,7 +1634,7 @@ func _update_fp_mouse() -> void:
 	if not view.fp:
 		return
 	var want_cursor: bool = paused or outro or ui.pointer_needed()
-	var mode := Input.MOUSE_MODE_VISIBLE if want_cursor else Input.MOUSE_MODE_CAPTURED
+	var mode := Input.MOUSE_MODE_HIDDEN if Eingabe.pad else (Input.MOUSE_MODE_VISIBLE if want_cursor else Input.MOUSE_MODE_CAPTURED)
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode
 	ui.set_crosshair(not want_cursor)
@@ -1873,6 +1874,8 @@ var _menu_shot: Image = null       # Bild vor dem Öffnen des Pausemenüs
 
 
 func _exit_tree() -> void:
+	if Eingabe.spiel != null and Eingabe.spiel.main == self:
+		Eingabe.spiel = null
 	if _auto_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_auto_task)
 
@@ -1996,6 +1999,8 @@ func end_outro() -> void:
 
 ## Mausposition in Weltkoordinaten (Pixel)
 func mouse_world() -> Vector2:
+	if not view.fp and Eingabe.ziel.x >= 0.0 and Eingabe.in_welt():
+		return Eingabe.spiel.ziel_w * T
 	return view.mouse_world()
 
 
@@ -2023,7 +2028,7 @@ func _overlay() -> void:
 		view.ov_frame(spot["b"].rect_px().grow(5.0), Color(1.0, 0.78, 0.25, puls), 0.12, 0.09)
 	var hb = world.building_at(hover_tile)
 	# Maus über einem Fenster/Bedienelement: keine Markierung und kein Bau-Geist in der Welt
-	var over_ui := get_viewport().gui_get_hovered_control() != null
+	var over_ui: bool = Eingabe.ueber_ui(get_viewport())
 	if over_ui:
 		pass
 	elif bau.an():
@@ -2040,7 +2045,7 @@ func _overlay() -> void:
 		_ghost(hb)
 	view.overlay_end()
 	# Abbau-Fortschritt als Balken über dem Ziel
-	if mine_progress > 0.0 or (mine_idle < 0.12 and mine_tile.x > -9000 and (rmb or Input.is_key_pressed(KEY_SPACE))):
+	if mine_progress > 0.0 or (mine_idle < 0.12 and mine_tile.x > -9000 and (rmb or Eingabe.aktiv("abbau"))):
 		var sp: Vector2 = view.screen_pos(Vector2(mine_tile * T) + Vector2(16, 16), 1.2)
 		var info := _mine_info(mine_tile)
 		ui.set_mine_bar(true, sp, mine_progress, info[0], info[1])
@@ -2062,9 +2067,9 @@ func start_link(b) -> void:
 		bau.aus()
 	ui.close_building()
 	if b.type.begins_with("hypertube"):
-		ui.toast("Klicke auf die Station oder Stütze, zu der die Röhre führen soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))
+		ui.toast("Klicke auf die Station oder Stütze, zu der die Röhre führen soll ([Esc] bricht ab)", Color(0.6, 1.0, 1.0))
 		return
-	ui.toast("Klicke auf das Teleportband, das der Ausgang werden soll (Esc bricht ab)", Color(0.6, 1.0, 1.0))
+	ui.toast("Klicke auf das Teleportband, das der Ausgang werden soll ([Esc] bricht ab)", Color(0.6, 1.0, 1.0))
 
 
 func _finish_link(b) -> void:

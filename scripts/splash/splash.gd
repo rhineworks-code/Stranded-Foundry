@@ -7,7 +7,8 @@ const CreditsPage := preload("res://scripts/splash/credits_page.gd")
 const TIMES := [4.8, 5.0]            # Anzeigedauer der Seiten in Sekunden
 const FADE := 0.45
 # schon einmal laden, damit das Hauptmenü danach ohne Wartezeit aufgeht
-const PRELOAD := ["res://assets/cockpit/cockpit.res", "res://assets/cockpit/tafeln.png", "res://assets/cockpit/schirme.png", "res://assets/aurora/aurora_wrack.glb", "res://assets/aurora/wrack_farbe.png", "res://assets/aurora/wrack_normal.png", "res://assets/aurora/wrack_orm.png", "res://assets/aurora/aurora_truemmer.glb", "res://assets/pilot/pilot.glb", "res://assets/pilot/pilot_farbe.png", "res://assets/pilot/pilot_normal.png", "res://assets/terrain/ground_a.res", "res://assets/terrain/ground_n.res",
+## ohne pilot.glb: ein Modell mit Skelett im Hintergrund zu laden, während gezeichnet wird, kann das Spiel anhalten
+const PRELOAD := ["res://assets/cockpit/cockpit.res", "res://assets/cockpit/tafeln.png", "res://assets/cockpit/schirme.png", "res://assets/aurora/aurora_wrack.glb", "res://assets/aurora/wrack_farbe.png", "res://assets/aurora/wrack_normal.png", "res://assets/aurora/wrack_orm.png", "res://assets/aurora/aurora_truemmer.glb", "res://assets/pilot/pilot_farbe.png", "res://assets/pilot/pilot_normal.png", "res://assets/terrain/ground_a.res", "res://assets/terrain/ground_n.res",
 	"res://assets/branding/logo.png", "res://assets/intro/puff.png"]
 
 var page: Control
@@ -68,7 +69,7 @@ func skip() -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if (e is InputEventMouseButton and e.pressed) or (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventJoypadButton and e.pressed):
+	if (e is InputEventMouseButton and e.pressed) or (e is InputEventKey and e.pressed and not e.echo):
 		get_viewport().set_input_as_handled()
 		skip()
 

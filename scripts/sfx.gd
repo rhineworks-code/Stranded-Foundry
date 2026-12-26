@@ -88,6 +88,7 @@ func _pick(name: String) -> AudioStream:
 
 ## Geräusch abspielen (Oberfläche / Spielfigur)
 func play(name: String, vol := 1.0, pitch_var := 0.06, min_gap := 0.03) -> void:
+	Eingabe.geraeusch(name, vol)
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - float(_last.get(name, -10.0)) < min_gap:
 		return

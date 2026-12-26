@@ -45,6 +45,10 @@ static func build() -> Theme:
 	bold.font_weight = 700
 	var reg := SystemFont.new()
 	reg.font_names = PackedStringArray(["Segoe UI", "Noto Sans", "Arial", "sans-serif"])
+	# Knopfsymbole des Controllers
+	var pad: Font = load("res://assets/fonts/pad.ttf")
+	bold.fallbacks = [pad]
+	reg.fallbacks = [pad]
 	th.default_font = reg
 	th.set_color("font_color", "Label", TEXT)
 	th.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.6))

@@ -44,6 +44,8 @@ const TIPPS := [
 	"Beeren und Früchte für die Tiere fallen beim Fällen der Pflanzen in ihrer Region ab.",
 	"Dein Partner kann dich begleiten, warten oder einen Ort bewachen. [H] öffnet sein Fenster.",
 	"Bodenplatten ebnen das Gelände und machen sogar Wasser bebaubar.",
+	"Du kannst jederzeit zum Controller greifen. Alle Hinweise zeigen dann seine Knöpfe.",
+	"Tasten und Controllerknöpfe legst du in den Einstellungen so, wie du sie magst.",
 ]
 const EIN := 0.30
 const AUS := 0.55

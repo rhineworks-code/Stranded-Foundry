@@ -131,10 +131,10 @@ func _wild(s: Vector2, a: Dictionary, d: Dictionary, wer: String, fs: float, nah
 	if zu >= Tiere.VOLL:
 		txt = "[H] zum Partner machen" if d.get("partner", false) else "vertraut dir"
 	elif nd > Tiere.NAH:
-		txt = "Strg halten und langsam näher gehen" if main.player_speed() > 2.8 or zu < 15.0 else "komm näher heran"
+		txt = "[Strg] halten und langsam näher gehen" if main.player_speed() > 2.8 or zu < 15.0 else "komm näher heran"
 	elif n > 0:
 		txt = "[H] %s geben (%d)" % [Data.item_name(f), n]
 	else:
 		txt = "[H] streicheln  ·  mag %s" % Data.item_name(f)
-	_schrift(y, txt, 14.0 * fs, Color(0.93, 0.95, 0.98, blass), _font)
+	_schrift(y, Eingabe.text(txt), 14.0 * fs, Color(0.93, 0.95, 0.98, blass), _font)
 	_schrift(y + Vector2(0, -18.0 * fs), str(d["name"]), 17.0 * fs, Color(GOLD, blass), _fett)

@@ -124,6 +124,8 @@ func _ready() -> void:
 	_build_minimap()
 	_build_hotbar()
 	_build_hp_bar()
+	for c in root.get_children():
+		c.set_meta("pad_hud", true)          # ständige Anzeige: beim Controller nie der erste Halt
 	_build_inventory()
 	_build_building_window()
 	_build_menu()
@@ -1063,6 +1065,7 @@ func _build_hotbar() -> void:
 		b.set_anchors_preset(Control.PRESET_FULL_RECT)
 		b.toggle_mode = true
 		var idx := i
+		b.set_meta("pad_platz", idx)
 		b.pressed.connect(func(): _hotbar_click(idx))
 		b.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
@@ -1113,7 +1116,7 @@ func _hotbar_click(i: int) -> void:
 	if id != "":
 		main.select_item(id)
 	else:
-		toast("Leerer Platz – ziehe ein Gebäude aus dem Inventar [Tab] hierher", Color(0.8, 0.9, 1.0))
+		toast("Leerer Platz – " + ("im Inventar legt %s ein Gebäude hierher" % Eingabe.zeichen(JOY_BUTTON_Y) if Eingabe.pad else "ziehe ein Gebäude aus dem Inventar [Tab] hierher"), Color(0.8, 0.9, 1.0))
 
 
 func _hotbar_drag(i: int) -> Variant:
@@ -1160,6 +1163,40 @@ func _drop_hotbar(i: int, data) -> void:
 		w.hotbar_set(i, id)
 	hotbar_sig = ""
 	refresh(false)
+
+
+## Controller: Gegenstand aus dem Inventar in die Schnellleiste legen (freier Platz, sonst der letzte)
+func pad_in_leiste(id: String) -> void:
+	var w = main.world
+	var n: int = w.hotbar_size()
+	var i: int = w.hotbar.slice(0, n).find(id)
+	if i >= 0:
+		toast("%s liegt schon auf Platz %d" % [Data.item_name(id), i + 1], Color(0.8, 0.9, 1.0))
+		return
+	i = w.hotbar.slice(0, n).find("")
+	if i < 0:
+		i = n - 1
+	w.hotbar_set(i, id)
+	hotbar_sig = ""
+	refresh(false)
+	Sfx.play("place", 0.5)
+	toast("%s liegt jetzt auf Platz %d der Schnellleiste" % [Data.item_name(id), i + 1], Color(0.7, 1.0, 0.75))
+
+
+## Controller: Platz i der Schnellleiste mit dem Nachbarn tauschen, liefert die neue Nummer
+func pad_leiste_schieben(i: int, um: int) -> int:
+	var w = main.world
+	var n: int = w.hotbar_size()
+	if i >= n:
+		return i
+	var j := posmod(i + um, n)
+	var tmp: String = w.hotbar[i]
+	w.hotbar[i] = w.hotbar[j]
+	w.hotbar[j] = tmp
+	hotbar_sig = ""
+	refresh(false)
+	Sfx.play("ui_click", 0.5)
+	return j
 
 
 func _refresh_hotbar() -> void:
@@ -1268,6 +1305,7 @@ func _build_inventory() -> void:
 		var tb := Button.new()
 		tb.text = Data.CRAFT_CATS[i][0]
 		tb.toggle_mode = true
+		tb.set_meta("pad_reiter", "handwerk")
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_size_override("font_size", 13)
 		var ci := i
@@ -2080,7 +2118,7 @@ func _build_menu() -> void:
 		["Speichern …", func(): menu_panel.visible = false; save_win.open(true, main.save_id)],
 		["Laden …", func(): menu_panel.visible = false; save_win.open(false, main.save_id)],
 		["Einstellungen", func(): menu_panel.visible = false; settings_panel.visible = true],
-		["Steuerung  (F1)", func(): main.toggle_menu(); show_help(true)],
+		["Steuerung  [F1]", func(): main.toggle_menu(); show_help(true)],
 		["Speichern & Hauptmenü", func(): main.to_main_menu(true)],
 		["Spiel beenden", func(): get_tree().quit()],
 	]
@@ -2124,38 +2162,59 @@ func show_menu(on: bool) -> void:
 	menu_panel.visible = on
 
 
-func _build_help() -> void:
-	var w := _window("Steuerung & Hilfe")
-	help_panel = w[0]
-	help_panel.visible = false
-	var v: VBoxContainer = w[1]
-	var l := Label.new()
-	l.text = """Repariere deine Raumfähre AURORA mit den Rohstoffen dieses Planeten.
+## Kurzfassung für den ersten Tag
+func _pad_kurz() -> String:
+	var e = Eingabe
+	return "Laufen: %s  ·  Zielen: %s  ·  Abbauen: %s  ·  Benutzen: %s  ·  Inventar & Handwerk: %s  ·  Ringmenü: %s halten  ·  Karte: %s" % [char(e.STICK_L), char(e.STICK_R), e.knopf_text("abbauen"), e.knopf_text("benutzen"), e.knopf_text("inventar"), e.knopf_text("leiste_l"), e.knopf_text("karte")]
 
-STEUERUNG
-   W A S D / Pfeiltasten  Spielfigur bewegen   ·   Mausrad  Zoom
-   Rechtsklick halten  Erz abbauen, Bäume fällen (nur in der Nähe),
-                       Gebäude abreißen
+
+func _hilfe_text() -> String:
+	return "Repariere deine Raumfähre AURORA mit den Rohstoffen dieses Planeten.\n\nSTEUERUNG\n" + (_hilfe_pad() if Eingabe.pad else HILFE_TASTEN) + "\n\n" + HILFE
+
+
+func _hilfe_pad() -> String:
+	var e = Eingabe
+	var k := func(id): return e.knopf_text(id)
+	return "\n".join([
+		"   %s  laufen, leicht geneigt langsam   ·   %s  schleichen an/aus (Tiere erschrecken nicht)" % [char(e.STICK_L), k.call("schleichen")],
+		"   %s  Ziel bewegen, in der Ich-Ansicht umsehen   ·   %s  Ich-Ansicht an/aus" % [char(e.STICK_R), k.call("ansicht")],
+		"   %s  bauen (gehalten: in einer Reihe), mit Waffe feuern   ·   %s  abbauen, abreißen (halten)" % [k.call("bauen"), k.call("abbauen")],
+		"   %s  Gebäude öffnen, Wrackteil durchsuchen   ·   %s halten  Gebäude im Ziel in die Hand nehmen" % [k.call("benutzen"), k.call("benutzen")],
+		"   %s  zurück, Bauteil ablegen, Waffe wegstecken" % k.call("zurueck"),
+		"   %s  Tier füttern, in den Rover ein- und aussteigen   ·   %s halten  vom Förderband aufheben" % [k.call("tier"), k.call("tier")],
+		"   %s  Inventar & Handwerk   ·   im Hallenbau das Baumenü" % k.call("inventar"),
+		"   %s %s  in der Schnellleiste blättern" % [k.call("leiste_l"), k.call("leiste_r")],
+		"   %s halten  Ringmenü: Forschung, Hallen, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
+		"   %s halten  Schnellwahl: die ganze Leiste als Ring" % k.call("leiste_r"),
+		"   %s %s  Bauteil drehen, sonst die Karte   ·   %s %s  Zoom, im Hallenbau die Höhe" % [k.call("dreh_l"), k.call("dreh_r"), k.call("hoch"), k.call("runter")],
+		"   %s  Karte   ·   %s  Pause, Speichern und Laden" % [k.call("karte"), k.call("pause")],
+		"   In Fenstern: Steuerkreuz oder %s wählt, %s bestätigt, %s zurück, %s %s Reiter, %s blättert, %s legt Gebäude in die Schnellleiste." % [char(e.STICK_L), e.zeichen(JOY_BUTTON_A), e.zeichen(JOY_BUTTON_B), e.zeichen(JOY_BUTTON_LEFT_SHOULDER), e.zeichen(JOY_BUTTON_RIGHT_SHOULDER), char(e.STICK_R), e.zeichen(JOY_BUTTON_Y)],
+		"   Empfindlichkeit, Vibration und Belegung stellst du unter Einstellungen → Controller ein."])
+
+
+const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen   ·   Mausrad  Zoom
+   Rechtsklick halten  Erz abbauen, Bäume fällen (nur in der Nähe), Gebäude abreißen
    1 – 0  Gebäude aus der Schnellleiste nehmen
-   Linksklick  Bauen  (halten & ziehen für Förderbänder)
-   R  Gebäude drehen   ·   P  Ablegen / Gebäude unter der Maus kopieren
+   Linksklick  Bauen (halten und ziehen für Förderbänder)
+   [R]  Gebäude drehen   ·   [P]  Ablegen, Gebäude unter der Maus kopieren
    Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
-   Tab  Inventar & Handwerk   ·   T  Forschung   ·   G  Statistik   ·   Esc  Menü
-   M  Große Karte mit Markern   ·   Umschalt+M  Minikarte ein/aus
-   Leertaste halten  nächstes Erz / nächsten Baum abbauen
-   F halten  Gegenstände vom Förderband aufheben
-   Q / E  Karte um 90° drehen (N – W – S – O)
-   U  Handwaffe ziehen/wechseln (Pistole → Maschinengewehr → weg) – dann Linksklick (halten) feuert zur Maus
-   B  Rover ein-/aussteigen   ·   J  Sonar-Roboter losschicken   ·   L  Team & Aufgaben   ·   K  Marker setzen/entfernen   ·   N  Ping
+   [Tab]  Inventar & Handwerk   ·   [T]  Forschung   ·   [G]  Statistik   ·   [Esc]  Menü
+   [M]  Große Karte mit Markern   ·   Umschalt + [M]  Minikarte ein/aus
+   [Leertaste] halten  nächstes Erz, nächsten Baum abbauen
+   [F] halten  Gegenstände vom Förderband aufheben
+   [Q] [E]  Karte um 90° drehen (N – W – S – O)
+   [U]  Handwaffe ziehen, wechseln, wegstecken – dann Linksklick (halten) feuert zur Maus
+   [B]  Rover ein-/aussteigen   ·   [J]  Sonar-Roboter   ·   [L]  Aufgaben   ·   [K]  Marker setzen   ·   [N]  Ping
    Mittlere Maustaste ziehen  Kamera neigen (hoch/runter) und drehen (links/rechts)
-   V  Ego-Ansicht (First Person) ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
-   Umschalt+V  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
-   O  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
-   H  Tier füttern oder streicheln, sonst Partner-Fenster   ·   Strg halten  langsam gehen (Tiere erschrecken nicht)
-   Y  Hallen & Gebäude bauen   ·   X  Dächer: von selbst öffnen / immer zu / immer offen
-   F5 Speichern   ·   F9 Laden
+   [V]  Ich-Ansicht ein/aus – Maus schaut, Mausrad wählt Gebäude aus der Leiste
+   Umschalt + [V]  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
+   [O]  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
+   [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
+   [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
+   [F5]  Speichern   ·   [F9]  Laden
+   Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
 
-ERSTE SCHRITTE
+const HILFE := """ERSTE SCHRITTE
    1. Lauf zum Eisenerz und baue es von Hand ab.
    2. Brenner-Bohrer auf Erz setzen, Steinofen davor, Holz oder Kohle einlegen.
    3. Kohle abbauen und mit Bändern + Greifarmen verteilen.
@@ -2167,13 +2226,13 @@ LOGISTIK
    Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
-TIERE & PARTNER  (H)
+TIERE & PARTNER  [H]
    Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
    Nach drei Portionen vertrauen sie dir. Rako (Grasland), Dornrücken (Rostwüste), Frostschwinge (Eisregion), Glutmolch (Vulkangebiet)
    und Sporenling (Pilzwald) können dein Partner werden. Jeder hilft anders gegen Aliens. Du hast immer genau einen Partner.
    Purpurbeeren, Dornfrüchte und Frostbeeren fallen beim Fällen der Bäume in der jeweiligen Region ab.
 
-HALLEN & GEBÄUDE  (Y)
+HALLEN & GEBÄUDE  [Y]
    Fertighalle wählen und mit gedrückter Maustaste aufziehen (oder zwei Ecken anklicken) – oder einzeln: Bodenplatte setzen, Wände, Fenster und Tore auf die Kante, Dach darauf.
    Teile rasten von selbst ein und finden ihre Höhe. Ziehen setzt mehrere, [Bild↑/↓] geht ein Stockwerk höher oder tiefer,
    [R] dreht, [Umschalt] setzt frei, [P] übernimmt das Teil unter der Maus. Rechtsklick reißt ab, das Material kommt voll zurück.
@@ -2196,6 +2255,21 @@ FLÜSSIGKEITEN
    Uran und Xeno-Kristalle liegen weiter draußen und brauchen den Elektro-Bohrer.
    Die Welt hat keinen Rand: Sie entsteht beim Erkunden immer weiter. Je weiter draußen, desto ergiebiger
    sind die Vorkommen – und desto größer die Nester."""
+
+
+func _build_help() -> void:
+	var w := _window("Steuerung & Hilfe")
+	help_panel = w[0]
+	help_panel.visible = false
+	var v: VBoxContainer = w[1]
+	var l := Label.new()
+	l.text = _hilfe_text()
+	var hs := func(_p = false): l.text = _hilfe_text()
+	Eingabe.geraet.connect(hs)
+	Eingabe.belegung.connect(hs)
+	root.tree_exiting.connect(func():
+		Eingabe.geraet.disconnect(hs)
+		Eingabe.belegung.disconnect(hs))
 	var roll := ScrollContainer.new()
 	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	roll.custom_minimum_size = Vector2(980, 740)
@@ -2231,7 +2305,10 @@ func _build_story() -> void:
 	v.add_child(h)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	hint.text = "Laufen: W A S D  ·  Abbauen: Leertaste  ·  Aufheben: F  ·  Ansicht drehen: Q/E  ·  Forschung: T  ·  Inventar & Handwerk: Tab  ·  Hallen: Y  ·  Hilfe: F1"
+	var hs := func(_p = false): hint.text = _pad_kurz() if Eingabe.pad else "Laufen: [W] [A] [S] [D]  ·  Abbauen: [Leertaste]  ·  Aufheben: [F]  ·  Ansicht drehen: [Q] [E]  ·  Forschung: [T]  ·  Inventar & Handwerk: [Tab]  ·  Hallen: [Y]  ·  Hilfe: [F1]"
+	hs.call()
+	Eingabe.geraet.connect(hs)
+	root.tree_exiting.connect(func(): Eingabe.geraet.disconnect(hs))
 	v.add_child(hint)
 	var b := Button.new()
 	b.text = "An die Arbeit!"
@@ -2341,6 +2418,9 @@ func _process(delta: float) -> void:
 	tier_win.auffrischen()
 	if msg_time > 0.0:
 		msg_time -= delta
+		var hoch := 38.0 if Eingabe.pad and Eingabe.hinweise else 0.0       # Platz für die Knopfhilfen
+		msg_label.offset_top = -132.0 - hoch
+		msg_label.offset_bottom = -104.0 - hoch
 		msg_label.modulate.a = clampf(msg_time, 0.0, 1.0)
 	reach_cool -= delta
 	fps_label.visible = Settings.show_fps
@@ -2451,13 +2531,15 @@ func _refresh_inventory(force: bool) -> void:
 			if c <= 0:
 				continue
 			var b := slot(k, c, 46)
+			if Data.is_building(k) or Data.WEAPONS.has(k):
+				b.set_meta("pad_item", k)
 			if Data.is_building(k):
 				b.pressed.connect(func(): main.select_item(k))
 				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
 			elif Data.WEAPONS.has(k):
 				b.pressed.connect(func(): main.draw_weapon(k))
 				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
-				b.tooltip_text += "\nKlick: ziehen/wegstecken (Taste U) · Linksklick halten feuert"
+				b.tooltip_text += "\nKlick: ziehen/wegstecken [U] · Linksklick halten feuert"
 			elif Data.SUIT_MODULES.has(k):
 				b.pressed.connect(func(): main.equip(k); refresh(true))
 				b.tooltip_text += "\n" + Data.SUIT_MODULES[k] + "\nKlick: anlegen"
@@ -2493,7 +2575,7 @@ func _refresh_inventory(force: bool) -> void:
 func _update_tip() -> void:
 	var w = main.world
 	# Maus über einem Fenster: keine Infos zu dem, was dahinter in der Welt liegt
-	if root.get_viewport().gui_get_hovered_control() != null:
+	if Eingabe.ueber_ui(root.get_viewport()):
 		tip_panel.visible = false
 		return
 	var t: Vector2i = main.hover_tile
@@ -2502,7 +2584,9 @@ func _update_tip() -> void:
 	if main.bau.an():
 		pass
 	elif main.selected != "":
-		txt = "%s  ×%d\n[R] drehen   [P] ablegen   [Esc] abbrechen" % [Data.item_name(main.selected), w.inv_count(main.selected)]
+		txt = "%s  ×%d" % [Data.item_name(main.selected), w.inv_count(main.selected)]
+		if not Eingabe.pad:                    # beim Controller stehen die Knöpfe unten in der Leiste
+			txt += "\n[R] drehen   [P] ablegen   [Esc] abbrechen"
 		if main.note != "":
 			txt += "\n" + main.note
 	elif b != null:
@@ -2535,7 +2619,7 @@ func _update_tip() -> void:
 	tip_panel.visible = txt != ""
 	tip_label.text = txt
 	tip_panel.size = Vector2.ZERO
-	var mpos: Vector2 = root.get_viewport().get_mouse_position()
+	var mpos: Vector2 = Eingabe.zeiger_pos(root.get_viewport())
 	if crosshair != null and crosshair.visible:
 		mpos = root.get_viewport().get_visible_rect().size * 0.5
 	tip_panel.position = mpos / Settings.ui_factor() + Vector2(20, 18)
