@@ -247,8 +247,7 @@ func _build_ship() -> void:
 	r.position.y = -0.85
 	ship.add_child(r)
 	Aurora.build(r, parts)
-	for n in r.get_children():
-		n.visible = n == parts["body"]            # Fahrwerk eingefahren
+	parts["gear"].visible = false                 # Fahrwerk eingefahren
 	var glas := ShaderMaterial.new()              # im Weltraum gibt es keinen hellen Himmel, der sich im Visier spiegelt
 	glas.shader = preload("res://scripts/view3d/aurora_glas.gdshader")
 	(parts["body"].get_node("Scheiben") as MeshInstance3D).material_override = glas
@@ -603,8 +602,59 @@ func land_h(x: float, z: float) -> float:
 	return lerpf(a, b, fz - iz)
 
 
+var macro: Image
+var _netz := 1.0                   # Maschenweite der gezeichneten Ebene
+
+
+func _macro(u: float, v: float, kanal: int) -> float:
+	var w := macro.get_width()
+	var h := macro.get_height()
+	var x := u * w - 0.5
+	var y := v * h - 0.5
+	var ix := floori(x)
+	var iy := floori(y)
+	var q := func(a: int, b: int) -> float: return macro.get_pixel(posmod(a, w), posmod(b, h))[kanal]
+	return lerpf(lerpf(q.call(ix, iy), q.call(ix + 1, iy), x - ix), lerpf(q.call(ix, iy + 1), q.call(ix + 1, iy + 1), x - ix), y - iy)
+
+
+## Höhe der Ebene samt Schneise und Erdwall daneben – gleiche Formel wie hoehe() in site_ground.gdshader
+func _ebene(x: float, z: float) -> float:
+	var h := land_h(x, z)
+	var qx := x / WS
+	var qz := z / WS
+	var aus := smoothstep(-62.0, -30.0, qx)
+	var rinne := smoothstep(1.9, 0.7, absf(qz + sin(qx * 0.10) * 0.5 * smoothstep(-4.0, -20.0, qx))) * smoothstep(3.6, 1.5, qx)
+	h -= rinne * 0.34 * smoothstep(-2.8, -5.0, qx) * aus
+	var wall := smoothstep(1.5, 2.1, absf(qz)) * smoothstep(3.3, 2.2, absf(qz)) * smoothstep(-2.6, -5.0, qx) * aus
+	if wall > 0.0:
+		h += wall * 0.42 * _macro(x / 7.0, z / 7.0, 2)
+	return h + (_macro(x / 19.0, z / 19.0, 0) - 0.5) * 0.12 * smoothstep(5.0, 11.0, Vector2(x * 0.7, z).length())
+
+
+## Höhe des gezeichneten Bodens: zwischen den Netzpunkten verläuft er gerade, mit derselben Diagonale wie im Netz
+func boden_h(x: float, z: float) -> float:
+	var fx := (x + 140.0) / _netz
+	var fz := (z + 140.0) / _netz
+	var i := floorf(fx)
+	var j := floorf(fz)
+	fx -= i
+	fz -= j
+	var x0 := i * _netz - 140.0
+	var z0 := j * _netz - 140.0
+	var b := _ebene(x0 + _netz, z0)
+	var c := _ebene(x0, z0 + _netz)
+	if fx + fz <= 1.0:
+		var a := _ebene(x0, z0)
+		return a + (b - a) * fx + (c - a) * fz
+	var d := _ebene(x0 + _netz, z0 + _netz)
+	return d + (c - d) * (1.0 - fx) + (b - d) * (1.0 - fz)
+
+
 func _build_site() -> void:
 	hoehen = (load("res://assets/terrain/berge_mitte.res") as Texture2D).get_image()
+	macro = Gfx.terrain("macro").get_image()
+	if macro.is_compressed():
+		macro.decompress()
 	for teil in 3:
 		var m := Aurora.ground_mat(teil)
 		if teil == 0:
@@ -612,6 +662,7 @@ func _build_site() -> void:
 			gm.size = Vector2(280, 280)
 			gm.subdivide_width = 340 if not low else 200
 			gm.subdivide_depth = gm.subdivide_width
+			_netz = 280.0 / (gm.subdivide_width + 1)
 			var g := MeshInstance3D.new()
 			g.mesh = gm
 			g.material_override = m
@@ -998,7 +1049,7 @@ func menu_update(t: float) -> void:
 
 ## Bodenhöhe an der Absturzstelle samt aufgeworfener Erde
 func site_h(x: float, z: float) -> float:
-	return maxf(land_h(x, z), Aurora.mound_height(x / WS, z / WS) * WS)
+	return maxf(boden_h(x, z), Aurora.mound_height(x / WS, z / WS) * WS)
 
 
 func _menu_actor(i: int, u: float, a: Array, dt: float) -> void:

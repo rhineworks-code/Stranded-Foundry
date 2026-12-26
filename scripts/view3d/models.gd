@@ -282,6 +282,9 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 	p["wreck"]["root"].visible = broken
 	body.visible = not broken
 	p["gear"].visible = not broken
+	if not s.launching and p["gear"].get_child(0).rotation.z != 0.0:      # nach dem Abspann steht das Schiff wieder auf den Rädern
+		AUR.gear_fold(p["gear"], 0.0)
+		p["gear"].visible = not broken
 	body.rotation = Vector3(-0.03 * dmg, 0, 0.0)
 	var wd := clampf((dmg - 0.2) * 1.2, 0, 1)
 	p["hull_mat"].set_shader_parameter("damage", dmg)
@@ -317,9 +320,11 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 		e.emitting = s.launching and s.launch_t > 0.5
 	if s.launching:
 		var t := maxf(0.0, s.launch_t - 1.5)
-		p["root"].position.y = t * t * 2.0
-		p["root"].position.x += t * dt * 3.0
 		body.rotation.z = minf(t * 0.25, 0.5)
+		# Haupträder rollen beim Aufrichten auf dem Boden, dann hebt das Schiff ab
+		p["root"].position.y = maxf(t * t * 2.0, sin(body.rotation.z) * 0.70 * p["root"].scale.y)
+		p["root"].position.x += t * dt * 3.0
+		AUR.gear_fold(p["gear"], clampf((t - 0.95) / 1.25, 0.0, 1.0))
 
 
 # ======================================================================

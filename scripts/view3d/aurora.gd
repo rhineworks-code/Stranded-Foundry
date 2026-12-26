@@ -113,10 +113,64 @@ static func build(r: Node3D, p: Dictionary) -> void:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		exh.append(M.particles(body, e + Vector3(-0.05, 0, 0), "exhaust"))
 	p["exhaust"] = exh
-	# Fahrwerk steht fest auf dem Boden (Kind von r, damit es beim Fliegen ausgeblendet werden kann)
-	var gear := _add(r, _mesh("aurora.glb", "Fahrwerk"), part_mat(), "Fahrwerk")
-	gear.position = Vector3(0, 0.85, 0)
+	# Fahrwerk hängt am Rumpf und kippt beim Start mit; jedes Bein klappt um seinen Drehpunkt ein (gear_fold)
+	var gear := Node3D.new()
+	gear.name = "Fahrwerk"
+	body.add_child(gear)
+	var gm := part_mat()
+	for i in 3:
+		var bein := _add(gear, _gear_leg(i), gm, "Bein%d" % i)
+		bein.position = GEAR_PIVOT[i]
 	p["gear"] = gear
+
+
+# ---------------------------------------------------------------- Fahrwerk
+const GEAR_PIVOT := [Vector3(1.70, -0.27, 0.0), Vector3(-0.70, -0.25, 0.62), Vector3(-0.70, -0.25, -0.62)]      # Bug, rechts, links
+static var _legs := []
+
+## Ein Bein des Fahrwerks, Ursprung am Drehpunkt. Oberhalb der Räder etwas gestreckt, damit es fest im Rumpf sitzt.
+static func _gear_leg(i: int) -> Mesh:
+	if _legs.is_empty():
+		var a: Array = _mesh("aurora.glb", "Fahrwerk").surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ind: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var teil := PackedByteArray()
+		teil.resize(v.size())
+		for k in v.size():
+			var q := v[k]
+			teil[k] = 0 if q.x > 0.5 else (1 if q.z > 0.0 else 2)
+			q.y += 0.045 * smoothstep(-0.62, -0.32, q.y)
+			v[k] = q - GEAR_PIVOT[teil[k]]
+		var listen := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+		for k in range(0, ind.size(), 3):
+			var l: PackedInt32Array = listen[teil[ind[k]]]
+			l.append(ind[k])
+			l.append(ind[k + 1])
+			l.append(ind[k + 2])
+			listen[teil[ind[k]]] = l
+		for t in 3:
+			# nur die Punkte dieses Beins übernehmen, damit die Hüllbox stimmt
+			var st := SurfaceTool.new()
+			var b := a.duplicate()
+			b[Mesh.ARRAY_VERTEX] = v
+			b[Mesh.ARRAY_INDEX] = listen[t]
+			var roh := ArrayMesh.new()
+			roh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+			st.create_from(roh, 0)
+			st.deindex()
+			st.index()
+			_legs.append(st.commit())
+	return _legs[i]
+
+
+## Fahrwerk einziehen: 0 = ausgefahren, 1 = im Rumpf verschwunden. Das Bugrad klappt nach vorn, die Haupträder zur Mitte.
+static func gear_fold(gear: Node3D, f: float) -> void:
+	gear.visible = f < 1.0
+	for i in 3:
+		var k := smoothstep(0.0 if i == 0 else 0.12, 0.88 if i == 0 else 1.0, f)
+		var bein: Node3D = gear.get_child(i)
+		bein.rotation = Vector3(0, 0, k * 1.60) if i == 0 else Vector3(k * PI * 0.5 * (1.0 if i == 1 else -1.0), 0, 0)
+		bein.position = GEAR_PIVOT[i] + Vector3(0, smoothstep(0.35, 1.0, k) * 0.13, 0)
 
 
 # ---------------------------------------------------------------- Pilot auf dem Sitz im Cockpit
