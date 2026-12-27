@@ -52,5 +52,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.45;
 	BACKLIGHT = c * through * 2.2 * ao;
 	if (glow > 0.0) EMISSION = OUT(HINTED(texture(glow_tex, UV).rgb) * glow);
+	// Zwischen entgegengesetzten Normalen einer Blattkarte kann sich alles aufheben: ohne Richtung würde der Punkt grell aufblitzen
+	if (!(dot(NORMAL, NORMAL) > 0.0)) NORMAL = VIEW;
 	if (!FRONT_FACING) NORMAL = normalize(mix(NORMAL, -NORMAL, 0.35));
 }
