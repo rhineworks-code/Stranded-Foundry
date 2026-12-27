@@ -56,7 +56,10 @@ var bw_icon: TextureRect
 var bw_title: Label
 var bw_status: Label
 var bw_bar: ProgressBar
-var bw_slots: HBoxContainer
+var bw_slots: HFlowContainer
+var bw_lv: VBoxContainer         # Ebenen (Lagercontainer, Vertikalband)
+var bw_lv_sig := ""
+var bw_ebene := 0                # gezeigte Ebene eines Containerstapels
 var bw_info: Label
 var bw_insert_title: Label
 var bw_insert: GridContainer
@@ -1535,8 +1538,12 @@ func _build_building_window() -> void:
 	sv.add_child(bw_bar)
 	top.add_child(sv)
 	v.add_child(top)
-	bw_slots = HBoxContainer.new()
-	bw_slots.add_theme_constant_override("separation", 6)
+	bw_lv = VBoxContainer.new()
+	bw_lv.add_theme_constant_override("separation", 5)
+	v.add_child(bw_lv)
+	bw_slots = HFlowContainer.new()
+	bw_slots.add_theme_constant_override("h_separation", 6)
+	bw_slots.add_theme_constant_override("v_separation", 6)
 	v.add_child(bw_slots)
 	bw_info = Label.new()
 	bw_info.theme_type_variation = "Small"
@@ -1657,6 +1664,8 @@ func open_building(b) -> void:
 	open_b = b
 	bw_sig = ""
 	bw_slot_sig = ""
+	bw_lv_sig = ""
+	bw_ebene = main.view.ziel_ebene if b.type == "container" else 0
 	bwin.visible = true
 	bw_title.text = Data.item_name(b.type)
 	bw_icon.texture = Gfx.icon(b.type)
@@ -1722,7 +1731,10 @@ func _insert_all(item: String) -> void:
 	if open_b == null:
 		return
 	var have: int = main.world.inv_count(item)
-	if have > 0 and open_b.accepts(item):
+	if open_b.type == "container":
+		if have > 0 and open_b.frei(bw_ebene) > 0:
+			Net.request("insert", [open_b.pos.x, open_b.pos.y, item, have, bw_ebene])
+	elif have > 0 and open_b.accepts(item):
 		Net.request("insert", [open_b.pos.x, open_b.pos.y, item, have])
 	_refresh_building()
 
@@ -1730,7 +1742,7 @@ func _insert_all(item: String) -> void:
 func _take_all() -> void:
 	if open_b == null:
 		return
-	Net.request("take", [open_b.pos.x, open_b.pos.y])
+	Net.request("take", [open_b.pos.x, open_b.pos.y] + ([bw_ebene] if open_b.type == "container" else []))
 	_refresh_building()
 
 
@@ -2007,6 +2019,69 @@ func _update_sonar_box() -> void:
 		bw_sonar_add.add_child(b)
 
 
+## Knöpfe zum Wählen einer Ebene: beim Container die gezeigte, beim Vertikalband Eingang und Ausgang
+func _ebenen_box() -> void:
+	var b = open_b
+	var ist_c: bool = b.type == "container"
+	bw_lv.visible = ist_c or Data.is_vertical(b.type)
+	if not bw_lv.visible:
+		return
+	if ist_c:
+		bw_ebene = clampi(bw_ebene, 0, b.ebenen() - 1)
+	var zeilen := []           # [Überschrift, Zahl der Ebenen, gewählt, Aktion, Container]
+	if ist_c:
+		zeilen.append(["", b.ebenen(), bw_ebene, func(i): bw_ebene = i; bw_sig = ""; bw_slot_sig = ""; _refresh_building(), b])
+	else:
+		for s in 2:
+			var c = b.quelle() if s == 0 else b.ziel()
+			if c != null:
+				zeilen.append(["Holt aus" if s == 0 else "Legt in", maxi(c.ebenen(), b.ein if s == 0 else b.aus), (b.ein if s == 0 else b.aus) - 1,
+					func(i): Net.request("vb_ebene", [b.pos.x, b.pos.y, s, i + 1]); _refresh_building(), c])
+	var sig := ""
+	for z in zeilen:
+		sig += "%s|%d|%d|" % [z[0], z[1], z[2]]
+		for i in z[1]:
+			sig += "%d," % (int(100.0 * z[4].summe[i] / Data.CONT_CAP) if i < z[4].ebenen() else -1)
+	if sig == bw_lv_sig:
+		return
+	bw_lv_sig = sig
+	for ch in bw_lv.get_children():
+		bw_lv.remove_child(ch)
+		ch.queue_free()
+	for z in zeilen:
+		if z[0] != "":
+			var l := Label.new()
+			l.text = z[0]
+			l.theme_type_variation = "Small"
+			bw_lv.add_child(l)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		for i in z[1]:
+			var da: bool = i < z[4].ebenen()
+			var k := Button.new()
+			k.text = "Ebene %d\n%s" % [i + 1, "%d %%" % int(100.0 * z[4].summe[i] / Data.CONT_CAP) if da else "fehlt"]
+			k.add_theme_font_size_override("font_size", 12)
+			k.focus_mode = Control.FOCUS_NONE
+			k.toggle_mode = true
+			k.set_pressed_no_signal(i == z[2])
+			k.disabled = not da and i != z[2]
+			k.custom_minimum_size = Vector2(64, 44)
+			k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			k.pressed.connect((z[3] as Callable).bind(i))
+			# Farbstreifen in der Lackfarbe des Containers
+			var f := ColorRect.new()
+			f.color = Data.CONT_COL[i].lightened(0.18)
+			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			f.anchor_right = 1.0
+			f.offset_left = 5
+			f.offset_right = -5
+			f.offset_top = 3
+			f.offset_bottom = 7
+			k.add_child(f)
+			h.add_child(k)
+		bw_lv.add_child(h)
+
+
 func _status(b) -> Array:
 	if b.type == "ship":
 		if b.is_repaired():
@@ -2020,6 +2095,8 @@ func _status(b) -> Array:
 		return [st, Diagnose.color("full").lightened(0.15)]
 	if b.working:
 		return ["● Arbeitet", Color(0.45, 1.0, 0.45)]
+	if b.type == "container":
+		return ["Ebene %d ist voll" % (bw_ebene + 1), Diagnose.color("full").lightened(0.15)] if b == open_b and b.frei(bw_ebene) <= 0 and bw_ebene < b.ebenen() else ["", Color.WHITE]
 	if b.type in ["chest", "pole", "wall", "pipe", "lightning_rod", "rover"]:
 		return ["", Color.WHITE]
 	return ["● Bereit", Color(0.75, 0.85, 0.75)]
@@ -2031,6 +2108,8 @@ func _refresh_building() -> void:
 	if not main.world.buildings.has(open_b):
 		close_building()
 		return
+	_ebenen_box()
+	var ist_c: bool = open_b.type == "container"
 	var st := _status(open_b)
 	bw_status.text = st[0]
 	bw_status.add_theme_color_override("font_color", st[1])
@@ -2038,9 +2117,9 @@ func _refresh_building() -> void:
 	bw_bar.visible = has_prog
 	if has_prog:
 		bw_bar.value = open_b.progress
-	bw_info.text = open_b.info()
+	bw_info.text = open_b.info_at(bw_ebene) if ist_c else open_b.info()
 	# Slots
-	var sl: Array = open_b.ui_slots()
+	var sl: Array = open_b.slots_at(bw_ebene) if ist_c else open_b.ui_slots()
 	var ssig := str(sl)
 	if ssig != bw_slot_sig:
 		bw_slot_sig = ssig
@@ -2051,6 +2130,12 @@ func _refresh_building() -> void:
 			col.add_theme_constant_override("separation", 1)
 			var b := slot(str(s[1]) if int(s[2]) > 0 else "", int(s[2]), 48)
 			b.mouse_filter = Control.MOUSE_FILTER_PASS
+			if ist_c:
+				b.tooltip_text = "%s entnehmen (Klick)" % Data.item_name(s[1])
+				b.pressed.connect(func():
+					if open_b != null and open_b.type == "container":
+						Net.request("take", [open_b.pos.x, open_b.pos.y, bw_ebene, s[1]])
+						_refresh_building())
 			col.add_child(b)
 			if str(s[0]) != "":
 				var l := Label.new()
@@ -2072,7 +2157,7 @@ func _refresh_building() -> void:
 	# Einlegen
 	var ins := []
 	for k in Data.items:
-		if main.world.inv_count(k) > 0 and open_b.accepts(k) and not Data.is_building(k):
+		if main.world.inv_count(k) > 0 and (open_b.frei(bw_ebene) > 0 if ist_c else open_b.accepts(k) and not Data.is_vertical(open_b.type)) and (ist_c or not Data.is_building(k)):
 			ins.append(k)
 	var sig := ""
 	for k in ins:
@@ -2088,7 +2173,8 @@ func _refresh_building() -> void:
 			b.pressed.connect(_insert_all.bind(k))
 			bw_insert.add_child(b)
 	bw_insert_title.visible = not ins.is_empty()
-	bw_take.visible = not open_b.outputs().is_empty()
+	bw_take.visible = int(open_b.summe[bw_ebene]) > 0 if ist_c else not open_b.outputs().is_empty()
+	bw_take.text = "Ebene %d leeren" % (bw_ebene + 1) if ist_c and open_b.ebenen() > 1 else "Alles entnehmen"
 	bw_tp.visible = open_b.type == "teleport_belt"
 	bw_ht.visible = open_b.type.begins_with("hypertube")
 	if bw_ht.visible:
@@ -2223,11 +2309,12 @@ const HILFE := """ERSTE SCHRITTE
    6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
 
 LOGISTIK
-   Aufrüsten: Band, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
+   Lagercontainer: auf einen stehenden Container klicken, um zu stapeln (bis 5). Vertikalbänder verbinden die Ebenen mit den Förderbändern.
+   Aufrüsten: Band, Vertikalband, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
 TIERE & PARTNER  [H]
-   Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
+   Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran, dann bleib stehen: Neugierige Tiere kommen ganz zu dir. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
    Nach drei Portionen vertrauen sie dir. Rako (Grasland), Dornrücken (Rostwüste), Frostschwinge (Eisregion), Glutmolch (Vulkangebiet)
    und Sporenling (Pilzwald) können dein Partner werden. Jeder hilft anders gegen Aliens. Du hast immer genau einen Partner.
    Purpurbeeren, Dornfrüchte und Frostbeeren fallen beim Fällen der Bäume in der jeweiligen Region ab.
@@ -2598,6 +2685,12 @@ func _update_tip() -> void:
 			txt += "\n" + main.note
 	elif b != null:
 		txt = Data.item_name(b.type)
+		if b.type == "container":
+			var e: int = clampi(main.view.ziel_ebene, 0, b.ebenen() - 1)
+			var hk: String = b.haupt(e)
+			txt += "\nEbene %d von %d: %s" % [e + 1, b.ebenen(), "leer" if hk == "" else "%d × %s" % [int(b.lager[e][hk]), Data.item_name(hk)]]
+			if b.lager[e].size() > 1:
+				txt += " und %d weitere" % (b.lager[e].size() - 1)
 		var st := _status(b)
 		if st[0] != "":
 			txt += "\n" + st[0]
@@ -2609,7 +2702,7 @@ func _update_tip() -> void:
 			var nd: Dictionary = w.hz.nests.get(f[1], {})
 			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(100.0 * float(nd.get("hp", 0.0)) / float(nd.get("max", 500.0)))
 	elif w.is_water(t):
-		txt = "Wasser"
+		txt = "Lava – zu heiß zum Betreten" if w.is_lava(t) else ("Eis – zugefrorener See, trägt dich" if w.is_frozen(t) else "Wasser")
 	elif w.deco_at(t) != w.NO_DECO:
 		var dv: int = w.deco_at(t)
 		if Data.deco_is_busch(dv):

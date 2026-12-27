@@ -34,7 +34,7 @@ func _init() -> void:
 		var n := _model(id)
 		world.add_child(n)
 		for c in n.find_children("*", "", true, false):
-			if c is CPUParticles3D or c is GPUParticles3D or c is Sprite3D or c is Light3D:
+			if c is CPUParticles3D or c is GPUParticles3D or c is Sprite3D or c is Label3D or c is Light3D:
 				c.visible = false
 		_frame(n, _dir(id), {"machine_gun": -0.62, "pistol": -0.2}.get(id, 0.0))
 		for i in 4:

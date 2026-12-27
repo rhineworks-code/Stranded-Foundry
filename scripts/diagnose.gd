@@ -114,6 +114,10 @@ static func of(b) -> Dictionary:
 		_:
 			if Data.is_inserter(b.type):
 				r = _inserter(b)
+			elif Data.is_vertical(b.type):
+				var vs: Array = b.stoerung()
+				if not vs.is_empty():
+					r = _r(vs[0], vs[1], str(b.items[0]["item"]) if vs[0] == "full" else "")
 	if r.is_empty() and b.is_consumer() and b.wants_power() and b.power_sat < 0.6:
 		return _r("weak", "Zu wenig Strom (%d %%) – läuft langsamer" % int(b.power_sat * 100))
 	return r
@@ -132,6 +136,8 @@ static func _drill(b) -> Dictionary:
 		if (t.dir + 2) % 4 == b.dir:
 			return _r("setup", "Das Band läuft dem Bohrer entgegen", b.out_item)
 		return _r("full", "%s staut sich – das Band ist voll" % n, b.out_item)
+	if t.type == "container":
+		return _r("full", "Der Container vor dem Bohrer ist voll", b.out_item)
 	if t.type == "chest":
 		return _r("full", "Die Kiste vor dem Bohrer ist voll", b.out_item)
 	return _r("full", "%s nimmt gerade kein %s mehr an" % [Data.item_name(t.type), n], b.out_item)
@@ -247,6 +253,8 @@ static func belt_text(b) -> String:
 	var v = b.world.building_at(e.pos + e.dir_vec())
 	if v != null and Data.is_splitter(v.type):
 		return "Stau – der Bandteiler %s ist voll" % wo
+	if v != null and v.type == "container":
+		return "Stau – der Container %s ist voll" % ("vorne" if n == 0 else wo)
 	return "Stau – am Bandende (%s) nimmt niemand %s ab" % [wo, was]
 
 

@@ -18,6 +18,8 @@ const TIPPS := [
 	"Bänder und Rohre laufen einfach durch Hallenwände. Die Öffnung entsteht von selbst.",
 	"Steht eine Maschine still? [O] zeigt alle Störungen und den Weg dorthin.",
 	"Bänder, Greifarme, Bandteiler und Öfen rüstest du auf, indem du sie mit der besseren Stufe überbaust.",
+	"Lagercontainer lassen sich bis zu fünf übereinander stapeln. Vertikalbänder befüllen und leeren jede Ebene.",
+	"Bleib in der Nähe eines Tiers kurz stehen. Wird es neugierig, kommt es von selbst zu dir.",
 	"Die Welt hat keinen Rand. Je weiter draußen, desto ergiebiger sind die Vorkommen, und desto größer die Nester.",
 	"Der Sonar-Roboter der AURORA deckt mit [J] verborgene Bodenschätze auf.",
 	"Windräder bringen auf Anhöhen mehr Strom. Bäume und andere Windräder in der Nähe bremsen den Wind.",

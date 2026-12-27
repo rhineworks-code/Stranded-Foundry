@@ -401,11 +401,11 @@ func tier_nah(weit := 7.5) -> Variant:
 
 func tier_taste() -> void:
 	var a: Variant = null if ui.tier_win.fenster.visible else tier_nah(Tiere.NAH + 2.0)
-	if a != null and player_pos.distance_to(a["pos"] * T) > Tiere.NAH * T:
+	if a != null and player_pos.distance_to(a["pos"] * T) > (Tiere.reichweite(a["art"]) + 0.1) * T:
 		if a.has("p"):
 			a = null
 		else:
-			ui.toast("Noch etwas näher heran – mit [Strg] erschrickst du es nicht", Color(1.0, 0.85, 0.55))
+			ui.toast("Noch etwas näher heran – bleib kurz stehen, dann kommt es zu dir. Mit [Strg] erschrickst du es nicht", Color(1.0, 0.85, 0.55))
 			return
 	if a == null:
 		ui.tier_win.umschalten()
@@ -419,7 +419,7 @@ func tier_versorgen(a: Variant, aus_fenster := false) -> void:
 		return
 	var wer: String = Net.wer()
 	var d: Dictionary = Tiere.ARTEN[a["art"]]
-	if player_pos.distance_to(a["pos"] * T) > (Tiere.NAH + (4.0 if aus_fenster else 0.6)) * T:
+	if player_pos.distance_to(a["pos"] * T) > (Tiere.reichweite(a["art"]) + (4.0 if aus_fenster else 0.6)) * T:
 		ui.toast("%s ist zu weit weg" % (a["p"]["name"] if a.has("p") else d["name"]), Color(1, 0.7, 0.4))
 		return
 	if not a.has("p") and float(a["zu"].get(wer, 0.0)) >= Tiere.VOLL and d.get("partner", false):
@@ -431,8 +431,14 @@ func tier_versorgen(a: Variant, aus_fenster := false) -> void:
 	Net.request("tier_futter", [int(a["id"]), wer, item])
 	ui.tier_hud.herzen(a["pos"], 6 if item != "" else 3)
 	view.tt.stimme(a, 0.9, "froh")
-	if item == "" and not a.has("p") and float(a["zu"].get(wer, 0.0)) < 30.0:
-		ui.toast("%s mag %s" % [d["name"], Data.item_name(f)], Color(1.0, 0.85, 0.55))
+	if item == "" and not a.has("p"):
+		# ohne Futter wächst das Vertrauen nur bis zu einem Punkt: sagen, was fehlt
+		var zu := float(a["zu"].get(wer, 0.0))
+		if zu < 30.0:
+			ui.toast("%s mag %s" % [d["name"], Data.item_name(f)], Color(1.0, 0.85, 0.55))
+		elif d.get("partner", false):
+			var n := int(ceil((Tiere.VOLL - zu) / Tiere.HAPPEN))
+			ui.toast("%s mag dich schon. Für eine Freundschaft fehlt noch Futter: %d × %s" % [d["name"], n, Data.item_name(f)], Color(1.0, 0.85, 0.55))
 
 
 func _tier_klick() -> bool:
@@ -445,7 +451,7 @@ func _tier_klick() -> bool:
 			if a["wer"] == Net.wer():
 				ui.tier_win.umschalten()
 				return true
-		elif player_pos.distance_to(a["pos"] * T) < (Tiere.NAH + 0.6) * T:
+		elif player_pos.distance_to(a["pos"] * T) < (Tiere.reichweite(a["art"]) + 0.6) * T:
 			tier_versorgen(a)
 			return true
 	return false
@@ -626,7 +632,7 @@ func _solid_at(t: Vector2i) -> bool:
 	var b = world.building_at(t)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
 		return false            # am Wrack zählt die echte Form
-	return b != null and not Data.is_belt(b.type)
+	return b != null and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
 
 
 func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
@@ -809,7 +815,7 @@ func walk(mv: Vector2, delta: float) -> void:
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var under = world.building_at(pt)
-	if under != null and Data.is_belt(under.type):
+	if under != null and Data.is_belt(under.type) and not Data.is_vertical(under.type):
 		vel += Vector2(under.dir_vec()) * under.speed * T
 	if moving:
 		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 14.0))
@@ -1077,7 +1083,7 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 		return
 	mine_progress = 0.0
 	if b != null:
-		if b == ui.open_b:
+		if b == ui.open_b and not (b.type == "container" and b.ebenen() > 1):
 			ui.close_building()
 		if b.pos == last_belt_pos:
 			last_belt_pos = Vector2i(-9999, -9999)
@@ -1275,6 +1281,8 @@ func _count_mined(item: String, n: int) -> void:
 func _mine_info(t: Vector2i) -> Array:
 	var b = world.building_at(t)
 	if b != null:
+		if b.type == "container" and b.ebenen() > 1:
+			return ["Obersten Container abbauen (Ebene %d)" % b.ebenen(), b.type]
 		return ["%s abbauen" % Data.item_name(b.type), b.type]
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
@@ -1701,9 +1709,23 @@ func select_item(id: String) -> void:
 			ui.toast("Keine %s im Inventar – im Handwerk [Tab] herstellen" % Data.item_name(id), Color(1, 0.7, 0.4))
 
 
+## Containerstapel unter der Maus, auf den der nächste Container käme (sonst null)
+func _stapel():
+	return world.stapel_at(hover_tile) if selected == "container" else null
+
+
+## Baurichtung; auf einem Stapel zählt die Lage des unteren Containers
+func _ghost_dir() -> int:
+	var st = _stapel()
+	return st.dir if st != null else rot
+
+
 func _ghost_pos() -> Vector2i:
 	if selected == "":
 		return hover_tile
+	var st = _stapel()
+	if st != null:
+		return st.pos
 	var s := Data.building_size(selected, rot)
 	# über einem Gebäude gleicher Bauart rastet die Vorschau ein: so lässt es sich direkt aufrüsten
 	var hb = world.building_at(hover_tile)
@@ -1745,6 +1767,12 @@ func _place_drag(p: Vector2i) -> void:
 				last_belt_pos = Vector2i(-9999, -9999)
 				break
 		return
+	if selected == "container":
+		# je Klick ein Container – beim Ziehen nur neben schon stehenden, sonst wüchse der Stapel beim kleinsten Wackeln
+		if prev.x > -9000 and _stapel() != null:
+			return
+		_try_place(selected, p, _ghost_dir(), prev.x <= -9000)
+		return
 	var ok := _try_place(selected, p, rot, true)
 	if Data.is_flat_belt(selected):
 		last_belt_pos = p if ok else Vector2i(-9999, -9999)
@@ -1760,7 +1788,7 @@ func placement_error(type: String, p: Vector2i, d: int) -> String:
 	var err: String = world.can_place(type, p, d)
 	if err != "":
 		return err
-	if not Data.is_belt(type) and r.intersects(player_rect()):
+	if (not Data.is_belt(type) or Data.is_vertical(type)) and r.intersects(player_rect()):
 		return "Die Spielfigur steht im Weg"
 	return ""
 
@@ -2023,6 +2051,7 @@ func end_outro() -> void:
 ## Mausposition in Weltkoordinaten (Pixel)
 func mouse_world() -> Vector2:
 	if not view.fp and Eingabe.ziel.x >= 0.0 and Eingabe.in_welt():
+		view.ziel_ebene = 0
 		return Eingabe.spiel.ziel_w * T
 	return view.mouse_world()
 
@@ -2178,22 +2207,36 @@ func _teleport_overlay(hb) -> void:
 
 
 const WindRad := preload("res://scripts/buildings/wind.gd")
+const VertikalBand := preload("res://scripts/buildings/vertical.gd")
 
 func _ghost(hb) -> void:
 	var p := _ghost_pos()
-	var s := Data.building_size(selected, rot)
+	var gd := _ghost_dir()
+	var s := Data.building_size(selected, gd)
 	var r := Rect2(Vector2(p * T), Vector2(s * T))
-	var err := placement_error(selected, p, rot)
+	var err := placement_error(selected, p, gd)
 	var ok: bool = err == "" and world.inv_count(selected) > 0
 	if Data.is_flat_belt(selected) and hb != null and hb.type == selected:
 		ok = true
-	view.ov_ghost(selected, r, rot, ok)
+	var sta = _stapel()
+	var form := ""
+	if sta != null:
+		note = "Kommt als Ebene %d auf den Stapel" % (sta.ebenen() + 1) if err == "" else err
+	elif Data.is_vertical(selected):
+		var vp: Array = VertikalBand.plan(world, p, rot)
+		form = "%.2f_%.2f_%d_%d" % VertikalBand.form_of(world, p, rot, vp[0], vp[1])
+		note = "Holt aus Ebene %d" % vp[0] if world.stapel_at(p - Data.DIRS[rot]) != null else ""
+		if world.stapel_at(p + Data.DIRS[rot]) != null:
+			note += (", legt in Ebene %d" if note != "" else "Hebt in Ebene %d") % vp[1]
+		elif note == "":
+			note = "Neben einen Lagercontainer setzen"
+	view.ov_ghost(selected, r, gd, ok, form, sta.ebenen() * Data.CONT_H if sta != null else 0.0)
 	view.ov_rect(r, Color(0.4, 1.0, 0.5, 0.18) if ok else Color(1.0, 0.3, 0.25, 0.22), 0.025)
 	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		view.ov_ring(player_pos, BUILD_REACH * T, Color(1, 1, 1, 0.45))
 	var d := Vector2(Data.DIRS[rot])
 	var ctr := r.get_center()
-	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "gun_turret", "laser_turret"]:
+	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))

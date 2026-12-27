@@ -217,6 +217,11 @@ func _give(over: float) -> void:
 	elif Data.is_splitter(nb.type):
 		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"])):
 			items.remove_at(0)
+	elif nb.type == "container":
+		var c: Dictionary = items[0]
+		c["n"] = int(c["n"]) - nb.rein(0, c["item"], int(c["n"]))
+		if int(c["n"]) <= 0:
+			items.remove_at(0)
 	elif nb.type == "chest":
 		var it: Dictionary = items[0]
 		while int(it["n"]) > 0 and nb.accepts(it["item"]) and nb.insert(it["item"]):

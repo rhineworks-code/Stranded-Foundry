@@ -98,7 +98,7 @@ func _partner(s: Vector2, a: Dictionary, wer: String, fs: float, nah: bool, nd: 
 		var b := 52.0 * fs
 		draw_rect(Rect2(s + Vector2(-b * 0.5 - 1, 5 * fs - 1), Vector2(b + 2, 5 * fs + 2)), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(s + Vector2(-b * 0.5, 5 * fs), Vector2(b * k, 5 * fs)), Color(1.0, 0.35, 0.25).lerp(Color(0.45, 0.9, 0.45), k))
-	if mein and nah and nd < Tiere.NAH:
+	if mein and nah and nd < Tiere.reichweite(a["art"]):
 		var f := Tiere.futter(a["art"], a["bio"])
 		var n: int = main.world.inv_count(f)
 		if a["tun"] == "aus" or k < 0.6:
@@ -130,8 +130,8 @@ func _wild(s: Vector2, a: Dictionary, d: Dictionary, wer: String, fs: float, nah
 	var txt := ""
 	if zu >= Tiere.VOLL:
 		txt = "[H] zum Partner machen" if d.get("partner", false) else "vertraut dir"
-	elif nd > Tiere.NAH:
-		txt = "[Strg] halten und langsam näher gehen" if main.player_speed() > 2.8 or zu < 15.0 else "komm näher heran"
+	elif nd > Tiere.reichweite(a["art"]) + 0.1:
+		txt = "[Strg] halten und langsam näher gehen" if (main.player_speed() > 2.8 and zu < 45.0) or (zu < 15.0 and nd > 6.0) else "bleib kurz stehen, es kommt zu dir"
 	elif n > 0:
 		txt = "[H] %s geben (%d)" % [Data.item_name(f), n]
 	else:

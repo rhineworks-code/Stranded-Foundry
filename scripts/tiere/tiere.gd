@@ -312,7 +312,8 @@ func _wild_schritt(a: Dictionary, sp: Array, dt: float) -> bool:
 	# ---- Angst: wer angerannt kommt, verscheucht sie. Vertrauen und langsames Gehen helfen
 	if nah != null and not freund:
 		var hast: float = clampf((nah[2] - 2.6) / 2.5, 0.0, 1.0)
-		var grenze: float = float(d["scheu"]) * (1.0 - 0.75 * zu / VOLL) * (0.35 + 1.1 * hast)
+		# wer schon einmal gefüttert hat, darf sich normal bewegen
+		var grenze: float = float(d["scheu"]) * clampf(1.0 - zu / 45.0, 0.0, 1.0) * (0.35 + 1.1 * hast)
 		if nd < grenze and hast > 0.05 and a["tun"] != "freude":
 			var weg := (pos - nah[1] as Vector2).normalized().rotated(rng.randf_range(-0.5, 0.5))
 			a["ziel"] = pos + weg * rng.randf_range(8.0, 13.0)
@@ -335,10 +336,25 @@ func _wild_schritt(a: Dictionary, sp: Array, dt: float) -> bool:
 	_hoehe(a, dt)
 	# ---- Neugier: wer still dasteht, bekommt Besuch
 	if nah != null and nd < 9.0 and nah[2] < 2.8 and (zu > 18.0 or freund) and a["tun"] != "freude":
-		var abst := 1.5 + float(d["r"]) + (0.0 if freund or zu > 60.0 else 0.8)
+		# ganz herankommen: Das Tier muss in Reichweite der Hand stehen bleiben, sonst lässt es sich nicht füttern
+		var abst := reichweite(a["art"]) - (1.1 if freund or zu > 30.0 else 0.8)
 		a["tun"] = ""
-		if nd > abst + 0.4:
-			_gehen(a, nah[1], float(d["tempo"]) * 1.5, dt, abst, 4.0)
+		if a["flug"] and nd < 5.0 and _frei(a["art"], Vector2i(pos.floor()), Vector2i(pos.floor())) and not Data.deco_fest(world.deco_at(Vector2i(pos.floor()))):
+			a["flug"] = false                 # Vögel landen neben dir, in der Luft kann man sie nicht füttern
+		a["umweg_t"] = float(a.get("umweg_t", 0.0)) - dt
+		if nd > abst + 0.45:
+			a["kommt"] = true
+		if a["umweg_t"] > 0.0:
+			_gehen(a, a["umweg"], float(d["tempo"]) * 1.8, dt, 0.4, 5.0)
+		elif a.get("kommt", false):
+			if _gehen(a, nah[1], float(d["tempo"]) * 1.5, dt, abst, 4.0):
+				a["kommt"] = false
+			elif float(a.get("fest", 0.0)) > 0.8:
+				# Baum, Fels oder Maschine im Weg: seitlich ausweichen und neu ansetzen
+				a["fest"] = 0.0
+				a["seite"] = -float(a.get("seite", 1.0))
+				a["umweg_t"] = 1.8
+				a["umweg"] = _ausweg(a, nah[1])
 		else:
 			_anhalten(a, dt)
 			_drehen(a, nah[1], dt)
@@ -373,6 +389,30 @@ func _wild_schritt(a: Dictionary, sp: Array, dt: float) -> bool:
 				a["tun"] = ""
 				a["t"] = rng.randf_range(1.5, 4.0)
 	return true
+
+
+## So nah muss man an ein Tier heran, um es zu füttern oder zu streicheln (Kacheln bis zur Körpermitte)
+static func reichweite(art: String) -> float:
+	return NAH + maxf(0.0, float(ARTEN[art]["r"]) - 0.4)
+
+
+## freie Stelle in der Nähe, von der aus es weitergeht; möglichst eine, die näher am Ziel liegt
+func _ausweg(a: Dictionary, hin: Vector2) -> Vector2:
+	var pos: Vector2 = a["pos"]
+	var t0 := Vector2i(pos.floor())
+	var best := pos
+	var bw := INF
+	for r in [1.4, 2.4, 3.4]:
+		for i in 12:
+			var z: Vector2 = pos + Vector2.from_angle(i * TAU / 12.0) * r
+			var t := Vector2i(z.floor())
+			if not _frei(a["art"], t, t) or not _frei(a["art"], t0, t) or not _frei(a["art"], t0, Vector2i((pos + (z - pos) * 0.5).floor())):
+				continue
+			var w: float = z.distance_to(hin) + rng.randf() * 2.5
+			if w < bw:
+				bw = w
+				best = z
+	return best
 
 
 func _hoehe(a: Dictionary, dt: float) -> void:
@@ -466,8 +506,8 @@ func _partner_tut(a: Dictionary, p: Dictionary, d: Dictionary, ich: Array, dt: f
 		_ausschau(a, p, wo, dt)
 	# ---- Kampf
 	var mitte := wo if p["modus"] == "folgen" else Vector2(p.get("wx", pos.x), p.get("wy", pos.y))
-	var feind := _feind(mitte, pos, 10.0 if p["modus"] == "folgen" else (15.0 if p["modus"] == "wachen" else 7.0), nd)
-	if not feind.is_empty():
+	var feind := _feind(mitte, pos, 10.0 if p["modus"] == "folgen" else (15.0 if p["modus"] == "wachen" else 7.0), nd, a.get("meide", {}))
+	if not feind.is_empty() and not _unerreichbar(a, feind, dt):
 		_kampf(a, p, d, st, feind, dt)
 		return true
 	a["feind"] = -1
@@ -540,20 +580,40 @@ func _partner_tut(a: Dictionary, p: Dictionary, d: Dictionary, ich: Array, dt: f
 
 
 ## nächstes Alien im Revier
-func _feind(mitte: Vector2, pos: Vector2, r: float, vom_spieler: float) -> Dictionary:
+func _feind(mitte: Vector2, pos: Vector2, r: float, vom_spieler: float, meide := {}) -> Dictionary:
 	var best := {}
 	var bd := INF
 	if vom_spieler > 24.0:
 		return best
 	for cr in world.hz.creatures:
 		var c: Vector2 = cr["pos"] / T
-		if c.distance_to(mitte) > r:
+		if c.distance_to(mitte) > r or float(meide.get(int(cr["id"]), 0.0)) > world.time:
 			continue
 		var d := c.distance_to(pos)
 		if d < bd:
 			bd = d
 			best = cr
 	return best
+
+
+## Kommt der Partner an ein Alien nicht heran (Mauer, Wasser, Felsen), lässt er es eine Weile links liegen,
+## statt davor stehen zu bleiben
+const REICHT := {"rako": 1.6, "dornruecken": 1.9, "glutmolch": 6.7, "sporenling": 2.6}
+func _unerreichbar(a: Dictionary, cr: Dictionary, dt: float) -> bool:
+	var id := int(cr["id"])
+	var nd: float = a["pos"].distance_to(cr["pos"] / T)
+	if int(a.get("feind", -1)) != id or nd < float(a.get("nah_d", INF)) - 0.25 or nd <= float(REICHT.get(a["art"], 99.0)):
+		a["nah_d"] = nd
+		a["nah_t"] = 0.0
+		return false
+	a["nah_t"] = float(a.get("nah_t", 0.0)) + dt
+	if a["nah_t"] < 3.0:
+		return false
+	if not a.has("meide"):
+		a["meide"] = {}
+	a["meide"][id] = world.time + 12.0
+	a["feind"] = -1
+	return true
 
 
 func _kampf(a: Dictionary, p: Dictionary, d: Dictionary, st: int, cr: Dictionary, dt: float) -> void:

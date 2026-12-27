@@ -9,6 +9,7 @@ const AUR := preload("res://scripts/view3d/aurora.gd")
 const BK := preload("res://scripts/view3d/bake.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
+const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
 ## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
 const DARK := Color(0.18, 0.18, 0.19)
@@ -30,6 +31,8 @@ const ROVER_K := 0.86
 static func vis_scale(type: String, b = null) -> Vector3:
 	if type == "rover":
 		return Vector3.ONE * ROVER_K
+	if type == "container" or Data.is_vertical(type):
+		return Vector3.ONE
 	if not Data.big:
 		return Vector3.ONE
 	if Data.is_drill(type):
@@ -46,7 +49,22 @@ static func vis_scale(type: String, b = null) -> Vector3:
 	return Vector3.ONE * (1.4 if type == "oil_refinery" else 1.5)
 
 
-static func build(type: String, b = null) -> Dictionary:
+## form: Bauform für Containerstapel und Vertikalbänder ohne Gebäude (Vorschau beim Bauen)
+static func build(type: String, b = null, form := "") -> Dictionary:
+	if type == "container" or Data.is_vertical(type):
+		var f: String = b.form() if b != null else form
+		var k := type + ":" + f
+		if not BK.has(k):
+			var v := {"root": Node3D.new()}
+			if type == "container":
+				LAGER.container(v["root"], v, f)
+				v["status"] = M.at(v["root"], maxi(1, int(f)) * Data.CONT_H + 0.25)
+			else:
+				LAGER.vertikal(v["root"], v, f, Data.tier(type))
+				v["status"] = M.at(v["root"], v["top"] + 0.45)
+				v.erase("top")
+			BK.store(k, v)
+		return BK.instance(k)
 	if type == "ship":
 		var sp := _build(type, b)
 		sp["root"].scale = vis_scale(type)
@@ -355,6 +373,8 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 		for scr in p["screens"]:
 			scr.emission_energy_multiplier = 1.8 if b.working else 0.5
 	match b.type:
+		"container":
+			LAGER.update_container(p, b, dt)
 		"burner_drill", "electric_drill":
 			if b.working:
 				p["spin"].rotation.y += dt * 6.0

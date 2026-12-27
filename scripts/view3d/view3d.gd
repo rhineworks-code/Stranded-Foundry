@@ -1064,6 +1064,8 @@ func _rebuild_belts() -> void:
 # ---------------------------------------------------------------- Bauen am Hang
 ## Diese Teile folgen der Neigung des Bodens, alles andere steht waagerecht auf einem Betonsockel
 func _tilts(type: String) -> bool:
+	if Data.is_vertical(type):
+		return false
 	return Data.is_flat_belt(type) or Data.is_belt(type) or Data.is_splitter(type) or Data.is_tunnel(type) or type in ["teleport_belt", "pipe", "rover"]
 
 
@@ -1121,7 +1123,7 @@ func _item_mm(id: String) -> MultiMesh:
 	if not item_mms.has(id):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Items3D.mesh(id)
+		mm.mesh = Items3D.mesh(id) if id != TABLETT else preload("res://scripts/view3d/lager3d.gd").tablett()
 		mm.instance_count = 64
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
@@ -1142,11 +1144,56 @@ func _pile(id: String) -> float:
 	return _pile_h[id]
 
 
+## Teile und Tragbleche in den Vertikalbändern
+const TABLETT := "_tablett"
+func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
+	for b in world.tuerme:
+		if b.type == "container" or Vector2(b.pos).distance_squared_to(center) > r2:
+			continue
+		if not lists.has(TABLETT):
+			lists[TABLETT] = []
+		var n: Dictionary = bnodes.get(b.get_instance_id(), {})
+		var c := Vector2(b.pos) + Vector2(0.5, 0.5)
+		var fuss: float = n["root"].position.y if n.has("root") else gy(c.x, c.y)
+		var dv := Vector2(b.dir_vec())
+		var dreh := Basis(Vector3.UP, -b.dir * PI * 0.5)
+		var schacht: float = b.lang - 1.0
+		var oben := 0.5 + schacht
+		var da := []
+		for it in b.items:
+			var p := float(it["p"])
+			if p < 0.02:
+				continue
+			var o: Vector2 = b.ort(p)
+			var q := Vector3(c.x + dv.x * o.x, fuss + o.y + 0.12, c.y + dv.y * o.x)
+			if p > 0.5 and p < oben:
+				lists[TABLETT].append(Transform3D(dreh, q - Vector3(0, 0.012, 0)))
+				da.append(p)
+			var id: String = it["item"]
+			if not lists.has(id):
+				lists[id] = []
+			for k in int(it["n"]):
+				lists[id].append(Transform3D(Basis(Vector3.UP, -b.dir * PI * 0.5 + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2)))), q + Vector3(0, k * _pile(id), 0)))
+		# leere Bleche laufen in den Lücken mit
+		if schacht > 0.1:
+			var p := 0.5 + fposmod(b.lauf, 0.5)
+			while p < oben:
+				var frei := true
+				for d in da:
+					if absf(d - p) < 0.26:
+						frei = false
+						break
+				if frei:
+					lists[TABLETT].append(Transform3D(dreh, Vector3(c.x, fuss + b.ort(p).y + 0.108, c.y)))
+				p += 0.5
+
+
 func _update_items(center: Vector2, radius: float) -> void:
 	var lists := {}
 	var r2 := radius * radius
+	_vertikal_teile(lists, center, r2)
 	for b in world.buildings:
-		if not Data.is_belt(b.type) or b.items.is_empty():
+		if not Data.is_belt(b.type) or b.items.is_empty() or Data.is_vertical(b.type):
 			continue
 		if Vector2(b.pos).distance_squared_to(center) > r2:
 			continue
@@ -1276,6 +1323,13 @@ func update(dt: float) -> void:
 		seen[id] = true
 		if not bnodes.has(id):
 			_knoten(b)
+		elif bnodes[id].has("rev") and int(bnodes[id]["rev"]) != b.rev:
+			# gestapelt oder Ebene gewechselt: Modell neu aufstellen
+			bnodes[id]["root"].queue_free()
+			if bnodes[id].get("fund") != null:
+				bnodes[id]["fund"].queue_free()
+			bnodes.erase(id)
+			_knoten(b)
 	for id in bnodes.keys():
 		if not seen.has(id):
 			bnodes[id]["root"].queue_free()
@@ -1345,6 +1399,8 @@ func _knoten(b) -> void:
 	p["fund"] = _fundament(b.type, c, Vector2(b.size))
 	if b.type != "ship":
 		MFX.attach(p, b.type)
+	if "rev" in b:
+		p["rev"] = b.rev
 	bnodes[b.get_instance_id()] = p
 
 
@@ -1761,7 +1817,11 @@ func fp_hit() -> Vector2:
 		p.y -= gh
 		var tile := Vector2i(floori(p.x), floori(p.z))
 		var b = world.building_at(tile)
-		if b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
+		if b != null and "rev" in b:
+			if p.y < b.hoehe():
+				ziel_ebene = clampi(int(p.y / Data.CONT_H), 0, Data.CONT_MAX - 1)
+				return Vector2(p.x, p.z)
+		elif b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
 			return Vector2(p.x, p.z)
 		if world.is_rock(tile) and p.y < 2.0:
 			return Vector2(p.x, p.z)
@@ -1805,7 +1865,7 @@ func status_y(b) -> float:
 	if p.has("status"):
 		return (p["status"] as Node3D).global_position.y + 0.25
 	var c: Vector2 = b.center_px() / T
-	return gy(c.x, c.y) + _bheight(b.type) + 0.3
+	return gy(c.x, c.y) + (b.hoehe() if "rev" in b else _bheight(b.type)) + 0.3
 
 
 func _bheight(type: String) -> float:
@@ -1857,10 +1917,44 @@ func gy(x: float, z: float) -> float:
 	return world.height_at(Vector2(x, z))
 
 
+## Ebene des Containerstapels, auf die gerade gezeigt wird (0 = unterste)
+var ziel_ebene := 0
+
+
 func mouse_world() -> Vector2:
+	ziel_ebene = 0
 	if fp:
 		return fp_hit() * T
-	return ground_hit(get_viewport().get_mouse_position()) * T
+	var m := get_viewport().get_mouse_position()
+	var g := ground_hit(m)
+	if not world.tuerme.is_empty():
+		var ro := cam.project_ray_origin(m) - position
+		var rn := cam.project_ray_normal(m)
+		var t := _turm_hit(ro, rn, ro.distance_to(Vector3(g.x, gy(g.x, g.y), g.y)))
+		if t.x > -1e6:
+			g = t
+	return g * T
+
+
+## Trifft der Mausstrahl einen Containerstapel oder ein Vertikalband, bevor er den Boden erreicht?
+## Dann zählt dessen Kachel, sonst (-1e7, 0). weit = Abstand bis zum Boden
+func _turm_hit(ro: Vector3, rn: Vector3, weit: float) -> Vector2:
+	var best := weit
+	var out := Vector2(-1e7, 0)
+	for b in world.tuerme:
+		var n: Dictionary = bnodes.get(b.get_instance_id(), {})
+		if not n.has("root"):
+			continue
+		var y: float = n["root"].position.y
+		var box := AABB(Vector3(b.pos.x, y, b.pos.y), Vector3(b.size.x, b.hoehe(), b.size.y))
+		var h = box.intersects_ray(ro, rn)
+		if h == null or ro.distance_to(h) >= best:
+			continue
+		best = ro.distance_to(h)
+		var q: Vector3 = h + rn * 0.02
+		out = Vector2(clampf(q.x, b.pos.x + 0.02, b.pos.x + b.size.x - 0.02), clampf(q.z, b.pos.y + 0.02, b.pos.y + b.size.y - 0.02))
+		ziel_ebene = clampi(int((q.y - y) / Data.CONT_H), 0, b.ebenen() - 1) if b.type == "container" else 0
+	return out
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:
@@ -2039,8 +2133,12 @@ func _apply_ghost(n: Node, tint: Material) -> void:
 		_apply_ghost(ch, tint)
 
 
-func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
+## form: Bauform (Vertikalband), hoch: um so viel höher (Container auf einem Stapel)
+func ov_ghost(type: String, r: Rect2, dir: int, ok: bool, form := "", hoch := 0.0) -> void:
 	ov_ghost_used = true
+	var art := type
+	if form != "":
+		type += ":" + form
 	if ghost_type != type and ghost_type != "":
 		ghost_cache[ghost_type]["root"].visible = false
 	if Data.is_flat_belt(type):
@@ -2054,7 +2152,7 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 			root.add_child(mi)
 			p = {"root": root}
 		else:
-			p = Models.build(type)
+			p = Models.build(art, null, form)
 			if p.has("status"):
 				p["status"].queue_free()
 				p.erase("status")
@@ -2064,6 +2162,6 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool) -> void:
 	var p: Dictionary = ghost_cache[type]
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
-	_stand(p["root"], type.trim_prefix("_belt_"), c, r.size / T, dir)
-	p["root"].position.y += 0.01
+	_stand(p["root"], art, c, r.size / T, dir)
+	p["root"].position.y += 0.01 + hoch
 	p["root"].visible = true

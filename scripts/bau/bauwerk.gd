@@ -222,6 +222,13 @@ func check(p: Dictionary) -> String:
 	for t in cells(p):
 		if not world.is_charted(t):
 			return "Unerforschtes Gebiet"
+		if d["art"] != "pfosten" and not world.tuerme.is_empty():
+			# keine Decke durch einen Containerstapel bauen
+			var tu = world.building_at(t)
+			if tu != null and "rev" in tu:
+				var ty: float = world.stand_y(tu.pos, tu.size)
+				if z > ty + 0.3 and z < ty + tu.hoehe() - 0.05:
+					return "Hier steht: %s" % Data.item_name(tu.type)
 		var g: float = world.terrain_at(t)
 		if world.is_rock(t) and z < g + 6.0:
 			return "Hier ist massiver Fels"

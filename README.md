@@ -167,6 +167,18 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
 
+### Lagercontainer und Vertikalbänder
+
+Mit der Forschung „Containerlager“ baust du **Lagercontainer** (3×2 Felder, 4800 Teile). Bis zu fünf lassen sich übereinander stapeln: einfach einen
+weiteren Container auf den stehenden setzen. Jeder Container ist eine Ebene mit eigenem Lager, eigener Farbe und einer Tafel, die Inhalt und Füllstand zeigt.
+
+- Bänder laufen unten direkt in den Container hinein, Greifarme erreichen ebenfalls nur die unterste Ebene.
+- **Vertikalbänder** bedienen alle Ebenen. Steht vorne ein Container, heben sie Teile vom Band hinein. Steht hinten einer, holen sie sich die Teile selbst
+  und bringen sie herunter. Zwischen zwei Stapeln laden sie direkt um.
+- Die Ebene sucht sich ein Vertikalband beim Bauen selbst (die unterste freie ab Ebene 2), umstellen kannst du sie in seinem Fenster.
+- Es gibt sie in allen vier Bandstufen mit demselben Tempo wie die Förderbänder. Aufgerüstet wird durch Überbauen.
+- Beim Abreißen und bei Schäden verschwindet immer nur der oberste Container.
+
 ### Hallen und Gebäude
 
 **Y** öffnet das Baumenü mit 97 Bauteilen: Bodenplatten, Gitter- und Glasböden, Wände, Giebel, Bandwände, Fenster und Glasfassaden, Türen, Rolltore und
@@ -273,7 +285,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
 - Zufällig erzeugte, endlose Welt mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
-- Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten
+- Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
 - Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen mit wählbarem Rezept
 - Stromnetz: Kohlegenerator, Grünmeiler, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen

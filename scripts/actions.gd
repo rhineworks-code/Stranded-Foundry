@@ -19,6 +19,14 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				ex.dir = d
 				world.belts_dirty = true
 				return {"inv": {type: 1}}
+			if type == "container" and ex != null and ex.type == "container" and ex.pos == pos:
+				# auf den Stapel stellen
+				var se: String = world.stapel_error(ex)
+				if se != "":
+					return {"err": se, "inv": {type: 1}}
+				ex.stapeln()
+				world.stapel_neu(ex)
+				return {}
 			var up = world.upgradable(type, pos, d)
 			if up != null:
 				return {"inv": world.upgrade(up, type, d)}
@@ -29,6 +37,10 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var nb = world.place(type, pos, d)
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
+			elif type == "container":
+				world.stapel_neu(nb)
+			elif Data.is_vertical(type):
+				nb.von_selbst()
 			return {} if gruen.is_empty() else {"inv": gruen}
 		"tier_futter":
 			return world.tiere.versorgen(int(p[0]), str(p[1]), str(p[2]))
@@ -74,6 +86,13 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var e: String = a1.connect_to(world.building_at(Vector2i(p[2], p[3])))
 			return {"err": e} if e != "" else {}
+		"vb_ebene":
+			# Vertikalband: Ebene am Eingang (0) oder Ausgang (1) wählen
+			var vb = world.building_at(Vector2i(p[0], p[1]))
+			if vb != null and Data.is_vertical(vb.type):
+				vb.setze_ebene(int(p[2]), int(p[3]))
+				world.belts_dirty = true
+			return {}
 		"ht_link":
 			# zwei Teile der Hypertube verbinden
 			var h1 = world.building_at(Vector2i(p[0], p[1]))
@@ -162,13 +181,23 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var b = world.building_at(Vector2i(p[0], p[1]))
 			var item: String = p[2]
 			var n := 0
-			if b != null:
+			if b != null and b.type == "container":
+				n = b.rein(int(p[4]) if p.size() > 4 else 0, item, int(p[3]))
+			elif b != null:
 				while n < int(p[3]) and b.accepts(item) and b.insert(item):
 					n += 1
 			return {"inv": {item: int(p[3]) - n}, "n": n}
 		"take":
 			var b = world.building_at(Vector2i(p[0], p[1]))
 			var got := {}
+			if b != null and b.type == "container":
+				# eine Ebene leeren, auf Wunsch nur eine Sorte
+				var l: int = clampi(int(p[2]), 0, b.ebenen() - 1) if p.size() > 2 else 0
+				for k in (b.lager[l].keys() if p.size() < 4 else [str(p[3])]):
+					var m: int = b.raus(l, k, Data.CONT_CAP)
+					if m > 0:
+						got[k] = m
+				return {"inv": got}
 			var guard := 0
 			while b != null and guard < 5000:
 				guard += 1

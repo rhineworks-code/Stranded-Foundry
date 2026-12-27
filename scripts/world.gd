@@ -34,6 +34,11 @@ const SCRIPTS := {
 	"fast_splitter": preload("res://scripts/buildings/splitter.gd"),
 	"express_splitter": preload("res://scripts/buildings/splitter.gd"),
 	"hyper_splitter": preload("res://scripts/buildings/splitter.gd"),
+	"vertical_belt": preload("res://scripts/buildings/vertical.gd"),
+	"fast_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
+	"express_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
+	"hyper_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
+	"container": preload("res://scripts/buildings/container.gd"),
 	"teleport_belt": preload("res://scripts/buildings/teleport.gd"),
 	"hypertube": preload("res://scripts/buildings/hypertube.gd"),
 	"hypertube_pylon": preload("res://scripts/buildings/hypertube.gd"),
@@ -155,6 +160,7 @@ var deco := PackedByteArray()        # 0-3 Bäume, 4-5 Felsen, 255 nichts
 var deco_chunks := {}                # Vector2i -> Array[Vector2i]
 
 var buildings: Array = []
+var tuerme: Array = []           # Containerstapel und Vertikalbänder: so hoch, dass die Maus sie selbst treffen muss
 var tubes: Array = []            # Stationen und Stützen der Hypertube
 var tube_rev := 0                # zählt hoch, wenn sich an den Röhren etwas ändert
 var grid := {}
@@ -1546,7 +1552,57 @@ func bau_blocks(t: Vector2i, schmal := false) -> String:
 	return ""
 
 
+## Höhe, auf der ein Gebäude dieser Größe steht: der höchste Punkt des Bodens darunter
+func stand_y(p: Vector2i, s: Vector2i) -> float:
+	var h := -INF
+	for y in s.y + 1:
+		for x in s.x + 1:
+			h = maxf(h, height_at(Vector2(p) + Vector2(clampf(x, 0.02, s.x - 0.02), clampf(y, 0.02, s.y - 0.02))))
+	return h
+
+
+## Containerstapel, auf den an dieser Stelle noch einer gestellt würde, sonst null
+func stapel_at(p: Vector2i):
+	var b = building_at(p)
+	return b if b != null and b.type == "container" else null
+
+
+## Darf auf diesen Stapel noch ein Container? "" = ja
+func stapel_error(b) -> String:
+	if b.ebenen() >= Data.CONT_MAX:
+		return "Höher geht es nicht – höchstens %d Container übereinander" % Data.CONT_MAX
+	return _decke_error(b.pos, b.size, b.ebenen() + 1)
+
+
+func _decke_error(p: Vector2i, s: Vector2i, n: int) -> String:
+	if bau.tiles.is_empty():
+		return ""
+	var fuss := stand_y(p, s)
+	for y in s.y:
+		for x in s.x:
+			if bau.roof_over(p + Vector2i(x, y), fuss) < fuss + n * Data.CONT_H - 0.02:
+				return "Die Decke darüber ist zu niedrig"
+	return ""
+
+
+## An einem Stapel hat sich etwas geändert: Vertikalbänder daneben suchen sich ihre Ebene
+func stapel_neu(c) -> void:
+	belts_dirty = true
+	for y in range(-1, c.size.y + 1):
+		for x in range(-1, c.size.x + 1):
+			var b = building_at(c.pos + Vector2i(x, y))
+			if b != null and Data.is_vertical(b.type) and (b.ziel() == c or b.quelle() == c):
+				b.von_selbst()
+
+
 func can_place(type: String, p: Vector2i, d: int) -> String:
+	if type == "container":
+		var st = stapel_at(p)
+		if st != null and st.pos == p:
+			return stapel_error(st)
+		var de := _decke_error(p, Data.building_size(type, d), 1)
+		if de != "":
+			return de
 	var fp := footprint(type, p, d)
 	if not bau.edges.is_empty() and fp.size() > 1:
 		var sz := Data.building_size(type, d)
@@ -1646,6 +1702,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	if type.begins_with("hypertube"):
 		tubes.append(b)
 		tube_rev += 1
+	if type == "container" or Data.is_vertical(type):
+		tuerme.append(b)
 	order_dirty = true
 	for t in b.tiles():
 		grid[t] = b
@@ -1656,13 +1714,20 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	if type == "pipe" or b.has_fluids():
 		fluids.dirty = true
 	fluids.dirty = true
-	if Data.is_belt(type):
+	if Data.is_belt(type) or type == "container":
 		belts_dirty = true
 	tiles_changed.emit(Rect2i(b.pos, b.size))
 	return b
 
 
 func remove(b) -> Dictionary:
+	if b.type == "container" and b.ebenen() > 1:
+		# vom Stapel verschwindet immer nur der oberste Container
+		var oben: Dictionary = b.abnehmen()
+		oben["container"] = int(oben.get("container", 0)) + 1
+		b.hp = b.full_hp
+		stapel_neu(b)
+		return oben
 	var refund: Dictionary = b.contents()
 	refund[b.type] = refund.get(b.type, 0) + 1
 	if b.type == "teleport_belt" or b.type.begins_with("hypertube"):
@@ -1679,6 +1744,8 @@ func _unplace(b) -> void:
 		b.unlink()
 		tubes.erase(b)
 		tube_rev += 1
+	if b.type == "container" or Data.is_vertical(b.type):
+		tuerme.erase(b)
 	order_dirty = true
 	power.dirty = true
 	fluids.dirty = true
@@ -2140,6 +2207,7 @@ func clear_buildings() -> void:
 	tasks = []
 	buildings = []
 	tubes = []
+	tuerme = []
 	tube_rev += 1
 	order_dirty = true
 	grid = {}
