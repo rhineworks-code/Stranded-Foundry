@@ -11,7 +11,6 @@ var wet := 0.0                   # 0 trocken … 1 nass
 var _wet_set := -1.0
 var _t := 0.0
 var parts := {}
-var splash: CPUParticles3D
 var aurora := 0.0
 
 
@@ -26,35 +25,6 @@ func setup(v, w) -> void:
 	parts["ember"] = _drift(Color(3.2, 0.9, 0.12, 1.0), 0.035, 110, Vector3(0.3, 1.0, 0.1), 1.1, 0.9)
 	parts["spore"] = _drift(Color(0.25, 1.9, 1.4, 0.9), 0.045, 200, Vector3(0.3, 0.25, 0.2), 0.35, 1.2)
 	parts["grit"] = _drift(Color(0.80, 0.42, 0.20, 0.55), 0.045, 260, Vector3(1.0, 0.02, 0.3), 5.0, 0.4)
-	splash = CPUParticles3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.10, 0.10)
-	q.orientation = PlaneMesh.FACE_Y
-	splash.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_texture = M.tex("res://assets/fx/ring.png")
-	m.albedo_color = Color(0.75, 0.82, 0.92, 0.45)
-	m.vertex_color_use_as_albedo = true
-	splash.material_override = m
-	splash.amount = 380
-	splash.lifetime = 0.45
-	splash.local_coords = false
-	splash.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	splash.emission_box_extents = Vector3(13, 0, 13)
-	splash.gravity = Vector3.ZERO
-	var c := Curve.new()
-	c.add_point(Vector2(0, 0.2))
-	c.add_point(Vector2(1, 1.6))
-	splash.scale_amount_curve = c
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	splash.color_ramp = g
-	splash.emitting = false
-	splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(splash)
 
 
 func _drift(col: Color, sz: float, n: int, dir: Vector3, speed: float, turb: float) -> CPUParticles3D:
@@ -177,9 +147,9 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 		if p.emitting:
 			p.emission_box_extents = span
 			p.position = Vector3(center.x, gh + (4.5 if k in ["snow", "ash"] else 1.8), center.z)
-	splash.emitting = raining and not cold and cave < 0.3 and bio.z < 0.5 and not drin
-	splash.position = Vector3(center.x, gh + 0.03, center.z)
-	view.hv.rain.visible = not cold and cave < 0.5 and not drin
+	# Regen; unter Dächern hält ihn die Dachkarte in regen.gd ab
+	var guss: float = {"rain": 0.6, "storm": 1.0}.get(hz.weather, 0.0) * smoothstep(0.15, 0.6, wk)
+	view.hv.rain.update(dt, guss if not cold and cave < 0.5 else 0.0, day * lerpf(1.0, 0.72, wk), view.hv.flash)
 	# ---- Polarlicht: in manchen Nächten, im Eis immer
 	var night_no := int(world.time / world.DAY_LENGTH + 0.5)
 	var want := 1.0 if world._hash(night_no, 5, 77 + world.seed_value % 97) % 100 < 45 else 0.0

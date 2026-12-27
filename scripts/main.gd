@@ -93,6 +93,7 @@ func _ready() -> void:
 	console.main = self
 	add_child(console)
 	ui.console = console
+	leistung_zeigen()
 	world.goal_reached.connect(func(t): ui.toast("Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
 	world.message.connect(func(t): ui.toast(t, Color(1, 0.9, 0.6)))
 	Net.failed.connect(_on_net_failed)
@@ -617,6 +618,19 @@ func _physics_process(delta: float) -> void:
 			mine_count = 0
 	else:
 		mine_idle = 0.0
+
+
+## Leistungsanzeige (Konsole: leistung) an- oder ausschalten
+var _leistung = null
+
+func leistung_zeigen() -> void:
+	var an: bool = Settings.leistung != "" and DisplayServer.get_name() != "headless"
+	if an and _leistung == null:
+		_leistung = preload("res://scripts/leistung.gd").new()
+		add_child(_leistung)
+	elif not an and _leistung != null:
+		_leistung.queue_free()
+		_leistung = null
 
 
 # ---------------- Spielfigur ----------------

@@ -102,10 +102,10 @@ Zusätzlich speichert das Spiel alle 5 Minuten automatisch auf drei wechselnde P
 Alle Geräusche sind echte Aufnahmen, Quellen in [assets/sfx/CREDITS.txt](assets/sfx/CREDITS.txt).
 
 ## Musik
-Im Hauptmenü (und schon auf den Startseiten davor) läuft immer dieselbe Titelmelodie. Eigene Melodie ausprobieren: Datei `menu.ogg` oder `menu.mp3` in den Spielordner
-`%APPDATA%\Godot\app_userdata\Stranded Foundry` legen (öffnet sich über Einstellungen → Ton). Fest einbauen: `tools/pack_menu_music.gd`, Quelle in `CREDITS.txt` eintragen.
+Im Hauptmenü (und schon auf den Startseiten davor) läuft immer dieselbe, fest eingebaute Titelmelodie (`tools/pack_menu_music.gd`).
 
-10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) laufen in zufälliger Reihenfolge im Menü und im Spiel.
+Im Spiel laufen 10 ruhige „Deep Space Ambient“-Titel (gut eine Stunde) in zufälliger Reihenfolge. Unter **Einstellungen → Ton** steht die Titelliste:
+Klick auf einen Titel spielt ihn an, das Häkchen nimmt ihn in die Dauerschleife auf, **Alle abspielen** schaltet alle auf einmal um.
 Lautstärke: Einstellungen → „Musik“ oder in der Konsole `set music 40`; `music next` springt weiter.
 Alle Titel sind CC0 oder CC-BY – Künstler und Quellen in [assets/music/CREDITS.txt](assets/music/CREDITS.txt).
 
@@ -205,6 +205,10 @@ ohne Forschung; beim Abreißen kommt alles zurück.
 
 - **Fertighallen** (Flachdach, Satteldach, offen) setzt du in einem Zug: Mit gedrückter Maustaste aufziehen und loslassen – oder erste Ecke anklicken, Größe wählen, noch einmal klicken. Danach lässt sich jedes Teil einzeln tauschen.
 - Teile rasten an Platten, Wänden und Nachbarteilen ein und finden ihre Höhe selbst; Dachecken und Rampen drehen sich passend. **Bild↑/↓** wechselt das Stockwerk, **R** dreht, **Umschalt** setzt frei.
+- **Höhe durch Zielen:** Das Teil kommt auf die Ebene, auf die Maus oder Fadenkreuz zeigen. Dächer setzen sich oben auf den Wandstapel oder in die offene
+  Lücke darüber, Decken auf die nächste Fuge zwischen zwei Wänden, weitere Platten und Dächer neben die, auf die du zeigst. Beim Aufziehen bleibt alles auf dieser Ebene.
+  Bild↑/↓ geht weiterhin für Sonderfälle. Wände stapeln sich wie bisher von selbst.
+- Geländer an Laufstegen und Treppen halten: Hinunter geht es nur über Treppe, Leiter oder mit einem Sprung.
 - Bodenplatten ebnen das Gelände (mit Stützmauer am Hang) und machen Wasser bebaubar. Bänder, Rohre und der Rover fahren über Bodenrampen.
 - Wo ein Band oder Rohr eine Wand kreuzt, entsteht die Öffnung von selbst.
 - Von oben öffnen sich Dächer und vordere Wände, sobald du hineingehst; **X** schaltet um. Unter einem Dach regnet es nicht, und Blitze schlagen nicht ein.

@@ -1,6 +1,6 @@
 extends Node
-## Hintergrundmusik: spielt die Titel aus assets/music in zufälliger Reihenfolge (ohne Wiederholung,
-## bis alle einmal liefen). Lautstärke über den Bus "Music" (Einstellung „Musik“).
+## Hintergrundmusik: spielt die ausgewählten Titel aus assets/music in zufälliger Reihenfolge (ohne Wiederholung,
+## bis alle einmal liefen). Lautstärke über den Bus "Music", Auswahl unter Einstellungen → Ton (Settings.music_off).
 ## Quellen und Lizenzen: assets/music/CREDITS.txt
 
 signal track_changed(title: String, artist: String)
@@ -20,9 +20,7 @@ const TRACKS := [
 
 const DIR := "res://assets/music/"
 # ---- Titelmelodie im Hauptmenü ----
-# Reihenfolge: eigene Datei des Spielers (user://menu.ogg oder menu.mp3), assets/music/menu.ogg/.mp3, sonst MENU_TRACK.
-const MENU_TRACK := 5                  # Index in TRACKS
-const MENU_TITLE := {"title": "Titelmelodie", "artist": "Stranded Foundry"}
+const MENU_TRACK := 5                  # Ersatz aus TRACKS, falls menu.dat fehlt
 ## Fest eingebautes Titellied. Liegt als menu.dat verschlüsselt vor (tools/pack_menu_music.gd): Die Pixabay-Lizenz
 ## erlaubt die Nutzung im Spiel, aber nicht die Weitergabe der einzelnen Musikdatei – und dieses Projekt ist öffentlich.
 const MENU_DAT := "res://assets/music/menu.dat"
@@ -39,7 +37,8 @@ var current := -1
 var enabled := true
 var _gap := -1.0
 var in_menu := false
-var _menu_own := false      # gerade läuft eine eigene Menüdatei (kein Eintrag aus TRACKS)
+var _menu_own := false      # gerade läuft das Titellied (kein Eintrag aus TRACKS)
+var _probe := false         # ein Titel wird in den Einstellungen angehört
 var _fade := -1.0
 
 
@@ -67,6 +66,58 @@ func available() -> Array:
 		if ResourceLoader.exists(DIR + TRACKS[i]["file"]):
 			r.append(i)
 	return r
+
+
+## Titel, die im Spiel laufen sollen
+func auswahl() -> Array:
+	return available().filter(gewaehlt)
+
+
+func gewaehlt(i: int) -> bool:
+	return not TRACKS[i]["file"] in Settings.music_off
+
+
+## Häkchen in der Titelliste: Titel in die Dauerschleife aufnehmen oder herausnehmen
+func waehlen(i: int, an: bool) -> void:
+	var f: String = TRACKS[i]["file"]
+	if an == gewaehlt(i):
+		return
+	if an:
+		Settings.music_off.erase(f)
+		order.insert(randi() % (order.size() + 1), i)
+		if not in_menu and player != null and not player.playing:
+			_gap = minf(_gap, 1.0) if _gap >= 0.0 else 1.0
+	else:
+		Settings.music_off.append(f)
+		order.erase(i)
+		if current == i and is_playing() and not in_menu and not _probe:
+			_fade = MENU_FADE                # der laufende Titel ist abgewählt: ausblenden, der nächste folgt
+
+
+func alle_waehlen(an: bool) -> void:
+	for i in TRACKS.size():
+		waehlen(i, an)
+
+
+## Titel in den Einstellungen anhören; noch einmal darauf klicken beendet ihn
+func anhoeren(i: int) -> void:
+	if current == i and is_playing():
+		_probe = false
+		stop()
+		if in_menu:
+			play_menu()
+		else:
+			_gap = 1.5
+		return
+	play_index(i)
+	_probe = true
+
+
+## Einstellungen geschlossen: im Hauptmenü geht es mit dem Titellied weiter, im Spiel läuft der Titel zu Ende
+func anhoeren_ende() -> void:
+	if _probe and in_menu:
+		play_menu()
+	_probe = false
 
 
 func apply_volume() -> void:
@@ -100,14 +151,6 @@ func _auto() -> void:
 
 
 func _menu_stream() -> AudioStream:
-	if FileAccess.file_exists("user://menu.ogg"):
-		var o = AudioStreamOggVorbis.load_from_file("user://menu.ogg")
-		if o != null:
-			return o
-	if FileAccess.file_exists("user://menu.mp3"):
-		var m = AudioStreamMP3.load_from_file("user://menu.mp3")
-		if m != null and m.get_length() > 0.0:
-			return m
 	if FileAccess.file_exists(MENU_DAT):
 		var fa := FileAccess.open_encrypted_with_pass(MENU_DAT, FileAccess.READ, MENU_DAT_PASS)
 		if fa != null:
@@ -115,14 +158,7 @@ func _menu_stream() -> AudioStream:
 			if dt != null:
 				dt.loop_offset = MENU_DAT_LOOP
 				return dt
-	for f in ["menu.ogg", "menu.mp3"]:
-		if ResourceLoader.exists(DIR + f):
-			return load(DIR + f)
 	return null
-
-
-func _own_file() -> bool:
-	return FileAccess.file_exists("user://menu.ogg") or FileAccess.file_exists("user://menu.mp3")
 
 
 ## Angaben zum Titellied für die Credits
@@ -141,13 +177,9 @@ func play_menu() -> void:
 		_start(st)
 		current = -1
 		_menu_own = true
-		track_changed.emit(_own_info()["title"], _own_info()["artist"])
+		track_changed.emit(MENU_DAT_TITLE["title"], MENU_DAT_TITLE["artist"])
 	if st is AudioStreamOggVorbis or st is AudioStreamMP3:
 		st.loop = true
-
-
-func _own_info() -> Dictionary:
-	return MENU_DAT_TITLE if FileAccess.file_exists(MENU_DAT) and not _own_file() else MENU_TITLE
 
 
 func _start(st: AudioStream) -> void:
@@ -162,13 +194,16 @@ func _start(st: AudioStream) -> void:
 func play_next() -> void:
 	if not enabled or player == null:
 		return
+	_probe = false
+	order = order.filter(gewaehlt)
 	if order.is_empty():
-		order = available()
+		order = auswahl()
 		order.shuffle()
 		# nicht zweimal derselbe Titel direkt hintereinander
 		if order.size() > 1 and order[0] == current:
 			order.push_back(order.pop_front())
 	if order.is_empty():
+		_gap = -1.0                          # nichts angehakt: Stille
 		return
 	play_index(order.pop_front())
 
@@ -183,6 +218,7 @@ func play_index(i: int) -> void:
 	if st is AudioStreamOggVorbis:
 		st.loop = false
 	current = i
+	_probe = false
 	_start(st)
 	track_changed.emit(TRACKS[i]["title"], TRACKS[i]["artist"])
 
@@ -201,7 +237,7 @@ func is_playing() -> bool:
 func current_info() -> Dictionary:
 	if current < 0 and not _menu_own:
 		return {}
-	var d: Dictionary = _own_info().duplicate() if _menu_own else TRACKS[current].duplicate()
+	var d: Dictionary = MENU_DAT_TITLE.duplicate() if _menu_own else TRACKS[current].duplicate()
 	d["pos"] = player.get_playback_position() if player != null and player.playing else 0.0
 	d["len"] = player.stream.get_length() if player != null and player.stream != null else 0.0
 	return d

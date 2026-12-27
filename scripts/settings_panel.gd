@@ -58,6 +58,10 @@ func _ready() -> void:
 		visible = false
 		closed.emit())
 	v.add_child(b)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			Music.anhoeren_ende())
+	tree_exiting.connect(Music.anhoeren_ende)
 	_show_tab(last_tab)
 
 
@@ -322,28 +326,88 @@ func _build_sound() -> void:
 	_slider(v, "Musik", 0.0, 1.0, 0.05, Settings.vol_music, func(x): Settings.vol_music = x; Sfx.apply_volumes(), "%d %%", 100.0)
 	_slider(v, "Effekte & Maschinen", 0.0, 1.0, 0.05, Settings.vol_sfx, func(x): Settings.vol_sfx = x; Sfx.apply_volumes(); Sfx.play("ui_click"), "%d %%", 100.0)
 	_slider(v, "Umgebung (Wind, Vögel)", 0.0, 1.0, 0.05, Settings.vol_ambient, func(x): Settings.vol_ambient = x; Sfx.apply_volumes(), "%d %%", 100.0)
-	var h := HBoxContainer.new()
+	_titelliste(v)
+
+
+## Musiktitel: Klick auf einen Titel spielt ihn an, das Häkchen nimmt ihn in die Dauerschleife auf
+func _titelliste(v: VBoxContainer) -> void:
+	var kopf := HBoxContainer.new()
 	var l := Label.new()
+	l.text = "Musik im Spiel"
+	l.theme_type_variation = "Title"
+	l.add_theme_font_size_override("font_size", 16)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var c: Dictionary = Music.current_info()
-	l.text = ("♪ " + c["title"] + " – " + c["artist"]) if not c.is_empty() else "♪ –"
-	l.clip_text = true
-	h.add_child(l)
-	var nb := Button.new()
-	nb.text = "Nächster Titel"
-	nb.focus_mode = Control.FOCUS_NONE
-	nb.pressed.connect(func():
-		Music.play_next()
-		_rebuild())
-	h.add_child(nb)
-	_page.add_child(h)
-	if not OS.has_feature("web"):
-		var fb := Button.new()
-		fb.text = "Ordner für eigene Titelmelodie öffnen"
-		fb.focus_mode = Control.FOCUS_NONE
-		fb.pressed.connect(func(): OS.shell_open(ProjectSettings.globalize_path("user://")))
-		v.add_child(fb)
-		_hint(v, "Eigene Melodie fürs Hauptmenü: Datei als menu.mp3 oder menu.ogg in diesen Ordner legen, dann das Hauptmenü neu öffnen.")
+	kopf.add_child(l)
+	var alle := CheckButton.new()
+	alle.text = "Alle abspielen"
+	alle.focus_mode = Control.FOCUS_NONE
+	kopf.add_child(alle)
+	v.add_child(kopf)
+	var liste := VBoxContainer.new()
+	liste.add_theme_constant_override("separation", 1)
+	v.add_child(liste)
+	var hin := Label.new()
+	hin.add_theme_font_size_override("font_size", 13)
+	hin.add_theme_color_override("font_color", Color(0.65, 0.7, 0.78))
+	var zeilen := []
+	var stand := func() -> void:
+		var n: int = Music.auswahl().size()
+		alle.set_pressed_no_signal(n == zeilen.size())
+		hin.text = "Klick auf einen Titel spielt ihn an. Angehakte Titel laufen im Spiel in Dauerschleife." if n > 0 else "Kein Titel angehakt – im Spiel bleibt es still."
+		for z in zeilen:
+			(z[2] as CheckBox).set_pressed_no_signal(Music.gewaehlt(z[0]))
+	var leer := StyleBoxEmpty.new()
+	leer.content_margin_left = 6
+	var hell := StyleBoxFlat.new()
+	hell.bg_color = Color(1, 1, 1, 0.07)
+	hell.content_margin_left = 6
+	for i in Music.available():
+		var t: Dictionary = Music.TRACKS[i]
+		var h := HBoxContainer.new()
+		var b := Button.new()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 25)
+		b.add_theme_font_size_override("font_size", 14)
+		b.tooltip_text = "Anhören (noch einmal klicken beendet)"
+		for s in ["normal", "disabled", "focus"]:
+			b.add_theme_stylebox_override(s, leer)
+		for s in ["hover", "pressed"]:
+			b.add_theme_stylebox_override(s, hell)
+		b.set_meta("titel", "%s  –  %s" % [t["title"], t["artist"]])
+		b.pressed.connect(func(): Music.anhoeren(i))
+		h.add_child(b)
+		var c := CheckBox.new()
+		c.focus_mode = Control.FOCUS_NONE
+		c.tooltip_text = "In der Dauerschleife abspielen"
+		c.toggled.connect(func(an):
+			Music.waehlen(i, an)
+			stand.call())
+		h.add_child(c)
+		liste.add_child(h)
+		zeilen.append([i, b, c])
+	alle.toggled.connect(func(an):
+		Music.alle_waehlen(an)
+		stand.call())
+	stand.call()
+	v.add_child(hin)
+	# laufenden Titel hervorheben
+	var zeit := func(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
+	var zeigen := func() -> void:
+		var c: Dictionary = Music.current_info()
+		for z in zeilen:
+			var b: Button = z[1]
+			var an: bool = Music.current == z[0] and Music.is_playing()
+			b.text = ("▶  " if an else "♪  ") + str(b.get_meta("titel")) + ("     %s / %s" % [zeit.call(c["pos"]), zeit.call(c["len"])] if an else "")
+			b.add_theme_color_override("font_color", Color(1.0, 0.72, 0.3) if an else Color(0.86, 0.88, 0.92))
+	zeigen.call()
+	var uhr := Timer.new()
+	uhr.wait_time = 0.25
+	uhr.autostart = true
+	uhr.timeout.connect(zeigen)
+	liste.add_child(uhr)
 
 
 # ---------------------------------------------------------------- Bausteine

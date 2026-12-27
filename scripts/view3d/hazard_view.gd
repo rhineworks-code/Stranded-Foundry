@@ -15,7 +15,7 @@ var nest_nodes := {}
 var cr_nodes := {}        # id -> {model..., "vis": Vector3}
 var bot_nodes := {}       # Sonar-Roboter: id -> {root, body, light, vis}
 var fx: Array = []        # [{node, life, max, kind, ...}]
-var rain: CPUParticles3D
+var rain                          # regen.gd
 var dust: CPUParticles3D
 var flash := 0.0
 var hurt_rect: ColorRect
@@ -33,7 +33,9 @@ func setup(p_view, p_world) -> void:
 	_tracer_mat = M.emissive(Color(1.0, 0.85, 0.4), 4.0)
 	_laser_mat = M.emissive(Color(1.0, 0.15, 0.1), 6.0)
 	_bolt_mat = M.emissive(Color(0.75, 0.85, 1.0), 8.0)
-	rain = _mk_weather_particles(Color(0.72, 0.80, 0.92, 0.34), Vector3(0, -1, 0.12), 24.0, 2600, Vector2(0.013, 0.42))
+	rain = preload("res://scripts/view3d/regen.gd").new()
+	add_child(rain)
+	rain.setup(view, world)
 	dust = _mk_weather_particles(Color(0.78, 0.66, 0.45, 0.35), Vector3(1, -0.1, 0.3), 9.0, 500, Vector2(1.6, 1.6))
 	var cl := CanvasLayer.new()
 	cl.layer = 5
@@ -70,12 +72,12 @@ func _mk_weather_particles(col: Color, dir: Vector3, speed: float, n: int, sz: V
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Gfx.soft if sz.x > 0.5 else null
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if sz.x > 0.5 else BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.albedo_texture = Gfx.soft
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	p.material_override = m
 	p.amount = n
-	p.lifetime = 1.6 if sz.x > 0.5 else 0.9
+	p.lifetime = 1.6
 	p.local_coords = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(32, 2, 26)
@@ -294,12 +296,7 @@ func _sync_features(src: Dictionary, nodes: Dictionary, center: Vector2, vr: flo
 func _update_weather(dt: float, night: float, center: Vector2) -> void:
 	var hz = world.hz
 	var k: float = hz.weather_k
-	var cpos := Vector3(center.x, 18.0, center.y)
-	cpos.y = (9.0 if view.fp else 18.0) + view.gy(center.x, center.y)
-	rain.position = cpos
-	rain.emission_box_extents = Vector3(15, 2, 15) if view.fp else Vector3(32, 2, 26)
 	dust.position = Vector3(center.x - 8.0, 3.0, center.y)
-	rain.emitting = hz.weather in ["storm", "rain"] and k > 0.2
 	dust.emitting = hz.weather == "sandstorm" and k > 0.2
 	flash = maxf(0.0, flash - dt * 3.5)
 	var env: Environment = view.env

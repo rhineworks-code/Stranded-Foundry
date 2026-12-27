@@ -75,6 +75,7 @@ items kabel
 | `tp <x> <y>` | Zu einer Kachel teleportieren |
 | `tp ship` | Zurück zur AURORA |
 | `pos` | Eigene Position in Kacheln anzeigen |
+| `leistung` | Leistungsanzeige unten in der Ecke an/aus: FPS mit Verlauf, CPU, GPU, RAM, Grafikspeicher (auch `leistung links`, `rechts`, `aus`) |
 
 `god` und `speed` gelten bis zum Verlassen des Spiels und werden nicht gespeichert.
 
@@ -88,7 +89,7 @@ items kabel
 | `music play <nr>` | Bestimmten Titel spielen, z. B. `music play 3` |
 | `music stop` | Musik anhalten (`music next` startet wieder) |
 
-Die Lautstärke stellst du mit `set music 0–100` ein, oder in den Einstellungen unter „Musik“.
+Welche Titel in der Dauerschleife laufen, wählst du unter Einstellungen → Ton. Die Lautstärke stellst du mit `set music 0–100` ein, oder in den Einstellungen unter „Musik“.
 
 ## Einstellungen
 

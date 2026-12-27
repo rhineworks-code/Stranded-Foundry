@@ -34,6 +34,7 @@ const HELP := [
 	["reveal [radius]", "Karte aufdecken (Radius in Chunks, Standard 12)"],
 	["survey [radius|all]", "Bodenschätze aufdecken (Radius in Feldern, Standard 40; all = ganze bekannte Karte)"],
 	["bots [go|home|add mk1|add mk2]", "Sonar-Roboter anzeigen, losschicken, zurückrufen, hinzufügen"],
+	["leistung [an|aus|links|rechts]", "Leistungsanzeige unten in der Ecke: FPS, CPU, GPU, RAM"],
 	["music [next|list|stop|play <nr>]", "Musik: aktuellen Titel zeigen, weiter, Liste, stoppen, Titel wählen"],
 	["set <einstellung> <wert>", "Einstellung ändern (siehe „settings“)"],
 	["settings", "Alle Einstellungen mit aktuellem Wert"],
@@ -571,6 +572,24 @@ func _cmd_reveal(args: Array) -> void:
 	var r := _num(args[0] if args.size() > 0 else null, 12.0)
 	_w().chart_around(main.player_pos / Data.TILE, r, true)
 	_ok("Karte im Umkreis von %d Chunks aufgedeckt." % int(r))
+
+
+func _cmd_leistung(args: Array) -> void:
+	var a: String = str(args[0]).to_lower() if args.size() > 0 else ("aus" if Settings.leistung != "" else "an")
+	match a:
+		"an", "on", "1", "links": Settings.leistung = "links"
+		"rechts": Settings.leistung = "rechts"
+		"aus", "off", "0": Settings.leistung = ""
+		_:
+			_err("Benutzung: leistung [an|aus|links|rechts]")
+			return
+	Settings.save_settings()
+	main.leistung_zeigen()
+	_ok("Leistungsanzeige aus." if Settings.leistung == "" else "Leistungsanzeige an, unten %s. CPU und GPU: Rechenzeit des Spiels je Bild." % Settings.leistung)
+
+
+func _cmd_perf(args: Array) -> void:
+	_cmd_leistung(args)
 
 
 func _cmd_music(args: Array) -> void:

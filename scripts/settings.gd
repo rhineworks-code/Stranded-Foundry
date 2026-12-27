@@ -59,6 +59,8 @@ var vol_master := 0.8
 var vol_sfx := 0.8
 var vol_ambient := 0.6
 var vol_music := 0.45
+var music_off: Array = []        # abgewählte Musiktitel (Dateinamen)
+var leistung := ""               # Leistungsanzeige: "" aus, "links" oder "rechts" (Konsole: leistung)
 
 # Wie das Spiel gestartet werden soll: "new" oder "load"
 var launch_mode := "new"
@@ -130,6 +132,7 @@ func load_settings() -> void:
 	vsync = cf.get_value("video", "vsync", vsync)
 	ui_scale = cf.get_value("video", "ui_scale", ui_scale)
 	show_fps = cf.get_value("video", "show_fps", show_fps)
+	leistung = cf.get_value("video", "leistung", leistung)
 	show_problems = cf.get_value("video", "show_problems", show_problems)
 	show_compass = cf.get_value("video", "show_compass", show_compass)
 	show_intro = cf.get_value("game", "show_intro", show_intro)
@@ -149,6 +152,7 @@ func load_settings() -> void:
 	mp_favs = cf.get_value("multiplayer", "favorites", mp_favs)
 	vol_master = cf.get_value("audio", "master", vol_master)
 	vol_music = cf.get_value("audio", "music", vol_music)
+	music_off = cf.get_value("audio", "music_off", music_off)
 	vol_sfx = cf.get_value("audio", "sfx", vol_sfx)
 	vol_ambient = cf.get_value("audio", "ambient", vol_ambient)
 	autosave_min = int(cf.get_value("game", "autosave_min", autosave_min))
@@ -173,6 +177,7 @@ func save_settings() -> void:
 	cf.set_value("video", "vsync", vsync)
 	cf.set_value("video", "ui_scale", ui_scale)
 	cf.set_value("video", "show_fps", show_fps)
+	cf.set_value("video", "leistung", leistung)
 	cf.set_value("video", "show_problems", show_problems)
 	cf.set_value("video", "show_compass", show_compass)
 	cf.set_value("game", "show_intro", show_intro)
@@ -189,6 +194,7 @@ func save_settings() -> void:
 	cf.set_value("multiplayer", "favorites", mp_favs)
 	cf.set_value("audio", "master", vol_master)
 	cf.set_value("audio", "music", vol_music)
+	cf.set_value("audio", "music_off", music_off)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "ambient", vol_ambient)
 	cf.set_value("game", "autosave_min", autosave_min)
