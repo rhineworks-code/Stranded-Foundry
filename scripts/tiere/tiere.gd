@@ -5,7 +5,7 @@ extends RefCounted
 ## Wilde Tiere stehen nicht im Spielstand, sie finden sich überall neu ein. Partner werden gespeichert.
 
 const T := 32.0
-const REGION := ["Grasland", "Rostwüste", "Eisregion", "Vulkangebiet", "Pilzwald"]
+const REGION := ["Grasland", "Wüste", "Eisregion", "Vulkangebiet", "Pilzwald"]
 
 # Orte: bio = Landschaft -> Aussehen (modell.gd), haeufig = Gewicht, gruppe = [min, max], tempo/flucht in Kacheln je Sekunde
 const ARTEN := {

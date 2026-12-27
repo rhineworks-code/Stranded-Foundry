@@ -13,7 +13,7 @@ const RES_STONE := 4
 const RES_OIL := 5
 const RES_URANIUM := 6
 const RES_CRYSTAL := 7
-const RES_TITANIUM := 8      # Rostwüste
+const RES_TITANIUM := 8      # Wüste
 const RES_CRYO := 9          # Eisregion
 const RES_SULFUR := 10       # Vulkangebiet
 const RES_SPORE := 11        # Pilzwald
@@ -361,7 +361,7 @@ const TECHS := {
 	"inserter_speed": {"name": "Schnellere Greifarme", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science"], "unlocks": [], "bonus": {"inserter": 0.4}, "desc": "+40 % Tempo aller Greifarme."},
 	"mining_productivity": {"name": "Bergbau-Effizienz 1", "tier": 2, "cost": 75, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_mining", "logistic_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "+25 % Abbautempo aller Bohrer."},
 	"research_speed_2": {"name": "Forschungstempo 2", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["research_speed_1", "logistic_science"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit."},
-	"titanium_works": {"name": "Titanverarbeitung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["steel_processing", "logistic_science"], "unlocks": ["titanium_plate", "titanium_armor"], "desc": "Öfen schmelzen Titanerz aus der Rostwüste zu Platten. Daraus entsteht die Titanpanzerung (–40 % Schaden)."},
+	"titanium_works": {"name": "Titanverarbeitung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["steel_processing", "logistic_science"], "unlocks": ["titanium_plate", "titanium_armor"], "desc": "Öfen schmelzen Titanerz aus der Wüste zu Platten. Daraus entsteht die Titanpanzerung (–40 % Schaden)."},
 	"cryo_modules": {"name": "Module Stufe 2", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["modules", "titanium_works", "space_science"], "unlocks": ["speed_module_2", "efficiency_module_2", "productivity_module_2"], "desc": "Etwa die doppelte Wirkung. Gekühlt mit Kryo-Eis aus der Eisregion, gespeist von Leuchtsporen aus dem Pilzwald oder gehärtet mit Schwefel und Titan."},
 	"modules_3": {"name": "Module Stufe 3", "tier": 3, "cost": 250, "time": 30.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["cryo_modules", "processors", "uranium_processing"], "unlocks": ["speed_module_3", "efficiency_module_3", "productivity_module_3"], "desc": "Die stärksten Module: doppeltes Tempo, 70 % weniger Verbrauch oder 15 % Erzeugnisse gratis je Modul."},
 	"modules": {"name": "Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "batteries"], "unlocks": ["speed_module", "efficiency_module", "productivity_module"], "desc": "Module für alle Produktionsgebäude: Geschwindigkeit (schneller), Effizienz (sparsamer) und Produktivität (Teile gratis). Im Fenster des Gebäudes einsetzen."},

@@ -120,7 +120,7 @@ func _progress() -> void:
 		var seen := int(w.opts.get("seen_bio", 0))
 		if seen & (1 << b) == 0:
 			w.opts["seen_bio"] = seen | (1 << b)
-			var bt: Array = [["aura_rust", "Rostwüste. Hoher Eisenanteil im Boden."], ["aura_ice", "Eisregion erreicht. Außentemperatur: minus 40 Grad."],
+			var bt: Array = [["aura_rust", "Wüste. Hoher Eisenanteil im Boden."], ["aura_ice", "Eisregion erreicht. Außentemperatur: minus 40 Grad."],
 				["aura_lava", "Vulkangebiet. Vorsicht, der Boden ist hier flüssig."], ["aura_shroom", "Unbekannte Biolumineszenz. Der ganze Wald leuchtet."]][b - 1]
 			say(bt[0], bt[1], 5.5)
 	# Wetterwarnung

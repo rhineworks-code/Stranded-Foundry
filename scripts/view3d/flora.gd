@@ -275,7 +275,7 @@ static func _frond(t: Plant, p: Vector3, d: Vector3, L: float, w: float, ao: flo
 				t.leaf.add_vertex(vs[k])
 
 
-# ---------------------------------------------------------------- Rostwüste
+# ---------------------------------------------------------------- Wüste
 static func thorn(big: bool) -> ArrayMesh:
 	var t := Plant.new(520 + int(big))
 	t.center = Vector3(0, 2.6, 0)

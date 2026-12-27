@@ -197,7 +197,7 @@ var water_tex: ImageTexture
 var water_img: Image
 var ground_img: Image
 var ground_tex: ImageTexture
-var bio_img: Image                      # Anteile Rostwüste, Eis, Vulkan, Pilzwald
+var bio_img: Image                      # Anteile Wüste, Eis, Vulkan, Pilzwald
 var bio_tex: ImageTexture
 var fog_img: Image
 var fog_tex: ImageTexture
@@ -646,7 +646,7 @@ func _calc(q: Dictionary) -> Dictionary:
 				bw[k] = v
 				c_bio[k] = land.main_of(v)
 				if v.x > 0.5 and c_water[k] == 1:
-					# in der Rostwüste gibt es nur wenige, kleine Wasserstellen
+					# in der Wüste gibt es nur wenige, kleine Wasserstellen
 					if wet(x0 + x, y0 + y) < 0.50 and maxf(absf(x0 + x - center.x), absf(y0 + y - center.y)) < map_limit() - 20.0:
 						c_water[k] = 0
 	var pats: Array = q["pats"]
@@ -701,7 +701,7 @@ func _calc(q: Dictionary) -> Dictionary:
 		if gen >= 3:
 			bio = c_bio[i]
 			var bv: Vector4 = bw[i]
-			# Rostwüste: Sand und Geröll statt Wiese; Vulkan: Asche und Schlacke
+			# Wüste: Sand und Geröll statt Wiese; Vulkan: Asche und Schlacke
 			if bv.x > 0.01:
 				sand = maxf(sand, bv.x * smoothstep(-0.35, 0.15, g1 + g2 * 0.5))
 				dirt = maxf(dirt, bv.x)
@@ -1054,7 +1054,7 @@ func _biome_deco(b: int, h: float, x: int, y: int) -> int:
 	if gen >= 4 and h < 0.5:
 		h *= 2.1                 # große Bäume stehen lichter
 	match b:
-		1:      # Rostwüste: vereinzelte Dornenbäume, viele Felsen
+		1:      # Wüste: vereinzelte Dornenbäume, viele Felsen
 			if h < 0.012 + clampf((f - 0.30) * 0.35, 0.0, 0.10):
 				return 6 if r < 60 else 7
 			if h > 0.978:
@@ -1098,7 +1098,7 @@ func _unterholz(b: int, x: int, y: int, dirt: float, sand: float, grav: float, d
 			if f > 0.10:
 				return 17 if r < 34 else (18 if r < 60 else (19 if r < 82 else (21 if r < 91 else 22)))
 			return 22 if r < 46 else (19 if r < 62 else (20 if r < 77 else (17 if r < 90 else 21)))
-		1:      # Rostwüste
+		1:      # Wüste
 			if h > (0.28 + 0.36 * smoothstep(-0.25, 0.35, f + p * 0.5)) * (1.0 - grav * 0.45) * nah:
 				return NO_DECO
 			return 24 if r < 56 else (25 if r < 80 else 26)

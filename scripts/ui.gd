@@ -2455,7 +2455,7 @@ LOGISTIK
 
 TIERE & PARTNER  [H]
    Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran, dann bleib stehen: Neugierige Tiere kommen ganz zu dir. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
-   Nach drei Portionen vertrauen sie dir. Rako (Grasland), Dornrücken (Rostwüste), Frostschwinge (Eisregion), Glutmolch (Vulkangebiet)
+   Nach drei Portionen vertrauen sie dir. Rako (Grasland), Dornrücken (Wüste), Frostschwinge (Eisregion), Glutmolch (Vulkangebiet)
    und Sporenling (Pilzwald) können dein Partner werden. Jeder hilft anders gegen Aliens. Du hast immer genau einen Partner.
    Purpurbeeren, Dornfrüchte und Frostbeeren fallen beim Fällen der Bäume in der jeweiligen Region ab.
 

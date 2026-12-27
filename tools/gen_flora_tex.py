@@ -154,7 +154,7 @@ def frost(name, seed):
     write(name, bleed(arr(s)))
 
 
-# F – Dornenzweig der Rostwüste
+# F – Dornenzweig der Wüste
 def thorn(name, seed):
     s, c = surf(); r = np.random.default_rng(seed)
     def rec(x, y, a, L, w, d):

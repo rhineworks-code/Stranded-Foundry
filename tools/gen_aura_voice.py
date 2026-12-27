@@ -6,7 +6,8 @@ import sys, os
 import numpy as np, soundfile as sf, sherpa_onnx, pyworld as pw
 from scipy.signal import butter, sosfilt, fftconvolve
 
-# Name: (Text, Tempo). Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
+# Name: (Text, Tempo). „Wüh-ste“ und „Wulkahn“ stehen so da, damit die Stimme sie richtig ausspricht.
+# Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
 LINES = {
     "aura_status": ("Systemstatus: kritisch. Hüllenintegrität bei vierzehn Prozent.", 0.90),
     "aura_life": ("Lebenserhaltungssysteme auf Notstrom. Sauerstoffreserve: zwölf Minuten.", 0.90),
@@ -24,9 +25,9 @@ LINES = {
     "aura_meteor": ("Warnung! Meteoritenschauer. Bitte Deckung suchen.", 0.92),
     "aura_rain": ("Regen setzt ein. Das Wasser ist unbedenklich.", 0.90),
     "aura_ice": ("Eisregion erreicht. Außentemperatur: minus vierzig Grad.", 0.90),
-    "aura_lava": ("Vulkangebiet. Vorsicht, der Boden ist hier flüssig.", 0.90),
+    "aura_lava": ("Wulkahn-Gebiet. Vorsicht, der Boden ist hier flüssig.", 0.90),
     "aura_shroom": ("Unbekannte Biolumineszenz. Der ganze Wald leuchtet.", 0.87),
-    "aura_rust": ("Rostwüste. Hoher Eisenanteil im Boden.", 0.90),
+    "aura_rust": ("Wüh-ste. Hoher Eisenanteil im Boden.", 0.90),
 }
 d = sys.argv[1].rstrip("/") + "/"
 OUT = sys.argv[2]

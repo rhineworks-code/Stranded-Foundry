@@ -1,4 +1,4 @@
-"""Dornrücken: gepanzerter, gutmütiger Pflanzenfresser der Rostwüste, gebaut wie ein Ankylosaurier. Zwischen den Platten und in den Dornen glüht es."""
+"""Dornrücken: gepanzerter, gutmütiger Pflanzenfresser der Wüste, gebaut wie ein Ankylosaurier. Zwischen den Platten und in den Dornen glüht es."""
 import numpy as np
 from form import *
 

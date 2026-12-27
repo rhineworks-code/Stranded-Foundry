@@ -20,7 +20,7 @@ const RUST := 1
 const ICE := 2
 const VOLC := 3
 const SHROOM := 4
-const NAMES := ["Grasland", "Rostwüste", "Eisregion", "Vulkangebiet", "Pilzwald"]
+const NAMES := ["Grasland", "Wüste", "Eisregion", "Vulkangebiet", "Pilzwald"]
 
 var world = null
 var _n: FastNoiseLite
@@ -104,7 +104,7 @@ func warm(x: float, y: float) -> void:
 				_lock.unlock()
 
 
-## Anteile (Rostwüste, Eis, Vulkan, Pilzwald); Grasland ist der Rest
+## Anteile (Wüste, Eis, Vulkan, Pilzwald); Grasland ist der Rest
 func biome(x: float, y: float) -> Vector4:
 	var c0: Vector2 = world.center()
 	var p := Vector2(x, y) - c0 + Vector2(_b.get_noise_2d(x, y), _b.get_noise_2d(x + 731.0, y - 512.0)) * 46.0

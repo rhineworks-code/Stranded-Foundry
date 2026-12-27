@@ -11,7 +11,7 @@ const BREIT := preload("res://assets/fonts/Michroma-Regular.ttf")
 const ORDNER := "res://assets/lade/"
 const BILDER := [
 	["aurora", "ABSTURZSTELLE"], ["halle", "PRODUKTIONSHALLE"], ["eis", "EISREGION"], ["vulkan", "VULKANGEBIET"],
-	["pilz", "PILZWALD"], ["wueste", "ROSTWÜSTE"], ["fabrik", "GRASLAND"],
+	["pilz", "PILZWALD"], ["wueste", "WÜSTE"], ["fabrik", "GRASLAND"],
 ]
 const TIPPS := [
 	"Mit [Y] baust du Hallen. Eine Fertighalle ziehst du in einem Zug auf und tauschst danach einzelne Teile.",
@@ -29,7 +29,7 @@ const TIPPS := [
 	"Kreaturen kommen nicht durch Hallenwände und Türen, greifen sie aber an.",
 	"Unter einem Hallendach schlägt kein Blitz ein.",
 	"Eine Hypertube-Fahrt braucht nur an der Einstiegsstation Strom.",
-	"Titanerz liegt in der Rostwüste, Kryo-Eis in der Eisregion, Schwefel im Vulkangebiet.",
+	"Titanerz liegt in der Wüste, Kryo-Eis in der Eisregion, Schwefel im Vulkangebiet.",
 	"Leuchtsporen aus dem Pilzwald brennen fast doppelt so lange wie Kohle.",
 	"In den Bergen gibt es Höhlen. Deine Helmlampe geht dort von selbst an.",
 	"Zugefrorene Seen in der Eisregion kannst du zu Fuß überqueren.",

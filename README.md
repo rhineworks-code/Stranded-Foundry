@@ -39,7 +39,7 @@ Neue Welten bestehen aus fünf Landschaften mit eigenen Pflanzen und Rohstoffen:
 | Landschaft | Besonderer Rohstoff | Wofür |
 |---|---|---|
 | Grasland (Start) | Eisen, Kupfer, Kohle, Stein | Grundausstattung |
-| Rostwüste | Titanerz | Titanplatten (Ofen), Titanpanzerung: 40 % weniger Schaden |
+| Wüste | Titanerz | Titanplatten (Ofen), Titanpanzerung: 40 % weniger Schaden |
 | Eisregion | Kryo-Eis | Geschwindigkeitsmodule Stufe 2 und 3 |
 | Vulkangebiet | Schwefel | Batterien ohne Umweg über Öl. Lava ist nicht begehbar |
 | Pilzwald | Leuchtsporen | Brennstoff, fast doppelt so gut wie Kohle |
@@ -58,7 +58,7 @@ In allen Landschaften leben friedliche Tiere. Welche Art auftaucht, hängt von d
 | Region | Friedliche Tiere | Partnerart | Lieblingsfutter | Fähigkeit |
 |---|---|---|---|---|
 | Grasland | Hüpflinge, Stelzer, Segler, Glimmkäfer | **Rako** | Purpurbeeren | springt Aliens an und hält sie fest, gräbt Rohstoffe aus |
-| Rostwüste | Rollkäfer, Hüpflinge, Segler | **Dornrücken** | Dornfrucht | zieht Angriffe auf sich, wer neben ihm steht, nimmt weniger Schaden |
+| Wüste | Rollkäfer, Hüpflinge, Segler | **Dornrücken** | Dornfrucht | zieht Angriffe auf sich, wer neben ihm steht, nimmt weniger Schaden |
 | Eisregion | Hüpflinge, Stelzer | **Frostschwinge** | Frostbeeren | warnt vor Aliens, verlangsamt sie aus der Luft |
 | Vulkangebiet | Rollkäfer, Segler, Glimmkäfer | **Glutmolch** | Kohle | spuckt Glutbälle, die nachbrennen, leuchtet im Dunkeln, läuft über Lava |
 | Pilzwald | Hüpflinge, Segler, Glimmkäfer | **Sporenling** | Leuchtsporen | heilt dich und betäubt Angreifer |
