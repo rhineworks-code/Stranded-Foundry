@@ -1,7 +1,7 @@
 extends RefCounted
 ## Baupläne: ein Ausschnitt der Fabrik als Daten. Zusammenstellen, drehen, als Text teilen, auf der Platte ablegen.
 ##
-## Aufbau: {"n": Name, "w": Breite, "h": Tiefe, "b": [[Art, x, y, Richtung, Einstellungen], …],
+## Aufbau: {"n": Name, "w": Breite, "h": Tiefe, "b": [[Art, x, y, Richtung, Einstellungen, Höhe auf Decken?], …],
 ##          "t": [[Hallenteil, Werkstoff, Farbe, x, y, Höhe über dem Boden, Drehung, Text, Kennzeichen], …]}
 ## Alle Orte zählen ab der oberen linken Ecke des Ausschnitts.
 
@@ -25,20 +25,20 @@ static func zahl(p: Dictionary) -> int:
 	return p["b"].size() + p["t"].size()
 
 
-## Gebäude, die ganz oder teilweise im Rechteck stehen (in Kacheln)
-static func gebaeude_in(world, r: Rect2i) -> Array:
+## Gebäude, die ganz oder teilweise im Rechteck stehen (in Kacheln); e = nur dieses Stockwerk, -1 = alle
+static func gebaeude_in(world, r: Rect2i, e := -1) -> Array:
 	var da := {}
 	var out := []
 	if r.get_area() < world.buildings.size() * 4:
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
-				var b = world.building_at(Vector2i(x, y))
-				if b != null and not da.has(b):
-					da[b] = true
-					out.append(b)
+				for b in world.alle_an(Vector2i(x, y)):
+					if not da.has(b) and (e < 0 or world.etage(b.pos) == e):
+						da[b] = true
+						out.append(b)
 	else:
 		for b in world.buildings:
-			if r.intersects(Rect2i(b.pos, b.size)):
+			if r.intersects(Rect2i(b.kachel(), b.size)) and (e < 0 or world.etage(b.pos) == e):
 				out.append(b)
 	return out.filter(func(b): return not b.type in NICHT)
 
@@ -66,8 +66,8 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 	var lo := Vector2i(1 << 29, 1 << 29)
 	var hi := -lo
 	for b in gs:
-		lo = lo.min(b.pos)
-		hi = hi.max(b.pos + b.size)
+		lo = lo.min(b.kachel())
+		hi = hi.max(b.kachel() + b.size)
 	for q in ts:
 		var o := Vector2i(int(q["x"]), int(q["y"]))
 		var s := Bauwerk.size_of(q["k"], int(q["r"]))
@@ -78,13 +78,21 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 	hi = hi.max(lo + Vector2i.ONE)
 	p["w"] = hi.x - lo.x
 	p["h"] = hi.y - lo.y
+	var boden := _grund(world, Rect2i(lo, hi - lo), ts)
+	# Maschinen auf Decken merken sich ihre Höhe über dem Boden; ohne Halle zählt das unterste Stockwerk
+	var fuss := boden
+	if ts.is_empty() and gs.all(func(b): return b.oben()):
+		fuss = gs.reduce(func(m, b): return minf(m, b.fuss_y()), INF)
 	for b in gs:
+		var u: Vector2i = b.kachel() - lo
+		var hoch := []
+		if b.oben() and b.fuss_y() - fuss > 0.05:
+			hoch = [snappedf(b.fuss_y() - fuss, 0.001)]
 		if b.type == "container":
 			for l in b.ebenen():
-				p["b"].append([b.type, b.pos.x - lo.x, b.pos.y - lo.y, b.aus_dir(l), b.einstellung_ebene(l)])
+				p["b"].append([b.type, u.x, u.y, b.aus_dir(l), b.einstellung_ebene(l)] + hoch)
 			continue
-		p["b"].append([b.type, b.pos.x - lo.x, b.pos.y - lo.y, b.dir, b.einstellung()])
-	var boden := _grund(world, Rect2i(lo, hi - lo), ts)
+		p["b"].append([b.type, u.x, u.y, b.dir, b.einstellung()] + hoch)
 	for q in ts:
 		var e: Array = Bauwerk.pack(q)
 		e[3] = int(e[3]) - lo.x
@@ -190,7 +198,7 @@ static func pruefe(d: Variant) -> Dictionary:
 	for e in d["b"]:
 		if p["b"].size() >= MAX_TEILE or not e is Array or e.size() < 4 or not Data.buildings.has(str(e[0])) or str(e[0]) in NICHT:
 			continue
-		p["b"].append([str(e[0]), clampi(int(e[1]), 0, 400), clampi(int(e[2]), 0, 400), posmod(int(e[3]), 4), e[4] if e.size() > 4 and e[4] is Dictionary else {}])
+		p["b"].append([str(e[0]), clampi(int(e[1]), 0, 400), clampi(int(e[2]), 0, 400), posmod(int(e[3]), 4), e[4] if e.size() > 4 and e[4] is Dictionary else {}] + ([clampf(float(e[5]), 0.0, 80.0)] if e.size() > 5 and float(e[5]) > 0.0 else []))
 	for e in d["t"]:
 		if p["t"].size() >= MAX_TEILE or not e is Array or e.size() < 9 or Teile.get_teil(str(e[0])).is_empty() or Teile.get_teil(str(e[0]))["art"] == "halle":
 			continue

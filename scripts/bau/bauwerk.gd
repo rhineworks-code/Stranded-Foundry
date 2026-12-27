@@ -168,6 +168,8 @@ func remove(u: int) -> Dictionary:
 			_drop(tiles, t, p)
 			if p.get("b", false):
 				(rampen if def(p)["art"] == "schraeg" else pad).erase(t)
+		if world != null and def(p)["art"] == "platte":
+			world.decke_weg(p)
 	_touch(p)
 	return p
 
@@ -243,6 +245,15 @@ func check(p: Dictionary) -> String:
 			var b = world.building_at(t)
 			if b != null and b.type == "ship":
 				return "Hier liegt die AURORA"
+		for m in world.alle_an(t):
+			if m.type in Data.SCHACHT and m.fertig() and d["art"] != "schraeg" and z > m.fuss_y() + 0.1 and z < m.fuss_y() + m.hoehe_oben() + 0.9 and not (d["art"] == "platte" and absf(top_at(p, 0, 0) - m.fuss_y() - m.hoehe_oben()) < 0.04):
+				return "Hier führt durch: %s" % Data.item_name(m.type)
+		for m in world.oben_an.get(t, []):
+			if m.type in Data.SCHACHT:
+				continue
+			var my: float = m.fuss_y()
+			if (d["art"] == "platte" and z > my + 0.05 and z < my + 0.9) or (d["art"] != "platte" and not d.get("haengt", false) and z < my + 0.8 and z + height(p) > my + 0.1):
+				return "Hier steht: %s" % Data.item_name(m.type)
 		for q in tiles.get(t, []):
 			var dq := def(q)
 			var zq := float(q["z"])
@@ -331,6 +342,10 @@ func boden(x: float, z: float):
 
 ## Darf das Teil weg? "" = ja
 func removable(p: Dictionary) -> String:
+	if not world.oben_an.is_empty() and def(p)["art"] == "platte" and not p.get("b", false):
+		for t in world.oben_auf(p):
+			if tiles.get(world.unten(t), []).filter(func(q): return def(q)["art"] == "platte" and not def(q).get("aufsatz", false) and absf(top_at(q, 0, 0) - top_at(p, 0, 0)) < 0.04).size() < 2:
+				return "Darauf steht noch: %s – erst die Maschinen abreißen" % Data.item_name(world.grid[t].type)
 	if p.get("b", false):
 		for t in cells(p):
 			if world.grid.has(t) and world.raw_water(t):
@@ -520,6 +535,7 @@ func ladder(x: float, z: float, foot: float, dir: Vector2) -> float:
 
 ## Dach oder Decke über einer Stelle: Unterkante (INF = freier Himmel)
 func roof_over(t: Vector2i, y: float) -> float:
+	t = world.unten(t)
 	var best := INF
 	for p in tiles.get(t, []):
 		var d := def(p)
@@ -554,6 +570,16 @@ func blocks(a: Vector2i, b: Vector2i):
 	return null
 
 
+## Wand zwischen zwei Kacheln auf der Höhe fuss (für Maschinen auf Decken)
+func wand_bei(a: Vector2i, b: Vector2i, fuss: float):
+	var e := Vector3i(maxi(a.x, b.x), a.y, 1) if a.x != b.x else Vector3i(a.x, maxi(a.y, b.y), 0)
+	for p in edges.get(e, []):
+		var d := def(p)
+		if float(p["z"]) < fuss + 0.8 and float(p["z"]) + float(d["h"]) > fuss + 0.3:
+			return p
+	return null
+
+
 func full_hp(p: Dictionary) -> float:
 	var d := def(p)
 	return 90.0 * maxf(1.0, float(d["g"].x)) * (1.6 if p.get("m", "") == "beton" else 1.0)
@@ -561,9 +587,13 @@ func full_hp(p: Dictionary) -> float:
 
 # ---------------------------------------------------------------- Förderbänder durch Wände
 ## Läuft an dieser Einheitskante ein Band, Rohr oder Greifarm durch? 0 nein, 1 Band, 2 Rohr
-func passage(e: Vector3i) -> int:
+## z = Unterkante der Wand: steht sie auf einer Decke, zählen die Bänder dort oben
+func passage(e: Vector3i, z := -INF) -> int:
 	var a := Vector2i(e.x, e.y)
 	var b := a - (Vector2i(0, 1) if e.z == 0 else Vector2i(1, 0))
+	if z > -INF and not world.oben_an.is_empty() and z > maxf(floor_at(a), floor_at(b)) + 0.8:
+		a = world.oben(a, world.et_von(z))
+		b = world.oben(b, world.et_von(z))
 	var ba = world.building_at(a)
 	var bb = world.building_at(b)
 	if ba == null or bb == null:

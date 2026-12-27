@@ -65,6 +65,8 @@ const SCRIPTS := {
 	"accumulator": preload("res://scripts/buildings/speicher.gd"),
 	"fluid_tank": preload("res://scripts/buildings/tank.gd"),
 	"pipe_tunnel": preload("res://scripts/buildings/rohrtunnel.gd"),
+	"pipe_riser": preload("res://scripts/buildings/steigrohr.gd"),
+	"belt_lift": preload("res://scripts/buildings/lift.gd"),
 	"nuclear_reactor": preload("res://scripts/buildings/reaktor.gd"),
 	"steam_turbine": preload("res://scripts/buildings/turbine.gd"),
 	"rail_pylon": preload("res://scripts/buildings/rail.gd"),
@@ -399,7 +401,160 @@ func ix(x: int, y: int) -> int:
 	return (int(slots.get(Vector2i(x >> 4, y >> 4), 0)) << 8) | ((y & 15) << 4) | (x & 15)
 
 
+# ---------------------------------------------------------------- Stockwerke
+## Maschinen auf Decken und Dächern stehen im selben Kachelraster, nur um einen großen Betrag nach Osten verschoben:
+## Jede Deckenhöhe hat ihren eigenen Streifen. So gelten alle Nachbarschaften (Bänder, Greifarme, Rohre) ohne Änderung
+## auch oben. Streifen 0 ist der Boden. unten() rechnet auf die wirkliche Kachel zurück, oben() auf einen Streifen.
+const Schacht := preload("res://scripts/bau/schacht.gd")
+const ET_BIT := 18
+const ET_HALB := 1 << 17
+const ET_STUFE := 0.05           # Höhenraster der Streifen
+const ET_NULL := 20.0            # Streifen 1 liegt knapp über dieser Tiefe
+
+
+static func etage(t: Vector2i) -> int:
+	return (t.x + ET_HALB) >> ET_BIT
+
+
+static func unten(t: Vector2i) -> Vector2i:
+	return Vector2i(t.x - (((t.x + ET_HALB) >> ET_BIT) << ET_BIT), t.y)
+
+
+static func oben(t: Vector2i, e: int) -> Vector2i:
+	return Vector2i(t.x - (((t.x + ET_HALB) >> ET_BIT) << ET_BIT) + (e << ET_BIT), t.y)
+
+
+## Streifen für eine Deckenhöhe
+static func et_von(y: float) -> int:
+	return clampi(roundi((y + ET_NULL) / ET_STUFE), 1, 4000)
+
+
+## Decke (Platte, Flachdach), auf der die Kachel t eines Streifens liegt; {} = hier ist keine
+func decke(t: Vector2i) -> Dictionary:
+	var e := etage(t)
+	if e == 0:
+		return {}
+	for p in bau.tiles.get(unten(t), []):
+		var d: Dictionary = bau.def(p)
+		if d["art"] == "platte" and not d.get("aufsatz", false) and absf(bau.top_at(p, 0, 0) - e * ET_STUFE + ET_NULL) < 0.04:
+			return p
+	return {}
+
+
+## Fußhöhe eines Streifens an dieser Kachel
+func et_y(t: Vector2i) -> float:
+	var p := decke(t)
+	return bau.top_at(p, 0, 0) if not p.is_empty() else etage(t) * ET_STUFE - ET_NULL
+
+
+var oben_an := {}                # wirkliche Kachel -> [Gebäude auf Decken darüber]
+
+
+## Alle Gebäude über einer wirklichen Kachel, das am Boden zuerst
+func alle_an(t: Vector2i) -> Array:
+	var g = grid.get(t)
+	if oben_an.is_empty() or not oben_an.has(t):
+		return [g] if g != null else []
+	return ([g] if g != null and not g in oben_an[t] else []) + oben_an[t]
+
+
+func _eintragen(b) -> void:
+	for t in b.tiles():
+		grid[t] = b
+		if t.x >= ET_HALB:
+			var u := unten(t)
+			if not oben_an.has(u):
+				oben_an[u] = []
+			if not b in oben_an[u]:
+				oben_an[u].append(b)
+	if b.type in Data.SCHACHT:
+		b._belegt = b.tiles()
+
+
+func _austragen(b, l: Array) -> void:
+	for t in l:
+		if grid.get(t) == b:
+			grid.erase(t)
+		if t.x >= ET_HALB:
+			var u := unten(t)
+			if oben_an.has(u):
+				oben_an[u].erase(b)
+				if oben_an[u].is_empty():
+					oben_an.erase(u)
+
+
+## Förderlift oder Steigrohr reicht jetzt bis auf ein anderes Stockwerk
+func umlegen(b, alt: Array) -> void:
+	_austragen(b, alt)
+	_eintragen(b)
+	belts_dirty = true
+	fluids.dirty = true
+
+
+## Gebäude, auf dessen Höhe jemand steht (fuss = Höhe der Füße)
+func gebaeude_bei(t: Vector2i, fuss: float):
+	if not oben_an.is_empty() and oben_an.has(t):
+		for b in oben_an[t]:
+			if absf(fuss - b.fuss_y()) < 0.5:
+				return b
+		var g = grid.get(t)
+		return g if g != null and fuss < g.fuss_y() + 1.5 else null
+	return grid.get(t)
+
+
+## Was eine Maschine auf einer Decke braucht: überall denselben Boden, freien Platz, keine Säulen oder Treppen
+func _oben_error(type: String, p: Vector2i, d: int) -> String:
+	if type in Data.NUR_BODEN:
+		return "%s steht nur auf dem Boden" % Data.item_name(type)
+	var fp := footprint(type, p, d)
+	var fuss := et_y(p)
+	var in_r := Rect2i(p, Data.building_size(type, d))
+	for t: Vector2i in fp:
+		if decke(t).is_empty():
+			return "Hier fehlt die Decke unter der Maschine"
+		if grid.has(t):
+			return "Platz belegt"
+		for q in bau.tiles.get(unten(t), []):
+			var dq: Dictionary = bau.def(q)
+			var z := float(q["z"])
+			if dq["art"] == "platte" and not dq.get("aufsatz", false):
+				continue
+			if dq.get("haengt", false) or (dq.get("dach", false) and dq["art"] == "schraeg" and z > fuss + 1.2):
+				continue
+			if z < fuss + 0.9 and z + float(bau.height(q)) > fuss + 0.08:
+				return "Hier steht: " + str(dq["name"])
+		for q in [t - Vector2i(1, 0), t - Vector2i(0, 1)]:
+			if in_r.has_point(q) and bau.wand_bei(unten(t), unten(q), fuss) != null:
+				return "Eine Wand steht im Weg"
+	return ""
+
+
+## Eine Decke ist weg: Was darauf stand, stürzt ab und wird zum Wiederaufbau vorgemerkt
+func decke_weg(p: Dictionary) -> void:
+	if oben_an.is_empty():
+		return
+	for q in oben_auf(p):
+		var b = grid.get(q)
+		if b != null and decke(q).is_empty():
+			geist_dazu(b.type, b.pos, b.dir, b.einstellung())
+			_unplace(b)
+
+
+## Belegte Kacheln auf einer Decke
+func oben_auf(p: Dictionary) -> Array:
+	var out := []
+	var e := et_von(bau.top_at(p, 0, 0))
+	for t in bau.cells(p):
+		if oben_an.has(t):
+			for k in [e - 1, e, e + 1]:
+				if grid.has(oben(t, k)):
+					out.append(oben(t, k))
+	return out
+
+
 func ixt(t: Vector2i) -> int:
+	if t.x >= ET_HALB:
+		t = unten(t)
 	return (int(slots.get(Vector2i(t.x >> 4, t.y >> 4), 0)) << 8) | ((t.y & 15) << 4) | (t.x & 15)
 
 
@@ -1277,6 +1432,8 @@ func ground_at(x: int, y: int) -> Vector4:
 
 # ================= Erkundung (Nebel des Krieges) =================
 func chunk_of(t: Vector2i) -> Vector2i:
+	if t.x >= ET_HALB:
+		t = unten(t)
 	return Vector2i(t.x >> 4, t.y >> 4)
 
 
@@ -1285,6 +1442,8 @@ func chunk_in_range(c: Vector2i) -> bool:
 
 
 func is_charted(t: Vector2i) -> bool:
+	if t.x >= ET_HALB:
+		t = unten(t)
 	return cstate[slots.get(Vector2i(t.x >> 4, t.y >> 4), 0)] == 2
 
 
@@ -1409,6 +1568,8 @@ func is_water(t: Vector2i) -> bool:
 
 ## Sichtbarer (per Sonar entdeckter) Rohstoff – alles, was Spieler und Maschinen nutzen
 func resource_type(t: Vector2i) -> int:
+	if t.x >= ET_HALB:
+		return 0
 	var i := ixt(t)
 	return res_type[i] if res_amount[i] > 0 and surveyed[i] == 1 else 0
 
@@ -1477,6 +1638,8 @@ func deplete(t: Vector2i, n: int) -> void:
 
 
 func deco_at(t: Vector2i) -> int:
+	if t.x >= ET_HALB:
+		return NO_DECO
 	return deco[ixt(t)]
 
 
@@ -1579,6 +1742,8 @@ func bau_blocks(t: Vector2i, schmal := false) -> String:
 
 ## Höhe, auf der ein Gebäude dieser Größe steht: der höchste Punkt des Bodens darunter
 func stand_y(p: Vector2i, s: Vector2i) -> float:
+	if p.x >= ET_HALB:
+		return et_y(p)
 	var h := -INF
 	for y in s.y + 1:
 		for x in s.x + 1:
@@ -1618,6 +1783,12 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		var de := _decke_error(p, Data.building_size(type, d), 1)
 		if de != "":
 			return de
+	if type in Data.SCHACHT:
+		var hoch: String = Schacht.fehler(self, type, p, d)
+		if hoch != "":
+			return hoch
+	if p.x >= ET_HALB:
+		return _oben_error(type, p, d)
 	var fp := footprint(type, p, d)
 	if not bau.edges.is_empty() and fp.size() > 1:
 		var sz := Data.building_size(type, d)
@@ -1650,7 +1821,7 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
-		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole", "medium_pole", "pipe_tunnel"])
+		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole", "medium_pole", "pipe_tunnel", "pipe_riser"])
 		if bt != "":
 			return bt
 		if Data.deco_fest(deco_at(t)):
@@ -1730,11 +1901,11 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		rail_rev += 1
 	if type in ["rail_station", "truck_station", "drone_port"]:
 		fernorte.append(b)
-	if type == "container" or Data.is_vertical(type):
+	if type == "container" or Data.is_vertical(type) or type in Data.SCHACHT:
 		tuerme.append(b)
 	order_dirty = true
+	_eintragen(b)
 	for t in b.tiles():
-		grid[t] = b
 		if Data.deco_is_busch(deco_at(t)):
 			remove_deco(t)
 	if b.is_consumer() or b.is_generator() or b.ist_speicher() or Data.is_pole(type):
@@ -1742,7 +1913,7 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	fluids.dirty = true
 	if Data.is_belt(type) or type == "container":
 		belts_dirty = true
-	tiles_changed.emit(Rect2i(b.pos, b.size))
+	tiles_changed.emit(Rect2i(unten(b.pos), b.size))
 	return b
 
 
@@ -1798,8 +1969,7 @@ func _geist_erledigt(r: Rect2i) -> void:
 
 func _unplace(b) -> void:
 	_bau_n += 1
-	for t in b.tiles():
-		grid.erase(t)
+	_austragen(b, b.tiles())
 	buildings.erase(b)
 	if b.type.begins_with("hypertube"):
 		b.unlink()
@@ -1810,13 +1980,13 @@ func _unplace(b) -> void:
 		rails.erase(b)
 		rail_rev += 1
 	fernorte.erase(b)
-	if b.type == "container" or Data.is_vertical(b.type):
+	if b.type == "container" or Data.is_vertical(b.type) or b.type in Data.SCHACHT:
 		tuerme.erase(b)
 	order_dirty = true
 	power.dirty = true
 	fluids.dirty = true
 	belts_dirty = true
-	tiles_changed.emit(Rect2i(b.pos, b.size))
+	tiles_changed.emit(Rect2i(unten(b.pos), b.size))
 
 
 func inv_count(item: String) -> int:
@@ -2351,6 +2521,7 @@ func clear_buildings() -> void:
 	tasks = []
 	buildings = []
 	tubes = []
+	oben_an = {}
 	rails = []
 	rail_rev += 1
 	fernorte = []

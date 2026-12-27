@@ -177,10 +177,11 @@ func _gebaut(b) -> Dictionary:
 	var g: Dictionary = _geb.get(id, {})
 	var jetzt := Time.get_ticks_msec()
 	# nach einer Weile neu ansehen: Solarmodule, Türme und Rotoren drehen sich
-	if g.is_empty() or g["rev"] != rev or g["root"] != root or g["dir"] != b.dir or jetzt - int(g["seit"]) > 20000:
+	var da: bool = root == 0 or n["root"].visible
+	if g.is_empty() or g["rev"] != rev or g["root"] != root or g["dir"] != b.dir or g["da"] != da or jetzt - int(g["seit"]) > 20000:
 		if _geb.size() > 160:
 			_geb = {}
-		g = {"rev": rev, "root": root, "dir": b.dir, "teile": _teile(n) if root != 0 else [], "zellen": {}, "seit": jetzt}
+		g = {"rev": rev, "root": root, "dir": b.dir, "da": da, "teile": _teile(n) if root != 0 else [], "zellen": {}, "seit": jetzt}
 		_geb[id] = g
 	return g
 
@@ -284,7 +285,8 @@ func versperrt(b, x: float, z: float, fuss: float) -> bool:
 func _zelle(b, x: float, z: float, fuss: float) -> Array:
 	var g := _gebaut(b)
 	if g["teile"].is_empty():
-		return [fuss < world.stand_y(b.pos, b.size) + 0.95, -99.0]
+		var y0: float = b.fuss_y()
+		return [fuss < y0 + 0.95 and fuss > y0 - 0.9, -99.0]
 	var c := Vector2i(floori(x / FEIN), floori(z / FEIN))
 	var cx := (c.x + 0.5) * FEIN
 	var cz := (c.y + 0.5) * FEIN
@@ -316,14 +318,14 @@ func im_weg(x: float, z: float, r: float, fuss: float) -> bool:
 	r *= SCHMAL
 	var da := false
 	for o: Vector2i in [Vector2i(floori(x - r), floori(z - r)), Vector2i(floori(x + r), floori(z - r)), Vector2i(floori(x - r), floori(z + r)), Vector2i(floori(x + r), floori(z + r))]:
-		da = da or world.building_at(o) != null
+		da = da or world.building_at(o) != null or world.oben_an.has(o)
 	if da:
 		for o: Vector2 in RINGE:
 			var px := x + o.x * r
 			var pz := z + o.y * r
-			var b = world.building_at(Vector2i(floori(px), floori(pz)))
-			if b != null and _fest(b) and versperrt(b, px, pz, fuss):
-				return true
+			for b in world.alle_an(Vector2i(floori(px), floori(pz))):
+				if _fest(b) and versperrt(b, px, pz, fuss):
+					return true
 	var t := Vector2i(floori(x), floori(z))
 	for dy in range(-1, 2):
 		for dx in range(-1, 2):
@@ -346,11 +348,11 @@ func sockel(x: float, z: float, fuss: float) -> float:
 	for i in 5:
 		var px: float = x + RINGE[i].x * 0.2
 		var pz: float = z + RINGE[i].y * 0.2
-		var b = world.building_at(Vector2i(floori(px), floori(pz)))
-		if b != null and _fest(b):
-			var c := _zelle(b, px, pz, fuss)
-			if not c[0]:
-				h = maxf(h, c[1])
+		for b in world.alle_an(Vector2i(floori(px), floori(pz))):
+			if _fest(b):
+				var c := _zelle(b, px, pz, fuss)
+				if not c[0]:
+					h = maxf(h, c[1])
 	return h
 
 
@@ -358,7 +360,7 @@ func sockel(x: float, z: float, fuss: float) -> float:
 func luft_zu(b, x: float, z: float, lo: float, hi: float) -> bool:
 	var g := _gebaut(b)
 	if g["teile"].is_empty():
-		return lo < world.stand_y(b.pos, b.size) + 0.95
+		return lo < b.fuss_y() + 0.95 and hi > b.fuss_y()
 	return _belegt(g["teile"], x, z, lo, hi)
 
 
@@ -366,7 +368,7 @@ func luft_zu(b, x: float, z: float, lo: float, hi: float) -> bool:
 func gebaeude(b, x: float, z: float, y := 60.0) -> float:
 	var g := _gebaut(b)
 	if g["teile"].is_empty():
-		var h: float = world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe", "pipe_tunnel"] else 1.0)
+		var h: float = b.fuss_y() + (0.9 if b.type in ["wall", "pipe", "pipe_tunnel"] else 1.0)
 		return h if h <= y else -99.0
 	return _flaeche(g["teile"], x, z, y)
 
@@ -379,9 +381,9 @@ func oben(x: float, z: float, von: float, stufe := 0.19) -> float:
 	for i in 7:
 		var px: float = x if i == 6 else x + RING[i].x * 0.15
 		var pz: float = z if i == 6 else z + RING[i].y * 0.15
-		var b = world.building_at(Vector2i(floori(px), floori(pz)))
-		if b != null and _fest(b):
-			best = maxf(best, gebaeude(b, px, pz, grenze))
+		for b in world.alle_an(Vector2i(floori(px), floori(pz))):
+			if _fest(b):
+				best = maxf(best, gebaeude(b, px, pz, grenze))
 		for e in rocks:
 			var h := _down(e[1], e[0], e[5], px, pz)
 			if h <= grenze:

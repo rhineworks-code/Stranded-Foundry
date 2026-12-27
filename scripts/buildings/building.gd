@@ -220,11 +220,32 @@ func tiles() -> Array:
 
 
 func rect_px() -> Rect2:
-	return Rect2(Vector2(pos * T), Vector2(size * T))
+	return Rect2(Vector2(world.unten(pos) * T), Vector2(size * T))
 
 
 func center_px() -> Vector2:
-	return Vector2(pos * T) + Vector2(size * T) * 0.5
+	return Vector2(world.unten(pos) * T) + Vector2(size * T) * 0.5
+
+
+## Höhe, auf der das Gebäude steht
+func fuss_y() -> float:
+	if pos.x < world.ET_HALB:
+		return world.stand_y(pos, size)
+	if _fuss == INF:
+		_fuss = world.et_y(pos)
+	return _fuss
+
+
+var _fuss := INF
+
+
+## wirkliche Kachel, auch für Maschinen auf Decken
+func kachel() -> Vector2i:
+	return world.unten(pos)
+
+
+func oben() -> bool:
+	return pos.x >= world.ET_HALB
 
 
 func dir_vec() -> Vector2i:
@@ -251,7 +272,7 @@ func push_to_belt(item: String, dt: float, interval := 0.2) -> bool:
 	var t = world.building_at(front_tile())
 	if t == null or not Data.is_belt(t.type):
 		return false
-	if (t.dir + 2) % 4 == dir:
+	if ((t.dir + 2) % 4 == dir and t.type != "belt_lift") or not t.nimmt_von(front_tile() - dir_vec()):
 		return false          # Band läuft in die Maschine hinein
 	var entry := 0.0 if t.dir == dir else 0.5
 	if not t.try_put(item, entry):

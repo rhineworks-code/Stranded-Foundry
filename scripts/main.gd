@@ -657,7 +657,7 @@ func _voll(t: Vector2i) -> bool:
 func _solid_at(t: Vector2i) -> bool:
 	if _voll(t) or Data.deco_fest(world.deco_at(t)):
 		return true
-	var b = world.building_at(t)
+	var b = world.gebaeude_bei(t, foot_y)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
 		return false            # am Wrack zählt die echte Form
 	return b != null and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
@@ -864,7 +864,7 @@ func walk(mv: Vector2, delta: float) -> void:
 	_swimming = swim > (0.3 if _swimming else 0.6)
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
-	var under = world.building_at(pt)
+	var under = world.gebaeude_bei(pt, foot_y)
 	if under != null and Data.is_belt(under.type) and not Data.is_vertical(under.type) and not luft and not auf:
 		vel += Vector2(under.dir_vec()) * under.speed * T
 	if luft:
@@ -1071,9 +1071,9 @@ func _luft_frei(p: Vector2, half: float) -> bool:
 			return false
 		if tief and not world.is_water(t) and _voll(t):
 			return false
-		var b = world.building_at(t)
-		if b != null and view.foot._fest(b) and view.foot.luft_zu(b, q.x, q.y, foot_y + (view.foot.WALL * 0.5 if luft else DACH_STUFE), foot_y + 0.95):
-			return false
+		for b in world.alle_an(t):
+			if view.foot._fest(b) and view.foot.luft_zu(b, q.x, q.y, foot_y + (view.foot.WALL * 0.5 if luft else DACH_STUFE), foot_y + 0.95):
+				return false
 		if Data.deco_is_tree(world.deco_at(t)) and q.distance_to(Vector2(t) + Vector2(0.5, 0.5)) < 0.40 and foot_y < world.height_at(q) + BAUM_H:
 			return false
 	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
@@ -1342,7 +1342,7 @@ func _minable_nature(t: Vector2i) -> bool:
 
 
 func _tile_in_mine_reach(t: Vector2i) -> bool:
-	return in_reach(Vector2(t * T) + Vector2(16, 16), MINE_REACH)
+	return in_reach(mitte_px(t), MINE_REACH)
 
 
 func _space_target() -> Vector2i:
@@ -1383,7 +1383,7 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 	if mt <= 0.0:
 		mine_progress = 0.0
 		return
-	var center := Vector2(t * T) + Vector2(16, 16)
+	var center := mitte_px(t)
 	var reach := BUILD_REACH if b != null else MINE_REACH
 	if not in_reach(center, reach):
 		mine_progress = 0.0
@@ -1588,10 +1588,10 @@ func _pickup_from_belts(delta: float) -> void:
 	var best_d := INF
 	for dy in range(-2, 3):
 		for dx in range(-2, 3):
-			var b = world.building_at(c + Vector2i(dx, dy))
+			var b = world.gebaeude_bei(c + Vector2i(dx, dy), foot_y)
 			if b == null or not Data.is_belt(b.type) or b.items.is_empty():
 				continue
-			var d: float = (Vector2(b.pos) + Vector2(0.5, 0.5)).distance_to(pt)
+			var d: float = (b.center_px() / T).distance_to(pt)
 			if d < 1.9 and d < best_d:
 				best_d = d
 				best = b
@@ -1674,7 +1674,7 @@ func _process(delta: float) -> void:
 		planer.update(delta)
 	ui.bau_leiste.auffrischen()
 	var mp: Vector2 = mouse_world()
-	hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
+	hover_tile = kachel_bei(mp)
 	if lmb and selected != "" and not paused and hover_tile != last_place:
 		_place_drag(_ghost_pos())
 	elif lmb and _stil_zug and not paused:
@@ -1835,11 +1835,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if _stapel() != null:
 					stapel_gleich = not stapel_gleich
-				elif Data.is_vertical(selected) and VertikalBand.an_oeffnung(world, hover_tile):
+				elif selected in Data.VERTICALS and VertikalBand.an_oeffnung(world, hover_tile):
 					rot = (_ghost_dir() + 2) % 4          # vor einer Öffnung gibt es nur hin oder weg
 				else:
 					rot = (rot + (3 if event.shift_pressed else 1)) % 4
 				Sfx.play("rotate")
+			KEY_PAGEUP, KEY_PAGEDOWN:
+				ebene_wechsel(1 if k == KEY_PAGEUP else -1)
 			KEY_P:
 				planer.aus()
 				if selected != "":
@@ -1871,9 +1873,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_U:
 				cycle_weapon()
 			KEY_K:
-				_toggle_marker(hover_tile)
+				_toggle_marker(world.unten(hover_tile))
 			KEY_N:
-				Net.send_ping(Vector2(hover_tile * T) + Vector2(16, 16))
+				Net.send_ping(mitte_px(hover_tile))
 			KEY_L:
 				ui.toggle_tasks()
 			KEY_O:
@@ -2098,9 +2100,9 @@ func _ghost_dir() -> int:
 	var st = _stapel()
 	if st != null:
 		return (st.aus_dir(st.ebenen() - 1) + (0 if stapel_gleich else 2)) % 4
-	if Data.is_vertical(selected):
+	if selected in Data.VERTICALS:
 		var hb = world.building_at(hover_tile)
-		return hb.dir if hb != null and Data.is_vertical(hb.type) else VertikalBand.richtung(world, hover_tile, rot)
+		return hb.dir if hb != null and hb.type in Data.VERTICALS else VertikalBand.richtung(world, hover_tile, rot)
 	return rot
 
 
@@ -2115,6 +2117,8 @@ func _ghost_pos() -> Vector2i:
 	var hb = world.building_at(hover_tile)
 	if hb != null and hb.type != selected and Data.same_kind(hb.type, selected):
 		return hb.pos
+	if selected in Data.SCHACHT and hb == null:
+		return Schacht.fuss(world, hover_tile)
 	return hover_tile - Vector2i((s.x - 1) / 2, (s.y - 1) / 2)
 
 
@@ -2164,7 +2168,7 @@ func _place_drag(p: Vector2i) -> void:
 
 func placement_error(type: String, p: Vector2i, d: int) -> String:
 	var s := Data.building_size(type, d)
-	var r := Rect2(Vector2(p * T), Vector2(s * T))
+	var r := Rect2(Vector2(world.unten(p) * T), Vector2(s * T))
 	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		return "Außer Reichweite – lauf näher heran"
 	if world.upgradable(type, p, d) != null:
@@ -2172,7 +2176,7 @@ func placement_error(type: String, p: Vector2i, d: int) -> String:
 	var err: String = world.can_place(type, p, d)
 	if err != "":
 		return err
-	if (not Data.is_belt(type) or Data.is_vertical(type)) and r.intersects(player_rect()):
+	if (not Data.is_belt(type) or Data.is_vertical(type)) and r.intersects(player_rect()) and absf(world.stand_y(p, s) - foot_y) < 1.3:
 		return "Die Spielfigur steht im Weg"
 	return ""
 
@@ -2440,10 +2444,34 @@ func end_outro() -> void:
 	ui.toast("Das Schiff wartet startklar – du kannst weiterbauen.", Color(0.7, 1, 0.7))
 
 
+## Kachel unter einem Punkt, im angepeilten Stockwerk (siehe world.gd: Streifen)
+func kachel_bei(mp: Vector2) -> Vector2i:
+	return world.oben(Vector2i(floori(mp.x / T), floori(mp.y / T)), view.ziel_etage)
+
+
+## Mitte einer Kachel in Pixeln, auch auf Decken
+func mitte_px(t: Vector2i) -> Vector2:
+	return Vector2(world.unten(t) * T) + Vector2(16, 16)
+
+
+## Ansicht von oben: ein Stockwerk höher oder tiefer bauen, ohne hinaufzulaufen
+func ebene_wechsel(um: int) -> void:
+	if view.fp:
+		ui.toast("In der Ich-Ansicht zählt, wohin du schaust", Color(1, 0.85, 0.5))
+		return
+	var e: Array = view.ebene_wechsel(um, world.unten(hover_tile))
+	if e[1] < 2:
+		ui.toast("Hier gibt es keine Decken – Stockwerke entstehen im Hallenbau [Y]", Color(1, 0.85, 0.5))
+		return
+	Sfx.play("ui_click", 0.6)
+	ui.toast("Erdgeschoss" if e[0] == 0 else "Stockwerk %d von %d" % [e[0], e[1] - 1], Color(0.7, 0.9, 1.0))
+
+
 ## Mausposition in Weltkoordinaten (Pixel)
 func mouse_world() -> Vector2:
 	if not view.fp and Eingabe.ziel.x >= 0.0 and Eingabe.in_welt():
 		view.ziel_ebene = 0
+		view.ziel_etage = view.ebene_an(Vector2i(Eingabe.spiel.ziel_w.floor()))
 		return Eingabe.spiel.ziel_w * T
 	return view.mouse_world()
 
@@ -2467,10 +2495,12 @@ func _overlay() -> void:
 				var ri: Rect2i = b.bereich()
 				var r := Rect2(Vector2(ri.position * T), Vector2(ri.size * T))
 				if world.view_rect.intersects(r):
+					view.ov_y = b.fuss_y() if b.oben() else INF
 					view.ov_rect(r, Color(0.3, 0.65, 1.0, 0.14), 0.02)
+	view.ov_y = INF
 	if not spot.is_empty():
 		var puls := 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
-		view.ov_frame(spot["b"].rect_px().grow(5.0), Color(1.0, 0.78, 0.25, puls), 0.12, 0.09)
+		view.ov_geb(spot["b"], 5.0, Color(1.0, 0.78, 0.25, puls), 0.12, 0.09)
 	var hb = world.building_at(hover_tile)
 	# Maus über einem Fenster/Bedienelement: keine Markierung und kein Bau-Geist in der Welt
 	var over_ui: bool = Eingabe.ueber_ui(get_viewport())
@@ -2481,19 +2511,23 @@ func _overlay() -> void:
 	elif planer.an():
 		planer.zeichne()
 	elif selected == "" and hb != null and not outro:
-		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
+		view.ov_geb(hb, 2, Color(1, 0.8, 0.3, 0.95))
 	elif selected == "" and not outro and (Data.deco_fest(world.deco_at(hover_tile)) or world.resource_type(hover_tile) != 0):
-		view.ov_frame(Rect2(Vector2(hover_tile * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
+		view.ov_frame(Rect2(Vector2(world.unten(hover_tile) * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
-		view.ov_frame(ui.open_b.rect_px().grow(3), Color(0.4, 0.9, 1.0, 0.95))
+		view.ov_geb(ui.open_b, 3, Color(0.4, 0.9, 1.0, 0.95))
 	_teleport_overlay(hb)
 	note = ""
 	if selected != "" and not over_ui:
+		view.ov_y = world.et_y(_ghost_pos()) if world.etage(_ghost_pos()) != 0 else INF
 		_ghost(hb)
+		view.ov_y = INF
 	view.overlay_end()
 	# Abbau-Fortschritt als Balken über dem Ziel
 	if mine_progress > 0.0 or (mine_idle < 0.12 and mine_tile.x > -9000 and (rmb or Eingabe.aktiv("abbau"))):
-		var sp: Vector2 = view.screen_pos(Vector2(mine_tile * T) + Vector2(16, 16), 1.2)
+		view.ov_y = world.et_y(mine_tile) if world.etage(mine_tile) != 0 else INF
+		var sp: Vector2 = view.screen_pos(mitte_px(mine_tile), 1.2)
+		view.ov_y = INF
 		var info := _mine_info(mine_tile)
 		ui.set_mine_bar(true, sp, mine_progress, info[0], info[1])
 	else:
@@ -2563,12 +2597,12 @@ func _tube_overlay(hb) -> void:
 	var a = link_from
 	if a != null and a.type.begins_with("hypertube"):
 		view.ov_ring(a.center_px(), a.SPAN * T, Color(cy, 0.6))
-		view.ov_frame(a.rect_px().grow(3), cy)
+		view.ov_geb(a, 3, cy)
 		for b in world.tubes:
 			if a.link_error(b) == "":
-				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+				view.ov_geb(b, 3, Color(1.0, 0.85, 0.3, 0.95))
 		if hb != null and a.link_error(hb) == "":
-			view.ov_beam(a.center_px(), hb.center_px(), cy)
+			view.ov_bogen(a, hb, cy)
 		return
 	if selected.begins_with("hypertube"):
 		var p := _ghost_pos()
@@ -2579,7 +2613,7 @@ func _tube_overlay(hb) -> void:
 			var b = world.tubes[i]
 			if b.is_free() and b.center_px().distance_to(ctr) <= 16.0 * T:
 				view.ov_beam(b.center_px(), ctr, cy)
-				view.ov_frame(b.rect_px().grow(3), cy)
+				view.ov_geb(b, 3, cy)
 				return
 
 
@@ -2589,12 +2623,12 @@ func _gleis_overlay(hb) -> void:
 	var a = link_from
 	if a != null and Data.is_rail(a.type):
 		view.ov_ring(a.center_px(), a.SPAN * T, Color(cy, 0.6))
-		view.ov_frame(a.rect_px().grow(3), cy)
+		view.ov_geb(a, 3, cy)
 		for b in world.rails:
 			if a.link_error(b) == "":
-				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+				view.ov_geb(b, 3, Color(1.0, 0.85, 0.3, 0.95))
 		if hb != null and a.link_error(hb) == "":
-			view.ov_beam(a.center_px(), hb.center_px(), cy)
+			view.ov_bogen(a, hb, cy)
 		return
 	if not Data.is_rail(selected):
 		return
@@ -2613,7 +2647,7 @@ func _gleis_overlay(hb) -> void:
 	var l: Array = _gleis_probe.vorschlag()
 	for b in l:
 		view.ov_beam(b.center_px(), ctr, cy)
-		view.ov_frame(b.rect_px().grow(3), cy)
+		view.ov_geb(b, 3, cy)
 	if selected == "rail_station":
 		var d := Vector2(Data.DIRS[rot]) * T
 		var h: float = (s.x if rot % 2 == 0 else s.y) * 0.5
@@ -2635,12 +2669,12 @@ func _teleport_overlay(hb) -> void:
 	var a = link_from
 	if a != null:
 		view.ov_ring(a.center_px(), a.reach() * T, Color(0.3, 1.0, 1.0, 0.6))
-		view.ov_frame(a.rect_px().grow(3), cy)
+		view.ov_geb(a, 3, cy)
 		for b in world.buildings:
 			if b != a and b.type == "teleport_belt" and a.in_reach_of(b.pos):
-				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+				view.ov_geb(b, 3, Color(1.0, 0.85, 0.3, 0.95))
 		if hb != null and hb != a and hb.type == "teleport_belt" and a.in_reach_of(hb.pos):
-			view.ov_beam(a.center_px(), hb.center_px(), cy)
+			view.ov_bogen(a, hb, cy)
 		return
 	var show := []
 	if selected == "teleport_belt":
@@ -2660,12 +2694,15 @@ func _teleport_overlay(hb) -> void:
 
 const WindRad := preload("res://scripts/buildings/wind.gd")
 const VertikalBand := preload("res://scripts/buildings/vertical.gd")
+const Schacht := preload("res://scripts/bau/schacht.gd")
+const Lift := preload("res://scripts/buildings/lift.gd")
 
 func _ghost(hb) -> void:
 	var p := _ghost_pos()
 	var gd := _ghost_dir()
 	var s := Data.building_size(selected, gd)
-	var r := Rect2(Vector2(p * T), Vector2(s * T))
+	var u: Vector2i = world.unten(p)
+	var r := Rect2(Vector2(u * T), Vector2(s * T))
 	var err := placement_error(selected, p, gd)
 	var ok: bool = err == "" and world.inv_count(selected) > 0
 	if Data.is_flat_belt(selected) and hb != null and hb.type == selected:
@@ -2676,6 +2713,18 @@ func _ghost(hb) -> void:
 		note = err
 		if err == "":
 			note = "Kommt als Ebene %d auf den Stapel, %s · R dreht ihn um" % [sta.ebenen() + 1, "Eingang und Ausgang wie darunter" if stapel_gleich else "Eingang über dem Ausgang darunter"]
+	elif selected in Data.SCHACHT:
+		var ob: Array = Schacht.kacheln(world, p, 1)
+		var hh: float = world.stand_y(ob[-1], Vector2i.ONE) - world.stand_y(p, Vector2i.ONE) if not ob.is_empty() else 2.0
+		if selected == "belt_lift":
+			var w: Array = Lift.plan(world, p, ob[-1] if not ob.is_empty() else p, gd)
+			form = Lift.bauform(w[0], w[1], hh)
+			note = "Fährt nach %s · kommt vorne heraus" % ("oben" if w[0] else "unten")
+		else:
+			form = "%.2f" % hh
+			note = "Schließt auf beiden Stockwerken ringsum an"
+		if err != "":
+			note = err
 	elif Data.is_vertical(selected):
 		var se: int = VertikalBand.seite_fuer(world, p, gd)
 		var g: Dictionary = VertikalBand.lage(world, p, gd, se)
@@ -2705,7 +2754,7 @@ func _ghost(hb) -> void:
 				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "recycler", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
@@ -2716,27 +2765,27 @@ func _ghost(hb) -> void:
 		if st["near"] > 0:
 			for b in world.buildings:
 				if b.type == "wind_turbine" and b.center_px().distance_to(ctr) <= WindRad.WAKE * T:
-					view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.7, 0.3, 0.95))
+					view.ov_geb(b, 3, Color(1.0, 0.7, 0.3, 0.95))
 		note = WindRad.site_text(st)
 	if Data.is_drill(selected):
-		var ar := Rect2i(p, s).grow(Data.drill_ring(selected))
+		var ar := Rect2i(u, s).grow(Data.drill_ring(selected))
 		view.ov_frame(Rect2(Vector2(ar.position * T), Vector2(ar.size * T)), Color(1, 0.85, 0.3, 0.8), 0.05)
 	if selected == "radar":
 		view.ov_ring(ctr, 7.0 * 16.0 * T, Color(0.5, 0.9, 1.0, 0.5))
 	if Data.is_tunnel(selected):
 		for k in range(1, Data.TUNNEL_GAP[Data.tier(selected)] + 2):
-			var t: Vector2i = p + Data.DIRS[rot] * k
+			var t: Vector2i = u + Data.DIRS[rot] * k
 			view.ov_rect(Rect2(Vector2(t * T), Vector2(T, T)), Color(1, 0.85, 0.3, 0.1), 0.02)
 	if Data.is_pole(selected):
 		var pd: Dictionary = Data.POLES[selected]
 		if pd["um"] >= 0:
-			view.ov_rect(Rect2(Vector2((p - Vector2i.ONE * int(pd["um"])) * T), Vector2(s + Vector2i.ONE * 2 * int(pd["um"])) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
+			view.ov_rect(Rect2(Vector2((u - Vector2i.ONE * int(pd["um"])) * T), Vector2(s + Vector2i.ONE * 2 * int(pd["um"])) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
 		view.ov_ring(ctr, pd["weit"] * T, Color(1.0, 0.7, 0.3, 0.6))
 		# Masten, mit denen er sich verbinden wird
 		var n_verb := 0
 		for b in world.buildings:
 			if Data.is_pole(b.type) and b.center_px().distance_to(ctr) <= minf(b.weit, pd["weit"]) * T + 0.1 and not (selected == "power_switch" and b.type == "power_switch"):
-				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.7, 0.3, 0.95))
+				view.ov_geb(b, 3, Color(1.0, 0.7, 0.3, 0.95))
 				n_verb += 1
 		if n_verb > 0:
 			note = "Verbindet sich mit %d %s" % [n_verb, "Mast" if n_verb == 1 else "Masten"]
@@ -2746,7 +2795,7 @@ func _ghost(hb) -> void:
 		view.ov_rect(Rect2(hp - Vector2(52, 36) if gd % 2 == 0 else hp - Vector2(36, 52), Vector2(104, 72) if gd % 2 == 0 else Vector2(72, 104)), Color(1.0, 0.75, 0.2, 0.25), 0.02)
 	if selected == "pipe_tunnel":
 		for k in range(1, 12):
-			view.ov_rect(Rect2(Vector2((p + Data.DIRS[rot] * k) * T), Vector2(T, T)), Color(0.45, 0.75, 1.0, 0.12), 0.02)
+			view.ov_rect(Rect2(Vector2((u + Data.DIRS[rot] * k) * T), Vector2(T, T)), Color(0.45, 0.75, 1.0, 0.12), 0.02)
 	if Data.is_inserter(selected):
 		var rd := d * T * float(world.SCRIPTS[selected].KINDS[selected]["reach"])
 		view.ov_frame(Rect2(ctr - rd - Vector2(13, 13), Vector2(26, 26)), Color(0.4, 0.7, 1.0, 0.9), 0.05)
@@ -2754,17 +2803,17 @@ func _ghost(hb) -> void:
 	if selected == "teleport_belt":
 		view.ov_ring(ctr, (Data.TELEPORT_R + world.bonus("teleport")) * T, Color(0.3, 1.0, 1.0, 0.55))
 	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
-		var ft := _drill_front(p, s)
+		var ft := _drill_front(u, s)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
 	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter", "nuclear_reactor"]:
 		# Flüssigkeits-Ausgang: ganze Vorderseite
 		for k in (s.y if rot % 2 == 0 else s.x):
 			var t2: Vector2i
 			match rot:
-				0: t2 = Vector2i(p.x + s.x, p.y + k)
-				1: t2 = Vector2i(p.x + k, p.y + s.y)
-				2: t2 = Vector2i(p.x - 1, p.y + k)
-				_: t2 = Vector2i(p.x + k, p.y - 1)
+				0: t2 = Vector2i(u.x + s.x, u.y + k)
+				1: t2 = Vector2i(u.x + k, u.y + s.y)
+				2: t2 = Vector2i(u.x - 1, u.y + k)
+				_: t2 = Vector2i(u.x + k, u.y - 1)
 			view.ov_rect(Rect2(Vector2(t2 * T), Vector2(T, T)), Color(0.75, 0.4, 1.0, 0.22), 0.03)
 	if selected == "offshore_pump":
 		var wt: Vector2i = p + Data.DIRS[rot]

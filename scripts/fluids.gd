@@ -21,6 +21,8 @@ func rebuild() -> void:
 	for b in world.buildings:
 		b.fnets = []
 		if Data.is_pipe(b.type):
+			if b.type == "pipe_riser":
+				b.pruefe_decken()
 			b.fnet = -1
 			pipes.append(b)
 	for p in pipes:

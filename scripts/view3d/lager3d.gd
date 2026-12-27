@@ -306,7 +306,7 @@ static func _balg(r: Node3D, y: float) -> void:
 
 
 ## form: Laufrichtung, dann je Anschluss „Seite,Höhe,Art,Container“ (vertical.gd, lage)
-static func vertikal(r: Node3D, p: Dictionary, form: String, tier: int) -> void:
+static func vertikal(r: Node3D, p: Dictionary, form: String, tier: int, lift := false) -> void:
 	var teile := form.split(";", false)
 	if teile.size() < 3:
 		teile = PackedStringArray(["u", "2,0.00,e,0", "0,%.2f,a,1" % Data.CONT_H])
@@ -327,6 +327,12 @@ static func vertikal(r: Node3D, p: Dictionary, form: String, tier: int) -> void:
 	var top := oben + HAUBE + 0.03
 	var lack := P4.yel() if tier == 0 else M.paint(P4.TIER_PAINT[tier], 0.38)
 	var licht: Color = P4.ORANGE if tier == 0 else Data.BELT_COL[tier]
+	if lift:
+		# Förderlift: Petrol und Türkis, mit Rahmen an der Decke
+		lack = M.paint(Color(0.03, 0.27, 0.32), 0.38)
+		licht = Color(0.25, 0.95, 1.0)
+		if oben > 0.5:
+			P4.sl(r, 0.98, 0.05, 0.99, P4.dk(), Vector3(0, oben + 0.02, 0), 0.05, 0.015)
 	var dunkel := P4.dk()
 	var hell := P4.hull()
 	P4.sl(r, 0.96, 0.07, 0.98, dunkel, Vector3(0, 0.035, 0), 0.06, 0.02)

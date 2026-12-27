@@ -181,6 +181,9 @@ func _kreuz(a: String, neu: bool) -> void:
 						_taste(KEY_P)
 					else:
 						_taste(KEY_V)              # aus der Ich-Ansicht heraus
+			elif (main.selected != "" or main.planer.an()) and main.view.stockwerke(main.world.unten(main.hover_tile)).size() > 1:
+				if neu:
+					_taste(KEY_PAGEUP if um > 0 else KEY_PAGEDOWN)
 			elif um > 0 and main.zoom_target >= 3.95:
 				if neu:
 					_taste(KEY_V)                  # ganz nah: in die Ich-Ansicht
@@ -478,7 +481,7 @@ func _ring_wahl() -> void:
 func _maus(k: int, an: bool) -> void:
 	# erst das Ziel nachführen: die Eingabe kommt vor dem nächsten Bild
 	var mp: Vector2 = main.mouse_world()
-	main.hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
+	main.hover_tile = main.kachel_bei(mp)
 	var ev := InputEventMouseButton.new()
 	ev.device = Eingabe.SELBST
 	ev.button_index = k
@@ -497,7 +500,7 @@ func _los_maus() -> void:
 
 func _taste(k: int, umschalt := false) -> void:
 	var mp: Vector2 = main.mouse_world()
-	main.hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
+	main.hover_tile = main.kachel_bei(mp)
 	var ev := InputEventKey.new()
 	ev.device = Eingabe.SELBST
 	ev.keycode = k

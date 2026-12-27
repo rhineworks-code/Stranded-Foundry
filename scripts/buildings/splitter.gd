@@ -81,7 +81,7 @@ func contents() -> Dictionary:
 func _push(lane: int, e: Array) -> bool:
 	var l: Array = lanes()
 	var t = world.building_at(l[lane] + dir_vec())
-	if t == null or not Data.is_belt(t.type) or (t.dir + 2) % 4 == dir:
+	if t == null or not Data.is_belt(t.type) or ((t.dir + 2) % 4 == dir and t.type != "belt_lift") or not t.nimmt_von(l[lane]):
 		return false
 	var entry := 0.0 if t.dir == dir else 0.5
 	if not t.try_put(e[0], entry, e[1]):
@@ -97,7 +97,7 @@ func geregelt() -> bool:
 ## Steht das Band hinter Seite s still (oder fehlt es)?
 func _staut(s: int) -> bool:
 	var t = world.building_at(lanes()[_spur(s)] + dir_vec())
-	if t == null or not Data.is_belt(t.type) or (t.dir + 2) % 4 == dir:
+	if t == null or not Data.is_belt(t.type) or ((t.dir + 2) % 4 == dir and t.type != "belt_lift") or not t.nimmt_von(lanes()[_spur(s)]):
 		return true
 	return not t.items.is_empty() and t._rest_n == t.items.size()
 

@@ -126,7 +126,10 @@ func tick(dt: float) -> void:
 			continue
 		var item: String = lager[0].keys()[0]
 		if Data.is_belt(nb.type):
-			if Data.is_vertical(nb.type) or (nb.dir + 2) % 4 == a:
+			if nb.type == "belt_lift":
+				if not nb.nimmt_von(t - Data.DIRS[a]):
+					continue
+			elif Data.is_vertical(nb.type) or (nb.dir + 2) % 4 == a:
 				continue               # Vertikalbänder holen selbst, ein entgegenkommendes Band liefert
 			var n: int = mini(Data.STACK if nb.heap else 1, int(lager[0][item]))
 			if nb.hand_over({"item": item, "n": n}, 0.0 if nb.dir == a else 0.5, nb.speed * dt):

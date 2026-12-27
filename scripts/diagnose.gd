@@ -94,6 +94,9 @@ static func of(b) -> Dictionary:
 				r = _r("fuel", "Keine Brennstäbe", "fuel_rod")
 			elif float(b.fluids.get("water", 0.0)) < 1.0:
 				r = _r("missing", "Es fehlt Wasser – Rohr zur Pumpe prüfen", "water")
+		"pipe_riser":
+			if not b.fertig():
+				r = _r("setup", "Darüber fehlt eine Decke")
 		"pipe_tunnel":
 			if b.gegen() == null:
 				r = _r("setup", "Kein Gegenstück – ein zweites Tunnelrohr in gleicher Richtung setzen")

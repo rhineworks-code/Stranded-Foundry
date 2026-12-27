@@ -25,17 +25,35 @@ func set_tier(t: int) -> void:
 	heap = t >= 3
 
 
+## Kachel, auf der die Teile herauskommen, und die davor
+func ende() -> Vector2i:
+	return pos
+
+
+func vorne() -> Vector2i:
+	return ende() + dir_vec()
+
+
+## Darf ein Teil von Kachel t auf dieses Band? Ein Förderlift nimmt nur auf seinem Eingangsstockwerk etwas an
+func nimmt_von(t: Vector2i) -> bool:
+	return type != "belt_lift" or input_tile() == t
+
+
+func _speist(b) -> bool:
+	return b != null and Data.is_belt(b.type) and (b.type != "belt_lift" or b.vorne() == pos)
+
+
 func update_curve() -> void:
 	curve = 0
 	var behind = world.building_at(pos - dir_vec())
-	if behind != null and Data.is_belt(behind.type) and behind.dir == dir:
+	if _speist(behind) and behind.dir == dir:
 		return
 	var lt: Vector2i = pos + Data.DIRS[(dir + 3) % 4]
 	var rt: Vector2i = pos + Data.DIRS[(dir + 1) % 4]
 	var l = world.building_at(lt)
 	var r = world.building_at(rt)
-	var l_in: bool = l != null and Data.is_belt(l.type) and l.dir == (dir + 1) % 4
-	var r_in: bool = r != null and Data.is_belt(r.type) and r.dir == (dir + 3) % 4
+	var l_in: bool = _speist(l) and l.dir == (dir + 1) % 4
+	var r_in: bool = _speist(r) and r.dir == (dir + 3) % 4
 	if r_in and not l_in:
 		curve = 1
 	elif l_in and not r_in:
@@ -204,21 +222,22 @@ func _pass_on(over: float) -> void:
 
 
 func _give(over: float) -> void:
-	var nb = world.building_at(pos + dir_vec())
+	var hier := ende()
+	var nb = world.building_at(hier + dir_vec())
 	if nb == null:
 		return
 	if Data.is_belt(nb.type):
-		if (nb.dir + 2) % 4 == dir:
+		if ((nb.dir + 2) % 4 == dir and nb.type != "belt_lift") or not nb.nimmt_von(hier):
 			return
-		var entry := 0.0 if (nb.dir == dir or nb.input_tile() == pos) else 0.5
+		var entry := 0.0 if (nb.dir == dir or nb.input_tile() == hier) else 0.5
 		if nb.hand_over(items[0], entry, over):
 			items.remove_at(0)
 	# Maschinen nehmen nichts direkt vom Band – dafür gibt es Greifarme
 	elif Data.is_splitter(nb.type):
-		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"]), pos):
+		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"]), hier):
 			items.remove_at(0)
 	elif nb.type == "container":
-		if nb.anschluss(pos, 0) != 1:
+		if nb.anschluss(hier, 0) != 1:
 			return                 # hinein geht es nur durch die Eingänge an der Stirnseite
 		var c: Dictionary = items[0]
 		c["n"] = int(c["n"]) - nb.rein(0, c["item"], int(c["n"]))

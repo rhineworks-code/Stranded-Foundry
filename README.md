@@ -235,7 +235,19 @@ ohne Forschung; beim Abreißen kommt alles zurück.
 - Wo ein Band oder Rohr eine Wand kreuzt, entsteht die Öffnung von selbst.
 - Von oben öffnen sich Dächer und vordere Wände, sobald du hineingehst; **X** schaltet um. Unter einem Dach regnet es nicht, und Blitze schlagen nicht ein.
 - Kreaturen kommen nicht durch Wände und Türen, greifen sie aber an.
-- Maschinen stehen auf dem Boden oder auf Bodenplatten. Zwischendecken und Stege sind für dich begehbar, tragen aber noch keine Maschinen.
+- Maschinen stehen auf dem Boden, auf Bodenplatten und auf jedem weiteren Stockwerk (siehe unten).
+
+### Stockwerke
+
+Maschinen, Förderbänder, Greifarme, Rohre und Strommasten stehen auch auf Decken und Flachdächern.
+
+- **Hinauf:** Lauf über eine Treppe, Rampe oder Leiter nach oben und baue dort weiter. In der Ansicht von oben wechselst du mit `Bild ↑` und `Bild ↓` das Stockwerk, ohne hinaufzulaufen. In der Ich-Ansicht zählt, wohin du schaust. Alles über dem gewählten Stockwerk wird ausgeblendet.
+- **Förderlift** (Forschung „Stockwerk-Logistik“): unten setzen, er reicht durch die nächste Decke bis nach oben. Kommt unten ein Band an, fährt er nach oben, sonst nach unten. Heraus geht es immer vorne. Im Fenster lassen sich Laufrichtung und Zahl der Stockwerke festlegen (bis zu acht auf einmal).
+- **Steigrohr:** führt Flüssigkeiten durch die Decke und schließt auf beiden Stockwerken ringsum an.
+- **Strom:** Masten verbinden sich über Stockwerke hinweg und versorgen auch das Stockwerk direkt darüber und darunter.
+- **Nur auf dem Boden** stehen Bohrer, Ölpumpe, Wasserpumpe, Windrad, Überlandmast, Blitzableiter, Hypertube und alles für den Fernverkehr.
+- **Baupläne** nehmen alle Stockwerke mit; mit `4` gilt eine Fläche nur für das angepeilte Stockwerk.
+- Eine Decke lässt sich erst abreißen, wenn nichts mehr darauf steht. Wird sie zerstört, stürzt alles darauf ab und bleibt zum Wiederaufbau vorgemerkt.
 
 ### Unterholz und Grünkraft
 

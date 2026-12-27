@@ -126,7 +126,8 @@ func gebaeude(name_: String, l: Array, f: Color, heb := 0.0) -> void:
 	for e in l:
 		var ne := netz(e[0])
 		var s := Vector2(Data.building_size(e[0], int(e[3])))
-		view._stand(ne[1], e[0], Vector2(e[1], e[2]) + s * 0.5, s, int(e[3]))
+		var u: Vector2i = world.unten(Vector2i(e[1], e[2]))
+		view._stand(ne[1], e[0], Vector2(u) + s * 0.5, s, int(e[3]), INF if u.x == int(e[1]) else world.et_y(Vector2i(e[1], e[2])))
 		var x: Transform3D = ne[1].transform
 		x.origin.y += 0.012 + heb + (int(e[5]) * Data.CONT_H if e.size() > 5 else 0.0)
 		if not g.has(e[0]):

@@ -19,6 +19,7 @@ const TIPPS := [
 	"Steht eine Maschine still? [O] zeigt alle Störungen und den Weg dorthin.",
 	"Bänder, Greifarme, Bandteiler und Öfen rüstest du auf, indem du sie mit der besseren Stufe überbaust.",
 	"Lagercontainer lassen sich bis zu fünf übereinander stapeln. Vertikalbänder docken direkt an die Öffnungen an.",
+	"Maschinen stehen auch auf Decken und Dächern. Der Förderlift bringt Teile durch die Decke ins nächste Stockwerk.",
 	"Bleib in der Nähe eines Tiers kurz stehen. Wird es neugierig, kommt es von selbst zu dir.",
 	"Die Welt hat keinen Rand. Je weiter draußen, desto ergiebiger sind die Vorkommen, und desto größer die Nester.",
 	"Der Sonar-Roboter der AURORA deckt mit [J] verborgene Bodenschätze auf.",

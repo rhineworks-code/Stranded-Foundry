@@ -208,6 +208,48 @@ static func pipe_tunnel(r: Node3D, p: Dictionary) -> void:
 	p["fluid_mat"] = fm
 
 
+## Steigrohr: Rohrkreuz unten, Steigleitung mit Schellen und Leuchtring durch die Decke, Rohrkreuz oben
+static func pipe_riser(r: Node3D, p: Dictionary, h: float) -> void:
+	var pm := M.paint(Color(0.5, 0.53, 0.57), 0.32)
+	var fm := M.emissive_unique(Color(0.3, 0.3, 0.3), 0.0)
+	for e in [[0.0, "arms"], [h, "arms_o"]]:
+		var y: float = e[0]
+		M.sphere(r, 0.20, pm, Vector3(0, y + 0.3, 0))
+		var arms := []
+		for k in 4:
+			var arm := Node3D.new()
+			arm.rotation.y = -k * PI * 0.5
+			r.add_child(arm)
+			P4.cy(arm, 0.14, 0.14, 0.5, pm, Vector3(0.25, y + 0.3, 0), Z90)
+			P4.cy(arm, 0.19, 0.19, 0.05, P4.steel(), Vector3(0.475, y + 0.3, 0), Z90)
+			P4.bolts(arm, 0.165, 6, Vector3(0.452, y + 0.3, 0), Z90, 0.014)
+			arms.append(arm)
+		p[e[1]] = arms
+		# Fußplatte mit gelbem Rand
+		P4.sl(r, 0.78, 0.05, 0.78, P4.dk(), Vector3(0, y + 0.025, 0), 0.10, 0.015)
+		M.turned(r, "p5_ri", [[0.0, 0.0], [0.30, 0.0], [0.30, 0.03], [0.235, 0.09], [0.20, 0.16], [0.0, 0.16]], P4.hull(), Vector3(0, y + 0.04, 0))
+		P4.bolts(r, 0.265, 8, Vector3(0, y + 0.075, 0), Vector3.ZERO, 0.018)
+		for s in [-1, 1]:
+			for z in [-1, 1]:
+				M.rbox(r, Vector3(0.16, 0.012, 0.045), P4.yel(), Vector3(s * 0.31, y + 0.053, z * 0.31), 0.004, Vector3(0, s * z * PI * 0.25, 0))
+	# Steigleitung mit Schauglas
+	P4.cy(r, 0.155, 0.155, h, pm, Vector3(0, 0.3 + h * 0.5, 0))
+	var n := maxi(2, int(round(h / 0.6)))
+	for i in n:
+		var y := 0.3 + h * (i + 0.5) / n
+		M.ring(r, 0.165, 0.024, P4.steel() if i % 2 == 0 else P4.yel(), Vector3(0, y, 0))
+	P4.off(P4.cy(r, 0.162, 0.162, 0.30, fm, Vector3(0, minf(1.05, h * 0.5 + 0.15), 0)))
+	for k in 4:
+		var a := k * PI * 0.5 + PI * 0.25
+		M.rbox(r, Vector3(0.03, 0.36, 0.03), P4.dk(), Vector3(cos(a) * 0.165, minf(1.05, h * 0.5 + 0.15), sin(a) * 0.165), 0.008)
+	# Handrad oben
+	P4.cy(r, 0.05, 0.05, 0.16, P4.steel(), Vector3(0, h + 0.54, 0))
+	M.ring(r, 0.13, 0.018, M.paint(Color(0.75, 0.10, 0.06), 0.35), Vector3(0, h + 0.62, 0))
+	for k in 2:
+		M.rbox(r, Vector3(0.25, 0.018, 0.022), M.paint(Color(0.75, 0.10, 0.06), 0.35), Vector3(0, h + 0.62, 0), 0.006, Vector3(0, k * PI * 0.5, 0))
+	p["fluid_mat"] = fm
+
+
 ## Kernreaktor: Druckbehälter mit blau leuchtendem Becken, Steuerstäbe im Kranz, vier Kühlkreisläufe
 static func reactor(r: Node3D, p: Dictionary) -> void:
 	F.plate(r, 3.94, 3.94, 0.18)

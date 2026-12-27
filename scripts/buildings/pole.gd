@@ -13,16 +13,16 @@ func _init_building() -> void:
 
 
 func mitte() -> Vector2:
-	return Vector2(pos) + Vector2(size) * 0.5
+	return Vector2(world.unten(pos)) + Vector2(size) * 0.5
 
 
 ## versorgte Felder
 func bereich() -> Rect2i:
-	return Rect2i(pos, size).grow(um)
+	return Rect2i(world.unten(pos), size).grow(um)
 
 
 func covers(b) -> bool:
-	return um >= 0 and bereich().intersects(Rect2i(b.pos, b.size))
+	return um >= 0 and bereich().intersects(Rect2i(world.unten(b.pos), b.size)) and absf(b.fuss_y() - fuss_y()) < 5.0
 
 
 func versorgt() -> bool:

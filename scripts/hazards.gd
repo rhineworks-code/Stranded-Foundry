@@ -375,7 +375,7 @@ func _find_target(from_tiles: Vector2, max_d: float):
 	var best = null
 	var bd := max_d * max_d
 	for b in world.buildings:
-		if b.type == "ship":
+		if b.type == "ship" or b.oben():
 			continue
 		var d2: float = Vector2(b.pos).distance_squared_to(from_tiles)
 		if not EMISSION.has(b.type):
@@ -674,8 +674,10 @@ func lightning(at: Vector2) -> Dictionary:
 	if rod != null:
 		return {"pos": rod.center_px() + Vector2(0, 0), "rod": true}
 	var t := Vector2i(floori(at.x / T), floori(at.y / T))
-	var b2 = world.building_at(t)
-	if b2 != null and b2.type != "ship" and hostile() and world.bau.roof_over(t, world.height_at(Vector2(t) + Vector2(0.5, 0.5))) == INF:
+	var dort: Array = world.alle_an(t)
+	dort.sort_custom(func(a, b): return a.fuss_y() < b.fuss_y())
+	var b2 = dort.back() if not dort.is_empty() else null          # der Blitz trifft das oberste
+	if b2 != null and b2.type != "ship" and hostile() and world.bau.roof_over(t, b2.fuss_y()) == INF:
 		b2.stun = 25.0
 		if world.mode() == "survival":
 			b2.hp -= 120.0
@@ -692,11 +694,14 @@ func meteor(t: Vector2i, kind: int) -> void:
 			if not world.in_bounds(q) or world.is_water(q) or world.relief[world.ixt(q)] != 0 or not world.slots.has(world.chunk_of(q)):
 				continue
 			var b = world.building_at(q)
-			if b != null and b.type != "ship" and hostile():
-				b.hp -= 90.0 * mode_mult()
-				b.hit_t = 3.0
-				if b.hp <= 0.0 and not Net.is_client():
-					Net.server_event("destroy", [b.pos.x, b.pos.y])
+			if hostile():
+				for g in world.alle_an(q).duplicate():
+					if g.type == "ship":
+						continue
+					g.hp -= 90.0 * mode_mult()
+					g.hit_t = 3.0
+					if g.hp <= 0.0 and not Net.is_client():
+						Net.server_event("destroy", [g.pos.x, g.pos.y])
 			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
 				var i: int = world.ixt(q)
 				world.touch(q)

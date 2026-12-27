@@ -33,7 +33,7 @@ const ROVER_K := 0.86
 static func vis_scale(type: String, b = null) -> Vector3:
 	if type == "rover":
 		return Vector3.ONE * ROVER_K
-	if type == "container" or Data.is_vertical(type):
+	if type == "container" or Data.is_vertical(type) or type == "pipe_riser":
 		return Vector3.ONE
 	if not Data.big:
 		return Vector3.ONE
@@ -53,7 +53,7 @@ static func vis_scale(type: String, b = null) -> Vector3:
 
 ## form: Bauform für Containerstapel und Vertikalbänder ohne Gebäude (Vorschau beim Bauen)
 static func build(type: String, b = null, form := "") -> Dictionary:
-	if type == "container" or Data.is_vertical(type):
+	if type == "container" or Data.is_vertical(type) or type == "pipe_riser":
 		var f: String = b.form() if b != null else form
 		var k := type + ":" + f
 		if not BK.has(k):
@@ -61,8 +61,11 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 			if type == "container":
 				LAGER.container(v["root"], v, f)
 				v["status"] = M.at(v["root"], maxi(1, f.length()) * Data.CONT_H + 0.25)
+			elif type == "pipe_riser":
+				P5.pipe_riser(v["root"], v, maxf(float(f), 1.0))
+				v["status"] = M.at(v["root"], maxf(float(f), 1.0) + 1.1)
 			else:
-				LAGER.vertikal(v["root"], v, f, Data.tier(type))
+				LAGER.vertikal(v["root"], v, f if f != "" else "u;2,0.00,e,0;0,2.00,a,0" if type == "belt_lift" else f, 1 if type == "belt_lift" else Data.tier(type), type == "belt_lift")
 				v["status"] = M.at(v["root"], v["top"] + 0.45)
 				v.erase("top")
 			BK.store(k, v)
@@ -503,11 +506,13 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				fm.emission_energy_multiplier = 9.0 if b.shot_t > 0.0 else 0.0
 		"lightning_rod":
 			p["glow_mat"].emission_energy_multiplier = 0.5 + (3.0 if b.world.hz.weather == "storm" and int(Time.get_ticks_msec() / 700) % 3 == 0 else 0.0)
-		"pipe":
+		"pipe", "pipe_riser":
 			var arms: Array = p["arms"]
 			for k in 4:
 				var wd: int = (k + b.dir) % 4
 				arms[k].visible = b.world.fluids.dicht(b.pos, b.pos + Data.DIRS[wd])
+				if p.has("arms_o"):
+					p["arms_o"][k].visible = b.fertig() and b.world.fluids.dicht(b.kopf(), b.kopf() + Data.DIRS[wd])
 			var f: String = b.current_fluid()
 			var fm: StandardMaterial3D = p["fluid_mat"]
 			if f != "":

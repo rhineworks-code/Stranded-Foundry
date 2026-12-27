@@ -52,8 +52,12 @@ const POLES := {
 	"substation": {"weit": 20.0, "um": 9},
 	"power_switch": {"weit": 7.5, "um": -1},
 }
+## stehen nur auf dem Erdboden, nicht auf Decken
+const NUR_BODEN := ["burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole"]
 const RAILS := ["rail_pylon", "rail_station"]
-const PIPES := ["pipe", "fluid_tank", "pipe_tunnel"]
+const PIPES := ["pipe", "fluid_tank", "pipe_tunnel", "pipe_riser"]
+## führen durch die Decke auf ein anderes Stockwerk (bau/schacht.gd)
+const SCHACHT := ["belt_lift", "pipe_riser"]
 const GRATIS_STROM := ["solar_panel", "wind_turbine"]      # wird zuerst verbraucht
 
 # Brennwert in kJ
@@ -169,6 +173,8 @@ var items := {
 	"accumulator": {"name": "Stromspeicher", "color": Color(0.3, 0.85, 0.95)},
 	"fluid_tank": {"name": "Flüssigkeitstank", "color": Color(0.62, 0.66, 0.72)},
 	"pipe_tunnel": {"name": "Tunnelrohr", "color": Color(0.6, 0.62, 0.66)},
+	"pipe_riser": {"name": "Steigrohr", "color": Color(0.6, 0.62, 0.66)},
+	"belt_lift": {"name": "Förderlift", "color": Color(0.3, 0.85, 1.0)},
 	"nuclear_reactor": {"name": "Kernreaktor", "color": Color(0.25, 0.55, 1.0)},
 	"steam_turbine": {"name": "Dampfturbine", "color": Color(0.85, 0.62, 0.35)},
 	"fuel_rod": {"name": "Brennstab", "color": Color(0.35, 1.0, 0.35)},
@@ -267,14 +273,14 @@ const HAND_SMELT := {
 const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
+		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
 	["Fernverkehr", ["truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
 	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar"]],
 	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
 	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
-	["Flüssigkeiten", ["pipe", "pipe_tunnel", "fluid_tank", "offshore_pump", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
+	["Flüssigkeiten", ["pipe", "pipe_tunnel", "pipe_riser", "fluid_tank", "offshore_pump", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science"]],
 	["Module", ["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
@@ -291,6 +297,8 @@ const EXTRA_RECIPES := {
 	"accumulator": {"in": {"battery": 5, "steel_plate": 2, "copper_plate": 2}, "out": 1, "time": 4.0},
 	"fluid_tank": {"in": {"steel_plate": 6, "iron_plate": 20}, "out": 1, "time": 3.0},
 	"pipe_tunnel": {"in": {"pipe": 10, "iron_plate": 5}, "out": 2, "time": 0.5},
+	"pipe_riser": {"in": {"pipe": 6, "steel_plate": 1}, "out": 1, "time": 0.5},
+	"belt_lift": {"in": {"belt": 4, "steel_plate": 4, "iron_gear": 8}, "out": 1, "time": 1.0},
 	"nuclear_reactor": {"in": {"steel_plate": 150, "stone_brick": 200, "copper_plate": 100, "titanium_plate": 40, "advanced_circuit": 80}, "out": 1, "time": 20.0},
 	"steam_turbine": {"in": {"steel_plate": 10, "iron_gear": 40, "copper_plate": 40, "pipe": 20}, "out": 1, "time": 5.0},
 	"truck_station": {"in": {"steel_plate": 20, "iron_gear": 20, "circuit": 10, "stone_brick": 20}, "out": 1, "time": 5.0},
@@ -393,6 +401,7 @@ const TECHS := {
 	"radar_tech": {"name": "Radar", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["radar"], "desc": "Ein Radar deckt die Karte in großem Umkreis von selbst auf."},
 	"steel_processing": {"name": "Stahlverarbeitung", "tier": 1, "cost": 30, "time": 5.0, "packs": ["red_science"], "pre": [], "unlocks": ["steel_plate"], "desc": "Öfen können Eisenplatten zu Stahl schmelzen."},
 	"container_storage": {"name": "Containerlager", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["logistics", "steel_processing"], "unlocks": ["container", "vertical_belt", "fast_vertical_belt"], "desc": "Lagercontainer fassen so viel wie sechs Kisten und lassen sich bis zu fünf übereinander stapeln. Förderbänder docken direkt an Eingang und Ausgang an. Vertikalbänder verbinden die Ebenen untereinander und mit dem Boden."},
+	"floor_logistics": {"name": "Stockwerk-Logistik", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["logistics", "steel_processing"], "unlocks": ["belt_lift", "pipe_riser"], "desc": "Maschinen, Bänder und Rohre stehen auch auf Decken und Dächern. Der Förderlift bringt Teile durch die Decke auf ein anderes Stockwerk, das Steigrohr führt Flüssigkeiten hinauf und hinunter."},
 	"power_grid": {"name": "Stromnetz", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["steel_processing"], "unlocks": ["medium_pole", "big_pole", "power_switch"], "desc": "Der Stahlmast reicht 11 Felder weit und versorgt 9 × 9 Felder, der Überlandmast überbrückt 32 Felder. Ein Stromschalter trennt oder verbindet zwei Netze – von Hand oder nach dem Stand der Stromspeicher."},
 	"pipe_works": {"name": "Rohrleitungsbau", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["pipe_tunnel"], "desc": "Tunnelrohre führen Flüssigkeiten bis zu 10 Felder unter Förderbändern, Wegen und anderen Rohren hindurch."},
 	"green_power": {"name": "Grünkraft", "tier": 1, "cost": 25, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["shredder", "bio_plant", "brush_cutter"], "desc": "Strom aus dem Unterholz: Der Häcksler zerkleinert Blätter und Holz zu Grünhäcksel, der Grünmeiler verheizt es fast ohne Smog. Die Motorsense mäht einen ganzen Kreis auf einmal."},
@@ -512,6 +521,8 @@ var buildings := {
 	"accumulator": {"size": Vector2i(2, 2)},
 	"fluid_tank": {"size": Vector2i(3, 3), "hp": 700.0},
 	"pipe_tunnel": {"size": Vector2i(1, 1)},
+	"pipe_riser": {"size": Vector2i(1, 1), "hp": 180.0},
+	"belt_lift": {"size": Vector2i(1, 1), "hp": 220.0},
 	"nuclear_reactor": {"size": Vector2i(4, 4), "hp": 1500.0},
 	"rail_pylon": {"size": Vector2i(1, 1), "hp": 260.0},
 	"rail_station": {"size": Vector2i(4, 3), "power": 300.0, "hp": 900.0},
@@ -572,12 +583,12 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "hypertube", "hypertube_pylon", "truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "radar",
+	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "hypertube", "hypertube_pylon", "truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "radar",
 	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
 	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "recycler", "lab", "chest", "container",
-	"pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod", "fluid_tank", "pipe_tunnel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
+	"pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod", "fluid_tank", "pipe_tunnel", "pipe_riser", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2", "speed_module_3",
 	"efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
@@ -888,7 +899,7 @@ var tech_of := {}   # Rezept -> Technologie, die es freischaltet
 
 
 func _ready() -> void:
-	for k in FLAT_BELTS + TUNNELS + VERTICALS + ["teleport_belt"]:
+	for k in FLAT_BELTS + TUNNELS + VERTICALS + ["teleport_belt", "belt_lift"]:
 		_belts[k] = true
 	for k in EXTRA_RECIPES:
 		recipes[k] = EXTRA_RECIPES[k]
@@ -964,9 +975,9 @@ func is_splitter(t: String) -> bool:
 	return t in SPLITTERS
 
 
-## Vertikalband: hebt Teile zwischen Boden und den Ebenen eines Containerstapels
+## Vertikalband (hebt Teile zwischen Boden und den Ebenen eines Containerstapels) oder Förderlift
 func is_vertical(t: String) -> bool:
-	return t in VERTICALS
+	return t in VERTICALS or t == "belt_lift"
 
 
 func is_inserter(t: String) -> bool:

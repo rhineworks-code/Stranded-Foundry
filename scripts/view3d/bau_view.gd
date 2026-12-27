@@ -96,7 +96,7 @@ func muster(p: Dictionary) -> String:
 				var k := 0
 				var g: float = maxf(world.bau.floor_at(Vector2i(e.x, e.y)), world.bau.floor_at(Vector2i(e.x, e.y) - (Vector2i(0, 1) if e.z == 0 else Vector2i(1, 0))))
 				if z < g + 0.4 and z > g - 0.7:
-					k = world.bau.passage(e)
+					k = world.bau.passage(e, float(p["z"]))
 				any = any or k > 0
 				s += str(k)
 			if int(p["r"]) in [2, 3]:
@@ -449,17 +449,19 @@ func _schnitt(dt: float) -> void:
 		if _k[0] + _k[1] + _k[2] == 0.0:
 			return
 	elif not fp and modus != 2 and not nur_zu:
-		if modus == 1:
-			an[2] = true
 		var p: Vector2 = m.player_vis() / T
 		var t := Vector2i(p.floor())
 		var y: float = m.foot_vis()
+		if view.ebene_hand < INF:
+			y = view.ebene_hand
+		if modus == 1 and y < world.bau.floor_at(t) + 0.8:
+			an[2] = true
 		if world.bau.roof_over(t, y) < INF:
 			an[0] = true
 			_r[0] = haus(t, y)
 			_h[0] = y + SCHNITT
-		var ht: Vector2i = m.hover_tile
-		var hy: float = world.bau.floor_at(ht)
+		var ht: Vector2i = world.unten(m.hover_tile)
+		var hy: float = world.bau.floor_at(ht) if world.etage(m.hover_tile) == 0 else world.et_y(m.hover_tile)
 		if not maus_zu and world.bau.roof_over(ht, hy) < INF and get_viewport().gui_get_hovered_control() == null:
 			_maus_t = 0.6
 			var r := haus(ht, hy)
@@ -530,6 +532,50 @@ func pick(o: Vector3, dir: Vector3, weit: float) -> Dictionary:
 				bd = h
 				best = {"p": p, "at": at, "d": h}
 	return best
+
+
+## Decke, auf der Maschinen stehen können (keine Bodenplatte)?
+func ist_decke(p: Dictionary) -> bool:
+	if p.get("b", false):
+		return false
+	var d := Bauwerk.def(p)
+	return d["art"] == "platte" and not d.get("aufsatz", false)
+
+
+## Erste Decke auf dem Strahl: [Abstand, Höhe]. Von oben zählt die Oberseite bis zur Höhe bis, von unten die Unterseite
+func decke_hit(o: Vector3, dir: Vector3, weit: float, bis := INF) -> Array:
+	var best := weit
+	var top := 0.0
+	if absf(dir.y) < 0.004:
+		return [INF, 0.0]
+	var bau = world.bau
+	var e := o + dir * weit
+	var r0 := Vector2(minf(o.x, e.x), minf(o.z, e.z))
+	var feld := Rect2(r0, Vector2(maxf(o.x, e.x), maxf(o.z, e.z)) - r0).grow(5.0)
+	for c: Vector2i in bau.by_chunk:
+		if not feld.intersects(Rect2(Vector2(c * 16), Vector2(16, 16))):
+			continue
+		if not AABB(Vector3(c.x * 16 - 4, -20, c.y * 16 - 4), Vector3(24, 100, 24)).intersects_segment(o, e):
+			continue
+		for u in bau.by_chunk[c]:
+			var p: Dictionary = bau.by_chunk[c][u]
+			if not ist_decke(p):
+				continue
+			var y: float = bau.top_at(p, 0, 0)
+			if y > bis:
+				continue
+			var t := (y - o.y) / dir.y
+			if t <= 0.0 or t >= best:
+				continue
+			var q := o + dir * t
+			var s := Bauwerk.size_of(p["k"], int(p["r"]))
+			if q.x < p["x"] or q.z < p["y"] or q.x >= p["x"] + s.x or q.z >= p["y"] + s.y:
+				continue
+			if Bauwerk.def(p).has("loch") and not Vector2i(floori(q.x), floori(q.z)) in Bauwerk.cells(p):
+				continue
+			best = t
+			top = y
+	return [best, top] if best < weit else [INF, 0.0]
 
 
 func _schnitthoehe(p: Vector3) -> float:

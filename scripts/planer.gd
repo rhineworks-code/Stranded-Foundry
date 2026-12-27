@@ -20,6 +20,8 @@ var main = null
 var art := ""                      # laufende Aufgabe (Schlüssel aus NAMEN) oder ""
 var von: Variant = null            # erste Ecke beim Aufziehen
 var mit := {"kopieren": [true, true], "ausschneiden": [true, false], "abriss": [true, false], "aufruesten": [true, false]}   # [Maschinen, Hallenteile]
+var alle := {"kopieren": true, "ausschneiden": true, "abriss": false, "aufruesten": false}   # alle Stockwerke oder nur das angepeilte
+var _etage := 0                    # Stockwerk der ersten Ecke
 var platten := false               # Bodenplatten unter Maschinen immer mitkopieren
 var plan := {}                     # was gerade eingefügt wird
 var ablage := {}                   # zuletzt kopiert
@@ -70,8 +72,11 @@ func nimm(p: Dictionary) -> void:
 
 
 func rechteck() -> Rect2i:
-	var a: Vector2i = von if von != null else main.hover_tile
-	var b: Vector2i = main.hover_tile
+	var w = main.world
+	if von == null:
+		_etage = w.etage(main.hover_tile)
+	var a: Vector2i = w.unten(von) if von != null else w.unten(main.hover_tile)
+	var b: Vector2i = w.unten(main.hover_tile)
 	b = b.clamp(a - Vector2i(SEITE - 1, SEITE - 1), a + Vector2i(SEITE - 1, SEITE - 1))
 	var lo := a.min(b)
 	return Rect2i(lo, a.max(b) - lo + Vector2i.ONE)
@@ -88,6 +93,7 @@ func maus(knopf: int, runter: bool) -> bool:
 					_einfuegen()
 			elif runter:
 				von = main.hover_tile
+				_etage = main.world.etage(von)
 			elif von != null:
 				var r := rechteck()
 				von = null
@@ -148,6 +154,12 @@ func taste(k: int, ev: InputEventKey) -> bool:
 			if mit.has(art) and art != "aufruesten":
 				umschalten(0 if k == KEY_1 else 1)
 			return true
+		KEY_4:
+			if alle.has(art):
+				alle[art] = not alle[art]
+				_rand_sig = []
+				Sfx.play("ui_click", 0.6)
+			return true
 		KEY_3:
 			if art in ["kopieren", "ausschneiden"]:
 				platten = not platten
@@ -172,8 +184,12 @@ func umschalten(i: int) -> void:
 func _auswahl(r: Rect2i) -> Array:
 	var w = main.world
 	var m: Array = mit.get(art, [true, true])
-	var gs: Array = Plan.gebaeude_in(w, r) if m[0] else []
+	var nur: bool = not alle.get(art, true) and not w.bau.list.is_empty()
+	var gs: Array = Plan.gebaeude_in(w, r, _etage if nur else -1) if m[0] else []
 	var ts: Array = Plan.teile_in(w, r) if m[1] else []
+	if nur:
+		var y: float = w.et_y(w.oben(r.get_center(), _etage)) if _etage != 0 else w.height_at(Vector2(r.get_center()))
+		ts = ts.filter(func(p): return float(p["z"]) > y - 0.6 and float(p["z"]) < y + 1.9)
 	if not platten and not gs.is_empty() and art in ["kopieren", "ausschneiden"] and ts.all(func(p): return p.get("b", false) and Teile.get_teil(p["k"])["art"] == "platte"):
 		ts = []                                   # nur Boden unter den Maschinen: bleibt liegen
 	return [gs, ts]
@@ -207,6 +223,8 @@ func _fertig(r: Rect2i) -> void:
 			var n := _abreissen(s[0], s[1], r)
 			if n > 0:
 				main.ui.toast("%d Teile abgerissen – [Strg] + Z macht es rückgängig" % n, Color(0.8, 0.9, 1.0))
+			elif not alle["abriss"] and not Plan.gebaeude_in(w, r).is_empty():
+				main.ui.toast("Auf diesem Stockwerk steht nichts – [4] nimmt alle Stockwerke", Color(1, 0.8, 0.5))
 		"aufruesten":
 			_aufruesten(s[0])
 
@@ -225,7 +243,7 @@ func _abreissen(gs: Array, ts: Array, r: Rect2i) -> int:
 		Net.request("bau_weg", [us.slice(i, i + PAKET)])
 	var g := []
 	for p in w.geister:
-		if r.intersects(Rect2i(p, Data.building_size(w.geister[p][0], w.geister[p][1]))):
+		if r.intersects(Rect2i(w.unten(p), Data.building_size(w.geister[p][0], w.geister[p][1]))) and (alle.get(art, true) or w.etage(p) == _etage):
 			g.append([p.x, p.y])
 	if not g.is_empty():
 		Net.request("geist_weg", [g])
@@ -305,22 +323,31 @@ func _pruefe() -> Dictionary:
 	_sig = sig
 	var out := {"o": o, "gut": [], "geist": [], "da": 0, "schlecht": [], "tgut": [], "tgeist": [], "tschlecht": [], "grund": "", "fehlt": {}}
 	var inv: Dictionary = w.inventory.duplicate()
-	var r := Rect2i(o, Vector2i(int(plan["w"]), int(plan["h"])))
-	var weit := _zu_weit(Vector2(o) + Vector2(int(plan["w"]), int(plan["h"])) * 0.5)
+	var o0: Vector2i = w.unten(o)
+	var r := Rect2i(o0, Vector2i(int(plan["w"]), int(plan["h"])))
+	var weit := _zu_weit(Vector2(o0) + Vector2(int(plan["w"]), int(plan["h"])) * 0.5)
 	# ---- Hallenteile
 	var pads := {}
+	var decken := {}                              # Kachel -> Höhen der Decken, die der Plan mitbringt
+	var basis: float = w.et_y(o) if w.etage(o) != 0 else INF
 	if not plan["t"].is_empty():
 		var platten: bool = plan["t"].any(func(e): return int(e[8]) & 1 and Teile.get_teil(e[0])["art"] == "platte")
 		var h := Plan.hoehe(w, r, 0.25 if platten else 0.0)
+		basis = h
 		for e in plan["t"]:
 			var q: Array = e.duplicate()
-			q[3] = int(e[3]) + o.x
-			q[4] = int(e[4]) + o.y
+			q[3] = int(e[3]) + o0.x
+			q[4] = int(e[4]) + o0.y
 			q[5] = snappedf(float(e[5]) + h, 0.001)
 			var p := Bauwerk.unpack(q)
 			if p.get("b", false):
 				for t in Bauwerk.cells(p):
 					pads[t] = true
+			elif main.view.bv.ist_decke(p):
+				for t in Bauwerk.cells(p):
+					if not decken.has(t):
+						decken[t] = []
+					decken[t].append(Bauwerk.top_at(p, 0, 0))
 			var why: String = "Zu weit entfernt" if weit else w.bau.check(p)
 			if why == "Hier liegt schon eine Platte" and p.get("b", false):
 				out["da"] += 1
@@ -347,8 +374,12 @@ func _pruefe() -> Dictionary:
 				out["tgeist"].append(p)
 	# ---- Gebäude
 	var turm := {}
+	if basis == INF and plan["b"].any(func(e): return e.size() > 5):
+		basis = Plan.hoehe(w, r)
 	for e in plan["b"]:
-		var p := Vector2i(int(e[1]), int(e[2])) + o
+		var p := Vector2i(int(e[1]), int(e[2])) + o0
+		if e.size() > 5 or (plan["t"].is_empty() and w.etage(o) != 0):
+			p = _streifen(p, basis + (float(e[5]) if e.size() > 5 else 0.0), decken)
 		var type: String = e[0]
 		var d := int(e[3])
 		var hoch: int = turm.get(p, 0)
@@ -363,8 +394,8 @@ func _pruefe() -> Dictionary:
 		if weit:
 			why = "Zu weit entfernt"
 		elif hoch == 0 and w.upgradable(type, p, d) == null:
-			why = _platz(type, p, d, pads)
-		if why == "" and not Data.is_belt(type) and Rect2(p, Data.building_size(type, d)).grow(0.3).has_point(main.player_pos / T):
+			why = _platz(type, p, d, pads, decken)
+		if why == "" and not Data.is_belt(type) and Rect2(w.unten(p), Data.building_size(type, d)).grow(0.3).has_point(main.player_pos / T) and absf((w.stand_y(p, Vector2i.ONE)) - main.foot_y) < 1.3:
 			why = "Die Spielfigur steht im Weg"
 		if why != "":
 			out["schlecht"].append(q)
@@ -381,10 +412,29 @@ func _pruefe() -> Dictionary:
 	return out
 
 
+## Kachel t in dem Stockwerk, dessen Decke auf Höhe y liegt (im Plan oder schon gebaut)
+func _streifen(t: Vector2i, y: float, decken: Dictionary) -> Vector2i:
+	var w = main.world
+	for h in decken.get(t, []):
+		if absf(h - y) < 0.06:
+			return w.oben(t, w.et_von(h))
+	for p in w.bau.tiles.get(t, []):
+		if main.view.bv.ist_decke(p) and absf(Bauwerk.top_at(p, 0, 0) - y) < 0.06:
+			return w.oben(t, w.et_von(Bauwerk.top_at(p, 0, 0)))
+	return w.oben(t, w.et_von(y))
+
+
 ## Bauplatz frei? Steht das Gebäude auf Platten, die der Plan selbst mitbringt, zählt der Boden darunter nicht
-func _platz(type: String, p: Vector2i, d: int, pads: Dictionary) -> String:
+func _platz(type: String, p: Vector2i, d: int, pads: Dictionary, decken := {}) -> String:
 	var w = main.world
 	var fp: Array = w.footprint(type, p, d)
+	if w.etage(p) != 0:
+		var y: float = w.etage(p) * w.ET_STUFE - w.ET_NULL
+		if decken.is_empty() or not fp.all(func(t): return decken.get(w.unten(t), []).any(func(h): return absf(h - y) < 0.06)):
+			return w.can_place(type, p, d)
+		if type in Data.NUR_BODEN:
+			return "%s steht nur auf dem Boden" % Data.item_name(type)
+		return "Platz belegt" if fp.any(func(t): return w.grid.has(t)) else ""
 	if not fp.all(func(t): return pads.has(t)) or type in ["offshore_pump", "pumpjack"] or Data.is_drill(type):
 		return w.can_place(type, p, d)
 	for t in fp:
@@ -590,7 +640,7 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 	var s: Dictionary = aus_l[-1]
 	var w = main.world
 	for e in s["l"]:
-		var o: Vector2 = Vector2(e[1][3], e[1][4]) if e[0].begins_with("teil") else Vector2(e[3], e[4]) if e[0] == "auf" else Vector2(e[2], e[3]) if e[0] in ["neu", "weg", "geist_neu"] else Vector2(e[1], e[2])
+		var o: Vector2 = Vector2(e[1][3], e[1][4]) if e[0].begins_with("teil") else Vector2(w.unten(Vector2i(e[3], e[4]) if e[0] == "auf" else Vector2i(e[2], e[3]) if e[0] in ["neu", "weg", "geist_neu"] else Vector2i(e[1], e[2])))
 		if _zu_weit(o):
 			main.ui.toast("Zu weit entfernt – geh näher heran", Color(1, 0.6, 0.4))
 			return
@@ -723,7 +773,7 @@ func _geister_bauen() -> void:
 		var e: Array = w.geister[p]
 		if w.inv_count(e[0]) <= 0:
 			continue
-		var m := Vector2(p) + Vector2(Data.building_size(e[0], e[1])) * 0.5
+		var m := Vector2(w.unten(p)) + Vector2(Data.building_size(e[0], e[1])) * 0.5
 		var d := m.distance_to(me)
 		if d < bd and d <= weit + 2.0 and main.placement_error(e[0], p, e[1]) == "":
 			bd = d
@@ -753,20 +803,23 @@ func zeichne() -> void:
 	var r := rechteck()
 	var f: Color = {"kopieren": Color(0.35, 0.8, 1.0), "ausschneiden": Color(1.0, 0.75, 0.3), "abriss": Color(1.0, 0.3, 0.22), "aufruesten": Color(0.4, 1.0, 0.5)}[art]
 	var feld := Rect2(Vector2(r.position) * T, Vector2(r.size) * T)
+	v.ov_y = main.world.et_y(main.world.oben(r.position, _etage)) if _etage != 0 else INF
 	v.ov_frame(feld, Color(f, 0.95), 0.10)
 	v.ov_rect(feld, Color(f, 0.10), 0.03)
-	var sig := [r, art, mit.get(art), main.world.rev_bau(), main.world.inventory.hash() if art == "aufruesten" else 0]
+	v.ov_y = INF
+	var sig := [r, _etage, alle.get(art), art, mit.get(art), main.world.rev_bau(), main.world.inventory.hash() if art == "aufruesten" else 0]
 	if sig != _rand_sig:
 		_rand_sig = sig
 		var s := _auswahl(r)
 		var gs: Array = s[0] if art != "aufruesten" else _aufruest_liste(s[0]).map(func(e): return e[0])
-		_rand = [gs.slice(0, 220).map(func(b): return b.rect_px().grow(-2)), gs.size(), s[1].size(), _zaehle(s[0], art == "aufruesten")]
+		_rand = [gs.slice(0, 220), gs.size(), s[1].size(), _zaehle(s[0], art == "aufruesten")]
 		v.bv.geist_anfang()
 		if not s[1].is_empty() and s[1].size() <= 600:
 			v.bv.geist(s[1], Color(f, 0.35), 1.01)
 		v.bv.geist_ende()
 	for q in _rand[0]:
-		v.ov_frame(q, Color(f, 0.8), 0.05)
+		if not q.oben() or not v.verdeckt(q):
+			v.ov_geb(q, -2, Color(f, 0.8), 0.05)
 
 
 func _zaehle(gs: Array, auf: bool) -> String:
@@ -813,4 +866,6 @@ func text() -> String:
 		s += "\n[1] Maschinen %s   [2] Hallenteile %s" % ["✔" if mit[art][0] else "–", "✔" if mit[art][1] else "–"]
 		if art != "abriss" and mit[art][1]:
 			s += "   [3] Boden unter Maschinen %s" % ("✔" if platten else "–")
+	if alle.has(art) and not main.world.bau.list.is_empty():
+		s += "\n[4] %s" % ("Alle Stockwerke" if alle[art] else "Nur dieses Stockwerk")
 	return s

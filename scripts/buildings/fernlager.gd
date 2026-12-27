@@ -87,8 +87,8 @@ func tick(dt: float) -> void:
 		if nb == null or summe <= 0:
 			continue
 		var item: String = store.keys()[0]
-		if Data.is_belt(nb.type) and not Data.is_vertical(nb.type):
-			if (nb.dir + 2) % 4 == t[1]:
+		if Data.is_belt(nb.type) and (not Data.is_vertical(nb.type) or nb.type == "belt_lift"):
+			if ((nb.dir + 2) % 4 == t[1] and nb.type != "belt_lift") or not nb.nimmt_von(t[0] - Data.DIRS[t[1]]):
 				continue
 			var n: int = mini(Data.STACK if nb.heap else 1, int(store[item]))
 			if nb.hand_over({"item": item, "n": n}, 0.0 if nb.dir == t[1] else 0.5, nb.speed * dt):

@@ -911,10 +911,11 @@ func _update_minimap() -> void:
 		minimap_img.copy_from(minimap_base)
 	for b in w.buildings:
 		var col := Color(0.85, 0.7, 0.2) if Data.is_belt(b.type) else Color(0.75, 0.8, 0.85)
-		var dabei := near_rect.has_point(b.pos)
+		var dabei := near_rect.has_point(b.kachel())
 		if not dabei and not gross:
 			continue
-		for t: Vector2i in b.tiles():
+		for tt: Vector2i in b.tiles():
+			var t: Vector2i = w.unten(tt)
 			var q: Vector2i = (t - near_rect.position) / NS
 			if dabei and nah.has_point(q):
 				near_img.set_pixelv(q, col)
@@ -2205,7 +2206,7 @@ func _update_sonar_box() -> void:
 func _ebenen_box() -> void:
 	var b = open_b
 	var ist_c: bool = b.type == "container"
-	bw_lv.visible = ist_c or Data.is_vertical(b.type)
+	bw_lv.visible = ist_c or b.type in Data.VERTICALS
 	if not bw_lv.visible:
 		return
 	if ist_c:
@@ -2635,7 +2636,14 @@ HALLEN & GEBÄUDE  [Y]
    Teile rasten von selbst ein und finden ihre Höhe. Ziehen setzt mehrere, [Bild↑/↓] geht ein Stockwerk höher oder tiefer,
    [R] dreht, [Umschalt] setzt frei, [P] übernimmt das Teil unter der Maus. Rechtsklick reißt ab, das Material kommt voll zurück.
    Bänder und Rohre laufen einfach durch die Wand: Die Öffnung entsteht von selbst. Kreaturen kommen nicht durch Wände und Türen,
-   greifen sie aber an. Maschinen stehen auf Bodenplatten; auf Zwischendecken kannst nur du laufen.
+   greifen sie aber an.
+
+STOCKWERKE
+   Maschinen, Bänder, Rohre und Masten stehen auch auf Decken und Flachdächern. Lauf hinauf und baue dort weiter, oder wechsle in der Ansicht von oben
+   mit [Bild↑/↓] das Stockwerk. Auf dem Boden bleiben Bohrer, Ölpumpe, Wasserpumpe, Windrad, Überlandmast und alles für den Fernverkehr.
+   Förderlift: unten setzen, er reicht durch die nächste Decke. Er fährt nach oben, wenn unten ein Band ankommt, sonst nach unten. Heraus geht es vorne.
+   Steigrohr: verbindet Rohre auf beiden Stockwerken. Strommasten versorgen auch das Stockwerk direkt darüber und darunter.
+   Decken lassen sich erst abreißen, wenn nichts mehr darauf steht. Stürzt eine Decke ein, wird alles darauf zum Wiederaufbau vorgemerkt.
 
 UNTERHOLZ & GRÜNKRAFT
    Büsche, Farne und Gräser wachsen überall. Du läufst hindurch und erntest sie wie Bäume: Gräser geben Blätter, Sträucher auch Holz.
@@ -3046,6 +3054,8 @@ func _update_tip() -> void:
 		else:
 			var nd: Dictionary = w.hz.nests.get(f[1], {})
 			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(100.0 * float(nd.get("hp", 0.0)) / float(nd.get("max", 500.0)))
+	elif w.etage(t) != 0:
+		pass
 	elif w.is_water(t):
 		txt = "Lava – zu heiß zum Betreten" if w.is_lava(t) else ("Eis – zugefrorener See, trägt dich" if w.is_frozen(t) else "Wasser")
 	elif w.deco_at(t) != w.NO_DECO:
@@ -3064,6 +3074,10 @@ func _update_tip() -> void:
 			elif not Data.res_minable(rt, "hand"):
 				how = "Nur mit dem Elektro-Bohrer abbaubar"
 			txt = "%s: %d\n%s" % [Data.item_name(Data.RES_ITEM[rt]), w.resource_amount(t), how]
+	if main.selected != "" or main.planer.an():
+		var et: String = main.view.ebene_text(t)
+		if et != "":
+			txt += "\n" + et + ("" if Eingabe.pad or main.view.fp else "   [Bild ↑] [Bild ↓]")
 	if not main.craft_queue.is_empty() and not inv_window.visible:
 		txt += ("\n" if txt != "" else "") + "Handwerk: %s (%d)" % [Data.item_name(main.craft_queue[0]["rid"]), main.craft_queue.size()]
 	tip_panel.visible = txt != ""

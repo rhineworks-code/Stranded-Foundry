@@ -1040,7 +1040,7 @@ func _on_floor(r: Rect2i) -> void:
 	var a := Rect2(r).grow(0.6)
 	for k in bnodes.keys():
 		var b = bnodes[k]["b"]
-		if b.type != "ship" and a.intersects(Rect2(b.pos, b.size)):
+		if b.type != "ship" and a.intersects(Rect2(b.kachel(), b.size)):
 			bnodes[k]["root"].queue_free()
 			if bnodes[k].get("fund") != null:
 				bnodes[k]["fund"].queue_free()
@@ -1099,10 +1099,15 @@ func _setup_belts() -> void:
 
 func _rebuild_belts() -> void:
 	var lists := {}
+	_hoch = []
 	for k in belt_mm:
 		lists[k] = []
 	for b in world.buildings:
 		if Data.is_belt(b.type) and lists.has(b.type + "_straight"):
+			if b.oben():
+				_hoch.append(b)
+				if verdeckt(b):
+					continue
 			lists[b.type + ("_straight" if b.curve == 0 else "_curve")].append(b)
 	for k in lists:
 		var mm: MultiMesh = belt_mm[k].multimesh
@@ -1113,7 +1118,10 @@ func _rebuild_belts() -> void:
 			var basis := Basis(Vector3.UP, -b.dir * PI * 0.5)
 			if b.curve == -1:
 				basis = basis * Basis.from_scale(Vector3(1, 1, -1))
-			var bp := Vector2(b.pos) + Vector2(0.5, 0.5)
+			var bp := Vector2(b.kachel()) + Vector2(0.5, 0.5)
+			if b.oben():
+				mm.set_instance_transform(i, Transform3D(basis, Vector3(bp.x, b.fuss_y(), bp.y)))
+				continue
 			var dv := Vector2(b.dir_vec()) * 0.5
 			if world.slope_at(b.pos) == 1 or (world.gen >= 4 and world.slope_at(b.pos) == 0):
 				# auf der Rampe liegt das Band schräg
@@ -1153,14 +1161,14 @@ func _tilt_basis(c: Vector2) -> Basis:
 
 
 ## Gebäude auf den Boden stellen
-func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int) -> void:
-	var y := gy(c.x, c.y)
+func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int, fuss := INF) -> void:
+	var y := gy(c.x, c.y) if fuss == INF else fuss
 	# Grundgröße nur einmal lesen: am Hang streckt _tilt_basis das Modell, sonst wüchse es bei jedem Aufruf weiter
 	if not root.has_meta("grund"):
 		root.set_meta("grund", root.scale)
 	var sc: Vector3 = root.get_meta("grund")
 	var b := Basis(Vector3.UP, -dir * PI * 0.5).scaled_local(sc)
-	if world.gen >= 3 and type != "ship":
+	if world.gen >= 3 and type != "ship" and fuss == INF:
 		if _tilts(type):
 			b = _tilt_basis(c) * b
 		elif not type in ["pole", "medium_pole", "lightning_rod"]:
@@ -1215,12 +1223,12 @@ func _pile(id: String) -> float:
 const TABLETT := "_tablett"
 func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 	for b in world.tuerme:
-		if b.type == "container" or Vector2(b.pos).distance_squared_to(center) > r2:
+		if not Data.is_vertical(b.type) or Vector2(b.kachel()).distance_squared_to(center) > r2 or (b.oben() and verdeckt(b)):
 			continue
 		if not lists.has(TABLETT):
 			lists[TABLETT] = []
 		var n: Dictionary = bnodes.get(b.get_instance_id(), {})
-		var c := Vector2(b.pos) + Vector2(0.5, 0.5)
+		var c := Vector2(b.kachel()) + Vector2(0.5, 0.5)
 		var fuss: float = n["root"].position.y if n.has("root") else gy(c.x, c.y)
 		var dreh := Basis(Vector3.UP, -b.dir * PI * 0.5)
 		var schacht: float = b.lang - 1.0
@@ -1261,8 +1269,13 @@ func _update_items(center: Vector2, radius: float) -> void:
 	for b in world.buildings:
 		if not Data.is_belt(b.type) or b.items.is_empty() or Data.is_vertical(b.type):
 			continue
-		if Vector2(b.pos).distance_squared_to(center) > r2:
+		if Vector2(b.kachel()).distance_squared_to(center) > r2:
 			continue
+		var fuss := INF
+		if b.oben():
+			if verdeckt(b):
+				continue
+			fuss = b.fuss_y()
 		var ang: float = -b.dir * PI * 0.5
 		var tunnel: int = 0 if not Data.is_tunnel(b.type) else (1 if b.mode == "in" else -1)
 		for it in b.items:
@@ -1277,7 +1290,7 @@ func _update_items(center: Vector2, radius: float) -> void:
 			if b.curve != 0:
 				# in der Kurve mitdrehen
 				a += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
-			var y0 := 0.12 + gy(p.x, p.y)
+			var y0 := 0.12 + (gy(p.x, p.y) if fuss == INF else fuss)
 			for k in int(it["n"]):      # Stapel: Teile liegen leicht verdreht übereinander
 				lists[id].append(Transform3D(Basis(Vector3.UP, a + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2)))), Vector3(p.x, y0 + k * _pile(id), p.y)))
 	for id in lists:
@@ -1296,19 +1309,25 @@ func _update_items(center: Vector2, radius: float) -> void:
 # ======================================================================
 # Stromleitungen
 # ======================================================================
+func _draht_weg(l: Array) -> bool:
+	return (l[0].oben() and verdeckt(l[0])) or (l[1].oben() and verdeckt(l[1]))
+
+
 func _rebuild_wires() -> void:
 	var links: Array = world.power.links
 	var sig := str(links.size())
 	for l in links:
-		sig += ",%d" % (l[0].get_instance_id() + l[1].get_instance_id())
+		sig += ",%d" % (l[0].get_instance_id() + l[1].get_instance_id() + (1 if _draht_weg(l) else 0))
 	if sig == wires_sig:
 		return
 	wires_sig = sig
 	wires_mesh.clear_surfaces()
-	if links.is_empty():
+	if links.all(_draht_weg):
 		return
 	wires_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for l in links:
+		if _draht_weg(l):
+			continue
 		var pa := _drahtpunkte(l[0], l[1])
 		var pb := _drahtpunkte(l[1], l[0])
 		# seitenrichtig verbinden, damit sich die beiden Drähte nicht kreuzen
@@ -1391,8 +1410,8 @@ func _marken(p: Dictionary, b) -> void:
 func _drahtpunkte(p, nach) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var c: Vector2 = p.mitte()
-	var boden := gy(c.x, c.y)
-	if p.size != Vector2i.ONE and world.gen >= 3:
+	var boden: float = gy(c.x, c.y) if not p.oben() else p.fuss_y()
+	if p.size != Vector2i.ONE and world.gen >= 3 and not p.oben():
 		boden = _ground_span(c, Vector2(p.size)).y
 	if p.type == "pole":
 		var wh := 2.33 * Models.POLE_K if Data.big else 2.33
@@ -1511,7 +1530,13 @@ func update(dt: float) -> void:
 		var b = p["b"]
 		if b.type == "ship" and not b.launching:
 			p["root"].position = p["base"]
-		if b.type == "ship" or Vector2(b.pos).distance_to(center) < vr:
+		if b.oben():
+			var frei := not verdeckt(b)
+			if p["root"].visible != frei:
+				p["root"].visible = frei
+			if not frei:
+				continue
+		if b.type == "ship" or Vector2(b.kachel()).distance_to(center) < vr:
 			Models.update(p, b, dt, night)
 			if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
 				_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
@@ -1528,15 +1553,15 @@ func update(dt: float) -> void:
 			if not b.mods.is_empty() and p.get("mods") != b.mods:
 				_modulkasten(p, b)
 			if p.has("fx"):
-				MFX.update(p, b, dt, night, Vector2(b.pos).distance_squared_to(center) < 1900.0)
+				MFX.update(p, b, dt, night, Vector2(b.kachel()).distance_squared_to(center) < 1900.0)
 			if b.type == "gun_turret" or b.type == "laser_turret":
 				if int(p.get("shots", 0)) != b.shots:
 					p["shots"] = b.shots
 					if not b.target.is_empty():
 						var dirv: Vector2 = Vector2.from_angle(b.aim)
-						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, 1.55 if Data.big else 1.05)
+						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, (1.55 if Data.big else 1.05) + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
 						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
-	if world.belt_version != belt_version:
+	if world.belt_version != belt_version or _hoch_anders():
 		belt_version = world.belt_version
 		_rebuild_belts()
 	_update_items(center, vr)
@@ -1607,11 +1632,11 @@ func _knoten(b) -> void:
 	var p := Models.build(b.type, b)
 	var root: Node3D = p["root"]
 	var c: Vector2 = b.center_px() / T
-	_stand(root, b.type, c, Vector2(b.size), b.dir)
+	_stand(root, b.type, c, Vector2(b.size), b.dir, b.fuss_y() if b.oben() else INF)
 	p["base"] = root.position
 	p["b"] = b
 	add_child(root)
-	p["fund"] = _fundament(b.type, c, Vector2(b.size))
+	p["fund"] = _fundament(b.type, c, Vector2(b.size)) if not b.oben() else null
 	if b.type != "ship":
 		MFX.attach(p, b.type)
 	if "rev" in b:
@@ -2049,9 +2074,24 @@ func fp_hit(strahl: Array = []) -> Vector2:
 	var ro: Vector3 = cam.project_ray_origin(vs * 0.5) - position if strahl.is_empty() else strahl[0]
 	var rn: Vector3 = cam.project_ray_normal(vs * 0.5) if strahl.is_empty() else strahl[1]
 	var t := 0.0
+	ziel_etage = 0
+	var decke: Array = bv.decke_hit(ro, rn, 40.0) if not world.bau.list.is_empty() else [INF, 0.0]
 	while t < 40.0:
 		var p := ro + rn * t
 		var gh := gy(p.x, p.z)
+		if t >= float(decke[0]):
+			if rn.y > 0.0:
+				break                              # Blick an die Unterseite einer Decke
+			p = ro + rn * float(decke[0])
+			ziel_etage = world.et_von(decke[1])
+			return Vector2(p.x, p.z)
+		if not world.oben_an.is_empty():
+			var hoch = _hoch_hit(p)
+			if hoch != null:
+				ziel_etage = world.etage(hoch.pos)
+				if hoch.type == "container":
+					ziel_ebene = clampi(int((p.y - hoch.fuss_y()) / Data.CONT_H), 0, Data.CONT_MAX - 1)
+				return Vector2(p.x, p.z)
 		if p.y <= gh:
 			return Vector2(p.x, p.z)
 		p.y -= gh
@@ -2105,7 +2145,7 @@ func status_y(b) -> float:
 	if p.has("status"):
 		return (p["status"] as Node3D).global_position.y + 0.25
 	var c: Vector2 = b.center_px() / T
-	return gy(c.x, c.y) + (b.hoehe() if "rev" in b else _bheight(b.type)) + 0.3
+	return (gy(c.x, c.y) if not b.oben() else b.fuss_y()) + (b.hoehe() if "rev" in b else _bheight(b.type)) + 0.3
 
 
 func _bheight(type: String) -> float:
@@ -2161,16 +2201,138 @@ func gy(x: float, z: float) -> float:
 var ziel_ebene := 0
 
 
+## Stockwerk (Streifen aus world.gd), auf das gerade gezeigt wird
+var ziel_etage := 0
+## von Hand gewählte Höhe (Bild auf / Bild ab); INF: das Stockwerk, auf dem die Figur steht
+var ebene_hand := INF
+var _ebene_fuss := 0.0
+var _hand_von := 0.0
+var _hoch: Array = []          # Bänder auf Decken
+var _hoch_sig := 0
+## Höhe, auf der Markierungen gezeichnet werden (INF = am Boden)
+var ov_y := INF
+
+
+## Bezugshöhe in der Ansicht von oben: gebaut und gezeigt wird auf diesem Stockwerk
+func ebene_y() -> float:
+	if not main.luft:
+		_ebene_fuss = main.foot_vis()
+		if ebene_hand < INF and absf(_ebene_fuss - _hand_von) > 0.9:
+			ebene_hand = INF                       # die Figur hat selbst das Stockwerk gewechselt
+	return ebene_hand if ebene_hand < INF else _ebene_fuss
+
+
+## Höchste Decke dieser Kachel, die nicht über dem gewählten Stockwerk liegt (0 = Boden)
+func ebene_an(t: Vector2i) -> int:
+	var y := ebene_y() + 0.35
+	var best := -INF
+	for p in world.bau.tiles.get(t, []):
+		if bv.ist_decke(p):
+			var h: float = world.bau.top_at(p, 0, 0)
+			if h <= y and h > best:
+				best = h
+	return 0 if best <= gy(t.x + 0.5, t.y + 0.5) + 0.06 else world.et_von(best)
+
+
+## Höhen aller Stockwerke rund um eine Kachel, der Boden zuerst
+func stockwerke(t: Vector2i) -> Array:
+	var da := {}
+	for y in range(t.y - 6, t.y + 7):
+		for x in range(t.x - 6, t.x + 7):
+			for p in world.bau.tiles.get(Vector2i(x, y), []):
+				if bv.ist_decke(p):
+					da[snappedf(world.bau.top_at(p, 0, 0), 0.01)] = true
+	var g := gy(t.x + 0.5, t.y + 0.5)
+	var out := [g]
+	var l: Array = da.keys()
+	l.sort()
+	for h in l:
+		if h > out[-1] + 0.7:
+			out.append(h)
+	return out
+
+
+## Stockwerk höher oder tiefer; gibt [Nummer, Zahl der Stockwerke] zurück
+func ebene_wechsel(um: int, t: Vector2i) -> Array:
+	var l := stockwerke(t)
+	var i := 0
+	for k in l.size():
+		if l[k] <= ebene_y() + 0.35:
+			i = k
+	i = clampi(i + um, 0, l.size() - 1)
+	ebene_hand = l[i]
+	_hand_von = main.foot_vis()
+	if absf(ebene_hand - main.foot_vis()) < 0.4:
+		ebene_hand = INF
+	return [i, l.size()]
+
+
+## „Stockwerk 2 von 3“ zur angepeilten Kachel, leer ohne Decken in der Nähe
+var _et_merk := []
+func ebene_text(t: Vector2i) -> String:
+	if world.bau.list.is_empty():
+		return ""
+	var y: float = world.et_y(t) if world.etage(t) != 0 else -INF
+	var sig := [t, world.bau.rev]
+	if _et_merk.is_empty() or _et_merk[0] != sig:
+		var l := stockwerke(world.unten(t))
+		var i := 0
+		for k in l.size():
+			if k > 0 and y >= l[k] - 0.35:
+				i = k
+		_et_merk = [sig, "" if l.size() < 2 else ("Erdgeschoss, darüber %d %s" % [l.size() - 1, "Stockwerk" if l.size() == 2 else "Stockwerke"] if i == 0 else "Stockwerk %d von %d" % [i, l.size() - 1])]
+	return _et_merk[1]
+
+
+## Steht dieses Gebäude in einem Stockwerk, das gerade weggeschnitten ist?
+func verdeckt(b) -> bool:
+	if fp:
+		return false
+	var c: Vector2 = b.center_px() / T
+	return bv.offen(Vector3(c.x, b.fuss_y() + 0.12, c.y))
+
+
+func _hoch_anders() -> bool:
+	if _hoch.is_empty():
+		return false
+	var s := 0
+	for i in _hoch.size():
+		if verdeckt(_hoch[i]):
+			s += (i + 1) * 7919
+	if s == _hoch_sig:
+		return false
+	_hoch_sig = s
+	return true
+
+
+## Gebäude auf einer Decke, in dem dieser Punkt liegt
+func _hoch_hit(p: Vector3):
+	for b in world.oben_an.get(Vector2i(floori(p.x), floori(p.z)), []):
+		var y: float = p.y - b.fuss_y()
+		if y > 0.0 and y < (b.hoehe() if "rev" in b else (0.2 if Data.is_belt(b.type) else _bheight(b.type))):
+			return b
+	return null
+
+
 func mouse_world() -> Vector2:
 	ziel_ebene = 0
 	if fp:
 		return fp_hit() * T
 	var m := get_viewport().get_mouse_position()
 	var g := ground_hit(m)
+	ziel_etage = 0
+	var ro := cam.project_ray_origin(m) - position
+	var rn := cam.project_ray_normal(m)
+	var weit := ro.distance_to(Vector3(g.x, gy(g.x, g.y), g.y))
+	if not world.bau.list.is_empty():
+		var d: Array = bv.decke_hit(ro, rn, weit, ebene_y() + 0.35)
+		if float(d[0]) < weit:
+			weit = d[0]
+			var q := ro + rn * weit
+			g = Vector2(q.x, q.z)
+			ziel_etage = world.et_von(d[1])
 	if not world.tuerme.is_empty():
-		var ro := cam.project_ray_origin(m) - position
-		var rn := cam.project_ray_normal(m)
-		var t := _turm_hit(ro, rn, ro.distance_to(Vector3(g.x, gy(g.x, g.y), g.y)))
+		var t := _turm_hit(ro, rn, weit)
 		if t.x > -1e6:
 			g = t
 	return g * T
@@ -2186,19 +2348,23 @@ func _turm_hit(ro: Vector3, rn: Vector3, weit: float) -> Vector2:
 		if not n.has("root"):
 			continue
 		var y: float = n["root"].position.y
-		var box := AABB(Vector3(b.pos.x, y, b.pos.y), Vector3(b.size.x, b.hoehe(), b.size.y))
+		if b.oben() and verdeckt(b):
+			continue
+		var u: Vector2i = b.kachel()
+		var box := AABB(Vector3(u.x, y, u.y), Vector3(b.size.x, b.hoehe(), b.size.y))
 		var h = box.intersects_ray(ro, rn)
 		if h == null or ro.distance_to(h) >= best:
 			continue
 		best = ro.distance_to(h)
 		var q: Vector3 = h + rn * 0.02
-		out = Vector2(clampf(q.x, b.pos.x + 0.02, b.pos.x + b.size.x - 0.02), clampf(q.z, b.pos.y + 0.02, b.pos.y + b.size.y - 0.02))
+		out = Vector2(clampf(q.x, u.x + 0.02, u.x + b.size.x - 0.02), clampf(q.z, u.y + 0.02, u.y + b.size.y - 0.02))
+		ziel_etage = world.etage(b.pos)
 		ziel_ebene = clampi(int((q.y - y) / Data.CONT_H), 0, b.ebenen() - 1) if b.type == "container" else 0
 	return out
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:
-	return unproject(Vector3(world_px.x / T, h + gy(world_px.x / T, world_px.y / T), world_px.y / T))
+	return unproject(Vector3(world_px.x / T, h + _oy(world_px.x / T, world_px.y / T), world_px.y / T))
 
 
 ## Karte um 90° weiterdrehen: step +1 = N → W → S → O, -1 rückwärts
@@ -2223,7 +2389,25 @@ func rotate_input(mv: Vector2) -> Vector2:
 # ======================================================================
 # Overlay (Vorschau, Markierungen)
 # ======================================================================
+func _oy(x: float, z: float) -> float:
+	return gy(x, z) if ov_y == INF else ov_y
+
+
+## Rahmen um ein Gebäude, auf dessen Stockwerk
+func ov_geb(b, rand: float, col: Color, w := 0.07, h := 0.06) -> void:
+	var alt := ov_y
+	ov_y = b.fuss_y() if b.oben() else INF
+	ov_frame(b.rect_px().grow(rand), col, w, h)
+	ov_y = alt
+
+
+## Energiebogen zwischen zwei Gebäuden
+func ov_bogen(a, b, col: Color) -> void:
+	ov_beam(a.center_px(), b.center_px(), col, a.fuss_y() if a.oben() else INF, b.fuss_y() if b.oben() else INF)
+
+
 func overlay_begin() -> void:
+	ov_y = INF
 	ov_ri = 0
 	ov_li = 0
 	ov_gi = 0
@@ -2268,8 +2452,8 @@ func ov_rect(r: Rect2, col: Color, h := 0.03) -> void:
 	m.material_override.albedo_color = col
 	var c := r.get_center() / T
 	var hs := r.size / T * 0.5
-	var y := gy(c.x, c.y)
-	if world.gen >= 3:
+	var y := _oy(c.x, c.y)
+	if world.gen >= 3 and ov_y == INF:
 		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 			y = maxf(y, gy(c.x + o.x * hs.x, c.y + o.y * hs.y))
 	m.position = Vector3(c.x, h + y, c.y)
@@ -2283,14 +2467,14 @@ func ov_frame(r: Rect2, col: Color, w := 0.07, h := 0.06) -> void:
 	var ln := clampf(minf(b.x - a.x, b.y - a.y) * 0.28, 0.12, 0.6)
 	h = maxf(h, 0.06)
 	for c in [[a.x, a.y, 1.0, 1.0], [b.x, a.y, -1.0, 1.0], [a.x, b.y, 1.0, -1.0], [b.x, b.y, -1.0, -1.0]]:
-		var o := Vector3(c[0], h + gy(c[0] + c[2] * 0.3, c[1] + c[3] * 0.3), c[1])
+		var o := Vector3(c[0], h + _oy(c[0] + c[2] * 0.3, c[1] + c[3] * 0.3), c[1])
 		_bar(o, o + Vector3(c[2] * ln, 0, 0), col, w)
 		_bar(o, o + Vector3(0, 0, c[3] * ln), col, w)
 
 
 ## Richtungspfeil (immer sichtbar), z. B. für Förderbänder beim Platzieren
 func ov_arrow(center_px: Vector2, dir: Vector2, len_tiles: float, col: Color, h := 0.12) -> void:
-	var c := Vector3(center_px.x / T, h + gy(center_px.x / T, center_px.y / T), center_px.y / T)
+	var c := Vector3(center_px.x / T, h + _oy(center_px.x / T, center_px.y / T), center_px.y / T)
 	var d := Vector3(dir.x, 0, dir.y).normalized()
 	var tail := c - d * len_tiles * 0.5
 	var tip := c + d * len_tiles * 0.5
@@ -2324,9 +2508,9 @@ func _bar(a: Vector3, b: Vector3, col: Color, w: float) -> void:
 
 
 ## Energiebogen zwischen zwei Teleportbändern; wandernde Lichtpunkte zeigen die Richtung
-func ov_beam(a_px: Vector2, b_px: Vector2, col: Color) -> void:
-	var a := Vector3(a_px.x / T, 0.5 + gy(a_px.x / T, a_px.y / T), a_px.y / T)
-	var b := Vector3(b_px.x / T, 0.5 + gy(b_px.x / T, b_px.y / T), b_px.y / T)
+func ov_beam(a_px: Vector2, b_px: Vector2, col: Color, ya := INF, yb := INF) -> void:
+	var a := Vector3(a_px.x / T, 0.5 + (_oy(a_px.x / T, a_px.y / T) if ya == INF else ya), a_px.y / T)
+	var b := Vector3(b_px.x / T, 0.5 + (_oy(b_px.x / T, b_px.y / T) if yb == INF else yb), b_px.y / T)
 	var ln := a.distance_to(b)
 	var hub := clampf(ln * 0.16, 0.6, 4.0)
 	var n := clampi(int(ln * 1.2), 8, 40)
@@ -2358,7 +2542,7 @@ func ov_ring(center_px: Vector2, radius_px: float, col: Color) -> void:
 	mi.material_override.albedo_color = col
 	var c := center_px / T
 	var r := radius_px / T * (128.0 / 120.0)
-	mi.position = Vector3(c.x, 0.06 + gy(c.x, c.y), c.y)
+	mi.position = Vector3(c.x, 0.06 + _oy(c.x, c.y), c.y)
 	mi.scale = Vector3(r, 1, r)
 
 
@@ -2402,6 +2586,6 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool, form := "", hoch := 0.
 	var p: Dictionary = ghost_cache[type]
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
-	_stand(p["root"], art, c, r.size / T, dir)
+	_stand(p["root"], art, c, r.size / T, dir, ov_y)
 	p["root"].position.y += 0.01 + hoch
 	p["root"].visible = true

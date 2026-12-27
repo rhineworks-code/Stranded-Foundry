@@ -39,7 +39,7 @@ func _draw() -> void:
 		var b = e[0]
 		var p: Vector2 = b.center_px() / T
 		var d := p.distance_to(me)
-		if d > reach or not main.world.is_charted(b.pos):
+		if d > reach or not main.world.is_charted(b.pos) or (b.oben() and main.view.verdeckt(b)):
 			continue
 		var wp := Vector3(p.x, main.view.status_y(b), p.y)
 		if main.view.behind(wp):

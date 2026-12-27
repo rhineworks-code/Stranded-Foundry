@@ -138,14 +138,14 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 		"vb_ebene":
 			# Vertikalband: Ebene am Eingang (0) oder Ausgang (1) wählen
 			var vb = world.building_at(Vector2i(p[0], p[1]))
-			if vb != null and Data.is_vertical(vb.type):
+			if vb != null and vb.type in Data.VERTICALS:
 				vb.setze_ebene(int(p[2]), int(p[3]))
 				world.belts_dirty = true
 			return {}
 		"vb_seite":
 			# Vertikalband: Eingang vom Band am Boden (2), aus dem Container davor (0) oder von selbst (-1)
 			var vs = world.building_at(Vector2i(p[0], p[1]))
-			if vs != null and Data.is_vertical(vs.type):
+			if vs != null and vs.type in Data.VERTICALS:
 				vs.setze_seite(int(p[2]))
 				world.belts_dirty = true
 			return {}

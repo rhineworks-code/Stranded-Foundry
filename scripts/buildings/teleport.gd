@@ -17,7 +17,7 @@ func reach() -> float:
 
 
 func in_reach_of(p: Vector2i) -> bool:
-	return Vector2(p - pos).length() <= reach() + 0.01
+	return Vector2(world.unten(p) - world.unten(pos)).length() <= reach() + 0.01
 
 
 ## Gegenstelle, sofern sie noch steht und zurückverweist

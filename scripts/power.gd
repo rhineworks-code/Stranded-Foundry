@@ -24,19 +24,22 @@ func rebuild() -> void:
 	nb = {}
 	var poles := []
 	var korb := {}
+	var etagen: bool = not world.oben_an.is_empty()
 	for b in world.buildings:
 		b.network = -1
 		if Data.is_pole(b.type):
 			poles.append(b)
 			if b.type == "power_switch":
 				schalter.append(b)
-			var k := Vector2i(floori(b.pos.x / float(KORB)), floori(b.pos.y / float(KORB)))
+			var ub: Vector2i = world.unten(b.pos)
+			var k := Vector2i(floori(ub.x / float(KORB)), floori(ub.y / float(KORB)))
 			if not korb.has(k):
 				korb[k] = []
 			korb[k].append(b)
 	# Nachbarn in Reichweite, nächste zuerst
 	for p in poles:
-		var kp := Vector2i(floori(p.pos.x / float(KORB)), floori(p.pos.y / float(KORB)))
+		var up: Vector2i = world.unten(p.pos)
+		var kp := Vector2i(floori(up.x / float(KORB)), floori(up.y / float(KORB)))
 		var near := []
 		for dy in [-1, 0, 1]:
 			for dx in [-1, 0, 1]:
@@ -44,6 +47,8 @@ func rebuild() -> void:
 					if q == p or (p.type == "power_switch" and q.type == "power_switch"):
 						continue
 					var d2: float = p.mitte().distance_squared_to(q.mitte())
+					if etagen:
+						d2 += pow(p.fuss_y() - q.fuss_y(), 2.0)
 					var r := minf(p.weit, q.weit)
 					if d2 <= r * r + 0.001:
 						near.append([d2, q])
@@ -114,13 +119,25 @@ func rebuild() -> void:
 		var r: Rect2i = p.bereich()
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
-				feld[Vector2i(x, y)] = i
+				var t := Vector2i(x, y)
+				if not etagen:
+					feld[t] = i
+				elif feld.has(t):
+					feld[t].push_front(i)
+				else:
+					feld[t] = [i]
 	for b in world.buildings:
 		if Data.is_pole(b.type) or not (b.is_consumer() or b.is_generator() or b.ist_speicher()):
 			continue
 		var best := -1
 		for y in b.size.y:
 			for x in b.size.x:
+				if etagen:
+					# Masten versorgen auch das Stockwerk darüber und darunter
+					for i: int in feld.get(world.unten(b.pos) + Vector2i(x, y), []):
+						if (best < 0 or i < best) and absf(poles[i].fuss_y() - b.fuss_y()) < 5.0:
+							best = i
+					continue
 				var i: int = feld.get(b.pos + Vector2i(x, y), -1)
 				if i >= 0 and (best < 0 or i < best):
 					best = i
