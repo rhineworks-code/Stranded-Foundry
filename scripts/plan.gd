@@ -92,7 +92,7 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 			for l in b.ebenen():
 				p["b"].append([b.type, u.x, u.y, b.aus_dir(l), b.einstellung_ebene(l)] + hoch)
 			continue
-		p["b"].append([b.type, u.x, u.y, b.dir, b.einstellung()] + hoch)
+		p["b"].append([b.type, u.x, u.y, b.dir, b.alles_einstellung()] + hoch)
 	for q in ts:
 		var e: Array = Bauwerk.pack(q)
 		e[3] = int(e[3]) - lo.x

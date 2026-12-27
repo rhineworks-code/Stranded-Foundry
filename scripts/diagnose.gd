@@ -61,9 +61,14 @@ static func of(b) -> Dictionary:
 			return _r("fuel", "Kein Brennstoff – Kohle oder Holz einfüllen", "coal")
 	var r := {}
 	match b.type:
-		"burner_drill", "electric_drill": r = _drill(b)
+		"burner_drill", "electric_drill", "electric_drill_2": r = _drill(b)
 		"furnace", "electric_furnace", "electric_furnace_2", "shredder", "bale_press": r = _furnace(b)
-		"assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter": r = _assembler(b)
+		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter": r = _assembler(b)
+		"launch_pad":
+			if b.z == "bereit" and b.hindernis() != "" and b.strom:
+				r = _r("missing", b.hindernis(), "probe" if b.auftrag == 0 else "")
+			elif not b.strom:
+				r = _r("power", "Die Startrampe hat keinen Strom")
 		"lab": r = _lab(b, w)
 		"boiler":
 			if float(b.fluids.get("water", 0.0)) < 1.0:
@@ -132,9 +137,9 @@ static func of(b) -> Dictionary:
 		"hypertube_pylon":
 			if b.mates().is_empty():
 				r = _r("setup", "Trägt noch keine Röhre")
-		"gun_turret":
-			if b.ammo <= 0:
-				r = _r("missing", "Es fehlt Munition", "ammo")
+		"gun_turret", "missile_turret":
+			if b.ammo + b.titan <= 0:
+				r = _r("missing", "Es fehlen Raketen", "rocket") if b.rakete else _r("missing", "Es fehlt Munition", "ammo")
 		"teleport_belt":
 			if b.mate() == null:
 				r = _r("setup", "Nicht verbunden – im Fenster „Verbinden“ wählen")
@@ -264,7 +269,7 @@ static func _never(t, item: String) -> bool:
 			return t.nur != "" and t.nur != item
 		"container":
 			return not t.passt(0, item)
-		"assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter":
+		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter":
 			return t.recipe == "" or not Data.recipes[t.recipe]["in"].has(item)
 		"bio_plant":
 			return not item in Data.PLANT_FUEL or (t.fuel > 0 and t.fuel_item != item)

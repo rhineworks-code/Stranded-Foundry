@@ -31,7 +31,7 @@ items kabel
 | Befehl | Wirkung |
 |---|---|
 | `research <tech>` | Eine Forschung sofort abschließen (ID oder Name, z. B. `research automation`) |
-| `research all` | Alle Forschungen abschließen |
+| `research all` | Alle Forschungen abschließen (ohne die Endlos-Stufen) |
 | `techs` | Alle Forschungen mit Status (erforscht / verfügbar / gesperrt) |
 | `unlock <rezept>` | Ein einzelnes Rezept oder Gebäude freischalten |
 | `unlock all` | Alle Rezepte und Gebäude freischalten |

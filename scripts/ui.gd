@@ -109,6 +109,7 @@ var strom_tafel: PanelContainer
 var kompass                  # Kompassband (kompass.gd)
 var plan_win                 # Baupläne [F2]
 var fern_win                 # Fernverkehr [F4]
+var erf_win                  # Erfolge [F7]
 var buch_win                 # Rezeptbuch [F3]
 var craft_such: LineEdit     # Suche im Handwerk
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
@@ -184,6 +185,10 @@ func _ready() -> void:
 	research_win.main = main
 	research_win.visible = false
 	_center(research_win)
+	erf_win = preload("res://scripts/erfolge_window.gd").new()
+	erf_win.main = main
+	erf_win.visible = false
+	_center(erf_win)
 	buch_win = preload("res://scripts/rezeptbuch.gd").new()
 	buch_win.main = main
 	buch_win.ui = self
@@ -276,7 +281,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or plan_win.schreibt() or buch_win.schreibt() or craft_such.has_focus() or bau_win.schreibt() or tier_win.schreibt() or (_schild != null and _schild.visible)
+	return (main.foto != null and main.foto.an) or map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or plan_win.schreibt() or buch_win.schreibt() or craft_such.has_focus() or bau_win.schreibt() or tier_win.schreibt() or (_schild != null and _schild.visible)
 
 
 var crosshair: Control = null
@@ -313,7 +318,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if fern_win.visible or plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
+	if fern_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -1610,6 +1615,65 @@ func toggle_buch(id := "") -> void:
 	Sfx.play("ui_open" if buch_win.visible else "ui_close")
 
 
+func toggle_erfolge() -> void:
+	if erf_win.visible:
+		erf_win.visible = false
+	else:
+		erf_win.oeffnen()
+	Sfx.play("ui_open" if erf_win.visible else "ui_close")
+
+
+var _erf_zeigt: Array = []
+var _erf_karte: Control = null
+
+
+## Tafel oben in der Mitte: ein neuer Erfolg
+func erfolg_zeigen(e: Array) -> void:
+	_erf_zeigt.append(e)
+	if _erf_karte == null:
+		_erfolg_naechster()
+
+
+func _erfolg_naechster() -> void:
+	if _erf_zeigt.is_empty() or not is_inside_tree():
+		return
+	var e: Array = _erf_zeigt.pop_front()
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UITheme.box(Color(0.09, 0.085, 0.08, 0.95), Color(1.0, 0.78, 0.3), 2, 5, 12.0, 6))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	p.add_child(h)
+	var b := TextureRect.new()
+	b.texture = Gfx.icon(e[3])
+	b.custom_minimum_size = Vector2(52, 52)
+	b.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	b.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	h.add_child(b)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	h.add_child(v)
+	for q in [["ERFOLG", 11, Color(1.0, 0.78, 0.3)], [e[1], 18, Color.WHITE], [e[2], 13, Color(0.82, 0.8, 0.76)]]:
+		var l := Label.new()
+		l.text = q[0]
+		l.add_theme_font_size_override("font_size", q[1])
+		l.add_theme_color_override("font_color", q[2])
+		v.add_child(l)
+	root.add_child(p)
+	_erf_karte = p
+	p.reset_size()
+	var br: float = root.size.x
+	p.position = Vector2((br - p.size.x) * 0.5, -90.0)
+	var tw := create_tween()
+	tw.tween_property(p, "position:y", 138.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(4.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func():
+		p.queue_free()
+		_erf_karte = null
+		_erfolg_naechster())
+
+
 func toggle_research() -> void:
 	research_win.visible = not research_win.visible
 	Sfx.play("ui_open" if research_win.visible else "ui_close")
@@ -1695,7 +1759,15 @@ func _build_building_window() -> void:
 		all_r += Data.machine_recipes(m)
 	for rid in all_r:
 		var b := slot(Data.recipe_icon(rid), 0, 42, false)
-		b.tooltip_text = Data.recipe_name(rid)
+		b.tooltip_text = Data.recipe_name(rid) + ("\nAlternatives Rezept" if Data.ALT.has(rid) else "")
+		if Data.ALT.has(rid):
+			var am := Label.new()
+			am.text = "A"
+			am.add_theme_font_size_override("font_size", 12)
+			am.add_theme_color_override("font_color", Color(0.35, 0.95, 1.0))
+			am.position = Vector2(4, 0)
+			am.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(am)
 		b.toggle_mode = true
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		b.pressed.connect(_on_recipe_selected.bind(rid))
@@ -1812,7 +1884,7 @@ func _build_building_window() -> void:
 	root.add_child(bwin)
 
 
-const RECIPE_MACHINES := ["assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"]
+const RECIPE_MACHINES := ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"]
 
 
 func open_building(b) -> void:
@@ -1851,7 +1923,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = fern_win.visible or plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
+	var any: bool = fern_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1863,6 +1935,7 @@ func close_windows() -> bool:
 	problem_win.visible = false
 	bau_win.visible = false
 	plan_win.visible = false
+	erf_win.visible = false
 	buch_win.visible = false
 	fern_win.visible = false
 	tier_win.fenster.visible = false
@@ -2499,15 +2572,17 @@ func _build_menu() -> void:
 		["Laden …", func(): menu_panel.visible = false; save_win.open(false, main.save_id)],
 		["Einstellungen", func(): menu_panel.visible = false; settings_panel.visible = true],
 		["Steuerung  [F1]", func(): main.toggle_menu(); show_help(true)],
+		["Erfolge  [F7]", func(): main.toggle_menu(); toggle_erfolge()],
+		["Fotomodus  [F8]", func(): main.toggle_menu(); main.foto.ein()],
 		["Speichern & Hauptmenü", func(): main.to_main_menu(true)],
 		["Spiel beenden", func(): get_tree().quit()],
 	]
 	if Net.is_client():
-		entries = [entries[0], entries[3], entries[4],
-			["Verbindung trennen", func(): main.to_main_menu(false)], entries[6]]
+		entries = [entries[0], entries[3], entries[4], entries[5], entries[6],
+			["Verbindung trennen", func(): main.to_main_menu(false)], entries[8]]
 	elif Net.is_server():
-		entries = [entries[0], entries[1], entries[3], entries[4],
-			["Speichern & Server beenden", func(): main.to_main_menu(true)], entries[6]]
+		entries = [entries[0], entries[1], entries[3], entries[4], entries[5], entries[6],
+			["Speichern & Server beenden", func(): main.to_main_menu(true)], entries[8]]
 	for e in entries:
 		var b := Button.new()
 		b.text = e[0]
@@ -2565,7 +2640,7 @@ func _hilfe_pad() -> String:
 		"   %s  Tier füttern, in den Rover ein- und aussteigen   ·   %s halten  vom Förderband aufheben" % [k.call("tier"), k.call("tier")],
 		"   %s  Inventar & Handwerk   ·   im Hallenbau das Baumenü" % k.call("inventar"),
 		"   %s %s  in der Schnellleiste blättern" % [k.call("leiste_l"), k.call("leiste_r")],
-		"   %s halten  Ringmenü: Forschung, Hallen, Baupläne, Rezeptbuch, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
+		"   %s halten  Ringmenü: Forschung, Hallen, Baupläne, Rezeptbuch, Erfolge, Fotomodus, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
 		"   %s halten  Schnellwahl: die ganze Leiste als Ring" % k.call("leiste_r"),
 		"   %s %s  Bauteil drehen, sonst die Karte   ·   %s %s  Zoom, im Hallenbau die Höhe" % [k.call("dreh_l"), k.call("dreh_r"), k.call("hoch"), k.call("runter")],
 		"   %s  Karte   ·   %s  Pause, Speichern und Laden" % [k.call("karte"), k.call("pause")],
@@ -2593,7 +2668,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [O]  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
    [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
    [Strg] + Z  Rückgängig   ·   [Strg] + Y  Wiederholen   ·   [Strg] + C  Fläche kopieren   ·   [Strg] + X  ausschneiden   ·   [Strg] + V  einfügen
-   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner
+   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
    [F5]  Speichern   ·   [F9]  Laden
@@ -2624,6 +2699,25 @@ SORTIEREN
    Bandteiler anklicken: Jeder Ausgang bekommt eine Regel – alles, nur ein bestimmtes Teil, nur Überlauf oder zu. Der Eingang kann einer Seite Vorrang geben.
    Greifarme: „Nur diese“ oder „Alles außer“ mit bis zu vier Teilen. Kisten und jede Containerebene: nur ein bestimmtes Teil annehmen, höchstens bis zu einer Menge.
    Verwerter: nimmt jeden Überschuss direkt vom Band, prägt daraus Wertmarken und tauscht sie gegen fertige Waren.
+
+SIGNALE
+   Messfühler: misst das Gebäude vor sich, zum Beispiel Kohle in einer Kiste oder den Stand der Stromspeicher, und sendet die Zahl auf einem Kanal (A bis Z).
+   Logikbaustein: vergleicht, verknüpft, rechnet, merkt sich etwas oder gibt den Takt an. Das Ergebnis geht auf einen anderen Kanal.
+   Fast jedes Gebäude hört auf einen Kanal: Im Fenster unter „Signal“ einstellen, bei welchem Wert es läuft. Signalleuchten zeigen den Zustand an.
+
+DROHNENZENTRALE
+   Baudrohnen holen Material aus Kisten, Containern und Stationen im Umkreis von 40 Feldern, bauen Vorgemerktes und reparieren Schäden.
+   Wunschliste im Fenster der Zentrale: Was dir fehlt, bringen dir die Drohnen von selbst.
+
+NACH DEM START
+   Forsche die Orbitaltechnik und baue eine Startrampe. Eine Forschungssonde bringt 100 Sternen-Pakete zurück. Damit läuft die Forschung ohne Ende.
+   Die Startrampe trägt auch fünf Module zur Raumstation MORGENROT. Jedes hilft deinen Fabriken, und in der Ich-Ansicht siehst du die Station am Himmel wachsen.
+   Montagemaschine 2 und 3 und der Laserbohrer ersetzen ihre Vorgänger: einfach darüberbauen, Rezept und Module bleiben.
+   Datenkerne aus Wrackteilen schalten alternative Rezepte frei: unten im Forschungsfenster aussuchen, dann in der Montagemaschine wählen (Zeichen „A“).
+
+KAMPF
+   Speier, Schwirrer und Titanen kommen erst, wenn der Smog die Aliens lange genug gereizt hat. Speier greifen aus der Ferne an, Schwirrer überfliegen Mauern.
+   Dagegen helfen Schrotflinte, Lasergewehr (lädt sich selbst auf), Raketenwerfer, Titanmunition für Geschütztürme und Raketentürme.
 
 TIERE & PARTNER  [H]
    Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran, dann bleib stehen: Neugierige Tiere kommen ganz zu dir. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.
@@ -2771,6 +2865,10 @@ func _build_victory() -> void:
 	victory_stats.theme_type_variation = "Small"
 	victory_stats.add_theme_font_size_override("font_size", 15)
 	v.add_child(victory_stats)
+	var wei := Label.new()
+	wei.text = "Der Weg nach Hause ist frei. Wenn du bleibst, warten neue Ziele:\nForschungssonden, die Raumstation MORGENROT und Forschung ohne Ende."
+	wei.add_theme_color_override("font_color", Color(0.72, 0.9, 1.0))
+	v.add_child(wei)
 	var by := Label.new()
 	by.text = "Ein Spiel von Alexander Horle · Rhineworks GMNG"
 	by.add_theme_color_override("font_color", Color(1.0, 0.66, 0.28))
@@ -2778,7 +2876,7 @@ func _build_victory() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	var b1 := Button.new()
-	b1.text = "Weiterbauen"
+	b1.text = "Weiterspielen"
 	b1.custom_minimum_size = Vector2(200, 44)
 	b1.focus_mode = Control.FOCUS_NONE
 	b1.pressed.connect(func():
@@ -3033,6 +3131,8 @@ func _update_tip() -> void:
 			txt += "\n[R] drehen   [P] ablegen   [Esc] abbrechen"
 		if main.note != "":
 			txt += "\n" + main.note
+	elif main.view.fp and main.view.fp_leer:
+		pass                                   # Blick in den Himmel oder in die Ferne
 	elif b != null:
 		txt = Data.item_name(b.type)
 		if b.type == "container":

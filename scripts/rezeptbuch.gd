@@ -203,7 +203,7 @@ static func wofuer(id: String) -> Array:
 
 
 static func ist_rohstoff(id: String) -> bool:
-	return id in Data.RES_ITEM.values() or id in ["water", "wood", "leaves", "berry", "thorn_fruit", "frost_berry"]
+	return id in Data.RES_ITEM.values() or id in ["water", "wood", "leaves", "berry", "thorn_fruit", "frost_berry", "data_core", "star_science"]
 
 
 ## Bedarf für n Stück je Minute, über alle Vorstufen: {"masch": {[Maschine, Gegenstand]: Anzahl}, "roh": {Gegenstand: je Minute}, "kw"}
@@ -289,7 +289,7 @@ static func _fundort(id: String) -> String:
 	return {"crude_oil": "Kommt aus Ölquellen: Ölpumpe daraufstellen.", "water": "Wasserpumpe ans Ufer stellen.", "wood": "Bäume fällen, Sträucher ernten.", "leaves": "Gräser, Farne und Bäume ernten.",
 		"titanium_ore": "Vorkommen in der Wüste, nur mit dem Elektro-Bohrer.", "cryo_ice": "Vorkommen in der Eisregion.", "sulfur": "Vorkommen im Vulkangebiet.", "glow_spore": "Vorkommen im Pilzwald.",
 		"uranium_ore": "Vorkommen weit draußen, nur mit dem Elektro-Bohrer.", "xeno_crystal": "Vorkommen weit draußen, nur mit dem Elektro-Bohrer.", "berry": "Pflanzen im Grasland.", "thorn_fruit": "Pflanzen in der Wüste.",
-		"frost_berry": "Pflanzen in der Eisregion."}.get(id, "Vorkommen im Boden: von Hand oder mit Bohrern abbauen.")
+		"frost_berry": "Pflanzen in der Eisregion.", "data_core": "Steckt in den Wrackteilen der AURORA. Jeder schaltet ein alternatives Rezept frei [T].", "star_science": "Bringen Forschungssonden von der Startrampe zurück (%d je Flug)." % Data.SONDE_PAKETE}.get(id, "Vorkommen im Boden: von Hand oder mit Bohrern abbauen.")
 
 
 ## Symbol mit Zahl; Klick blättert dorthin
@@ -328,6 +328,8 @@ func _weg(q: Dictionary) -> Control:
 	if float(q["out"]) > 0.0:
 		var je: float = 60.0 / float(q["time"]) * float(q["speed"]) * float(q["out"])
 		s += ": %s je Minute und Maschine (%.1f s je Durchgang)" % [_z(je), float(q["time"]) / float(q["speed"])]
+	if Data.ALT.has(q["id"]):
+		s += " · alternatives Rezept" + ("" if main.world.is_unlocked(q["id"]) else ", braucht einen Datenkern")
 	if q["masch"] == "assembler" and q["hand"]:
 		s += " · auch von Hand"
 	v.add_child(_label(s, "Small", 13))

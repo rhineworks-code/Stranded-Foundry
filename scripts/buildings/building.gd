@@ -80,9 +80,9 @@ func modul_raus(i: int) -> String:
 
 ## Wirkung aller Module zusammenzählen
 func modul_neu() -> void:
-	var t := 1.0
+	var t: float = 1.0 + world.bonus("tempo")
 	var s := 1.0
-	m_gratis = 0.0
+	m_gratis = world.bonus("gratis")
 	for id in mods:
 		if id != "":
 			var m: Dictionary = Data.MODULE[id]
@@ -105,7 +105,7 @@ func gratis_dazu(n: int) -> int:
 
 
 func modul_summe() -> Dictionary:
-	return {"tempo": m_tempo - 1.0, "strom": m_strom - 1.0, "gratis": m_gratis}
+	return {"tempo": m_tempo - 1.0 - world.bonus("tempo"), "strom": m_strom - 1.0, "gratis": m_gratis - world.bonus("gratis")}
 
 
 ## für Spielstand und Aufrüsten
@@ -204,6 +204,8 @@ func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world, p_size := Vecto
 	hp = full_hp
 	mods.resize(modul_plaetze())
 	mods.fill("")
+	if not mods.is_empty():
+		modul_neu()
 	_init_building()
 
 
@@ -439,6 +441,57 @@ func ohne_einstellung() -> Dictionary:
 	return {}
 
 
+# ---------- Signalsteuerung ----------
+## Läuft das Gebäude nur, wenn auf einem Kanal ein bestimmter Wert liegt? sk = Kanal ("" = immer), so = > < =, sw = Zahl
+const Signale := preload("res://scripts/signale.gd")
+var sk := ""
+var so := 0
+var sw := 0
+var sig_frei := true      # Bedingung gerade erfüllt
+
+
+## je Schritt vor tick(); falsch: das Gebäude steht still
+func signal_pruefen() -> bool:
+	sig_frei = sk == "" or Signale.stimmt(world.sig.wert(sk), so, sw)
+	return sig_frei
+
+
+func steuerbar() -> bool:
+	return not type in ["ship", "rover", "wall", "pipe", "pipe_riser", "pipe_tunnel", "fluid_tank", "lightning_rod", "hypertube_pylon", "rail_pylon", "sensor", "logic_unit", "container", "chest"] and not (Data.is_pole(type) and type != "power_switch")
+
+
+func signal_stand() -> Dictionary:
+	return {"_sk": sk, "_so": so, "_sw": sw} if sk != "" else {}
+
+
+func signal_stellen(d: Dictionary) -> void:
+	if d.has("_sk"):
+		sk = Signale.pruefe(d["_sk"]) if steuerbar() else ""
+	so = clampi(int(d.get("_so", so)), 0, 2)
+	sw = clampi(int(d.get("_sw", sw)), -99999, 999999)
+	signal_pruefen()
+
+
+## Einstellungen samt Signalsteuerung (Kopieren, Baupläne, Wiederaufbau)
+func alles_einstellung() -> Dictionary:
+	return einstellung().merged(signal_stand())
+
+
+func alles_einstellen(d: Dictionary) -> Dictionary:
+	signal_stellen(d)
+	return einstellen(d)
+
+
+func signal_regler() -> Array:
+	if not steuerbar() or not (sk != "" or world.is_unlocked("sensor")):
+		return []
+	var l := [{"t": "Leuchtet" if type == "signal_lamp" else ("Verbindet" if type == "power_switch" else "Läuft"), "k": "_sk", "stufen": Signale.stufen("Immer"), "w": sk}]
+	if sk != "":
+		l.append({"t": "", "k": "_so", "wahl": [["größer als", 0], ["kleiner als", 1], ["gleich", 2]], "w": so})
+		l.append({"t": "Zahl (Kanal %s führt gerade %d)" % [sk, world.sig.wert(sk)], "k": "_sw", "zahl": sw, "min": -99999, "max": 999999})
+	return l
+
+
 func einstellung_ebene(_l: int) -> Dictionary:
 	return {}
 
@@ -466,7 +519,7 @@ func regler() -> Array:
 
 ## Bedienelemente für eine Ebene (Containerstapel)
 func regler_ebene(_l: int) -> Array:
-	return regler()
+	return regler() + signal_regler()
 
 
 ## Gegenstände, die als Schildchen am Gebäude schweben (Filter): [[Kennung, seitlicher Versatz in Kacheln, durchgestrichen], …]

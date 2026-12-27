@@ -470,6 +470,33 @@ static func _make(b: B, id: String) -> void:
 		"red_science": _flask(b, Color(0.95, 0.08, 0.05))
 		"green_science": _flask(b, Color(0.1, 0.8, 0.15))
 		"blue_science": _flask(b, Color(0.08, 0.35, 1.0))
+		"star_science": _flask(b, Color(1.0, 0.68, 0.10))
+		"titan_ammo":
+			b.put(_slab(0.16, 0.2, 0.09, 0.02, 0.012), Color(0.10, 0.22, 0.38), GLOSS, Vector3(0, 0.105, 0), Vector3(0, 0, 0.12))
+			for i in 3:
+				b.put(G.cached("i_bul", func(): return G.turned([[0.0, 0.0], [0.016, 0.0], [0.016, 0.045], [0.011, 0.065], [0.0, 0.078]], 12)), Color(0.72, 0.86, 1.0), METAL, Vector3(-0.055 + i * 0.04, 0.2, 0))
+		"rocket":
+			for i in 2:
+				var z := (i - 0.5) * 0.11
+				b.put(_cyl(0.032, 0.032, 0.20), Color(0.24, 0.30, 0.17), GLOSS, Vector3(-0.02, 0.045, z), Vector3(0, 0, PI * 0.5))
+				b.put(G.cached("i_rks", func(): return G.turned([[0.0, 0.0], [0.034, 0.0], [0.030, 0.03], [0.014, 0.07], [0.0, 0.08]], 18)), Color(0.88, 0.18, 0.06), GLOSS, Vector3(0.08, 0.045, z), Vector3(0, 0, -PI * 0.5))
+				for q in [Vector3(0, 0.035, 0), Vector3(0, -0.035, 0)]:
+					b.put(_rbox(0.045, 0.045, 0.006, 0.002), Color(0.35, 0.37, 0.40), METAL, Vector3(-0.10, 0.045, z) + q)
+				b.put(_rbox(0.045, 0.006, 0.105, 0.002), Color(0.35, 0.37, 0.40), METAL, Vector3(-0.10, 0.045, z))
+		"data_core":
+			b.put(_slab(0.20, 0.05, 0.20, 0.03, 0.012), Color(0.16, 0.17, 0.20), METAL, Vector3(0, 0.025, 0))
+			b.put(_slab(0.20, 0.05, 0.20, 0.03, 0.012), Color(0.16, 0.17, 0.20), METAL, Vector3(0, 0.225, 0))
+			b.put(_cyl(0.058, 0.058, 0.15), Color(0.10, 0.75, 1.0), GLOW, Vector3(0, 0.125, 0))
+			for i in 4:
+				b.put(_rbox(0.022, 0.17, 0.022, 0.005), Color(0.62, 0.64, 0.68), METAL, Vector3((i % 2) * 0.144 - 0.072, 0.125, (i / 2) * 0.144 - 0.072))
+			b.put(_rbox(0.10, 0.012, 0.03, 0.003), Color(1.0, 0.6, 0.12), GLOW, Vector3(0, 0.252, 0))
+		"probe":
+			b.put(G.cached("i_prb", func(): return G.turned([[0.0, 0.0], [0.050, 0.0], [0.072, 0.02], [0.072, 0.13], [0.050, 0.17], [0.020, 0.20], [0.0, 0.205]], 28)), Color(0.88, 0.89, 0.91), GLOSS, Vector3(0, 0.03, 0))
+			b.put(_cyl(0.074, 0.074, 0.018), Color(0.90, 0.32, 0.06), GLOSS, Vector3(0, 0.125, 0))
+			for s in [-1.0, 1.0]:
+				b.put(_rbox(0.13, 0.008, 0.10, 0.003), Color(0.06, 0.12, 0.36), GLOSS, Vector3(s * 0.15, 0.09, 0), Vector3(PI * 0.5, 0, 0))
+				b.put(_cyl(0.006, 0.006, 0.05), Color(0.6, 0.62, 0.66), METAL, Vector3(s * 0.085, 0.09, 0), Vector3(0, 0, PI * 0.5))
+			b.put(_cyl(0.030, 0.045, 0.03), Color(0.2, 0.21, 0.24), METAL, Vector3(0, 0.015, 0))
 		"ammo":
 			b.put(_slab(0.16, 0.2, 0.09, 0.02, 0.012), Color(0.25, 0.27, 0.24), GLOSS, Vector3(0, 0.105, 0), Vector3(0, 0, 0.12))
 			for i in 3:

@@ -14,7 +14,7 @@ func _init_building() -> void:
 	speed = Data.buildings[type]["speed"]
 	# Spezialmaschinen mit genau einem Rezept gleich einstellen
 	var list := Data.machine_recipes(type)
-	if type != "assembler" and list.size() == 1:
+	if not Data.is_assembler(type) and list.size() == 1:
 		recipe = list[0]
 
 
@@ -66,7 +66,7 @@ func ohne_einstellung() -> Dictionary:
 
 func einstellen(d: Dictionary) -> Dictionary:
 	var r := str(d.get("r", ""))
-	if r == "" and d.has("r") and recipe != "" and type == "assembler":
+	if r == "" and d.has("r") and recipe != "" and Data.is_assembler(type):
 		return set_recipe("")
 	if r == "" or r == recipe or not r in Data.machine_recipes(type) or not world.is_unlocked(r):
 		return {}

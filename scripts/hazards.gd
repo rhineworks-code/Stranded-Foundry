@@ -62,11 +62,19 @@ const LOOT := [
 const CREATURE := {
 	"crawler": {"hp": 40.0, "speed": 2.3, "dmg": 8.0, "rate": 1.0, "size": 0.55},
 	"brute": {"hp": 220.0, "speed": 1.5, "dmg": 30.0, "rate": 1.3, "size": 1.0},
+	# Speier: bleibt auf Abstand und spuckt Säure; Schwirrer: fliegt über Mauern und Wasser; Titan: selten, riesig
+	"spitter": {"hp": 70.0, "speed": 1.8, "dmg": 16.0, "rate": 2.4, "size": 0.7, "weit": 7.0},
+	"wasp": {"hp": 45.0, "speed": 4.0, "dmg": 9.0, "rate": 0.8, "size": 0.5, "fliegt": true},
+	"titan": {"hp": 2600.0, "speed": 1.05, "dmg": 130.0, "rate": 2.2, "size": 2.2, "dick": 1.9},
 }
+const ARTEN := ["crawler", "brute", "spitter", "wasp", "titan"]
+const SAEURE_V := 9.0            # Kacheln je Sekunde
+const RAKETE_V := 20.0
+var geschosse: Array = []        # unterwegs: Säure der Speier und Raketen (nur beim Server bzw. im Einzelspiel)
 
 const EMISSION := {     # Smog je Sekunde bei Betrieb
 	"burner_drill": 0.25, "furnace": 0.12, "generator": 0.6, "boiler": 0.6, "electric_drill": 0.15,
-	"pumpjack": 0.12, "oil_refinery": 0.35, "chemical_plant": 0.2, "assembler": 0.04, "centrifuge": 0.05,
+	"pumpjack": 0.12, "oil_refinery": 0.35, "chemical_plant": 0.2, "assembler": 0.04, "assembler_2": 0.05, "assembler_3": 0.06, "electric_drill_2": 0.12, "launch_pad": 1.5, "centrifuge": 0.05,
 	"shredder": 0.02, "recycler": 0.10, "bale_press": 0.02, "fermenter": 0.03, "bio_plant": 0.08,
 }
 
@@ -84,6 +92,7 @@ func setup() -> void:
 	hot = []
 	evolution = 0.0
 	creatures = []
+	geschosse = []
 	_next_id = 1
 	weather = "clear"
 	weather_t = 0.0
@@ -229,6 +238,9 @@ func loot(p: Vector2i) -> Dictionary:
 	_free_tiles(p, Vector2i(2, 2))
 	var h: int = int(w["k"])
 	var inv: Dictionary = LOOT[h % LOOT.size()].duplicate()
+	# jedes zweite Wrackteil enthält einen Datenkern, solange es noch Rezepte freizuschalten gibt
+	if h % 2 == 1 or wrecks_opened.size() == 2:
+		inv["data_core"] = 1
 	var out := {"inv": inv}
 	# Bauplan: eine noch nicht erforschte Technologie der Stufe 1–2
 	if h % 3 == 0:
@@ -356,6 +368,13 @@ func _spawn_group(nest: Vector2i) -> void:
 		var kind := "crawler"
 		if evolution + lv * 0.08 > 0.35 and randf() < minf(0.8, evolution * 0.6 + lv * 0.05):
 			kind = "brute"
+		var reif := evolution + lv * 0.06
+		if reif > 0.18 and randf() < 0.22:
+			kind = "spitter"
+		elif reif > 0.40 and randf() < 0.22:
+			kind = "wasp"
+		elif reif > 0.75 and i == 0 and randf() < 0.30:
+			kind = "titan"
 		spawn(kind, Vector2(nest) * T + Vector2(48, 48) + Vector2(randf_range(-40, 40), randf_range(-40, 40)), target.pos, nest)
 		if lv > 0.0:
 			creatures[-1]["max"] *= 1.0 + 0.12 * lv
@@ -404,6 +423,7 @@ func _hoch(p: Vector2, fly: Vector2) -> float:
 
 
 func _creature_step(dt: float) -> void:
+	_geschosse_step(dt)
 	if creatures.is_empty():
 		return
 	var pls: Array = _players() + world.tiere.ziele()
@@ -440,7 +460,7 @@ func _creature_step(dt: float) -> void:
 				nah = dd
 				goal = pp
 				# durch eine Hallenwand hindurch trifft niemand
-				hit_player = pl[0] if dd < 1.1 * T and (pl.size() < 3 or pl[2] < 1.3) and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null else -1
+				hit_player = pl[0] if dd < (1.1 + float(def.get("dick", 0.0)) * 0.5) * T and (pl.size() < 3 or pl[2] < 1.3 or def.has("fliegt")) and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null else -1
 		var tb = world.building_at(cr["target"])
 		var jagt := nah < 7.0 * T and float(cr["life"]) < 300.0       # jemand ist in der Nähe: dranbleiben, auch ohne Fabrik als Ziel
 		if hit_player == -1 and not jagt and (tb == null or tb.type == "ship"):
@@ -467,8 +487,21 @@ func _creature_step(dt: float) -> void:
 					player_hit.emit(hit_player, dm * world.tiere.schutz(Net.wer(hit_player), goal / T))
 			continue
 		var dir := (goal - pos).normalized()
+		if def.has("weit") and pos.distance_to(goal) < float(def["weit"]) * T:
+			# Speier: stehen bleiben und zielen, mit etwas Vorhalt daneben
+			cr["face"] = dir.angle()
+			if cr["cd"] <= 0.0:
+				cr["cd"] = def["rate"]
+				cr["atk"] = true
+				var zp := goal + Vector2(randf_range(-0.5, 0.5), randf_range(-0.5, 0.5)) * T
+				cr["zp"] = zp
+				cr["sp"] = int(cr.get("sp", 0)) + 1
+				geschosse.append({"art": "saeure", "nach": zp, "t": pos.distance_to(zp) / T / SAEURE_V, "dmg": float(def["dmg"]) * (1.0 + evolution * 0.5)})
+			continue
 		# Ziel erreicht? (Nachbar-Kachel eines Gebäudes)
 		var near = _building_near(pos, dir)
+		if near != null and def.has("fliegt") and near != tb:
+			near = null                      # Schwirrer fliegen über Mauern und alles andere hinweg zum Ziel
 		if near != null and near.type != "ship":
 			cr["face"] = dir.angle()
 			if cr["cd"] <= 0.0:
@@ -483,8 +516,8 @@ func _creature_step(dt: float) -> void:
 			var dv := dir.rotated(a)
 			var np := pos + dv * sp
 			var nt := Vector2i(floori(np.x / T), floori(np.y / T))
-			if not world.is_water(nt) and not world.is_rock(nt):
-				var wand = world.bau.blocks(Vector2i(floori(pos.x / T), floori(pos.y / T)), nt)
+			if def.has("fliegt") or (not world.is_water(nt) and not world.is_rock(nt)):
+				var wand = null if def.has("fliegt") else world.bau.blocks(Vector2i(floori(pos.x / T), floori(pos.y / T)), nt)
 				if wand != null:
 					# Hallenwand: daran arbeiten sie sich ab
 					cr["face"] = dir.angle()
@@ -502,6 +535,49 @@ func _creature_step(dt: float) -> void:
 			cr["life"] = float(cr["life"]) + dt * 5.0
 	for cr in dead:
 		creatures.erase(cr)
+
+
+## Säure und Raketen unterwegs; am Ziel wirkt der Schaden
+func _geschosse_step(dt: float) -> void:
+	for g in geschosse.duplicate():
+		g["t"] = float(g["t"]) - dt
+		if float(g["t"]) > 0.0:
+			continue
+		geschosse.erase(g)
+		var at: Vector2 = g["nach"]
+		if g["art"] == "rakete":
+			explosion(at, float(g["r"]), float(g["dmg"]))
+			continue
+		for pl in _players() + world.tiere.ziele():
+			if (pl[1] as Vector2).distance_to(at) < 1.3 * T and (pl.size() < 3 or pl[2] < 1.6):
+				var dm: float = float(g["dmg"]) * 0.5 * mode_mult()
+				if int(pl[0]) < -1:
+					world.tiere.getroffen(-int(pl[0]), dm, {})
+				else:
+					player_hit.emit(pl[0], dm * world.tiere.schutz(Net.wer(pl[0]), at / T))
+		var b = world.building_at(Vector2i((at / T).floor()))
+		if b != null and b.type != "ship" and world.bau.roof_over(Vector2i((at / T).floor()), world.height_at(at / T)) == INF:
+			damage_building(b, float(g["dmg"]))
+
+
+## Schaden im Umkreis r (Kacheln): in der Mitte voll, am Rand die Hälfte
+func explosion(at: Vector2, r: float, dmg: float) -> void:
+	if Net.is_client():
+		return
+	for cr in creatures.duplicate():
+		var d: float = (cr["pos"] as Vector2).distance_to(at) / T - float(CREATURE[cr["kind"]].get("dick", 0.0)) * 0.6
+		if d < r:
+			hit_creature(int(cr["id"]), dmg * lerpf(1.0, 0.5, clampf(d / r, 0.0, 1.0)))
+	for p in nests.keys():
+		var dn: float = (Vector2(p) * T + Vector2(48, 48)).distance_to(at) / T - 1.5
+		if dn < r:
+			hit_nest(p, dmg * lerpf(1.0, 0.5, clampf(dn / r, 0.0, 1.0)))
+
+
+## Rakete abfeuern: Schaden erst bei der Ankunft
+func rakete(von: Vector2, nach: Vector2, r: float, dmg: float) -> void:
+	if not Net.is_client():
+		geschosse.append({"art": "rakete", "nach": nach, "t": von.distance_to(nach) / T / RAKETE_V, "r": r, "dmg": dmg})
 
 
 func damage_wall(p: Dictionary, dmg: float) -> void:
@@ -536,6 +612,8 @@ func hit_creature(id: int, dmg: float) -> bool:
 			cr["hp"] = float(cr["hp"]) - dmg
 			if float(cr["hp"]) <= 0.0:
 				creatures.erase(cr)
+				world.on_produced("alien_" + str(cr["kind"]), 1)
+				world.on_produced("alien", 1)
 				fx.emit("creature_die", cr["pos"], cr["kind"])
 			return true
 	return false
@@ -791,7 +869,10 @@ func from_dict_post(d: Dictionary) -> void:
 func pack_creatures() -> Array:
 	var out := []
 	for cr in creatures:
-		out.append([cr["id"], 0 if cr["kind"] == "crawler" else 1, cr["pos"], cr["face"], float(cr["hp"]) / float(cr["max"]), cr["atk"]])
+		var e := [cr["id"], ARTEN.find(cr["kind"]), cr["pos"], cr["face"], float(cr["hp"]) / float(cr["max"]), cr["atk"]]
+		if cr.has("zp"):
+			e.append_array([cr["sp"], cr["zp"]])
+		out.append(e)
 	return out
 
 
@@ -802,12 +883,15 @@ func unpack_creatures(a: Array) -> void:
 	var out := []
 	for e in a:
 		var id := int(e[0])
-		var cr: Dictionary = by.get(id, {"id": id, "kind": "crawler" if int(e[1]) == 0 else "brute", "hp": 1.0, "max": 1.0,
+		var cr: Dictionary = by.get(id, {"id": id, "kind": ARTEN[clampi(int(e[1]), 0, ARTEN.size() - 1)], "hp": 1.0, "max": 1.0,
 			"target": Vector2i.ZERO, "home": Vector2i.ZERO, "cd": 0.0, "life": 0.0})
 		cr["pos"] = e[2]
 		cr["face"] = e[3]
 		cr["hp"] = float(e[4])
 		cr["max"] = 1.0
 		cr["atk"] = e[5]
+		if e.size() > 7:
+			cr["sp"] = e[6]
+			cr["zp"] = e[7]
 		out.append(cr)
 	creatures = out

@@ -14,6 +14,9 @@ const LAMPS := {
 	"electric_drill": [Vector3(-1.32, 0.0, -1.32), 3.1, Vector3(0.1, 0, 0.1), WARM],
 	"burner_drill": [Vector3(-0.86, 0.0, -0.86), 2.5, Vector3(0.25, 0, 0.25), WARM],
 	"assembler": [Vector3(-1.34, 0.0, 1.34), 3.2, Vector3(0.5, 0, 0.0), COOL],
+	"assembler_2": [Vector3(-1.34, 0.0, 1.34), 3.2, Vector3(0.5, 0, 0.0), COOL],
+	"assembler_3": [Vector3(-1.34, 0.0, 1.34), 3.0, Vector3(0.5, 0, 0.0), COOL],
+	"drone_hub": [Vector3(-1.36, 0.0, 1.36), 3.0, Vector3(0.5, 0, 0.0), WARM],
 	"chemical_plant": [Vector3(-1.34, 0.0, 1.34), 3.3, Vector3(0.5, 0, 0.0), COOL],
 	"oil_refinery": [Vector3(-2.3, 0.0, 2.3), 4.6, Vector3(-0.2, 0, 0.6), WARM],
 	"electric_furnace": [Vector3(-0.84, 0.0, -0.84), 2.5, Vector3(0.2, 0, 0.2), COOL],
@@ -35,7 +38,7 @@ const LAMPS := {
 # Funken: [Ort, Menge, Dauer s, Pause s]
 const SPARKS := {
 	"electric_drill": [Vector3(0, 0.30, 0), 16, 0.35, 1.3], "burner_drill": [Vector3(0.1, 0.25, 0.1), 12, 0.3, 1.6],
-	"assembler": [Vector3(0.0, 1.72, 0.55), 22, 0.5, 1.1], "furnace": [Vector3(-0.08, 0.5, 0.9), 8, 0.6, 1.8], "electric_furnace_2": [Vector3(-0.06, 0.95, 0.0), 14, 0.4, 0.9], "generator": [Vector3(0.0, 0.55, 0.9), 6, 0.4, 2.6],
+	"assembler": [Vector3(0.0, 1.72, 0.55), 22, 0.5, 1.1], "assembler_2": [Vector3(0.0, 1.72, 0.55), 26, 0.5, 0.6], "electric_drill_2": [Vector3(0, 0.32, -0.15), 24, 0.4, 0.7], "furnace": [Vector3(-0.08, 0.5, 0.9), 8, 0.6, 1.8], "electric_furnace_2": [Vector3(-0.06, 0.95, 0.0), 14, 0.4, 0.9], "generator": [Vector3(0.0, 0.55, 0.9), 6, 0.4, 2.6],
 }
 # Dampfstöße: [Orte]
 const STEAM := {
@@ -71,7 +74,7 @@ static func attach(p: Dictionary, type: String) -> void:
 		var b := M.rbox(root, Vector3(0.26, 0.10, 0.16), g, Vector3(1.02, 0.17, 0.0 if Data.big else -0.5), 0.02, Vector3(0, 0, -0.3))
 		fx["ingot"] = b
 		fx["ingot_m"] = g
-	if type == "assembler":
+	if type in ["assembler", "assembler_2"]:
 		var l := M.light(root, Vector3(0, 1.8, 0.55), Color(0.62, 0.82, 1.0), 3.2)
 		fx["weld"] = l
 	if LAMPS.has(type):

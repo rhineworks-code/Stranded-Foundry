@@ -53,6 +53,8 @@ var env: Environment
 var terrain: MeshInstance3D
 var terrain_mat: ShaderMaterial
 
+var stv = null                 # Raumstation am Himmel
+var drv = null                 # Baudrohnen
 var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
@@ -217,6 +219,12 @@ func setup(p_main) -> void:
 	fernv = preload("res://scripts/view3d/fern_view.gd").new()
 	add_child(fernv)
 	fernv.setup(self, world, main)
+	drv = preload("res://scripts/view3d/drohnen_view.gd").new()
+	add_child(drv)
+	drv.setup(self, world)
+	stv = preload("res://scripts/view3d/station_view.gd").new()
+	add_child(stv)
+	stv.setup(self, world)
 	tv = preload("res://scripts/view3d/tube_view.gd").new()
 	add_child(tv)
 	tv.setup(world)
@@ -282,6 +290,8 @@ func on_new_world() -> void:
 	lv.on_new_world()
 	tv.on_new_world()
 	fernv.on_new_world()
+	drv.on_new_world()
+	stv.on_new_world()
 	bv.on_new_world()
 	tt.on_new_world()
 	atm.on_new_world()
@@ -1554,11 +1564,15 @@ func update(dt: float) -> void:
 				_modulkasten(p, b)
 			if p.has("fx"):
 				MFX.update(p, b, dt, night, Vector2(b.kachel()).distance_squared_to(center) < 1900.0)
-			if b.type == "gun_turret" or b.type == "laser_turret":
+			if b.type in ["gun_turret", "laser_turret", "missile_turret"]:
 				if int(p.get("shots", 0)) != b.shots:
 					p["shots"] = b.shots
 					if not b.target.is_empty():
 						var dirv: Vector2 = Vector2.from_angle(b.aim)
+						if b.type == "missile_turret":
+							hv.rakete(b.center_px() + dirv * 30.0, b.target["pos"], 1.7 + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
+							Sfx.play_at("tube_in", b.center_px(), 0.8, 0.15)
+							continue
 						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, (1.55 if Data.big else 1.05) + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
 						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
 	if world.belt_version != belt_version or _hoch_anders():
@@ -1568,6 +1582,8 @@ func update(dt: float) -> void:
 	_rebuild_wires()
 	tv.update(fp and not main.tube.is_empty())
 	fernv.update(dt, night)
+	if not world.zentralen.is_empty():
+		drv.update(dt, center, vr)
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()
@@ -1585,11 +1601,12 @@ func update(dt: float) -> void:
 	if player_p.get("jet_neu", false):
 		player_p["jet_neu"] = false
 		_shadow_only_state.erase(pr.get_instance_id())
-	_set_shadow_only(pr, fp)
+	_set_shadow_only(pr, fp and foto == null)
 	PILOT.xray(player_p, not fp)
 	if player_p.has("rover"):
-		_set_shadow_only(player_p["rover"]["root"], fp)
+		_set_shadow_only(player_p["rover"]["root"], fp and foto == null)
 	clouds.visible = not fp
+	stv.update(fp)
 
 
 ## Kasten an der Ecke eines Produktionsgebäudes: zeigt die eingesetzten Module als Leuchtstäbe in ihrer Farbe
@@ -1935,7 +1952,14 @@ func _update_light(night: float) -> void:
 		env.fog_aerial_perspective = 0.35
 
 
+var fp_leer := false           # Das Fadenkreuz trifft nichts (Himmel, Ferne)
+var foto = null                # Fotomodus steuert die Kamera (foto.gd)
+
+
 func _update_camera(dt: float) -> void:
+	if foto != null:
+		foto.kamera(dt)
+		return
 	if fp:
 		_update_fp_camera(dt)
 		return
@@ -2012,6 +2036,10 @@ func _update_viewmodel(dt: float) -> void:
 			want = "fp_pistol"
 		elif main.weapon != "":
 			want = "fp_mg"
+			if vm_clip != "fp_mg" or vm_arms.get("gun", "") == main.weapon or vm_show <= 0.02:
+				vm_arms["gun"] = main.weapon
+			else:
+				want = ""                            # andere Langwaffe: erst senken, dann wieder heben
 	# Wechsel: Arme senken, dann mit dem neuen Werkzeug wieder heben
 	if want != vm_clip:
 		vm_show = move_toward(vm_show, 0.0, dt * 7.0)
@@ -2074,6 +2102,7 @@ func fp_hit(strahl: Array = []) -> Vector2:
 	var ro: Vector3 = cam.project_ray_origin(vs * 0.5) - position if strahl.is_empty() else strahl[0]
 	var rn: Vector3 = cam.project_ray_normal(vs * 0.5) if strahl.is_empty() else strahl[1]
 	var t := 0.0
+	fp_leer = false
 	ziel_etage = 0
 	var decke: Array = bv.decke_hit(ro, rn, 40.0) if not world.bau.list.is_empty() else [INF, 0.0]
 	while t < 40.0:
@@ -2112,6 +2141,7 @@ func fp_hit(strahl: Array = []) -> Vector2:
 			if Vector2(p.x, p.z).distance_to(dc) < (0.4 if tree else 0.45) and p.y < (11.0 if tree else 0.8):
 				return Vector2(p.x, p.z)
 		t += 0.08
+	fp_leer = strahl.is_empty()
 	if rn.y > -1e-4 or lv.active():
 		return Vector2(ro.x, ro.z) + Vector2(rn.x, rn.z).normalized() * 30.0
 	t = -ro.y / rn.y
@@ -2152,7 +2182,7 @@ func _bheight(type: String) -> float:
 	match type:
 		"pole", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter", "teleport_belt", "pipe", "pipe_tunnel", "wall", "solar_panel":
 			return 1.0
-		"burner_drill", "electric_drill":
+		"burner_drill", "electric_drill", "electric_drill_2":
 			return 2.5
 		"ship":
 			return 5.0 if Data.big else 3.0

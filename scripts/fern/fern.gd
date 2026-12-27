@@ -696,7 +696,7 @@ func _drohne(f: Dictionary, dt: float) -> void:
 	var soll_h := FLUGHOEHE
 	var soll_v := 0.0
 	if h > FLUGHOEHE * 0.35 or rest < 1.0:
-		soll_v = minf(V_DROHNE, sqrt(2.0 * 5.0 * maxf(0.0, rest - (5.0 if reihe > 0 else 0.0))) + 0.1)
+		soll_v = minf(V_DROHNE * (1.0 + world.bonus("drohnen")), sqrt(2.0 * 5.0 * maxf(0.0, rest - (5.0 if reihe > 0 else 0.0))) + 0.1)
 	if rest < 0.3 and reihe == 0:
 		soll_h = 0.0
 	f["v"] = move_toward(float(f["v"]), soll_v, 6.0 * dt) if soll_v > float(f["v"]) else soll_v

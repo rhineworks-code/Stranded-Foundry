@@ -1,5 +1,5 @@
 extends "res://scripts/buildings/building.gd"
-## Solarmodul: liefert tagsüber bis zu 60 kW.
+## Solarmodul: liefert tagsüber bis zu 60 kW (mit den Solarflügeln der Raumstation das Doppelte).
 
 var supply_kw := 60.0
 
@@ -13,7 +13,7 @@ func is_generator() -> bool:
 
 
 func available_supply() -> float:
-	return supply_kw * world.daylight() * world.hz.solar_factor()
+	return supply_kw * world.daylight() * world.hz.solar_factor() * (1.0 + world.bonus("solar"))
 
 
 func consume_supply(kj: float) -> void:

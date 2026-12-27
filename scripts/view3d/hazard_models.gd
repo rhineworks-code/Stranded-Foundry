@@ -158,16 +158,50 @@ static func _shell(p: Node3D, m: Material, pos: Vector3, scl: Vector3, rot := Ve
 	mi.scale = scl
 
 
+## Rakete für Werfer und Turm, Spitze nach -Z
+static func rakete() -> Node3D:
+	if not Bake.has("hm_rakete"):
+		var r := Node3D.new()
+		var k := Node3D.new()
+		k.rotation.x = -PI * 0.5
+		r.add_child(k)
+		M.turned(k, "hm_ra", [[0.0, -0.20], [0.040, -0.20], [0.046, -0.16], [0.046, 0.10], [0.034, 0.18], [0.0, 0.25]], M.paint(Color(0.24, 0.29, 0.18), 0.45))
+		M.turned(k, "hm_rs", [[0.0, 0.10], [0.048, 0.10], [0.035, 0.185], [0.0, 0.255]], M.paint(Color(0.85, 0.16, 0.06), 0.4))
+		for i in 4:
+			var n := Node3D.new()
+			n.rotation.y = i * PI * 0.5
+			k.add_child(n)
+			M.rbox(n, Vector3(0.075, 0.09, 0.008), M.paint(Color(0.16, 0.17, 0.19), 0.5), Vector3(0.07, -0.15, 0), 0.003)
+		Bake.store("hm_rakete", {"root": r})
+	return Bake.instance("hm_rakete")["root"]
+
+
 static func _creature(kind: String) -> Dictionary:
-	var brute := kind == "brute"
+	var brute := kind in ["brute", "titan"]
 	var root := Node3D.new()
 	var body := Node3D.new()
-	body.scale = Vector3.ONE * (1.0 if brute else 0.55)
+	body.scale = Vector3.ONE * float({"brute": 1.0, "titan": 2.5, "spitter": 0.78, "wasp": 0.62}.get(kind, 0.55))
 	root.add_child(body)
 	var shell := M.chitin(Color(0.42, 0.1, 0.07) if brute else Color(0.3, 0.17, 0.4), 0.3, 1.3)
 	var skin := M.chitin(Color(0.17, 0.09, 0.09) if brute else Color(0.15, 0.1, 0.17), 0.5, 1.6)
 	var horn := M.chitin(Color(0.72, 0.58, 0.42) if brute else Color(0.5, 0.4, 0.55), 0.28, 2.2)
 	var eye := M.emissive(Color(1.0, 0.35, 0.05) if brute else Color(0.5, 1.0, 0.15), 2.4)
+	match kind:
+		"spitter":
+			shell = M.chitin(Color(0.16, 0.30, 0.10), 0.3, 1.3)
+			skin = M.chitin(Color(0.10, 0.13, 0.08), 0.5, 1.6)
+			horn = M.chitin(Color(0.62, 0.66, 0.38), 0.28, 2.2)
+			eye = M.emissive(Color(0.75, 1.0, 0.1), 2.6)
+		"wasp":
+			shell = M.chitin(Color(0.52, 0.30, 0.04), 0.25, 1.3)
+			skin = M.chitin(Color(0.07, 0.07, 0.09), 0.35, 1.6)
+			horn = M.chitin(Color(0.75, 0.55, 0.20), 0.28, 2.2)
+			eye = M.emissive(Color(1.0, 0.15, 0.05), 2.8)
+		"titan":
+			shell = M.chitin(Color(0.13, 0.12, 0.15), 0.28, 1.1)
+			skin = M.chitin(Color(0.20, 0.06, 0.04), 0.45, 1.3)
+			horn = M.chitin(Color(0.80, 0.74, 0.62), 0.24, 2.0)
+			eye = M.emissive(Color(1.0, 0.25, 0.02), 4.0)
 	# Rumpf als durchgehender Loft: [x, halbe Höhe, halbe Breite, Mitte y]
 	var prof := [[-0.78, 0.0, 0.0, 0.4], [-0.72, 0.1, 0.1, 0.41], [-0.55, 0.22, 0.25, 0.44], [-0.3, 0.27, 0.32, 0.47], [-0.08, 0.2, 0.23, 0.46], [0.02, 0.17, 0.19, 0.46], [0.18, 0.2, 0.24, 0.47], [0.34, 0.16, 0.18, 0.46], [0.42, 0.115, 0.12, 0.45], [0.52, 0.13, 0.15, 0.44], [0.64, 0.1, 0.125, 0.42], [0.72, 0.04, 0.06, 0.4], [0.74, 0.0, 0.0, 0.4]]
 	if not brute:
@@ -227,11 +261,60 @@ static func _creature(kind: String) -> Dictionary:
 			M.taper(knee, [Vector3(0, 0, 0), Vector3(0, 0.03, k2 * 0.35 * side), Vector3(0, 0.015, k2 * 0.75 * side), Vector3(0, -0.02, k2 * side)], lw * 0.8, [1.0, 1.05, 0.55, 0.08], skin)
 			M.taper(knee, [Vector3(0, 0.02, 0.02 * side), Vector3(0, 0.1, -0.05 * side)], lw * 0.5, [1.0, 0.1], horn)
 			legs.append([hip, i, side])
-	return {"root": root, "body": body, "legs": legs, "jaws": jaws, "kind": kind}
+	var out := {"root": root, "body": body, "legs": legs, "jaws": jaws, "kind": kind}
+	match kind:
+		"spitter":
+			# aufgeblähter Säuresack auf dem Rücken, Blasen, Spuckrohr
+			var sack := M.emissive(Color(0.45, 0.95, 0.10), 0.7)
+			M.sphere(body, 0.25, sack, Vector3(-0.44, 0.66, 0), Vector3(1.25, 0.95, 1.05))
+			for q in [[-0.72, 0.62, 0.14, 0.11], [-0.70, 0.60, -0.15, 0.10], [-0.16, 0.62, 0.12, 0.09], [-0.18, 0.61, -0.13, 0.08]]:
+				M.sphere(body, q[3], sack, Vector3(q[0], q[1], q[2]))
+			for i in 5:
+				var x := -0.72 + i * 0.14
+				M.taper(body, [Vector3(x, 0.46, 0.26), Vector3(x, 0.78, 0.22), Vector3(x - 0.02, 0.92, 0.0), Vector3(x, 0.78, -0.22), Vector3(x, 0.46, -0.26)], 0.022, [0.8, 1.0, 1.1, 1.0, 0.8], shell)
+			M.taper(body, [Vector3(0.62, 0.44, 0), Vector3(0.82, 0.50, 0), Vector3(0.98, 0.58, 0)], 0.075, [1.2, 0.9, 1.15], skin)
+			_off(M.sphere(body, 0.05, M.emissive(Color(0.6, 1.0, 0.15), 3.0), Vector3(0.99, 0.585, 0)))
+		"wasp":
+			# zwei Flügelpaare und Stachel
+			var haut := StandardMaterial3D.new()
+			haut.albedo_color = Color(0.85, 0.75, 0.5, 0.34)
+			haut.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			haut.cull_mode = BaseMaterial3D.CULL_DISABLED
+			haut.roughness = 0.2
+			haut.metallic = 0.3
+			var fl := []
+			for i in 2:
+				for s in [-1.0, 1.0]:
+					var n := Node3D.new()
+					n.position = Vector3(0.10 - i * 0.18, 0.60, 0.07 * s)
+					body.add_child(n)
+					var mi := M.sphere(n, 0.5, haut, Vector3(-0.10, 0.02, (0.58 - i * 0.12) * s), Vector3(0.42 - i * 0.06, 0.012, 1.12 - i * 0.22))
+					_off(mi)
+					M.taper(n, [Vector3(0, 0, 0), Vector3(0.04, 0.02, 0.5 * s), Vector3(-0.08, 0.02, (1.05 - i * 0.2) * s)], 0.018, [1.4, 0.9, 0.3], shell)
+					fl.append([n, s, i])
+			out["fluegel"] = fl
+			for i in 4:
+				M.ring(body, 0.205 - absf(i - 1.4) * 0.035, 0.022, shell, Vector3(-0.60 + i * 0.12, 0.485, 0), Vector3(0, 0, PI * 0.5))
+		"titan":
+			# Kragen aus Hörnern, glühende Risse
+			for i in 7:
+				var a := (i - 3) * 0.42
+				M.taper(body, [Vector3(0.40, 0.50 + cos(a) * 0.16, sin(a) * 0.22), Vector3(0.46, 0.62 + cos(a) * 0.30, sin(a) * 0.42), Vector3(0.70, 0.66 + cos(a) * 0.40, sin(a) * 0.50)], 0.045, [1.3, 0.9, 0.05], horn)
+			var glut := M.emissive(Color(1.0, 0.30, 0.04), 3.2)
+			for i in 4:
+				for z in [-1, 1]:
+					_off(M.tube(body, [Vector3(-0.66 + i * 0.22, 0.44, z * 0.30), Vector3(-0.60 + i * 0.22, 0.56, z * 0.29), Vector3(-0.66 + i * 0.22, 0.66, z * 0.20)], 0.011, glut, 0.03))
+			for z in [-1, 1]:
+				M.taper(body, [Vector3(-0.20, 0.66, z * 0.22), Vector3(-0.30, 1.00, z * 0.36), Vector3(-0.60, 1.18, z * 0.34)], 0.07, [1.3, 0.9, 0.05], horn)
+	return out
 
 
 static func update_creature(p: Dictionary, moving: bool, attacking: bool, t: float) -> void:
-	var sp := 14.0 if p["kind"] == "crawler" else 9.0
+	var sp: float = {"crawler": 14.0, "titan": 4.5, "spitter": 11.0}.get(p["kind"], 9.0)
+	if p.has("fluegel"):
+		for f in p["fluegel"]:
+			(f[0] as Node3D).rotation.x = f[1] * (0.25 + sin(t * 46.0 + f[2] * 0.9) * 0.75)
+		moving = false
 	for l in p["legs"]:
 		var hip: Node3D = l[0]
 		var ph: float = t * sp + l[1] * 2.1 + (PI if l[2] > 0 else 0.0)

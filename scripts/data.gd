@@ -53,7 +53,8 @@ const POLES := {
 	"power_switch": {"weit": 7.5, "um": -1},
 }
 ## stehen nur auf dem Erdboden, nicht auf Decken
-const NUR_BODEN := ["burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole"]
+const ASSEMBLERS := ["assembler", "assembler_2", "assembler_3"]
+const NUR_BODEN := ["electric_drill_2", "launch_pad", "burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole"]
 const RAILS := ["rail_pylon", "rail_station"]
 const PIPES := ["pipe", "fluid_tank", "pipe_tunnel", "pipe_riser"]
 ## führen durch die Decke auf ein anderes Stockwerk (bau/schacht.gd)
@@ -150,6 +151,24 @@ var items := {
 	"ammo": {"name": "Munition", "color": Color(0.85, 0.65, 0.2)},
 	"pistol": {"name": "Pistole", "color": Color(0.45, 0.47, 0.5)},
 	"machine_gun": {"name": "Maschinengewehr", "color": Color(0.35, 0.37, 0.4)},
+	"shotgun": {"name": "Schrotflinte", "color": Color(0.50, 0.36, 0.22)},
+	"laser_rifle": {"name": "Lasergewehr", "color": Color(0.25, 0.85, 1.0)},
+	"rocket_launcher": {"name": "Raketenwerfer", "color": Color(0.32, 0.42, 0.25)},
+	"rocket": {"name": "Rakete", "color": Color(0.85, 0.35, 0.2)},
+	"titan_ammo": {"name": "Titanmunition", "color": Color(0.62, 0.78, 0.95)},
+	"missile_turret": {"name": "Raketenturm", "color": Color(0.45, 0.55, 0.35)},
+	"assembler_2": {"name": "Montagemaschine Stufe 2", "color": Color(0.35, 0.60, 0.95)},
+	"assembler_3": {"name": "Montagemaschine Stufe 3", "color": Color(0.35, 0.95, 1.0)},
+	"electric_drill_2": {"name": "Laserbohrer", "color": Color(1.0, 0.55, 0.2)},
+	"data_core": {"name": "Datenkern", "color": Color(0.3, 0.9, 1.0)},
+	"launch_pad": {"name": "Startrampe", "color": Color(0.8, 0.82, 0.86)},
+	"probe": {"name": "Forschungssonde", "color": Color(0.9, 0.9, 0.95)},
+	"star_science": {"name": "Sternen-Forschungspaket", "color": Color(1.0, 0.85, 0.35)},
+	"drone_hub": {"name": "Drohnenzentrale", "color": Color(0.95, 0.65, 0.2)},
+	"build_drone": {"name": "Baudrohne", "color": Color(0.95, 0.75, 0.3)},
+	"sensor": {"name": "Messfühler", "color": Color(0.4, 0.95, 0.6)},
+	"logic_unit": {"name": "Logikbaustein", "color": Color(0.5, 0.75, 1.0)},
+	"signal_lamp": {"name": "Signalleuchte", "color": Color(1.0, 0.85, 0.4)},
 	"wall": {"name": "Steinmauer", "color": Color(0.6, 0.58, 0.55)},
 	"gun_turret": {"name": "Geschützturm", "color": Color(0.7, 0.55, 0.25)},
 	"laser_turret": {"name": "Laserturm", "color": Color(0.85, 0.2, 0.2)},
@@ -234,6 +253,22 @@ var recipes := {
 	"generator": {"in": {"iron_gear": 5, "iron_plate": 10, "furnace": 1}, "out": 1, "time": 3.0},
 	"electric_drill": {"in": {"circuit": 3, "iron_gear": 5, "iron_plate": 10}, "out": 1, "time": 2.0},
 	"assembler": {"in": {"circuit": 3, "iron_gear": 5, "iron_plate": 9}, "out": 1, "time": 0.5},
+	"assembler_2": {"in": {"assembler": 1, "steel_plate": 10, "advanced_circuit": 5, "iron_gear": 10}, "out": 1, "time": 3.0},
+	"assembler_3": {"in": {"assembler_2": 1, "titanium_plate": 12, "processing_unit": 5, "cryo_ice": 10}, "out": 1, "time": 5.0},
+	"electric_drill_2": {"in": {"electric_drill": 1, "titanium_plate": 8, "advanced_circuit": 6, "battery": 4}, "out": 1, "time": 5.0},
+	"launch_pad": {"in": {"steel_plate": 200, "stone_brick": 300, "titanium_plate": 60, "processing_unit": 10, "pipe": 100}, "out": 1, "time": 30.0},
+	"probe": {"in": {"rocket_fuel": 8, "hull_plate": 8, "processing_unit": 2, "battery": 5}, "out": 1, "time": 20.0, "hand": false},
+	"drone_hub": {"in": {"steel_plate": 20, "advanced_circuit": 8, "battery": 8, "iron_gear": 20}, "out": 1, "time": 6.0},
+	"build_drone": {"in": {"engine_unit": 2, "battery": 2, "circuit": 8, "steel_plate": 2}, "out": 1, "time": 4.0},
+	"sensor": {"in": {"circuit": 3, "copper_cable": 4, "iron_plate": 2}, "out": 1, "time": 1.0},
+	"logic_unit": {"in": {"circuit": 5, "copper_cable": 6, "iron_plate": 2}, "out": 1, "time": 1.0},
+	"signal_lamp": {"in": {"circuit": 1, "copper_cable": 2, "iron_plate": 2}, "out": 2, "time": 1.0},
+	"shotgun": {"in": {"steel_plate": 8, "iron_gear": 10, "wood": 5}, "out": 1, "time": 6.0},
+	"laser_rifle": {"in": {"battery": 10, "advanced_circuit": 8, "titanium_plate": 6}, "out": 1, "time": 8.0},
+	"rocket_launcher": {"in": {"steel_plate": 10, "iron_gear": 15, "advanced_circuit": 5}, "out": 1, "time": 8.0},
+	"rocket": {"in": {"iron_plate": 4, "coal": 4, "sulfur": 2, "circuit": 1}, "out": 2, "time": 4.0},
+	"titan_ammo": {"in": {"ammo": 10, "titanium_plate": 1}, "out": 10, "time": 2.0},
+	"missile_turret": {"in": {"gun_turret": 1, "steel_plate": 15, "titanium_plate": 8, "advanced_circuit": 6}, "out": 1, "time": 6.0},
 	"wind_turbine": {"in": {"steel_plate": 8, "iron_gear": 15, "copper_cable": 30, "circuit": 5}, "out": 1, "time": 8.0},
 	"solar_panel": {"in": {"steel_plate": 5, "circuit": 15, "copper_plate": 15}, "out": 1, "time": 10.0},
 	# --- Zwischenprodukte ---
@@ -276,15 +311,17 @@ const CRAFT_CATS := [
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
 	["Fernverkehr", ["truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
-	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar"]],
+	["Produktion", ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar", "drone_hub", "build_drone"]],
+	["Signale", ["sensor", "logic_unit", "signal_lamp", "power_switch"]],
 	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
-	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
+	["Verteidigung", ["pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket", "wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod"]],
 	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "pipe_tunnel", "pipe_riser", "fluid_tank", "offshore_pump", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science"]],
 	["Module", ["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
 	["AURORA", ["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"]],
+	["Orbit", ["launch_pad", "probe"]],
 ]
 
 # Forschung, Module, Logistik (werden unten an recipes angehängt)
@@ -381,14 +418,14 @@ const EXTRA_RECIPES := {
 	"titanium_armor": {"in": {"titanium_plate": 12, "steel_plate": 6, "battery": 2}, "out": 1, "time": 6.0},
 }
 
-const PACKS := ["red_science", "green_science", "blue_science"]
+const PACKS := ["red_science", "green_science", "blue_science", "star_science"]
 
 # Von Anfang an verfügbare Rezepte
 const START_UNLOCKED := ["belt", "burner_inserter", "inserter", "burner_drill", "furnace", "chest", "pole", "generator", "lab",
 	"iron_gear", "copper_cable", "circuit", "pipe", "red_science", "offshore_pump", "boiler", "steam_engine"]
 
 # Technologien. tier = Forschungsstufe, cost = Einheiten, time = Sekunden pro Einheit (1 Labor, 100 %)
-const TECHS := {
+var TECHS := {
 	# ---------- Stufe 1 ----------
 	"automation": {"name": "Automatisierung", "tier": 1, "cost": 10, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["assembler", "long_inserter"], "desc": "Montagemaschinen stellen Gegenstände selbstständig her. Lange Greifarme reichen zwei Felder weit."},
 	"fast_inserters": {"name": "Schnelle Greifarme", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": ["fast_inserter"], "desc": "Schneller Greifarm: gut zweieinhalbmal so schnell wie der normale."},
@@ -458,11 +495,22 @@ const TECHS := {
 	"thrusters": {"name": "Shuttle-Triebwerke", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science", "hull_construction"], "unlocks": ["thruster"], "desc": "Neue Haupttriebwerke für die AURORA."},
 	"research_speed_3": {"name": "Forschungstempo 3", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["research_speed_2", "space_science"], "unlocks": [], "bonus": {"research": 0.3}, "desc": "+30 % Forschungsgeschwindigkeit."},
 	"mining_productivity_2": {"name": "Bergbau-Effizienz 2", "tier": 3, "cost": 150, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["mining_productivity", "space_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "Weitere +25 % Abbautempo."},
+	"automation_2": {"name": "Automatisierung 2", "tier": 2, "cost": 120, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["automation", "advanced_electronics"], "unlocks": ["assembler_2"], "desc": "Montagemaschine Stufe 2: doppelt so schnell, vier Modulplätze. Einfach über eine alte Maschine bauen, das Rezept bleibt."},
+	"automation_3": {"name": "Automatisierung 3", "tier": 3, "cost": 300, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["automation_2", "processors", "titanium_works"], "unlocks": ["assembler_3"], "desc": "Montagemaschine Stufe 3: viermal so schnell wie die erste, fünf Modulplätze. Braucht viel Strom."},
+	"laser_mining": {"name": "Laserbohrer", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["electric_mining", "titanium_works", "space_science"], "unlocks": ["electric_drill_2"], "desc": "Der Laserbohrer fördert dreimal so schnell wie der Elektro-Bohrer und erreicht 9 × 9 Felder."},
+	"weapons_2": {"name": "Handwaffen", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["military", "titanium_works"], "unlocks": ["shotgun", "titan_ammo"], "desc": "Schrotflinte für den Nahkampf und Titanmunition mit 80 % mehr Schaden – für alle Feuerwaffen und Geschütztürme."},
+	"weapon_damage_1": {"name": "Waffenschaden 1", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["military", "logistic_science"], "unlocks": [], "bonus": {"waffen": 0.25}, "desc": "+25 % Schaden aller Handwaffen und Türme."},
+	"weapon_damage_2": {"name": "Waffenschaden 2", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["weapon_damage_1", "space_science"], "unlocks": [], "bonus": {"waffen": 0.35}, "desc": "Weitere +35 % Schaden aller Handwaffen und Türme."},
+	"laser_weapons": {"name": "Lasergewehr", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["laser_tech", "weapons_2", "space_science"], "unlocks": ["laser_rifle"], "desc": "Schießt weit und genau, braucht keine Munition und lädt sich von selbst wieder auf."},
+	"rocketry": {"name": "Raketentechnik", "tier": 3, "cost": 180, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["weapons_2", "space_science"], "unlocks": ["rocket", "rocket_launcher", "missile_turret"], "desc": "Raketenwerfer und Raketenturm treffen alles im Umkreis von drei Feldern. Der Turm reicht 24 Felder weit."},
+	"build_drones": {"name": "Baudrohnen", "tier": 2, "cost": 120, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "engines", "advanced_electronics"], "unlocks": ["drone_hub", "build_drone"], "desc": "Eine Drohnenzentrale baut im Umkreis von 40 Feldern alles, was vorgemerkt ist, repariert Schäden und bringt dir Teile aus deinen Lagern."},
+	"circuit_logic": {"name": "Signaltechnik", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["automation", "logistic_science"], "unlocks": ["sensor", "logic_unit", "signal_lamp"], "desc": "Messfühler lesen Lager, Tanks, Speicher und Bänder aus und senden den Wert auf einem Kanal. Jede Maschine lässt sich über einen Kanal ein- und ausschalten."},
 	# ---------- Stufe 4 ----------
+	"orbital_tech": {"name": "Orbitaltechnik", "tier": 5, "cost": 400, "time": 30.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["navigation"], "unlocks": ["launch_pad", "probe"], "desc": "Die Startrampe schießt Forschungssonden ins All, die mit Sternen-Forschungspaketen zurückkehren. Von hier entsteht auch die Raumstation MORGENROT."},
 	"navigation": {"name": "Navigationssysteme", "tier": 4, "cost": 300, "time": 30.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["processors", "thrusters", "energy_storage", "rocket_fuel_tech"], "unlocks": ["nav_computer"], "desc": "Der Navigationscomputer – braucht Xeno-Kristalle vom Rand der Karte."},
 }
 
-const TIER_NAMES := {1: "Stufe 1 – Grundlagen", 2: "Stufe 2 – Industrie", 3: "Stufe 3 – Raumfahrt", 4: "Stufe 4 – Heimreise"}
+const TIER_NAMES := {1: "Stufe 1 – Grundlagen", 2: "Stufe 2 – Industrie", 3: "Stufe 3 – Raumfahrt", 4: "Stufe 4 – Heimreise", 5: "Stufe 5 – Orbit"}
 
 # Benötigte Teile zur Reparatur des Raumschiffs (Reihenfolge = Anzeige)
 const REPAIR := [
@@ -512,6 +560,15 @@ var buildings := {
 	"electric_furnace": {"size": Vector2i(2, 2), "power": 180.0, "speed": 2.0},
 	"electric_furnace_2": {"size": Vector2i(2, 2), "power": 360.0, "speed": 4.0},
 	"assembler": {"size": Vector2i(3, 3), "power": 150.0, "speed": 0.75},
+	"assembler_2": {"size": Vector2i(3, 3), "power": 330.0, "speed": 1.5},
+	"assembler_3": {"size": Vector2i(3, 3), "power": 750.0, "speed": 3.0},
+	"electric_drill_2": {"size": Vector2i(3, 3), "power": 270.0, "speed": 1.5},
+	"launch_pad": {"size": Vector2i(5, 5), "power": 900.0, "hp": 2500.0},
+	"drone_hub": {"size": Vector2i(3, 3), "power": 200.0, "hp": 600.0},
+	"sensor": {"size": Vector2i(1, 1), "power": 2.0},
+	"logic_unit": {"size": Vector2i(1, 1), "power": 2.0},
+	"signal_lamp": {"size": Vector2i(1, 1), "power": 5.0},
+	"missile_turret": {"size": Vector2i(2, 2), "hp": 700.0},
 	"chest": {"size": Vector2i(1, 1)},
 	"pole": {"size": Vector2i(1, 1)},
 	"medium_pole": {"size": Vector2i(1, 1), "hp": 160.0},
@@ -584,15 +641,15 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "hypertube", "hypertube_pylon", "truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "radar",
-	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
+	"pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket", "wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp",
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
-	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "recycler", "lab", "chest", "container",
+	"burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3", "recycler", "lab", "chest", "container",
 	"pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod", "fluid_tank", "pipe_tunnel", "pipe_riser", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2", "speed_module_3",
 	"efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
-	"thruster", "power_cell", "nav_computer"]
+	"thruster", "power_cell", "nav_computer", "launch_pad", "probe"]
 
 # Aus dem Wrack geborgen
 const START_INVENTORY := {"iron_plate": 24, "burner_drill": 2, "furnace": 2, "wood": 10, "ammo": 20, "pistol": 1}
@@ -601,8 +658,11 @@ const START_INVENTORY_SURVIVAL := {"iron_plate": 8, "wood": 6, "ammo": 20, "pist
 
 # Handwaffen: Schaden je Schuss, Schussabstand (s), Reichweite (Felder), Streuung (rad)
 const WEAPONS := {
-	"pistol": {"dmg": 11.0, "cd": 0.38, "range": 12.0, "spread": 0.02},
-	"machine_gun": {"dmg": 7.0, "cd": 0.09, "range": 14.0, "spread": 0.06},
+	"pistol": {"dmg": 11.0, "cd": 0.38, "range": 12.0, "spread": 0.02, "mun": "ammo"},
+	"machine_gun": {"dmg": 7.0, "cd": 0.09, "range": 14.0, "spread": 0.06, "mun": "ammo"},
+	"shotgun": {"dmg": 9.0, "cd": 0.85, "range": 9.0, "spread": 0.16, "mun": "ammo", "kugeln": 8, "kraft": 1.0},
+	"laser_rifle": {"dmg": 24.0, "cd": 0.22, "range": 20.0, "spread": 0.004, "akku": 25, "laden": 3.0},
+	"rocket_launcher": {"dmg": 110.0, "cd": 1.5, "range": 22.0, "spread": 0.01, "mun": "rocket", "radius": 3.0, "kraft": 1.4},
 }
 
 
@@ -620,7 +680,7 @@ const MODULE := {
 	"productivity_module_3": {"art": "gratis", "stufe": 3, "gratis": 0.15, "tempo": -0.12, "strom": 0.80},
 }
 const MODUL_FARBE := {"tempo": Color(0.25, 0.62, 1.0), "effizienz": Color(0.30, 1.0, 0.38), "gratis": Color(1.0, 0.42, 0.14)}
-const MODUL_PLAETZE := {"burner_drill": 1, "electric_drill": 3, "furnace": 1, "electric_furnace": 2, "electric_furnace_2": 3, "assembler": 3, "lab": 3, "pumpjack": 2, "oil_refinery": 3,
+const MODUL_PLAETZE := {"burner_drill": 1, "electric_drill": 3, "electric_drill_2": 4, "assembler_2": 4, "assembler_3": 5, "furnace": 1, "electric_furnace": 2, "electric_furnace_2": 3, "assembler": 3, "lab": 3, "pumpjack": 2, "oil_refinery": 3,
 	"chemical_plant": 3, "centrifuge": 3, "shredder": 2, "bale_press": 2, "fermenter": 2}
 
 
@@ -681,6 +741,15 @@ const GOALS := [
 	{"item": "blue_science", "count": 20, "text": "Produziere 20 blaue Raumfahrt-Pakete"},
 	{"item": "research_navigation", "count": 1, "text": "Erforsche die Navigationssysteme"},
 	{"item": "ship_repaired", "count": 1, "text": "Repariere die Raumfähre AURORA vollständig"},
+	{"item": "aurora_start", "count": 1, "text": "Bereit zum Abheben: AURORA anklicken und starten"},
+	{"item": "research_orbital_tech", "count": 1, "text": "Der Heimweg ist frei. Bau etwas, das bleibt: Erforsche die Orbitaltechnik"},
+	{"item": "launch_pad", "count": 1, "text": "Fertige eine Startrampe und stelle sie auf"},
+	{"item": "probe_start", "count": 1, "text": "Starte eine Forschungssonde von der Startrampe"},
+	{"item": "star_science", "count": 200, "text": "Sammle 200 Sternen-Forschungspakete aus zurückgekehrten Sonden"},
+	{"item": "station_1", "count": 1, "text": "Bringe das erste Modul der Raumstation MORGENROT in den Orbit"},
+	{"item": "endlos", "count": 1, "text": "Schließe eine Endlos-Technologie ab"},
+	{"item": "station_3", "count": 1, "text": "Baue die Raumstation auf drei Module aus"},
+	{"item": "station_5", "count": 1, "text": "Vollende die Raumstation MORGENROT"},
 ]
 
 
@@ -708,11 +777,11 @@ func res_minable(rt: int, who: String) -> bool:
 ## Rezepte, die eine Maschine herstellen kann (Montagemaschine: alles ohne eigene Maschine)
 func machine_recipes(machine: String) -> Array:
 	var r := []
-	if machine == "assembler":
+	if machine in ASSEMBLERS:
 		for id in CRAFT_ORDER:
 			if recipes.has(id) and not recipes[id].has("machine") and not HAND_SMELT.has(id):
 				r.append(id)
-		return r
+		return r + ALT.keys()
 	for id in MACHINE_RECIPES:
 		if MACHINE_RECIPES[id]["machine"] == machine:
 			r.append(id)
@@ -723,6 +792,56 @@ func machine_recipes(machine: String) -> Array:
 func produkt(rid: String) -> String:
 	return recipes[rid].get("gibt", rid) if recipes.has(rid) else rid
 
+
+## Endlos-Technologien: Jede Stufe kostet mehr als die vorige und bringt immer denselben Zuwachs
+const ENDLOS := {
+	"bergbau": {"name": "Bergbau-Effizienz", "ab": 3, "pre": "mining_productivity_2", "bonus": {"mining": 0.10}, "cost": 150, "desc": "+10 % Fördertempo aller Bohrer und Ölpumpen."},
+	"forschung": {"name": "Forschungstempo", "ab": 4, "pre": "research_speed_3", "bonus": {"research": 0.15}, "cost": 150, "desc": "+15 % Forschungsgeschwindigkeit."},
+	"greifer": {"name": "Greifarm-Tempo", "ab": 2, "pre": "inserter_speed", "bonus": {"inserter": 0.10}, "cost": 150, "desc": "+10 % Tempo aller Greifarme."},
+	"waffen": {"name": "Waffenschaden", "ab": 3, "pre": "weapon_damage_2", "bonus": {"waffen": 0.20}, "cost": 150, "desc": "+20 % Schaden aller Handwaffen und Türme."},
+	"drohnen": {"name": "Drohnentempo", "ab": 1, "pre": "build_drones", "bonus": {"drohnen": 0.20}, "cost": 100, "desc": "+20 % Flugtempo aller Bau- und Frachtdrohnen."},
+	"fertigung": {"name": "Fertigungstempo", "ab": 1, "pre": "automation_3", "bonus": {"tempo": 0.05}, "cost": 250, "desc": "+5 % Arbeitstempo aller Maschinen mit Modulplätzen."},
+}
+const ENDLOS_MAX := 60
+
+
+static func endlos_id(k: String, n: int) -> String:
+	return "endlos_%s_%d" % [k, n]
+
+
+func _endlos_bauen() -> void:
+	for k in ENDLOS:
+		var e: Dictionary = ENDLOS[k]
+		for n in range(1, ENDLOS_MAX + 1):
+			TECHS[endlos_id(k, n)] = {"name": "%s %d" % [e["name"], int(e["ab"]) + n - 1], "tier": 6, "cost": int(round(float(e["cost"]) * pow(1.25, n - 1) / 10.0)) * 10, "time": 30.0,
+				"packs": PACKS.duplicate(), "pre": [e["pre"], "orbital_tech"] if n == 1 else [endlos_id(k, n - 1)], "unlocks": [], "bonus": e["bonus"], "desc": e["desc"], "endlos": k, "n": n}
+
+
+## Alternative Rezepte: Jeder Datenkern aus einem Wrackteil schaltet eines davon frei
+const ALT := {
+	"alt_gear": {"name": "Gestanzte Zahnräder", "gibt": "iron_gear", "icon": "iron_gear", "in": {"steel_plate": 1}, "out": 6, "time": 1.0, "alt": true},
+	"alt_cable": {"name": "Eisenkabel", "gibt": "copper_cable", "icon": "copper_cable", "in": {"iron_plate": 1}, "out": 2, "time": 0.5, "alt": true},
+	"alt_circuit": {"name": "Keramik-Schaltkreis", "gibt": "circuit", "icon": "circuit", "in": {"copper_cable": 4, "stone_brick": 1, "iron_plate": 1}, "out": 2, "time": 1.0, "alt": true},
+	"alt_steel": {"name": "Kohlenstoffstahl", "gibt": "steel_plate", "icon": "steel_plate", "in": {"iron_plate": 3, "coal": 2}, "out": 1, "time": 3.0, "alt": true},
+	"alt_plastic": {"name": "Pflanzenkunststoff", "gibt": "plastic_bar", "icon": "plastic_bar", "in": {"mulch": 6, "coal": 1}, "out": 2, "time": 2.0, "alt": true},
+	"alt_battery": {"name": "Trockenbatterie", "gibt": "battery", "icon": "battery", "in": {"iron_plate": 2, "copper_plate": 2, "coal": 3}, "out": 1, "time": 5.0, "alt": true},
+	"alt_engine": {"name": "Gegossene Motoreinheit", "gibt": "engine_unit", "icon": "engine_unit", "in": {"steel_plate": 2, "titanium_plate": 1, "circuit": 1}, "out": 2, "time": 10.0, "hand": false, "alt": true},
+	"alt_advanced": {"name": "Kristall-Schaltkreis", "gibt": "advanced_circuit", "icon": "advanced_circuit", "in": {"circuit": 3, "cryo_ice": 2, "copper_cable": 4}, "out": 2, "time": 9.0, "hand": false, "alt": true},
+	"alt_processing": {"name": "Sporen-Prozessor", "gibt": "processing_unit", "icon": "processing_unit", "in": {"advanced_circuit": 1, "circuit": 8, "glow_spore": 4}, "out": 1, "time": 10.0, "hand": false, "alt": true},
+	"alt_fuel": {"name": "Bio-Treibstoffzelle", "gibt": "rocket_fuel", "icon": "rocket_fuel", "in": {"bio_brick": 10, "sulfur": 4}, "out": 1, "time": 10.0, "hand": false, "alt": true},
+	"alt_hull": {"name": "Titan-Verbundplatte", "gibt": "hull_plate", "icon": "hull_plate", "in": {"titanium_plate": 2, "plastic_bar": 3}, "out": 2, "time": 4.0, "alt": true},
+	"alt_ammo": {"name": "Gepresste Munition", "gibt": "ammo", "icon": "ammo", "in": {"steel_plate": 1, "coal": 1}, "out": 25, "time": 2.0, "alt": true},
+}
+
+## Raumstation MORGENROT: fünf Module, jedes bringt allen Fabriken etwas
+const STATION := [
+	{"name": "Andockknoten", "in": {"steel_plate": 500, "hull_plate": 100, "circuit": 300, "rocket_fuel": 20}, "bonus": {"tempo": 0.05}, "text": "+5 % Arbeitstempo aller Maschinen"},
+	{"name": "Solarflügel", "in": {"titanium_plate": 300, "copper_cable": 1000, "advanced_circuit": 150, "rocket_fuel": 30}, "bonus": {"solar": 1.0}, "text": "Solarmodule liefern doppelt so viel Strom"},
+	{"name": "Orbitallabor", "in": {"processing_unit": 100, "hull_plate": 200, "blue_science": 200, "rocket_fuel": 40}, "bonus": {"research": 0.5}, "text": "+50 % Forschungstempo"},
+	{"name": "Fertigungsring", "in": {"engine_unit": 300, "titanium_plate": 500, "advanced_circuit": 400, "rocket_fuel": 60}, "bonus": {"gratis": 0.10}, "text": "Alle Maschinen mit Modulplätzen fertigen 10 % gratis dazu"},
+	{"name": "Leuchtfeuer", "in": {"processing_unit": 300, "power_cell": 40, "xeno_crystal": 60, "star_science": 500, "rocket_fuel": 100}, "bonus": {"tempo": 0.15}, "text": "+15 % Arbeitstempo. Ein Funkfeuer, das man bis nach Hause sieht"},
+]
+const SONDE_PAKETE := 100         # Sternenpakete je zurückgekehrter Sonde
 
 # Tauschangebote des Verwerters: [Gegenstand, Anzahl, Wertmarken]
 const TAUSCH := [["stone_brick", 200, 1], ["iron_gear", 100, 1], ["steel_plate", 80, 2], ["circuit", 100, 2], ["glow_spore", 60, 1], ["titanium_plate", 80, 2], ["advanced_circuit", 40, 3], ["battery", 60, 2],
@@ -735,7 +854,7 @@ func wert(id: String) -> float:
 	if _wert.has(id):
 		return _wert[id]
 	_wert[id] = 0.5                 # falls sich Rezepte im Kreis drehen
-	var roh := {"iron_ore": 0.7, "copper_ore": 0.7, "stone": 0.4, "coal": 0.6, "titanium_ore": 1.6, "uranium_ore": 3.0, "sulfur": 1.5, "plastic_bar": 2.0, "solid_fuel": 2.0, "xeno_crystal": 60.0, "cryo_ice": 3.0, "glow_spore": 2.0, "wood": 0.8, "leaves": 0.1, "water": 0.0, "enriched_uranium": 40.0, "spent_rod": 1.0}
+	var roh := {"iron_ore": 0.7, "copper_ore": 0.7, "stone": 0.4, "coal": 0.6, "titanium_ore": 1.6, "uranium_ore": 3.0, "sulfur": 1.5, "plastic_bar": 2.0, "solid_fuel": 2.0, "xeno_crystal": 60.0, "cryo_ice": 3.0, "glow_spore": 2.0, "wood": 0.8, "leaves": 0.1, "water": 0.0, "enriched_uranium": 40.0, "spent_rod": 1.0, "data_core": 120.0, "star_science": 25.0}
 	var w := 0.5
 	if roh.has(id):
 		w = roh[id]
@@ -874,11 +993,13 @@ func set_scale(gen: int) -> void:
 
 ## Frühere Bohrergröße in großen Welten; gilt nur noch für alte Bohrer, deren Anschlüsse sonst abreißen würden
 func old_drill_size(id: String) -> Vector2i:
-	return Vector2i(5, 5) if id == "electric_drill" else Vector2i(3, 3)
+	return Vector2i(5, 5) if id.begins_with("electric_drill") else Vector2i(3, 3)
 
 
 ## So viele Felder reicht der Abbaubereich über den Bohrer hinaus
 func drill_ring(id: String) -> int:
+	if id == "electric_drill_2":
+		return 3 if big else 2
 	if id == "electric_drill":
 		return 2 if big else 1
 	return 1 if big else 0
@@ -909,6 +1030,9 @@ func _ready() -> void:
 		var r: Dictionary = MACHINE_RECIPES[k].duplicate()
 		r["hand"] = false
 		recipes[k] = r
+	for k in ALT:
+		recipes[k] = ALT[k]
+	_endlos_bauen()
 	for t in TECHS:
 		for r in TECHS[t]["unlocks"]:
 			tech_of[r] = t
@@ -931,7 +1055,7 @@ const SPLITTERS := ["splitter", "fast_splitter", "express_splitter", "hyper_spli
 const VERTICALS := ["vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt"]
 const INSERTERS := ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]
 ## weitere Reihen gleicher Bauart, die sich durch Überbauen aufrüsten lassen
-const STUFEN := []
+const STUFEN := [ASSEMBLERS, ["electric_drill", "electric_drill_2"]]
 const FURNACES := ["furnace", "electric_furnace", "electric_furnace_2"]
 const STACK := 4                  # so viele gleiche Teile liegen höchstens übereinander auf einem Band
 const CONT_H := 1.44               # Höhe eines Lagercontainers in Kacheln (= Abstand zweier Ebenen)
@@ -985,7 +1109,11 @@ func is_inserter(t: String) -> bool:
 
 
 func is_drill(t: String) -> bool:
-	return t == "burner_drill" or t == "electric_drill"
+	return t in ["burner_drill", "electric_drill", "electric_drill_2"]
+
+
+func is_assembler(t: String) -> bool:
+	return t in ASSEMBLERS
 
 
 func is_furnace(t: String) -> bool:

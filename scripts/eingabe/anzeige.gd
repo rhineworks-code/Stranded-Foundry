@@ -9,6 +9,7 @@ var e
 var schrift: Font
 var fett: Font
 var pad: Font
+var aus := false                   # Fotomodus: nichts einblenden
 var _m: Control
 var _r := Rect2()                  # sanft nachgeführter Rahmen
 var _t := 0.0
@@ -37,7 +38,7 @@ func _mit(f: Font) -> Font:
 
 
 func _process(dt: float) -> void:
-	visible = e.pad
+	visible = e.pad and not aus
 	if not visible:
 		return
 	_t += dt
@@ -213,6 +214,15 @@ func _bildchen(was: String, p: Vector2, c: Color) -> void:
 			L.call([Vector2(-4, -10), Vector2(-4, 6)])
 			L.call([Vector2(-14, 13), Vector2(-14, 20)])
 			L.call([Vector2(14, 13), Vector2(14, 20)])
+		"pokal":
+			L.call([Vector2(-12, -18), Vector2(12, -18), Vector2(10, 0), Vector2(0, 8), Vector2(-10, 0)], true)
+			L.call([Vector2(-12, -14), Vector2(-20, -12), Vector2(-17, -2), Vector2(-9, 0)])
+			L.call([Vector2(12, -14), Vector2(20, -12), Vector2(17, -2), Vector2(9, 0)])
+			L.call([Vector2(0, 8), Vector2(0, 16)])
+			L.call([Vector2(-9, 18), Vector2(9, 18)])
+		"foto":
+			L.call([Vector2(-21, -10), Vector2(-9, -10), Vector2(-5, -17), Vector2(7, -17), Vector2(11, -10), Vector2(21, -10), Vector2(21, 15), Vector2(-21, 15)], true)
+			L.call([Vector2(-7, 2), Vector2(-4, -5), Vector2(4, -5), Vector2(8, 2), Vector2(4, 9), Vector2(-4, 9)], true)
 		"buch":
 			L.call([Vector2(0, -13), Vector2(-20, -18), Vector2(-20, 13), Vector2(0, 18), Vector2(20, 13), Vector2(20, -18)], true)
 			L.call([Vector2(0, -13), Vector2(0, 18)])

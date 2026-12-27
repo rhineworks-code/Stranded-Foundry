@@ -4,7 +4,9 @@ extends "res://scripts/buildings/building.gd"
 const AMMO_MAX := 50
 
 var laser := false
+var rakete := false
 var ammo := 0
+var titan := 0             # Titanmunition, wird zuerst verschossen
 var range_t := 14.0
 var dmg := 10.0
 var rate := 0.3
@@ -21,6 +23,11 @@ func _init_building() -> void:
 		range_t = 18.0
 		dmg = 18.0
 		rate = 0.5
+	rakete = type == "missile_turret"
+	if rakete:
+		range_t = 24.0
+		dmg = 95.0
+		rate = 2.2
 
 
 func armor() -> float:
@@ -32,18 +39,32 @@ func wants_power() -> bool:
 
 
 func accepts(item: String) -> bool:
-	return not laser and item == "ammo" and ammo < AMMO_MAX
+	if rakete:
+		return item == "rocket" and ammo < AMMO_MAX
+	return not laser and (item == "ammo" and ammo < AMMO_MAX or item == "titan_ammo" and titan < AMMO_MAX)
 
 
 func insert(item: String) -> bool:
 	if not accepts(item):
 		return false
-	ammo += 1
+	if item == "titan_ammo":
+		titan += 1
+	else:
+		ammo += 1
 	return true
 
 
 func contents() -> Dictionary:
-	return {"ammo": ammo} if ammo > 0 else {}
+	var d := {}
+	if ammo > 0:
+		d["rocket" if rakete else "ammo"] = ammo
+	if titan > 0:
+		d["titan_ammo"] = titan
+	return d
+
+
+func schaden() -> float:
+	return dmg * (1.0 + world.bonus("waffen")) * (1.8 if titan > 0 else 1.0)
 
 
 func outputs() -> Array:
@@ -54,7 +75,7 @@ func tick(dt: float) -> void:
 	cd = maxf(0.0, cd - dt)
 	shot_t = maxf(0.0, shot_t - dt)
 	working = false
-	var ready := power_sat > 0.5 if laser else ammo > 0
+	var ready := power_sat > 0.5 if laser else ammo + titan > 0
 	target = world.hz.nearest_enemy(center_px(), range_t * T)
 	if laser:
 		power_kw = 20.0 if target.is_empty() else 600.0
@@ -70,9 +91,15 @@ func tick(dt: float) -> void:
 	cd = rate
 	shot_t = 0.12 if not laser else 0.2
 	shots += 1
-	if not laser:
+	var d := schaden()
+	if titan > 0:
+		titan -= 1
+	elif not laser:
 		ammo -= 1
-	world.hz.damage_enemy(target, dmg)
+	if rakete:
+		world.hz.rakete(center_px(), target["pos"], 3.0, d)
+	else:
+		world.hz.damage_enemy(target, d)
 
 
 func is_consumer() -> bool:
@@ -80,7 +107,9 @@ func is_consumer() -> bool:
 
 
 func ui_slots() -> Array:
-	return [] if laser else [["Munition", "ammo", ammo]]
+	if laser:
+		return []
+	return [["Raketen", "rocket", ammo]] if rakete else [["Munition", "ammo", ammo], ["Titanmunition", "titan_ammo", titan]]
 
 
 func info() -> String:
@@ -88,8 +117,8 @@ func info() -> String:
 	if laser:
 		s = "Strom: %d%%\n" % int(power_sat * 100)
 	else:
-		s = "Munition: %d / %d\n" % [ammo, AMMO_MAX]
-	s += "Reichweite: %d Felder · Schaden: %d\n" % [int(range_t), int(dmg)]
+		s = "%s: %d / %d\n" % ["Raketen" if rakete else "Munition", ammo + titan, AMMO_MAX]
+	s += "Reichweite: %d Felder · Schaden: %d\n" % [int(range_t), int(schaden())]
 	s += "Haltbarkeit: %d / %d" % [int(hp), int(max_hp())]
 	if not target.is_empty():
 		s += "\nZiel erfasst!"
@@ -97,8 +126,9 @@ func info() -> String:
 
 
 func save_state() -> Dictionary:
-	return {"ammo": ammo}
+	return {"ammo": ammo, "titan": titan} if titan > 0 else {"ammo": ammo}
 
 
 func load_state(d: Dictionary) -> void:
 	ammo = int(d.get("ammo", 0))
+	titan = int(d.get("titan", 0))

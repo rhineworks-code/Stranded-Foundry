@@ -264,12 +264,15 @@ static func pickaxe() -> Node3D:
 	return r
 
 
+const WAFFEN := ["pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher"]
+
+
 static func _tools(att: Node3D, p: Dictionary, gun: Callable) -> void:
 	var pick := pickaxe()
 	att.add_child(pick)
 	pick.visible = false
 	p["pick"] = pick
-	for gk in ["pistol", "machine_gun"]:
+	for gk in WAFFEN:
 		var g: Dictionary = gun.call(gk)
 		g["root"].visible = false
 		att.add_child(g["root"])
@@ -376,7 +379,7 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	var mw: float = go.call("mine", 1.0 if mine else 0.0, 11.0)
 	var sit: float = 1.0 if st["sit"] else 0.0
 	if wpn != "":
-		p["gun"] = "pistol" if wpn == "pistol" else "mg"
+		p["gun"] = wpn if wpn in WAFFEN else "machine_gun"
 	# Laufrichtung gegenüber Blickrichtung: Hüfte dreht mit, ab 100° rückwärts
 	var rel := 0.0
 	var back := false
@@ -431,7 +434,7 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 		rig.q[rig.sp[2]] = h2.inverse() * g3
 		rig.pp = rig.pp.rotated(u, hip)
 	if aim > 0.002 and sit < 0.5:
-		var clip: String = p["gun"]
+		var clip: String = "pistol" if p["gun"] == "pistol" else "mg"
 		var kick: float = clampf(st["kick"], 0.0, 1.0) if wpn != "" else 0.0
 		var at := fposmod(it * 2.0, 1.0)
 		var pel: Quaternion = rig.q[rig.pel]
@@ -498,9 +501,9 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 		ln.position = ln.position.lerp(soll, tb)
 	# Ausrüstung
 	p["pick"].visible = mw > 0.35 and sit < 0.5
-	for gk in ["pistol", "machine_gun"]:
+	for gk in WAFFEN:
 		var g: Dictionary = p["gun_" + gk]
-		g["root"].visible = aim > 0.45 and sit < 0.5 and mw < 0.35 and p["gun"] == ("pistol" if gk == "pistol" else "mg")
+		g["root"].visible = aim > 0.45 and sit < 0.5 and mw < 0.35 and p["gun"] == gk
 		g["flash"].visible = g["root"].visible and st["kick"] > 0.55
 	var night: float = st["night"]
 	p["lamp"].light_energy = night * 4.0
@@ -560,9 +563,9 @@ static func arms_pose(p: Dictionary, clip: String, t: float, kick := 0.0) -> voi
 		rig.mix(clip + "_kick", t, kick)
 	rig.apply()
 	p["pick"].visible = clip == "fp_mine"
-	for gk in ["pistol", "machine_gun"]:
+	for gk in WAFFEN:
 		var g: Dictionary = p["gun_" + gk]
-		g["root"].visible = clip == ("fp_pistol" if gk == "pistol" else "fp_mg")
+		g["root"].visible = clip == ("fp_pistol" if gk == "pistol" else "fp_mg") and (gk == "pistol" or gk == p.get("gun", "machine_gun"))
 		g["flash"].visible = g["root"].visible and kick > 0.55
 
 

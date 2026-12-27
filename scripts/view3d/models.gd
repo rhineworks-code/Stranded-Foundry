@@ -10,6 +10,7 @@ const BK := preload("res://scripts/view3d/bake.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
 const P5 := preload("res://scripts/view3d/pack5.gd")
 const P6 := preload("res://scripts/view3d/pack6.gd")
+const P7 := preload("res://scripts/view3d/pack7.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
@@ -48,7 +49,7 @@ static func vis_scale(type: String, b = null) -> Vector3:
 		return Vector3(1.0, 1.35, 1.0)
 	if Data.orig_size(type) == Vector2i.ONE or Data.is_splitter(type):
 		return Vector3.ONE
-	return Vector3.ONE * (1.4 if type == "oil_refinery" else 1.5)
+	return Vector3.ONE * (1.4 if type in ["oil_refinery", "launch_pad"] else 1.5)
 
 
 ## form: Bauform für Containerstapel und Vertikalbänder ohne Gebäude (Vorschau beim Bauen)
@@ -92,6 +93,9 @@ static func _build(type: String, b = null) -> Dictionary:
 		return p
 	if type in P6.TYPES:
 		P6.build(type, root, p)
+		return p
+	if type in P7.TYPES:
+		P7.build(type, root, p)
 		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
@@ -207,6 +211,64 @@ static func gun(kind: String) -> Dictionary:
 		M.cyl(r, 0.011, 0.011, 0.02, dark, Vector3(0, 0.075, -0.17), Vector3(PI * 0.5, 0, 0), 10)
 		_rb(r, Vector3(0.01, 0.01, 0.012), glow, Vector3(0, 0.1, 0.035))
 		_rb(r, Vector3(0.034, 0.006, 0.02), glow, Vector3(0, 0.06, -0.13))
+	elif kind == "shotgun":
+		muzzle_z = -0.72
+		muzzle_y = 0.095
+		var holz := M.paint(Color(0.34, 0.17, 0.07), 0.45)
+		_rb(r, Vector3(0.05, 0.075, 0.24), body, Vector3(0, 0.075, -0.05))
+		_rb(r, Vector3(0.044, 0.012, 0.20), gold, Vector3(0, 0.108, -0.05))
+		for x in [-0.018, 0.018]:
+			M.cyl(r, 0.019, 0.019, 0.54, body, Vector3(x, 0.095, -0.43), Vector3(PI * 0.5, 0, 0), 14)
+			M.cyl(r, 0.022, 0.022, 0.03, dark, Vector3(x, 0.095, -0.69), Vector3(PI * 0.5, 0, 0), 14)
+		_rb(r, Vector3(0.012, 0.012, 0.44), dark, Vector3(0, 0.112, -0.40))
+		_rb(r, Vector3(0.058, 0.052, 0.20), holz, Vector3(0, 0.055, -0.33))
+		for k in 4:
+			_rb(r, Vector3(0.060, 0.010, 0.012), dark, Vector3(0, 0.055, -0.26 - k * 0.045))
+		_rb(r, Vector3(0.042, 0.085, 0.20), holz, Vector3(0, 0.035, 0.18), Vector3(0.12, 0, 0))
+		_rb(r, Vector3(0.046, 0.11, 0.022), grip, Vector3(0, 0.02, 0.285), Vector3(0.12, 0, 0))
+		_rb(r, Vector3(0.032, 0.105, 0.048), holz, Vector3(0, -0.005, 0.03), Vector3(-0.35, 0, 0))
+		for k in 5:
+			M.cyl(r, 0.011, 0.011, 0.045, M.paint(Color(0.75, 0.08, 0.05), 0.4), Vector3(0.033, 0.075, -0.13 + k * 0.026), Vector3.ZERO, 10)
+	elif kind == "laser_rifle":
+		muzzle_z = -0.70
+		muzzle_y = 0.08
+		var weiss := M.paint(Color(0.78, 0.80, 0.83), 0.3)
+		_rb(r, Vector3(0.056, 0.10, 0.40), weiss, Vector3(0, 0.07, -0.10))
+		_rb(r, Vector3(0.060, 0.030, 0.36), dark, Vector3(0, 0.066, -0.10))
+		_rb(r, Vector3(0.062, 0.010, 0.30), glow, Vector3(0, 0.066, -0.10))
+		_rb(r, Vector3(0.030, 0.036, 0.16), dark, Vector3(0, 0.145, -0.06))
+		M.cyl(r, 0.017, 0.017, 0.17, body, Vector3(0, 0.165, -0.06), Vector3(PI * 0.5, 0, 0), 14)
+		M.cyl(r, 0.012, 0.012, 0.004, glow, Vector3(0, 0.165, -0.147), Vector3(PI * 0.5, 0, 0), 12)
+		M.cyl(r, 0.022, 0.026, 0.34, dark, Vector3(0, 0.08, -0.46), Vector3(PI * 0.5, 0, 0), 14)
+		for i in 5:
+			M.cyl(r, 0.036, 0.036, 0.016, weiss if i % 2 == 0 else gold, Vector3(0, 0.08, -0.34 - i * 0.055), Vector3(PI * 0.5, 0, 0), 16)
+		M.cyl(r, 0.030, 0.024, 0.06, weiss, Vector3(0, 0.08, -0.65), Vector3(PI * 0.5, 0, 0), 14)
+		M.cyl(r, 0.014, 0.014, 0.010, glow, Vector3(0, 0.08, -0.682), Vector3(PI * 0.5, 0, 0), 12)
+		_rb(r, Vector3(0.046, 0.085, 0.20), weiss, Vector3(0, 0.05, 0.19))
+		_rb(r, Vector3(0.050, 0.105, 0.022), grip, Vector3(0, 0.045, 0.295))
+		_rb(r, Vector3(0.032, 0.105, 0.046), grip, Vector3(0, -0.005, 0.02), Vector3(-0.25, 0, 0))
+		_rb(r, Vector3(0.040, 0.10, 0.075), dark, Vector3(0, -0.01, -0.14))
+		_rb(r, Vector3(0.042, 0.055, 0.020), glow, Vector3(0, -0.01, -0.14))
+		_rb(r, Vector3(0.030, 0.075, 0.036), grip, Vector3(0, 0.0, -0.33))
+	elif kind == "rocket_launcher":
+		muzzle_z = -0.74
+		muzzle_y = 0.10
+		var oliv := M.paint(Color(0.30, 0.36, 0.22), 0.5)
+		M.cyl(r, 0.050, 0.050, 0.74, oliv, Vector3(0, 0.10, -0.33), Vector3(PI * 0.5, 0, 0), 24)
+		for z in [-0.69, -0.44, -0.16, 0.03]:
+			M.cyl(r, 0.056, 0.056, 0.030, dark, Vector3(0, 0.10, z), Vector3(PI * 0.5, 0, 0), 24)
+		M.cyl(r, 0.058, 0.050, 0.05, body, Vector3(0, 0.10, 0.055), Vector3(PI * 0.5, 0, 0), 32)
+		M.cyl(r, 0.060, 0.060, 0.008, gold, Vector3(0, 0.10, 0.082), Vector3(PI * 0.5, 0, 0), 32)
+		M.cyl(r, 0.049, 0.049, 0.010, M.paint(Color(0.02, 0.02, 0.02), 0.9), Vector3(0, 0.10, 0.083), Vector3(PI * 0.5, 0, 0), 32)
+		M.cyl(r, 0.036, 0.010, 0.10, M.paint(Color(0.80, 0.15, 0.06), 0.4), Vector3(0, 0.10, -0.745), Vector3(-PI * 0.5, 0, 0), 18)
+		M.cyl(r, 0.040, 0.040, 0.04, gold, Vector3(0, 0.10, -0.69), Vector3(PI * 0.5, 0, 0), 18)
+		_rb(r, Vector3(0.040, 0.042, 0.12), dark, Vector3(-0.058, 0.152, -0.22))
+		_rb(r, Vector3(0.028, 0.028, 0.006), glow, Vector3(-0.058, 0.152, -0.158))
+		_rb(r, Vector3(0.045, 0.045, 0.22), body, Vector3(0, 0.038, -0.10))
+		_rb(r, Vector3(0.032, 0.105, 0.046), grip, Vector3(0, -0.01, 0.02), Vector3(-0.25, 0, 0))
+		_rb(r, Vector3(0.030, 0.085, 0.036), grip, Vector3(0, 0.01, -0.33))
+		_rb(r, Vector3(0.010, 0.026, 0.24), M.paint(Color(0.92, 0.70, 0.10), 0.45), Vector3(0.050, 0.10, -0.30))
+		_rb(r, Vector3(0.010, 0.026, 0.24), M.paint(Color(0.92, 0.70, 0.10), 0.45), Vector3(-0.050, 0.10, -0.38))
 	else:
 		muzzle_z = -0.66
 		muzzle_y = 0.08
@@ -379,6 +441,8 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 	if b.type in P6.TYPES:
 		P6.update(p, b, dt, night)
 		return
+	if b.type in P7.TYPES:
+		P7.update(p, b, dt, night)
 	if b.type in P5.TYPES:
 		P5.update(p, b, dt, night)
 		return

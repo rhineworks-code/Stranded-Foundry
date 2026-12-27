@@ -162,7 +162,7 @@ func update(dt: float) -> void:
 	for net in networks:
 		var demand := 0.0
 		for c in net["consumers"]:
-			if c.wants_power():
+			if c.sig_frei and c.wants_power():
 				demand += c.power_kw
 		var bat := 0.0
 		var laden := 0.0
@@ -208,7 +208,7 @@ func _liefern(quellen: Array, soll: float, dt: float) -> Vector2:
 	var kann := 0.0
 	var l := PackedFloat64Array()
 	for g in quellen:
-		var s: float = g.available_supply()
+		var s: float = g.available_supply() if g.sig_frei else 0.0
 		l.append(s)
 		kann += s
 	var f := clampf(soll / kann, 0.0, 1.0) if kann > 0.0 else 0.0

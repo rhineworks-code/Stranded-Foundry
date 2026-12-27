@@ -116,8 +116,11 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		seen[id] = true
 		var pos: Vector2 = cr["pos"]
 		var tp := Vector3(pos.x / T, view.foot.surf(pos.x / T, pos.y / T), pos.y / T)
+		if cr["kind"] == "wasp":
+			tp.y += 1.35 + sin(_t * 3.1 + id) * 0.18
 		if not cr_nodes.has(id):
 			var m: Dictionary = HM.creature(str(cr["kind"]))
+			m["sp"] = int(cr.get("sp", 0))
 			m["vis"] = tp
 			add_child(m["root"])
 			cr_nodes[id] = m
@@ -127,6 +130,10 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		if prev.distance_to(tp) > 6.0:
 			nv = tp
 		var moving := nv.distance_to(prev) > dt * 0.25
+		if int(cr.get("sp", 0)) != int(n.get("sp", 0)):
+			n["sp"] = int(cr.get("sp", 0))
+			if cr.has("zp") and Vector2(nv.x, nv.z).distance_to(center) < vr:
+				saeure(nv + Vector3(cos(float(cr["face"])) * 0.45, 0.55, sin(float(cr["face"])) * 0.45), cr["zp"])
 		n["vis"] = nv
 		var root: Node3D = n["root"]
 		root.position = nv
@@ -607,6 +614,46 @@ func _bolt(at: Vector3, rod: bool) -> void:
 	flash = 1.0
 
 
+## Rakete mit Feuerschweif; am Ziel zündet sie
+func rakete(from_px: Vector2, to_px: Vector2, y0 := 0.9) -> void:
+	var a := _v3(from_px, y0)
+	var b := _v3(to_px, 0.4)
+	var n := Node3D.new()
+	add_child(n)
+	n.add_child(HM.rakete())
+	n.position = a
+	var trail := M.particles(n, Vector3.ZERO, "fire")
+	trail.local_coords = false
+	trail.amount = 24
+	trail.lifetime = 0.45
+	trail.emitting = true
+	var sm := M.particles(n, Vector3.ZERO, "smoke")
+	sm.local_coords = false
+	sm.lifetime = 1.2
+	sm.emitting = true
+	var l := M.light(n, Vector3.ZERO, Color(1.0, 0.6, 0.3), 5.0)
+	l.light_energy = 2.0
+	var t := maxf(0.05, from_px.distance_to(to_px) / T / world.hz.RAKETE_V)
+	fx.append({"node": n, "life": t, "max": t, "kind": "rakete", "from": a, "to": b, "px": to_px, "hub": minf(a.distance_to(b) * 0.05, 0.9)})
+
+
+## Säureklumpen eines Speiers
+func saeure(a: Vector3, to_px: Vector2) -> void:
+	var b := _v3(to_px, 0.15)
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.14
+	s.height = 0.28
+	mi.mesh = s
+	mi.material_override = M.emissive(Color(0.55, 1.0, 0.12), 2.2)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = a
+	add_child(mi)
+	var t: float = maxf(0.1, Vector2(a.x, a.z).distance_to(to_px / T) / world.hz.SAEURE_V)
+	fx.append({"node": mi, "life": t, "max": t, "kind": "saeure", "from": a, "to": b, "px": to_px, "hub": 0.4 + t * 0.7})
+	Sfx.play_at("splash", Vector2(a.x, a.z) * T, 0.35, 0.2)
+
+
 func _update_fx(dt: float) -> void:
 	for e in fx.duplicate():
 		e["life"] = float(e["life"]) - dt
@@ -623,6 +670,18 @@ func _update_fx(dt: float) -> void:
 			"ping":
 				var ph: float = fmod(float(e["life"]), 1.0)
 				e["ring"].scale = Vector3.ONE * (0.4 + (1.0 - ph) * 1.6)
+			"rakete", "saeure":
+				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
+				var p0: Vector3 = n.position
+				n.position = (e["from"] as Vector3).lerp(e["to"], f) + Vector3(0, float(e["hub"]) * 4.0 * f * (1.0 - f), 0)
+				if e["kind"] == "rakete" and n.position.distance_to(p0) > 0.001:
+					n.look_at_from_position(n.position, n.position + (n.position - p0), Vector3.UP if absf((n.position - p0).normalized().y) < 0.99 else Vector3.RIGHT)
+				if e["life"] <= 0.0:
+					if e["kind"] == "rakete":
+						_on_fx("explosion", e["px"], 2)
+					else:
+						fx.append({"node": _burst((e["to"] as Vector3) + Vector3(0, 0.1, 0), Color(0.55, 1.0, 0.15), 16, 0.22, 2.6), "life": 0.8, "kind": "burst"})
+						Sfx.play_at("splash", e["px"], 0.5, 0.2)
 			"meteor":
 				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
 				n.position = (e["from"] as Vector3).lerp(e["to"], f * f)

@@ -328,8 +328,8 @@ static func laser_rig(r: Node3D, p: Dictionary) -> void:
 	M.box(r, Vector3(0.02, 0.1, 0.1), M.paint(YEL), tr + Vector3(0.31, 0.5, -0.2))
 	holo(r, tr + Vector3(-0.25, 1.15, -0.2), PI * 0.25, 0.4, 0.25)
 	# Ausgang: Tor + Förderband mit glühendem Erz (links vorne, +Z)
-	gate(r, Vector3(-0.55, 0.18, 1.45), PI * 0.5, 0.45, 0.5)
-	conveyor(r, Vector3(-0.55, 0.28, 1.2), Vector3(-0.55, 0.28, 2.1), 0.42, Color(1.0, 0.6, 0.25))
+	gate(r, Vector3(0.0, 0.18, 1.12), PI * 0.5, 0.45, 0.5)
+	conveyor(r, Vector3(0.0, 0.28, 0.95), Vector3(0.0, 0.28, 1.46), 0.42, Color(1.0, 0.6, 0.25))
 	# Konsole + Holo vorne rechts, kleine Box mit Holo-Würfel vorne
 	cb(r, Vector3(0.5, 0.4, 0.35), dk(), Vector3(0.95, 0.38, 0.75), 0.05)
 	SF.display(r, Vector3(0.95, 0.55, 0.94), 0.0, 0.32, 0.18, -0.4)
@@ -441,7 +441,7 @@ static func quantum_assembler(r: Node3D, p: Dictionary) -> void:
 	SF.robot_arm(r, Vector3(0.75, 0.5, -0.95), PI * 1.3, 0.7)
 	cb(r, Vector3(0.6, 0.32, 0.5), dk(), Vector3(0.75, 0.34, -0.95), 0.04)
 	# Holo-Sockel vorne und rechts
-	for hp in [Vector3(0.1, 0.18, 0.95), Vector3(0.85, 0.18, 0.15)]:
+	for hp in [Vector3(0.1, 0.18, 0.95), Vector3(0.85, 0.18, 0.62)]:
 		cb(r, Vector3(0.6, 0.35, 0.6), dk(), hp + Vector3(0, 0.17, 0), 0.06)
 		M.box(r, Vector3(0.42, 0.03, 0.42), glow(CYAN, 2.0), hp + Vector3(0, 0.36, 0))
 		M.box(r, Vector3(0.4, 0.45, 0.4), SF.holo(CYAN, 0.12), hp + Vector3(0, 0.6, 0))
@@ -454,7 +454,7 @@ static func quantum_assembler(r: Node3D, p: Dictionary) -> void:
 	pipe(r, [Vector3(-0.6, 0.85, -0.3), Vector3(-0.6, 0.85, 0.05), Vector3(-0.85, 0.85, 0.05)], 0.07, SF.coolant())
 	pipe(r, [Vector3(0.3, 0.2, 0.2), Vector3(0.3, 0.45, 0.2), Vector3(0.55, 0.45, 0.2)], 0.06, SF.coolant())
 	# Förderbänder rein/raus mit Toren
-	for e in [[Vector3(-0.6, 0.26, 1.05), Vector3(-0.6, 0.26, 1.9), PI * 0.5], [Vector3(0.55, 0.26, 1.05), Vector3(0.55, 0.26, 1.9), PI * 0.5], [Vector3(1.05, 0.26, 0.6), Vector3(1.9, 0.26, 0.6), 0.0]]:
+	for e in [[Vector3(-0.6, 0.26, 1.0), Vector3(-0.6, 0.26, 1.46), PI * 0.5], [Vector3(0.55, 0.26, 1.0), Vector3(0.55, 0.26, 1.46), PI * 0.5], [Vector3(1.0, 0.26, 0.0), Vector3(1.46, 0.26, 0.0), 0.0]]:
 		conveyor(r, e[0], e[1], 0.38)
 		gate(r, e[0] + Vector3(0, -0.08, 0), e[2], 0.38, 0.42)
 	SF.display(r, Vector3(0.1, 0.4, 1.47), 0.0, 0.22, 0.14)

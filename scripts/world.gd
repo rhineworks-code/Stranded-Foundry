@@ -56,6 +56,10 @@ const SCRIPTS := {
 	"electric_furnace": preload("res://scripts/buildings/furnace.gd"),
 	"electric_furnace_2": preload("res://scripts/buildings/furnace.gd"),
 	"assembler": preload("res://scripts/buildings/assembler.gd"),
+	"assembler_2": preload("res://scripts/buildings/assembler.gd"),
+	"assembler_3": preload("res://scripts/buildings/assembler.gd"),
+	"electric_drill_2": preload("res://scripts/buildings/drill.gd"),
+	"launch_pad": preload("res://scripts/buildings/startrampe.gd"),
 	"chest": preload("res://scripts/buildings/chest.gd"),
 	"pole": preload("res://scripts/buildings/pole.gd"),
 	"medium_pole": preload("res://scripts/buildings/pole.gd"),
@@ -93,6 +97,11 @@ const SCRIPTS := {
 	"wall": preload("res://scripts/buildings/wall.gd"),
 	"gun_turret": preload("res://scripts/buildings/turret.gd"),
 	"laser_turret": preload("res://scripts/buildings/turret.gd"),
+	"drone_hub": preload("res://scripts/buildings/drohnenzentrale.gd"),
+	"sensor": preload("res://scripts/buildings/fuehler.gd"),
+	"logic_unit": preload("res://scripts/buildings/logik.gd"),
+	"signal_lamp": preload("res://scripts/buildings/signalleuchte.gd"),
+	"missile_turret": preload("res://scripts/buildings/turret.gd"),
 	"lightning_rod": preload("res://scripts/buildings/lightning_rod.gd"),
 	"rover": preload("res://scripts/buildings/rover.gd"),
 }
@@ -274,6 +283,7 @@ func _ready() -> void:
 	bau = preload("res://scripts/bau/bauwerk.gd").new()
 	fern = preload("res://scripts/fern/fern.gd").new()
 	fern.setup(self)
+	sig.world = self
 	tiere = preload("res://scripts/tiere/tiere.gd").new()
 	tiere.world = self
 	bau.world = self
@@ -536,7 +546,7 @@ func decke_weg(p: Dictionary) -> void:
 	for q in oben_auf(p):
 		var b = grid.get(q)
 		if b != null and decke(q).is_empty():
-			geist_dazu(b.type, b.pos, b.dir, b.einstellung())
+			geist_dazu(b.type, b.pos, b.dir, b.alles_einstellung())
 			_unplace(b)
 
 
@@ -1847,7 +1857,7 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 		var ok := false
 		for y in range(a.position.y, a.end.y):
 			for x in range(a.position.x, a.end.x):
-				ok = ok or Data.res_minable(resource_type(Vector2i(x, y)), "electric" if type == "electric_drill" else "burner")
+				ok = ok or Data.res_minable(resource_type(Vector2i(x, y)), "electric" if type != "burner_drill" else "burner")
 		if not ok:
 			return "Keine Ressourcen unter dem Bohrer"
 	return ""
@@ -1873,6 +1883,7 @@ func upgrade(b, type: String, d: int) -> Dictionary:
 	var n = place(type, b.pos, dir)
 	n.load_state(st)
 	n.modul_laden(st)
+	n.signal_stellen(b.signal_stand())
 	for i in range(n.mods.size(), b.mods.size()):
 		if b.mods[i] != "":
 			refund[b.mods[i]] = int(refund.get(b.mods[i], 0)) + 1
@@ -1903,6 +1914,10 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		fernorte.append(b)
 	if type == "container" or Data.is_vertical(type) or type in Data.SCHACHT:
 		tuerme.append(b)
+	if type in ["sensor", "logic_unit"]:
+		sig.sender.append(b)
+	if type == "drone_hub":
+		zentralen.append(b)
 	order_dirty = true
 	_eintragen(b)
 	for t in b.tiles():
@@ -1980,6 +1995,8 @@ func _unplace(b) -> void:
 		rails.erase(b)
 		rail_rev += 1
 	fernorte.erase(b)
+	zentralen.erase(b)
+	sig.sender.erase(b)
 	if b.type == "container" or Data.is_vertical(b.type) or b.type in Data.SCHACHT:
 		tuerme.erase(b)
 	order_dirty = true
@@ -2108,6 +2125,8 @@ func reset_research() -> void:
 
 
 func is_unlocked(recipe: String) -> bool:
+	if Data.ALT.has(recipe):
+		return alt_frei.has(recipe)
 	return unlocked.has(recipe) or not Data.tech_of.has(recipe)
 
 
@@ -2128,6 +2147,32 @@ func _recalc_bonuses() -> void:
 		var b: Dictionary = Data.TECHS[t].get("bonus", {})
 		for k in b:
 			bonuses[k] = bonuses.get(k, 0.0) + b[k]
+	for i in mini(station, Data.STATION.size()):
+		for k in Data.STATION[i]["bonus"]:
+			bonuses[k] = bonuses.get(k, 0.0) + Data.STATION[i]["bonus"][k]
+	for b in buildings:
+		if b.modul_plaetze() > 0:
+			b.modul_neu()
+
+
+## Ein Modul der Raumstation ist im Orbit angekommen
+func station_fertig(n: int) -> void:
+	if n <= station or n > Data.STATION.size():
+		return
+	station = n
+	_recalc_bonuses()
+	on_produced("station_%d" % n, 1)
+	Sfx.play("goal_done", 1.0, 0.0, 0.5)
+	message.emit("Raumstation MORGENROT: %s im Orbit – %s" % [Data.STATION[n - 1]["name"], Data.STATION[n - 1]["text"]])
+
+
+## Alternatives Rezept freischalten; bezahlt wird mit einem Datenkern
+func alt_freischalten(id: String) -> bool:
+	if not Data.ALT.has(id) or alt_frei.has(id):
+		return false
+	alt_frei[id] = true
+	on_produced("alt_rezept", 1)
+	return true
 
 
 func ship_bonus() -> float:
@@ -2150,6 +2195,11 @@ func tech_available(id: String) -> bool:
 	return true
 
 
+var zentralen: Array = []               # Drohnenzentralen
+var bd_ziele := {}                      # was Baudrohnen gerade anfliegen: Schlüssel -> Zeit
+var sig = preload("res://scripts/signale.gd").new()   # Kanäle der Signaltechnik
+var station := 0                         # fertige Module der Raumstation MORGENROT
+var alt_frei := {}                      # mit Datenkernen freigeschaltete alternative Rezepte
 var marken_n := 0                       # bisher geprägte Wertmarken (jede wird etwas teurer)
 var research_queue: Array = []          # danach zu erforschende Technologien
 
@@ -2237,6 +2287,8 @@ func _complete(id: String) -> void:
 		_naechste_forschung()
 	_recalc_bonuses()
 	on_produced("research_" + id, 1)
+	if Data.TECHS[id].has("endlos"):
+		on_produced("endlos", 1)
 	message.emit("Forschung abgeschlossen: " + Data.TECHS[id]["name"])
 	if hotbar_size() > before:
 		message.emit("Schnellleiste: neuer Platz freigeschaltet!")
@@ -2295,9 +2347,15 @@ func simulate(dt: float) -> void:
 			b.hit_t -= dt
 		elif b.hp < b.full_hp and b.hp > 0.0:
 			b.hp = minf(b.full_hp, b.hp + dt * 2.0)
+		if b.sk != "" and not b.signal_pruefen():
+			b.working = false
+			if b.type == "power_switch":
+				b.schalte(false)
+			continue
 		b.tick(dt)
 		if b.wear < 1.0:
 			b.wear += dt * (0.00037 if b.working else 0.0000555)
+	sig.simulate(dt)
 	hz.simulate(dt, not Net.is_client())
 	fern.simulate(dt)
 	if not Net.is_client():
@@ -2472,6 +2530,8 @@ func to_dict() -> Dictionary:
 		if b.wear > 0.01:
 			sd["_wear"] = snappedf(b.wear, 0.001)
 		b.modul_stand(sd)
+		if b.sk != "":
+			sd["_sig"] = [b.sk, b.so, b.sw]
 		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
 	var cd := _pack_chunks()
 	return {
@@ -2492,6 +2552,8 @@ func to_dict() -> Dictionary:
 		"current_research": current_research,
 		"research_queue": research_queue,
 		"marken_n": marken_n,
+		"station": station,
+		"alt": alt_frei.keys(),
 		"geister": geister.keys().map(func(p): return [geister[p][0], p.x, p.y, geister[p][1], geister[p][2]]),
 		"geister_t": geister_t.values(),
 		"hazards": hz.to_dict(),
@@ -2513,6 +2575,11 @@ func clear_buildings() -> void:
 	_bau_n += 1
 	research_queue = []
 	marken_n = 0
+	station = 0
+	alt_frei = {}
+	sig.leeren()
+	zentralen = []
+	bd_ziele = {}
 	bau.clear()
 	tiere.clear()
 	suit = ["", "", "", ""]
@@ -2706,6 +2773,10 @@ func from_dict(d: Dictionary) -> bool:
 	if current_research != "" and not Data.TECHS.has(current_research):
 		current_research = ""
 	marken_n = int(d.get("marken_n", 0))
+	station = clampi(int(d.get("station", 0)), 0, Data.STATION.size())
+	for k in d.get("alt", []):
+		if Data.ALT.has(str(k)):
+			alt_frei[str(k)] = true
 	research_queue = d.get("research_queue", []).map(func(q): return str(q)).filter(func(q): return Data.TECHS.has(q) and not researched.has(q))
 	_recalc_bonuses()
 	if Data.big and not d.has("small_drills"):
@@ -2719,6 +2790,8 @@ func from_dict(d: Dictionary) -> bool:
 		var b = place(type, Vector2i(int(bd["x"]), int(bd["y"])), int(bd["dir"]), Vector2i(int(sz[0]), int(sz[1])) if sz.size() == 2 else Vector2i.ZERO)
 		b.load_state(sd)
 		b.modul_laden(sd)
+		if sd.has("_sig"):
+			b.signal_stellen({"_sk": sd["_sig"][0], "_so": sd["_sig"][1], "_sw": sd["_sig"][2]})
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):

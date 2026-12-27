@@ -589,7 +589,7 @@ func _entfernt(b, ganz: bool) -> void:
 		for l in range(b.ebenen()) if ganz else [b.ebenen() - 1]:
 			_dazu(["weg", b.type, b.pos.x, b.pos.y, b.aus_dir(l), b.einstellung_ebene(l)])
 		return
-	_dazu(["weg", b.type, b.pos.x, b.pos.y, b.dir, b.einstellung()])
+	_dazu(["weg", b.type, b.pos.x, b.pos.y, b.dir, b.alles_einstellung()])
 
 
 var _stil_b = null
@@ -606,7 +606,8 @@ func _stil_stand(b, d: Dictionary) -> Dictionary:
 
 func _stand(b) -> Dictionary:
 	var s: Dictionary = b.einstellung()
-	return s if not s.is_empty() else b.ohne_einstellung()
+	s = s if not s.is_empty() else b.ohne_einstellung()
+	return s.merged({"_sk": b.sk, "_so": b.so, "_sw": b.sw}) if b.steuerbar() else s
 
 
 func _dazu(e: Array) -> void:
@@ -661,7 +662,7 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 				var b = w.building_at(Vector2i(e[2], e[3]))
 				if b != null and b.type == e[1] and b.pos == Vector2i(e[2], e[3]):
 					weg.append([e[2], e[3]])
-					g["l"].append(["weg", e[1], e[2], e[3], b.aus_dir(b.ebenen() - 1) if b.type == "container" else b.dir, b.einstellung_ebene(b.ebenen() - 1) if b.type == "container" else b.einstellung()])
+					g["l"].append(["weg", e[1], e[2], e[3], b.aus_dir(b.ebenen() - 1) if b.type == "container" else b.dir, b.einstellung_ebene(b.ebenen() - 1) if b.type == "container" else b.alles_einstellung()])
 			"weg":
 				bauen.append([e[1], e[2], e[3], e[4], e[5], 0])
 				g["l"].append(["neu", e[1], e[2], e[3]])

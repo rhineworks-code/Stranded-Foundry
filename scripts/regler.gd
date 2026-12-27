@@ -32,7 +32,13 @@ func zeige(p_b, p_ebene := 0) -> void:
 		_zeile(e)
 
 
-func _setz(k: String, w) -> void:
+func _setz(k: String, w, e := {}) -> void:
+	if e.has("lokal"):
+		(e["lokal"] as Callable).call(w)
+		Sfx.play("ui_click", 0.6)
+		_sig = ""
+		ui.bw_dirty()
+		return
 	ui.main.planer.neue_gruppe()
 	Net.request("stil", [b.pos.x, b.pos.y, b.type, {k: w, "l": ebene} if b.type == "container" else {k: w}])
 	Sfx.play("ui_click", 0.6)
@@ -62,6 +68,31 @@ func _zeile(e: Dictionary) -> void:
 			k.set_pressed_no_signal(w[1] == e["w"])
 			f.add_child(k)
 		add_child(f)
+	elif e.has("stufen"):
+		# Auswahl aus einer langen Liste: vor und zurück blättern
+		var h := HBoxContainer.new()
+		var l := Label.new()
+		l.text = e["t"]
+		l.theme_type_variation = "Small"
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		var i := 0
+		for j in e["stufen"].size():
+			if e["stufen"][j][1] == e["w"]:
+				i = j
+		for q in [-1, 0, 1]:
+			if q == 0:
+				var z := Label.new()
+				z.text = e["stufen"][i][0]
+				z.custom_minimum_size = Vector2(92, 0)
+				z.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				h.add_child(z)
+				continue
+			var k := _knopf("‹" if q < 0 else "›", func(): _setz(e["k"], e["stufen"][posmod(i + q * (5 if Input.is_key_pressed(KEY_SHIFT) else 1), e["stufen"].size())][1], e))
+			k.custom_minimum_size = Vector2(34, 0)
+			k.tooltip_text = "Mit Umschalt: 5 weiter"
+			h.add_child(k)
+		add_child(h)
 	elif e.has("zahl"):
 		var h := HBoxContainer.new()
 		var l := Label.new()
@@ -79,7 +110,7 @@ func _zeile(e: Dictionary) -> void:
 				z.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				h.add_child(z)
 				continue
-			var k := _knopf("−" if q < 0 else "+", func(): _setz(e["k"], clampi(int(e["zahl"]) + q * um * (10 if Input.is_key_pressed(KEY_SHIFT) else 1), int(e.get("min", 0)), int(e.get("max", 9999)))))
+			var k := _knopf("−" if q < 0 else "+", func(): _setz(e["k"], clampi(int(e["zahl"]) + q * um * (10 if Input.is_key_pressed(KEY_SHIFT) else 1), int(e.get("min", 0)), int(e.get("max", 9999))), e))
 			k.custom_minimum_size = Vector2(34, 0)
 			k.tooltip_text = "Mit Umschalt: ×10"
 			h.add_child(k)
@@ -104,7 +135,7 @@ func _zeile(e: Dictionary) -> void:
 		if str(e["teil"]) != "":
 			h.add_child(_knopf("✕", func():
 				_offen = ""
-				_setz(e["k"], "")))
+				_setz(e["k"], "", e)))
 		add_child(h)
 		if _offen == e["k"]:
 			_auswahl(e)
@@ -218,7 +249,7 @@ func _auswahl(e: Dictionary) -> void:
 		s.visible = _such == "" or _such.to_lower() in s.get_meta("name")
 		s.pressed.connect(func():
 			_offen = ""
-			_setz(e["k"], i))
+			_setz(e["k"], i, e))
 		g.add_child(s)
 	such.text_changed.connect(func(t: String):
 		_such = t

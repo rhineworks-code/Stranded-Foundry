@@ -345,7 +345,7 @@ func _cmd_research(args: Array) -> void:
 			guard += 1
 			var done_any := false
 			for id in Data.TECHS:
-				if not w.researched.has(id):
+				if not w.researched.has(id) and not Data.TECHS[id].has("endlos"):
 					w._complete(id)
 					n += 1
 					done_any = true
@@ -375,6 +375,8 @@ func _cmd_research(args: Array) -> void:
 func _cmd_techs(_args: Array) -> void:
 	var w = _w()
 	for id in Data.TECHS:
+		if Data.TECHS[id].has("endlos") and not w.researched.has(id) and not w.tech_available(id):
+			continue
 		var st := "[color=#8fe388]erforscht[/color]" if w.researched.has(id) else ("[color=#ffd27a]verfügbar[/color]" if w.tech_available(id) else "[color=#9aa4b8]gesperrt[/color]")
 		_print("%s  %s  –  %s" % [id, Data.TECHS[id]["name"], st])
 

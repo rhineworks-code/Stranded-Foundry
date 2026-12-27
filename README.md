@@ -153,9 +153,21 @@ Produktionskette (⚙ = nur Montagemaschine):
 ## Forschung
 Labore (3×3, Strom) verbrauchen Forschungspakete: rot (Kupfer + Zahnrad), grün (Greifarm + Band),
 blau (⚙ 2 erw. Schaltkreise + Motoreinheit + Batterie). Der Technologiebaum hat 4 Stufen und
-schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**).
+schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**). Eine fünfte Stufe und die Endlos-Forschung folgen nach dem Start der AURORA.
 Schneller forschen: mehr Labore · Forschungstempo 1–3 · Module im Labor (3 Plätze) ·
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
+
+### Nach dem Start: Orbit und Endlos-Forschung
+Nach dem Start der AURORA kannst du weiterspielen. Die Orbitaltechnik bringt die **Startrampe** (5×5):
+- **Forschungssonden** kehren nach kurzer Zeit mit 100 Sternen-Forschungspaketen zurück, die auf ein angeschlossenes Band laufen.
+- **Raumstation MORGENROT:** fünf Module, jedes mit einem Bonus für alle Fabriken (Arbeitstempo, Solarstrom, Forschung, Gratis-Teile). In der Ich-Ansicht zieht die Station über den Himmel und wächst mit.
+- **Forschung ohne Ende:** Bergbau, Forschung, Greifarme, Waffen, Drohnen und Fertigung, je 60 Stufen mit steigenden Kosten.
+
+### Alternative Rezepte
+In jedem zweiten Wrackteil steckt ein **Datenkern**. Er schaltet im Forschungsfenster eines von zwölf alternativen Rezepten frei, etwa Schaltkreise mit Ziegeln oder Kunststoff aus Pflanzen.
+
+### Erfolge und Fotomodus
+33 Erfolge (**F7**) gelten für alle Spielstände. Im Fotomodus (**F8**) steht die Zeit still, die Kamera fliegt frei; Blickwinkel, Tiefenschärfe, Neigung, Helligkeit und sechs Bildlooks lassen sich einstellen. Die Bilder landen im Bilder-Ordner unter „Stranded Foundry“.
 
 ## Logistik
 | Förderband | Tempo | Tunnel | Forschung |
@@ -308,6 +320,15 @@ Glasröhren, durch die du mit gut 170 km/h reist (Forschung „Hypertube“): **
 Die Teile verbinden sich von selbst mit dem zuletzt gebauten freien Teil; im Fenster lassen sie sich trennen und neu verbinden.
 Zum Einsteigen vorne in die Röhre laufen. Nur die Station, an der du einsteigst, braucht Strom (250 kW während der Fahrt).
 
+### Signaltechnik
+Messfühler, Logikbausteine und Signalleuchten sprechen auf 26 Kanälen (A bis Z) miteinander, ganz ohne Kabel.
+- **Messfühler:** misst, was vor ihm steht, zum Beispiel die Menge eines Teils in einer Kiste, den Füllstand eines Tanks oder den Stand der Stromspeicher.
+- **Logikbaustein:** Vergleich, Und, Oder, Nicht, Rechnen, Speicher (mit Setzen und Löschen), Taktgeber, Verzögerung.
+- **Steuern:** Fast jedes Gebäude hat im Fenster die Zeile „Signal“: Es läuft nur, wenn der Wert auf dem Kanal passt. Das gilt auch für Bänder, Greifarme und Stromschalter. Baupläne nehmen diese Einstellungen mit.
+
+### Drohnenzentrale
+Bis zu 24 Baudrohnen je Zentrale, Umkreis 40 Felder. Sie holen Material aus Kisten, Containern und Stationen, bauen vorgemerkte Gebäude und Hallenteile, reparieren Schäden und bringen Spielern, was auf ihrer Wunschliste steht.
+
 ### Störungen finden
 
 Steht eine Maschine, schwebt darüber ein Zeichen: das fehlende Teil (gelb), das gestaute Teil (blau), Brennstoff (orange), Strom (rot),
@@ -331,7 +352,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste tippen: springen, mit Jetpack in der Luft weiter halten: fliegen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · F3 Rezeptbuch · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · F3 Rezeptbuch · F4 Fernverkehr · F7 Erfolge · F8 Fotomodus · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
 H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
@@ -367,7 +388,9 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
 - Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
-- Montagemaschinen mit wählbarem Rezept
+- Montagemaschinen in drei Stufen mit wählbarem Rezept, alternative Rezepte aus Datenkernen
+- Endspiel: Startrampe, Forschungssonden, Raumstation MORGENROT, Forschung ohne Ende
+- Drohnenzentrale (bauen, reparieren, liefern), Signaltechnik (Messfühler, Logikbausteine, Leuchten), 33 Erfolge, Fotomodus
 - Stromnetz: Kohlegenerator, Grünmeiler, Dampf, Wind, Solarmodule, Kernreaktor, vier Mastgrößen, Speicher und Schalter, Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
@@ -380,7 +403,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
-- Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
+- Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; fünf Handwaffen von der Pistole bis zum Raketenwerfer, Raketentürme und Titanmunition
 - Springen und Jetpacks in drei Stufen (4, 10 und 25 Sekunden Schub): Der Tank füllt sich am Boden von selbst, landen kann man auch auf Containern, Maschinen und Dächern
 - Raumanzug-Module (Exoskelett, Schild, Titanpanzerung, Nachtsicht, Greifverstärker) und ein Rover
 - Mehrspieler: eigene und gemeinsame Kartenmarker, Ping, Rollen, gemeinsame Aufgabenliste

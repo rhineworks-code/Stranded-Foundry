@@ -40,7 +40,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if type == "teleport_belt" or type.begins_with("hypertube") or Data.is_rail(type):
 				nb.auto_link()
 			if p.size() > 4 and p[4] is Dictionary and not p[4].is_empty():
-				nb.einstellen(p[4])
+				nb.alles_einstellen(p[4])
 			return {"n": 1} if gruen.is_empty() else {"inv": gruen, "n": 1}
 		"viele":
 			# mehrere Gebäude auf einmal (Bauplan, Aufrüsten, Rückgängig)
@@ -68,7 +68,10 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 		"stil":
 			# Einstellungen eines anderen Gebäudes übernehmen
 			var sb = world.building_at(Vector2i(p[0], p[1]))
-			if sb == null or not p[3] is Dictionary or not sb.nimmt_einstellung(str(p[2]), p[3]):
+			if sb == null or not p[3] is Dictionary:
+				return {}
+			sb.signal_stellen(p[3])
+			if not sb.nimmt_einstellung(str(p[2]), p[3]):
 				return {}
 			return {"inv": sb.einstellen(p[3])}
 		"geist":
@@ -314,7 +317,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {"inv": {ang[0]: ang[1]}}
 		"recipe":
 			var b = world.building_at(Vector2i(p[0], p[1]))
-			if b == null or not b.type in ["assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
+			if b == null or not b.type in ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
 				return {}
 			return {"inv": b.set_recipe(p[2])}
 		"research":
@@ -371,12 +374,22 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			else:
 				world.hz.damage_enemy({"kind": "nest", "id": Vector2i(int(p[1]), int(p[2]))}, float(p[3]))
 			return {}
+		"schuss":
+			# p = [Munition, [["c", id, Schaden] | ["n", x, y, Schaden], …], [] | [x, y, x2, y2, Umkreis, Schaden]]
+			for h in p[1]:
+				if h[0] == "c":
+					world.hz.damage_enemy({"kind": "creature", "id": int(h[1])}, float(h[2]))
+				else:
+					world.hz.damage_enemy({"kind": "nest", "id": Vector2i(int(h[1]), int(h[2]))}, float(h[3]))
+			if p.size() > 2 and p[2].size() == 6:
+				world.hz.rakete(Vector2(p[2][0], p[2][1]), Vector2(p[2][2], p[2][3]), float(p[2][4]), float(p[2][5]))
+			return {}
 		"destroy":
 			var b = world.building_at(Vector2i(p[0], p[1]))
 			if b == null or b.type == "ship":
 				return {}
 			if b.type != "rover":
-				world.geist_dazu(b.type, b.pos, b.dir, b.einstellung())      # zum Wiederaufbau vormerken
+				world.geist_dazu(b.type, b.pos, b.dir, b.alles_einstellung())      # zum Wiederaufbau vormerken
 			world.remove(b)
 			world.hz.fx.emit("explosion", b.center_px(), b.size.x)
 			if game != null and game.has_method("on_building_destroyed"):
@@ -418,7 +431,56 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			world.hz.fx.emit("meteor", Vector2(int(p[0]) * 32 + 16, int(p[1]) * 32 + 16), int(p[2]))
 			world.hz.meteor(Vector2i(p[0], p[1]), int(p[2]))
 			return {}
+		"bd_los":
+			var hb = world.building_at(Vector2i(p[0], p[1]))
+			if hb != null and hb.type == "drone_hub":
+				hb.ev_los(str(p[2]), p[3], p[4], float(p[5]), p[6], p[7], str(p[8]))
+			return {}
+		"bd_da":
+			var hd = world.building_at(Vector2i(p[0], p[1]))
+			if hd == null or hd.type != "drone_hub":
+				return {}
+			var f: Dictionary = hd.ev_da(int(p[2]))
+			if f.is_empty():
+				return {}
+			var ok := true
+			match f["a"]:
+				"bau":
+					var x: Array = f["x"]
+					var bq := Vector2i(int(x[1]), int(x[2]))
+					ok = not f["i"].is_empty() and (world.can_place(str(x[0]), bq, int(x[3])) == "" or world.upgradable(str(x[0]), bq, int(x[3])) != null)
+					if ok:
+						exec(world, game, "place", x)
+				"teil":
+					ok = not f["i"].is_empty() and int(world.bau.build([f["x"]]).get("n", 0)) > 0
+				"pflege":
+					var pb = world.building_at(Vector2i(int(f["x"][0]), int(f["x"][1])))
+					if pb != null:
+						pb.hp = minf(pb.max_hp(), pb.hp + pb.max_hp() * 0.35)
+				"bring":
+					ok = game == null or not game.has_method("on_lieferung") or game.on_lieferung(f)
+			if not ok:
+				for i in f["i"]:
+					hd.add_to(hd.rest, i, int(f["i"][i]))
+			if game != null and f["a"] in ["bau", "teil"]:
+				Sfx.play_at("place", Vector2(float(f["z"][0]), float(f["z"][1])) * 32.0, 0.7, 0.12)
+			f["i"] = {}
+			return {}
+		"bring":
+			# Wunschliste: p = [Zentrale x, y, Lager x, y, Gegenstand, Anzahl, Spieler, Ziel x, Ziel y]
+			var hz_ = world.building_at(Vector2i(p[0], p[1]))
+			if hz_ == null or hz_.type != "drone_hub" or not hz_.liefern or hz_.daheim() <= 0:
+				return {}
+			hz_.ev_los("bring", [p[2], p[3]], [float(p[7]), float(p[8])], world.height_at(Vector2(float(p[7]), float(p[8]))), {str(p[4]): clampi(int(p[5]), 1, hz_.TRAGLAST)}, int(p[6]), "b")
+			return {}
+		"station":
+			world.station_fertig(int(p[0]))
+			return {}
+		"alt":
+			# alternatives Rezept: der Datenkern ist schon bezahlt
+			return {} if world.alt_freischalten(str(p[0])) else {"inv": {"data_core": 1}, "err": "Dieses Rezept ist schon freigeschaltet"}
 		"launch":
+			world.on_produced("aurora_start", 1)
 			if game != null and game.has_method("launch_ship"):
 				game.launch_ship()
 			return {}
@@ -462,6 +524,10 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return {str(p[2]): -1} if str(p[2]) != "" else {}
 		"shoot":
 			return {"ammo": -1}
+		"schuss":
+			return {str(p[0]): -1} if str(p[0]) != "" else {}
+		"alt":
+			return {"data_core": -1}
 		"bot_add":
 			return {str(p[0]): -1}
 	return {}

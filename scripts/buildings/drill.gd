@@ -14,7 +14,7 @@ var alt_area := Rect2i()     # früherer Abbaubereich eines verkleinerten Bohrer
 
 
 func _init_building() -> void:
-	electric = type == "electric_drill"
+	electric = type != "burner_drill"
 	var def: Dictionary = Data.buildings[type]
 	speed = def["speed"]
 	fuel_kw = def.get("fuel_kw", 0.0)

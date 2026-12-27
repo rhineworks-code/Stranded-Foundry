@@ -91,6 +91,11 @@ func _ready() -> void:
 	ui.main = self
 	_ui_ruht(true)
 	add_child(ui)
+	foto = preload("res://scripts/foto.gd").new()
+	foto.main = self
+	add_child(foto)
+	erfolge = preload("res://scripts/erfolge.gd").new()
+	erfolge.main = self
 	console = preload("res://scripts/console.gd").new()
 	console.main = self
 	add_child(console)
@@ -477,6 +482,8 @@ func _combat(delta: float) -> void:
 	_wpn_cd -= delta
 	_ammo_hint_t -= delta
 	weapon_kick = maxf(0.0, weapon_kick - delta * 9.0)
+	for k in akku:
+		akku[k] = minf(float(Data.WEAPONS[k]["akku"]), float(akku[k]) + delta * float(Data.WEAPONS[k]["laden"]))
 	if weapon != "" and world.inv_count(weapon) <= 0:
 		weapon = ""
 	if weapon != "":
@@ -1221,7 +1228,7 @@ func craft_mult() -> float:
 
 
 func damage_mult() -> float:
-	return 1.5 if my_role == "defender" else 1.0
+	return (1.5 if my_role == "defender" else 1.0) * (1.0 + world.bonus("waffen"))
 
 
 func shield_max() -> float:
@@ -1477,8 +1484,8 @@ func _step_sound() -> void:
 ## Maschinen- und Umgebungsgeräusche rund um die Kamera
 var _snd_t := 0.0
 var _snd_cave := 0.0
-const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
-	"assembler": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
+const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill_2": "loop_electric_drill", "electric_drill": "loop_electric_drill",
+	"assembler": "loop_assembler", "assembler_2": "loop_assembler", "assembler_3": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "nuclear_reactor": "loop_steam", "steam_turbine": "loop_generator", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge",
 	"shredder": "loop_shredder", "bale_press": "loop_assembler", "recycler": "loop_shredder", "fermenter": "loop_chem", "bio_plant": "loop_furnace"}
@@ -1670,6 +1677,8 @@ func _process(delta: float) -> void:
 	_overlay()
 	ui.jet_anzeige()
 	if not paused and not outro:
+		_wunsch_update(delta)
+		erfolge.update(delta)
 		bau.update(delta)
 		planer.update(delta)
 	ui.bau_leiste.auffrischen()
@@ -1712,7 +1721,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not bereit:
+	if not bereit or (foto != null and foto.an):
 		return
 	if event is InputEventKey and console != null and console.is_open():
 		return
@@ -1824,6 +1833,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.toggle_fern()
 			KEY_F3:
 				ui.toggle_buch()
+			KEY_F7:
+				ui.toggle_erfolge()
+			KEY_F8:
+				foto.umschalten()
 			KEY_Q when not view.fp:
 				view.rotate_view(-1)
 				Sfx.play("rotate", 0.6)
@@ -1852,7 +1865,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						selected = b.type
 						rot = b.dir
 						stil_typ = b.type
-						stil_s = b.einstellung()
+						stil_s = b.alles_einstellung()
 						if world.inv_count(b.type) <= 0:
 							ui.toast("Keine %s im Inventar – [Umschalt] + Klick merkt den Platz vor" % Data.item_name(b.type), Color(1, 0.8, 0.5))
 			KEY_TAB, KEY_I, KEY_C:
@@ -1938,12 +1951,12 @@ func draw_weapon(id: String) -> void:
 		bau.aus()
 	_wpn_cd = 0.25
 	Sfx.play("pickup", 0.7, 0.05)
-	ui.toast("%s gezogen – Linksklick (halten) feuert · [U] wechselt/steckt weg · Munition: %d" % [Data.item_name(id), world.inv_count("ammo")], Color(1.0, 0.85, 0.5))
+	ui.toast("%s gezogen – Linksklick (halten) feuert · [U] wechselt/steckt weg · %s" % [Data.item_name(id), munition_text(id)], Color(1.0, 0.85, 0.5))
 
 
-## U: keine Waffe → Pistole → Maschinengewehr → keine
+## U: der Reihe nach durch alle Waffen im Gepäck, dann wegstecken
 func cycle_weapon() -> void:
-	var order := ["", "pistol", "machine_gun"]
+	var order: Array = [""] + Data.WEAPONS.keys()
 	var i := order.find(weapon)
 	for k in range(1, order.size() + 1):
 		var id: String = order[(i + k) % order.size()]
@@ -1955,17 +1968,152 @@ func cycle_weapon() -> void:
 			return
 
 
+# ---------------- Wunschliste: das bringen Drohnen von selbst ----------------
+var foto = null               # Fotomodus [F8]
+var erfolge = null            # Erfolge [F7]
+const WUNSCH_DATEI := "user://wuensche.json"
+const WUNSCH_MAX := 8
+var wuensche := {}             # Gegenstand -> gewünschte Menge im Inventar
+var _wunsch_t := 0.0
+var _lieferungen: Array = []
+var _wunsch_welt := -1
+
+
+func _wunsch_laden() -> void:
+	_wunsch_welt = world.seed_value
+	wuensche = {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(WUNSCH_DATEI)) if FileAccess.file_exists(WUNSCH_DATEI) else null
+	if d is Dictionary and d.get(str(_wunsch_welt)) is Dictionary:
+		for k in d[str(_wunsch_welt)]:
+			if Data.items.has(str(k)):
+				wuensche[str(k)] = clampi(int(d[str(_wunsch_welt)][k]), 1, 1000)
+
+
+func _wunsch_sichern() -> void:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(WUNSCH_DATEI)) if FileAccess.file_exists(WUNSCH_DATEI) else {}
+	if not d is Dictionary:
+		d = {}
+	d[str(_wunsch_welt)] = wuensche
+	var f := FileAccess.open(WUNSCH_DATEI, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(d))
+
+
+## Zeilen für das Fenster der Drohnenzentrale
+func wunsch_regler() -> Array:
+	var l := [{"t": "\nWunschliste: Das bringen dir die Drohnen, sobald du weniger dabeihast."}]
+	var ks: Array = wuensche.keys()
+	for i in mini(ks.size() + 1, WUNSCH_MAX):
+		var k: String = ks[i] if i < ks.size() else ""
+		l.append({"t": "%d. Wunsch" % (i + 1), "k": "wunsch%d" % i, "teil": k, "leer": "klicken und wählen", "lokal": func(w):
+			var neu := {}
+			for j in ks.size():
+				if j != i:
+					neu[ks[j]] = wuensche[ks[j]]
+				elif str(w) != "":
+					neu[str(w)] = wuensche[ks[j]]
+			if i >= ks.size() and str(w) != "" and not neu.has(str(w)):
+				neu[str(w)] = 50
+			wuensche = neu
+			_wunsch_sichern()})
+		if k != "":
+			l.append({"t": "Menge", "k": "menge%d" % i, "zahl": int(wuensche[k]), "min": 1, "max": 1000, "um": 5, "lokal": func(w):
+				wuensche[k] = int(w)
+				_wunsch_sichern()})
+	return l
+
+
+func _wunsch_update(dt: float) -> void:
+	if not _lieferungen.is_empty():
+		_lieferungen_buchen()
+	_wunsch_t -= dt
+	if _wunsch_t > 0.0 or world.zentralen.is_empty():
+		return
+	_wunsch_t = 1.0
+	if _wunsch_welt != world.seed_value:
+		_wunsch_laden()
+	if wuensche.is_empty():
+		return
+	var me := player_pos / T
+	var ich: int = Net.my_id() if Net.is_multi() else 1
+	var frei := []
+	var unterwegs := {}
+	for h in world.zentralen:
+		for f in h.fluege:
+			if f["a"] == "bring" and int(f["x"]) == ich and not f["da"]:
+				for i in f["i"]:
+					unterwegs[i] = int(unterwegs.get(i, 0)) + int(f["i"][i])
+		if h.liefern and h.power_sat > 0.3 and h.daheim() > 0 and h.in_reichweite(me):
+			frei.append(h)
+	if frei.is_empty():
+		return
+	for k in wuensche:
+		var fehlt: int = int(wuensche[k]) - world.inv_count(k) - int(unterwegs.get(k, 0))
+		if fehlt <= 0 or (fehlt < 5 and fehlt < int(wuensche[k]) / 4):
+			continue
+		for h in frei:
+			var b = h.finde({k: 1}, me)
+			if b != null:
+				Net.request("bring", [h.pos.x, h.pos.y, b.pos.x, b.pos.y, k, mini(fehlt, h.TRAGLAST), ich, me.x, me.y])
+				return
+
+
+## Eine Drohne ist mit einer Lieferung da; falsch, wenn sie nicht mir gilt und niemand sonst sie nimmt
+func on_lieferung(f: Dictionary) -> bool:
+	if int(f["x"]) != (Net.my_id() if Net.is_multi() else 1):
+		return true
+	_lieferungen.append(f["i"].duplicate())        # im Mehrspieler setzt Net das Inventar nach dem Ereignis zurück: erst danach einbuchen
+	return true
+
+
+func _lieferungen_buchen() -> void:
+	var s := []
+	for d in _lieferungen:
+		for i in d:
+			world.inv_add(i, int(d[i]))
+			s.append("%d × %s" % [int(d[i]), Data.item_name(i)])
+	_lieferungen.clear()
+	if not s.is_empty():
+		Sfx.play("pickup", 0.8, 0.05)
+		ui.toast("Lieferung: " + ", ".join(s), Color(0.7, 0.95, 1.0))
+
+
+## Womit diese Waffe schießt: Titanmunition geht vor
+func _munition(w: Dictionary) -> String:
+	var m: String = w.get("mun", "")
+	return "titan_ammo" if m == "ammo" and world.inv_count("titan_ammo") > 0 else m
+
+
+var akku := {}                 # Ladung der Energiewaffen
+
+
+func akku_stand(id: String) -> float:
+	return float(akku.get(id, Data.WEAPONS[id].get("akku", 0)))
+
+
+## „24 Schuss“ oder „Akku 80 %“
+func munition_text(id: String) -> String:
+	var w: Dictionary = Data.WEAPONS[id]
+	if w.has("akku"):
+		return "Akku %d %%" % int(100.0 * akku_stand(id) / float(w["akku"]))
+	return "%s: %d" % [Data.item_name(w["mun"]), world.inv_count(w["mun"]) + (world.inv_count("titan_ammo") if w["mun"] == "ammo" else 0)]
+
+
 func _fire_weapon() -> void:
 	if _wpn_cd > 0.0:
 		return
 	var w: Dictionary = Data.WEAPONS[weapon]
-	if world.inv_count("ammo") <= 0:
+	var mun := _munition(w)
+	var leer: bool = akku_stand(weapon) < 1.0 if w.has("akku") else world.inv_count(mun) <= 0
+	if leer:
 		_wpn_cd = 0.35
 		Sfx.play("error", 0.5, 0.05)
 		if _ammo_hint_t <= 0.0:
 			_ammo_hint_t = 3.0
-			ui.toast("Keine Munition – im Handwerk [Tab] herstellen", Color(1, 0.6, 0.4))
+			ui.toast("Der Akku lädt noch" if w.has("akku") else "Keine %s – im Handwerk [Tab] herstellen" % ("Raketen" if mun == "rocket" else "Munition"), Color(1, 0.6, 0.4))
 		return
+	if w.has("akku"):
+		akku[weapon] = akku_stand(weapon) - 1.0
 	_wpn_cd = float(w["cd"])
 	var rng: float = float(w["range"]) * T
 	var muzzle := player_pos
@@ -1982,25 +2130,30 @@ func _fire_weapon() -> void:
 		var near: Dictionary = world.hz.nearest_enemy(aim, T * 1.3, false)
 		if not near.is_empty() and (near["pos"] as Vector2).distance_to(muzzle) <= rng:
 			dir = ((near["pos"] as Vector2) - muzzle).normalized()
-	dir = dir.rotated(randf_range(-1.0, 1.0) * float(w["spread"]))
 	facing = dir.angle()
-	var hit := _ray_enemy(muzzle, dir, rng)
-	var end: Vector2 = muzzle + dir * rng
-	if not hit.is_empty():
-		end = hit["pos"]
-		var dmg: float = float(w["dmg"]) * damage_mult()
-		if hit["kind"] == "creature":
-			Net.request("shoot", ["c", int(hit["id"]), dmg])
-		else:
-			Net.request("shoot", ["n", hit["id"].x, hit["id"].y, dmg])
-	else:
-		if not view.fp and aim.distance_to(muzzle) < rng:
-			end = muzzle + dir * maxf(aim.distance_to(muzzle), T * 2.0)
-		Net.request("shoot", ["x"])
+	var y0: float = 0.6 if view.fp else 0.66
+	var dmg: float = float(w["dmg"]) * damage_mult() * (1.8 if mun == "titan_ammo" else 1.0)
+	var treffer := []
+	var rakete := []
+	for i in int(w.get("kugeln", 1)):
+		var d := dir.rotated(randf_range(-1.0, 1.0) * float(w["spread"]))
+		var hit := _ray_enemy(muzzle, d, rng)
+		var end: Vector2 = muzzle + d * rng
+		if not hit.is_empty():
+			end = hit["pos"]
+		elif not view.fp and aim.distance_to(muzzle) < rng:
+			end = muzzle + d * maxf(aim.distance_to(muzzle), T * 2.0)
+		if w.has("radius"):
+			rakete = [muzzle.x, muzzle.y, end.x, end.y, float(w["radius"]), dmg]
+			view.hv.rakete(muzzle + d * T * 0.6, end, y0)
+			continue
+		if not hit.is_empty():
+			treffer.append(["c", int(hit["id"]), dmg] if hit["kind"] == "creature" else ["n", hit["id"].x, hit["id"].y, dmg])
+		view.fx_shot(muzzle + d * T * 0.6, end, w.has("akku"), y0)
+	Net.request("schuss", [mun, treffer, rakete])
 	weapon_kick = 1.0
-	Eingabe.ruckeln(0.35, 0.55 if weapon == "pistol" else 0.35, 0.07)
-	view.fx_shot(muzzle + dir * T * 0.6, end, false, 0.6 if view.fp else 0.66)
-	Sfx.play("shot", 0.55 if weapon == "pistol" else 0.45, 0.12)
+	Eingabe.ruckeln(0.35, (0.55 if weapon == "pistol" else 0.35) + float(w.get("kraft", 0.0)) * 0.4, 0.07 + 0.08 * float(w.get("kraft", 0.0)))
+	Sfx.play({"laser_rifle": "laser", "rocket_launcher": "tube_in"}.get(weapon, "shot"), {"pistol": 0.55, "shotgun": 0.9, "rocket_launcher": 1.0}.get(weapon, 0.45), 0.12)
 
 
 ## Erster Gegner entlang der Schusslinie (Kreaturen ~0,9 Felder, Nester ~1,7 Felder Radius)
@@ -2012,7 +2165,7 @@ func _ray_enemy(from: Vector2, dir: Vector2, rng: float) -> Dictionary:
 		var t := rel.dot(dir)
 		if t < 0.0 or t > bt:
 			continue
-		if (rel - dir * t).length() <= T * 0.9:
+		if (rel - dir * t).length() <= T * (0.9 + float(world.hz.CREATURE[cr["kind"]].get("dick", 0.0)) * 0.5):
 			bt = t
 			best = {"kind": "creature", "id": cr["id"], "pos": cr["pos"]}
 	for p in world.hz.nests:
@@ -2441,7 +2594,7 @@ func end_outro() -> void:
 	ship.launching = false
 	ship.launch_t = 0.0
 	zoom_target = 1.7
-	ui.toast("Das Schiff wartet startklar – du kannst weiterbauen.", Color(0.7, 1, 0.7))
+	ui.toast("AURA: Die AURORA pendelt jetzt zwischen Orbit und Boden. Bau etwas, das bleibt: Orbitaltechnik, Startrampe, Raumstation.", Color(0.7, 1, 0.7))
 
 
 ## Kachel unter einem Punkt, im angepeilten Stockwerk (siehe world.gd: Streifen)
@@ -2487,6 +2640,9 @@ func format_time(t: float) -> String:
 # ======================================================================
 func _overlay() -> void:
 	view.overlay_begin()
+	if view.foto != null:
+		view.overlay_end()
+		return
 	var bd: Dictionary = Data.buildings.get(selected, {})
 	var power_view: bool = bd.has("power") or bd.has("supply") or Data.is_pole(selected) or selected == "accumulator"
 	if power_view:
@@ -2501,7 +2657,7 @@ func _overlay() -> void:
 	if not spot.is_empty():
 		var puls := 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
 		view.ov_geb(spot["b"], 5.0, Color(1.0, 0.78, 0.25, puls), 0.12, 0.09)
-	var hb = world.building_at(hover_tile)
+	var hb = world.building_at(hover_tile) if not (view.fp and view.fp_leer) else null
 	# Maus über einem Fenster/Bedienelement: keine Markierung und kein Bau-Geist in der Welt
 	var over_ui: bool = Eingabe.ueber_ui(get_viewport())
 	if over_ui:
@@ -2512,7 +2668,7 @@ func _overlay() -> void:
 		planer.zeichne()
 	elif selected == "" and hb != null and not outro:
 		view.ov_geb(hb, 2, Color(1, 0.8, 0.3, 0.95))
-	elif selected == "" and not outro and (Data.deco_fest(world.deco_at(hover_tile)) or world.resource_type(hover_tile) != 0):
+	elif selected == "" and not outro and not (view.fp and view.fp_leer) and (Data.deco_fest(world.deco_at(hover_tile)) or world.resource_type(hover_tile) != 0):
 		view.ov_frame(Rect2(Vector2(world.unten(hover_tile) * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
 		view.ov_geb(ui.open_b, 3, Color(0.4, 0.9, 1.0, 0.95))
@@ -2802,7 +2958,7 @@ func _ghost(hb) -> void:
 		view.ov_frame(Rect2(ctr + rd - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
 	if selected == "teleport_belt":
 		view.ov_ring(ctr, (Data.TELEPORT_R + world.bonus("teleport")) * T, Color(0.3, 1.0, 1.0, 0.55))
-	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
+	if Data.is_drill(selected) or Data.is_furnace(selected) or Data.is_assembler(selected) or selected in ["launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
 		var ft := _drill_front(u, s)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
 	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter", "nuclear_reactor"]:

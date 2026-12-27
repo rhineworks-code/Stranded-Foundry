@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-18"
+const VERSION := "fg-mp-19"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -704,7 +704,7 @@ func _send_snapshots() -> void:
 			by_chunk[c] = []
 		by_chunk[c].append(b)
 	var glob := {"time": world.time, "researched": world.researched.keys(), "units": world.research_units,
-		"current": world.current_research, "queue": world.research_queue, "goals": world.goals_done, "produced": world.produced,
+		"current": world.current_research, "queue": world.research_queue, "goals": world.goals_done, "station": world.station, "alt": world.alt_frei.keys(), "produced": world.produced,
 		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
 		"pol": world.hz.pack_smog(),
 		"bots": world.sv.pack(), "fern": world.fern.packen()}
@@ -758,6 +758,11 @@ func _apply_global(g: Dictionary) -> void:
 	world.current_research = g["current"]
 	world.research_queue = g.get("queue", [])
 	world.goals_done = g["goals"]
+	for k in g.get("alt", []):
+		world.alt_frei[k] = true
+	if int(g.get("station", 0)) != world.station:
+		world.station = int(g["station"])
+		world._recalc_bonuses()
 	world.produced = g["produced"]
 	if g.has("ship") and game != null and game.ship != null:
 		game.ship.load_state(g["ship"])

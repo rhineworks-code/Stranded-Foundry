@@ -36,7 +36,7 @@ func _init() -> void:
 		for c in n.find_children("*", "", true, false):
 			if c is CPUParticles3D or c is GPUParticles3D or c is Sprite3D or c is Label3D or c is Light3D:
 				c.visible = false
-		_frame(n, _dir(id), {"machine_gun": -0.62, "pistol": -0.2}.get(id, 0.0))
+		_frame(n, _dir(id), {"machine_gun": -0.62, "pistol": -0.2, "shotgun": -0.62, "laser_rifle": -0.62, "rocket_launcher": -0.62}.get(id, 0.0))
 		for i in 4:
 			await process_frame
 		var img := vp.get_texture().get_image()
@@ -103,7 +103,7 @@ func _dir(id: String) -> Vector3:
 func _model(id: String) -> Node3D:
 	var mo = load("res://scripts/view3d/models.gd")
 	var data = get_root().get_node("Data")
-	if id in ["pistol", "machine_gun"]:
+	if id in ["pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher"]:
 		return mo.gun(id)["root"]
 	if id.begins_with("jetpack"):
 		return load("res://scripts/view3d/jetpack3d.gd").build(3 if id.ends_with("3") else 2 if id.ends_with("2") else 1)["root"]
@@ -112,6 +112,10 @@ func _model(id: String) -> Node3D:
 		if id != "rail_train":
 			fz["lack"].albedo_color = Color(0.80, 0.30, 0.05) if id == "rail_wagon" else Color(0.07, 0.28, 0.48)
 		return fz["root"]
+	if id == "build_drone":
+		var bn := Node3D.new()
+		load("res://scripts/view3d/pack7.gd").baudrohne(bn, {})
+		return bn
 	if id in ["survey_bot", "survey_bot_mk2"]:
 		return load("res://scripts/view3d/hazard_models.gd").bot(id == "survey_bot_mk2")["root"]
 	if data.is_flat_belt(id):

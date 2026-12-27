@@ -29,6 +29,9 @@ func speicherstand() -> float:
 
 
 func tick(dt: float) -> void:
+	if sk != "":
+		schalte(true)                    # die Signalsteuerung hat Vorrang
+		return
 	_t -= dt
 	if not auto or _t > 0.0:
 		return
