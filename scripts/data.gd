@@ -52,6 +52,7 @@ const POLES := {
 	"substation": {"weit": 20.0, "um": 9},
 	"power_switch": {"weit": 7.5, "um": -1},
 }
+const RAILS := ["rail_pylon", "rail_station"]
 const PIPES := ["pipe", "fluid_tank", "pipe_tunnel"]
 const GRATIS_STROM := ["solar_panel", "wind_turbine"]      # wird zuerst verbraucht
 
@@ -173,6 +174,14 @@ var items := {
 	"fuel_rod": {"name": "Brennstab", "color": Color(0.35, 1.0, 0.35)},
 	"spent_rod": {"name": "Abgebrannter Brennstab", "color": Color(0.42, 0.44, 0.36)},
 	"hot_steam": {"name": "Heißdampf", "color": Color(1.0, 0.62, 0.42)},
+	"rail_pylon": {"name": "Bahnstütze", "color": Color(0.80, 0.82, 0.86)},
+	"rail_station": {"name": "Güterbahnhof", "color": Color(0.30, 0.62, 0.90)},
+	"rail_train": {"name": "Magnetlok", "color": Color(0.92, 0.94, 0.96)},
+	"rail_wagon": {"name": "Güterwagen", "color": Color(0.85, 0.45, 0.12)},
+	"truck_station": {"name": "LKW-Station", "color": Color(0.90, 0.62, 0.18)},
+	"truck": {"name": "LKW", "color": Color(0.95, 0.60, 0.10)},
+	"drone_port": {"name": "Drohnenhafen", "color": Color(0.35, 0.80, 0.75)},
+	"cargo_drone": {"name": "Frachtdrohne", "color": Color(0.55, 0.85, 0.95)},
 	"recycler": {"name": "Verwerter", "color": Color(0.85, 0.5, 0.2)},
 	"voucher": {"name": "Wertmarke", "color": Color(1.0, 0.78, 0.25)},
 	"lab": {"name": "Labor", "color": Color(0.3, 0.55, 0.9)},
@@ -259,6 +268,7 @@ const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
+	["Fernverkehr", ["truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
 	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar"]],
 	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
@@ -283,6 +293,14 @@ const EXTRA_RECIPES := {
 	"pipe_tunnel": {"in": {"pipe": 10, "iron_plate": 5}, "out": 2, "time": 0.5},
 	"nuclear_reactor": {"in": {"steel_plate": 150, "stone_brick": 200, "copper_plate": 100, "titanium_plate": 40, "advanced_circuit": 80}, "out": 1, "time": 20.0},
 	"steam_turbine": {"in": {"steel_plate": 10, "iron_gear": 40, "copper_plate": 40, "pipe": 20}, "out": 1, "time": 5.0},
+	"truck_station": {"in": {"steel_plate": 20, "iron_gear": 20, "circuit": 10, "stone_brick": 20}, "out": 1, "time": 5.0},
+	"truck": {"in": {"engine_unit": 4, "steel_plate": 15, "iron_gear": 20, "circuit": 10}, "out": 1, "time": 8.0},
+	"rail_pylon": {"in": {"steel_plate": 3, "stone_brick": 4, "copper_cable": 4}, "out": 1, "time": 1.0},
+	"rail_station": {"in": {"steel_plate": 30, "stone_brick": 40, "circuit": 20, "copper_plate": 20}, "out": 1, "time": 8.0},
+	"rail_train": {"in": {"engine_unit": 10, "steel_plate": 30, "advanced_circuit": 10, "copper_cable": 40}, "out": 1, "time": 12.0},
+	"rail_wagon": {"in": {"steel_plate": 20, "iron_gear": 10, "copper_plate": 10}, "out": 1, "time": 5.0},
+	"drone_port": {"in": {"steel_plate": 20, "advanced_circuit": 10, "battery": 10, "stone_brick": 10}, "out": 1, "time": 8.0},
+	"cargo_drone": {"in": {"engine_unit": 4, "battery": 6, "advanced_circuit": 5, "plastic_bar": 10}, "out": 1, "time": 10.0},
 	"recycler": {"in": {"steel_plate": 15, "iron_gear": 20, "circuit": 10, "stone_brick": 10}, "out": 1, "time": 5.0},
 	"fuel_rod": {"in": {"enriched_uranium": 1, "titanium_plate": 1, "steel_plate": 2}, "out": 2, "time": 8.0, "hand": false},
 	"fast_belt": {"in": {"iron_gear": 5, "belt": 1}, "out": 1, "time": 0.5},
@@ -392,6 +410,8 @@ const TECHS := {
 	"fermentation": {"name": "Vergärung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["briquettes", "logistic_science", "steel_processing"], "unlocks": ["fermenter", "fermenting"], "desc": "Der Gärkessel macht aus Grünhäcksel und Wasser flüssigen Grünsprit. Über Rohre versorgt er Grünmeiler, die damit doppelt so viel Strom liefern."},
 	"batteries": {"name": "Batterien", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["battery"], "desc": "Energiespeicher aus Eisen, Kupfer und Schwefel."},
 	"fluid_storage": {"name": "Tanklager", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["pipe_works", "steel_processing", "logistic_science"], "unlocks": ["fluid_tank"], "desc": "Ein Flüssigkeitstank fasst 25 000 Einheiten Wasser, Öl, Gas oder Dampf und schließt ringsum an Rohre an."},
+	"truck_logistics": {"name": "Lastverkehr", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["engines", "container_storage"], "unlocks": ["truck_station", "truck"], "desc": "LKW fahren von selbst zwischen LKW-Stationen und suchen sich ihren Weg durchs Gelände. Jeder trägt 400 Teile."},
+	"maglev": {"name": "Magnetbahn", "tier": 2, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["truck_logistics", "power_grid", "advanced_electronics"], "unlocks": ["rail_pylon", "rail_station", "rail_train", "rail_wagon"], "desc": "Güterzüge schweben auf Fahrbalken über Fabrik, Wasser und Berge hinweg, mit bis zu sechs Wagen zu je 800 Teilen. Züge halten von selbst Abstand."},
 	"recycling": {"name": "Verwertung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["recycler"], "desc": "Der Verwerter zerlegt alles, was übrig ist, und prägt daraus Wertmarken. Sein Materialdrucker tauscht sie gegen fertige Waren. So steht kein Band mehr wegen Überschuss still."},
 	"power_storage": {"name": "Stromspeicher", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "power_grid"], "unlocks": ["accumulator"], "desc": "Stromspeicher laden sich mit überschüssigem Strom und springen ein, wenn die Sonne untergeht oder der Verbrauch steigt."},
 	"substations": {"name": "Umspannwerke", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["power_grid", "advanced_electronics"], "unlocks": ["substation"], "desc": "Ein Umspannwerk versorgt eine ganze Halle: 9 Felder in jede Richtung und 20 Felder Leitungsweite."},
@@ -422,6 +442,7 @@ const TECHS := {
 	"jetpack_3": {"name": "Jetpack Stufe 3", "tier": 3, "cost": 220, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["jetpack_2", "processors", "rocket_fuel_tech"], "unlocks": ["jetpack_3"], "desc": "Vier Düsen mit Treibstoff aus der Raumfahrt: 25 Sekunden Schub, damit überquerst du ganze Seen und Täler."},
 	"rocket_fuel_tech": {"name": "Treibstoffchemie", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["rocket_fuel"], "desc": "Treibstoffzellen für den Rückflug."},
 	"uranium_processing": {"name": "Uranverarbeitung", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["centrifuge", "enriched_uranium"], "desc": "Zentrifugen reichern Uranerz an – Uran gibt es nur weit draußen."},
+	"cargo_drones": {"name": "Frachtdrohnen", "tier": 3, "cost": 180, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["truck_logistics", "batteries", "space_science"], "unlocks": ["drone_port", "cargo_drone"], "desc": "Drohnen fliegen auf dem kürzesten Weg zwischen Drohnenhäfen, über jedes Hindernis. Schnell, aber mit nur 200 Teilen je Flug."},
 	"nuclear_power": {"name": "Kernkraft", "tier": 3, "cost": 250, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing", "titanium_works", "fluid_storage"], "unlocks": ["nuclear_reactor", "steam_turbine", "fuel_rod", "rod_recycling"], "desc": "Ein Kernreaktor macht aus Brennstäben und Wasser 36 MW Heißdampf für vier Dampfturbinen. Reaktoren nebeneinander leisten mehr. Abgebrannte Stäbe lassen sich in der Zentrifuge aufbereiten."},
 	"energy_storage": {"name": "Energiespeicher", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing"], "unlocks": ["power_cell"], "desc": "Energiezellen mit angereichertem Uran für die Bordsysteme."},
 	"processors": {"name": "Prozessoren", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["processing_unit"], "desc": "Prozessoreinheiten für den Navigationscomputer."},
@@ -492,6 +513,10 @@ var buildings := {
 	"fluid_tank": {"size": Vector2i(3, 3), "hp": 700.0},
 	"pipe_tunnel": {"size": Vector2i(1, 1)},
 	"nuclear_reactor": {"size": Vector2i(4, 4), "hp": 1500.0},
+	"rail_pylon": {"size": Vector2i(1, 1), "hp": 260.0},
+	"rail_station": {"size": Vector2i(4, 3), "power": 300.0, "hp": 900.0},
+	"truck_station": {"size": Vector2i(3, 3), "power": 80.0, "hp": 600.0},
+	"drone_port": {"size": Vector2i(3, 3), "power": 150.0, "hp": 500.0},
 	"recycler": {"size": Vector2i(3, 3), "power": 200.0, "hp": 500.0},
 	"steam_turbine": {"size": Vector2i(4, 2), "supply": 9000.0, "hp": 500.0},
 	"generator": {"size": Vector2i(2, 3), "supply": 900.0},
@@ -547,7 +572,7 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "hypertube", "hypertube_pylon", "radar",
+	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "hypertube", "hypertube_pylon", "truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "radar",
 	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
@@ -908,6 +933,10 @@ var _belts := {}
 
 func is_pole(t: String) -> bool:
 	return POLES.has(t)
+
+
+func is_rail(t: String) -> bool:
+	return t in RAILS
 
 
 func is_pipe(t: String) -> bool:

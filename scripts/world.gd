@@ -67,6 +67,10 @@ const SCRIPTS := {
 	"pipe_tunnel": preload("res://scripts/buildings/rohrtunnel.gd"),
 	"nuclear_reactor": preload("res://scripts/buildings/reaktor.gd"),
 	"steam_turbine": preload("res://scripts/buildings/turbine.gd"),
+	"rail_pylon": preload("res://scripts/buildings/rail.gd"),
+	"rail_station": preload("res://scripts/buildings/fernlager.gd"),
+	"truck_station": preload("res://scripts/buildings/fernlager.gd"),
+	"drone_port": preload("res://scripts/buildings/fernlager.gd"),
 	"recycler": preload("res://scripts/buildings/verwerter.gd"),
 	"generator": preload("res://scripts/buildings/generator.gd"),
 	"shredder": preload("res://scripts/buildings/furnace.gd"),
@@ -173,6 +177,10 @@ var deco_chunks := {}                # Vector2i -> Array[Vector2i]
 var buildings: Array = []
 var tuerme: Array = []           # Containerstapel und Vertikalbänder: so hoch, dass die Maus sie selbst treffen muss
 var tubes: Array = []            # Stationen und Stützen der Hypertube
+var rails: Array = []            # Stützen und Bahnhöfe der Magnetbahn
+var rail_rev := 0                # zählt hoch, wenn sich an den Gleisen etwas ändert
+var fernorte: Array = []         # Bahnhöfe, LKW-Stationen, Drohnenhäfen
+var fern = null                  # Züge, LKW, Drohnen (fern/fern.gd)
 var tube_rev := 0                # zählt hoch, wenn sich an den Röhren etwas ändert
 var grid := {}
 var inventory := {}
@@ -262,6 +270,8 @@ func _ready() -> void:
 	sv = preload("res://scripts/survey.gd").new()
 	sv.world = self
 	bau = preload("res://scripts/bau/bauwerk.gd").new()
+	fern = preload("res://scripts/fern/fern.gd").new()
+	fern.setup(self)
 	tiere = preload("res://scripts/tiere/tiere.gd").new()
 	tiere.world = self
 	bau.world = self
@@ -1715,6 +1725,11 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	if type.begins_with("hypertube"):
 		tubes.append(b)
 		tube_rev += 1
+	if Data.is_rail(type):
+		rails.append(b)
+		rail_rev += 1
+	if type in ["rail_station", "truck_station", "drone_port"]:
+		fernorte.append(b)
 	if type == "container" or Data.is_vertical(type):
 		tuerme.append(b)
 	order_dirty = true
@@ -1790,6 +1805,11 @@ func _unplace(b) -> void:
 		b.unlink()
 		tubes.erase(b)
 		tube_rev += 1
+	if Data.is_rail(b.type):
+		b.unlink()
+		rails.erase(b)
+		rail_rev += 1
+	fernorte.erase(b)
 	if b.type == "container" or Data.is_vertical(b.type):
 		tuerme.erase(b)
 	order_dirty = true
@@ -2109,6 +2129,7 @@ func simulate(dt: float) -> void:
 		if b.wear < 1.0:
 			b.wear += dt * (0.00037 if b.working else 0.0000555)
 	hz.simulate(dt, not Net.is_client())
+	fern.simulate(dt)
 	if not Net.is_client():
 		tiere.simulate(dt)
 
@@ -2311,6 +2332,7 @@ func to_dict() -> Dictionary:
 		"bots": sv.to_array(),
 		"bau": bau.to_dict(),
 		"tiere": tiere.to_dict(),
+		"fern": fern.to_dict(),
 	}
 
 
@@ -2329,6 +2351,11 @@ func clear_buildings() -> void:
 	tasks = []
 	buildings = []
 	tubes = []
+	rails = []
+	rail_rev += 1
+	fernorte = []
+	if fern != null:
+		fern.leeren()
 	tuerme = []
 	tube_rev += 1
 	order_dirty = true
@@ -2475,6 +2502,7 @@ func from_dict(d: Dictionary) -> bool:
 	await _ensure_sanft(need.keys(), 0.60, 0.68)
 	bau.from_dict(d.get("bau", {}))
 	tiere.from_dict(d.get("tiere", {}))
+	fern.from_dict(d.get("fern", {}))
 	_load_queue = stored.keys()
 	var mid := center() / CHUNK
 	_load_queue.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))

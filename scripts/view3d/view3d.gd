@@ -53,6 +53,7 @@ var env: Environment
 var terrain: MeshInstance3D
 var terrain_mat: ShaderMaterial
 
+var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
 var deco_inst := {}            # Kachel -> [MultiMesh, Index]
@@ -213,6 +214,9 @@ func setup(p_main) -> void:
 	add_child(hv)
 	hv.setup(self, world)
 	await Lade.atem()
+	fernv = preload("res://scripts/view3d/fern_view.gd").new()
+	add_child(fernv)
+	fernv.setup(self, world, main)
 	tv = preload("res://scripts/view3d/tube_view.gd").new()
 	add_child(tv)
 	tv.setup(world)
@@ -277,6 +281,7 @@ func on_new_world() -> void:
 	mv.on_new_world()
 	lv.on_new_world()
 	tv.on_new_world()
+	fernv.on_new_world()
 	bv.on_new_world()
 	tt.on_new_world()
 	atm.on_new_world()
@@ -1537,6 +1542,7 @@ func update(dt: float) -> void:
 	_update_items(center, vr)
 	_rebuild_wires()
 	tv.update(fp and not main.tube.is_empty())
+	fernv.update(dt, night)
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()

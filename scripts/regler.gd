@@ -146,6 +146,22 @@ func _zeile(e: Dictionary) -> void:
 			sp.add_child(pr)
 			g.add_child(sp)
 		add_child(g)
+	elif e.has("text"):
+		var h := HBoxContainer.new()
+		var l := Label.new()
+		l.text = e["t"]
+		l.theme_type_variation = "Small"
+		h.add_child(l)
+		var f := LineEdit.new()
+		f.text = e["text"]
+		f.max_length = 28
+		f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		f.text_submitted.connect(func(_x): f.release_focus())
+		f.focus_exited.connect(func():
+			if f.text != str(e["text"]) and f.text.strip_edges() != "":
+				_setz(e["k"], f.text))
+		h.add_child(f)
+		add_child(h)
 	elif e.has("knopf"):
 		var k := _knopf(e["knopf"], func(): _setz(e["k"], e.get("w", 1)))
 		k.disabled = e.get("zu", false)

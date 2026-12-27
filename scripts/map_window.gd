@@ -394,6 +394,14 @@ func open() -> void:
 	map.grab_focus()
 
 
+## Karte auf einen Ort zentrieren (Kacheln)
+func zeige_ort(o: Vector2) -> void:
+	ctr = o
+	_anchor = o
+	_anchor_px = map.size * 0.5
+	_seen_view = Vector3.INF
+
+
 func close() -> void:
 	visible = false
 	editor.visible = false
@@ -710,6 +718,12 @@ func _draw_map() -> void:
 			var sz := Vector2(Data.building_size(q.type, q.dir)) * zoom
 			var gap := clampf(zoom * 0.10, 0.0, 1.0) if not belt else 0.0
 			map.draw_rect(Rect2(w2s(bp) + Vector2(gap, gap), sz - Vector2(gap, gap) * 2.0), Color(0.86, 0.70, 0.22) if belt else Color(0.76, 0.81, 0.88))
+	# Magnetbahn
+	for q in w.rails:
+		for n in q.mates():
+			if q.pos.x < n.pos.x or (q.pos.x == n.pos.x and q.pos.y < n.pos.y):
+				map.draw_line(w2s(q.center()), w2s(n.center()), Color(0.02, 0.05, 0.08, 0.8), clampf(zoom * 1.6, 3.5, 12.0))
+				map.draw_line(w2s(q.center()), w2s(n.center()), Color(0.45, 0.85, 1.0, 0.95), clampf(zoom * 0.9, 1.6, 7.0))
 	# Gitter mit Entfernungen zum Absturzort
 	var c: Vector2 = w.center()
 	var step := 25.0
@@ -779,6 +793,21 @@ func _draw_top() -> void:
 		var sz := clampf(zoom * 11.0, 30.0, 110.0)
 		top.draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false)
 		_label(top, p - Vector2(0, sz * 0.30), "AURORA", 12, Color(0.65, 0.85, 1.0))
+	for st in w.fernorte:
+		var p := w2s(st.center())
+		if area.has_point(p):
+			var fs := clampf(zoom * 4.5, 16.0, 40.0)
+			top.draw_texture_rect(Gfx.icon(st.type), Rect2(p - Vector2(fs, fs) * 0.5, Vector2(fs, fs)), false)
+			if zoom > 0.7:
+				_label(top, p + Vector2(0, fs * 0.5 + 12), st.name_, 11, Color(0.95, 0.85, 0.6))
+	for f in w.fern.fz:
+		var p := w2s(w.fern.ort(f))
+		if area.has_point(p):
+			top.draw_circle(p, 9.0, Color(0.03, 0.05, 0.08, 0.85), true, -1.0, true)
+			top.draw_arc(p, 9.0, 0, TAU, 24, {"zug": Color(0.45, 0.85, 1.0), "lkw": Color(1.0, 0.68, 0.2), "drohne": Color(0.5, 1.0, 0.75)}[f["art"]], 1.6, true)
+			top.draw_texture_rect(Gfx.icon(w.fern.ITEM[f["art"]]), Rect2(p - Vector2(7, 7), Vector2(14, 14)), false)
+			if zoom > 2.0 and f["z"] == "faehrt":
+				_label(top, p + Vector2(0, 22), f["name"], 11, Color(0.85, 0.95, 1.0))
 	for g in ui.aura.targets:
 		var p := w2s(g["pos"])
 		top.draw_arc(p, 11.0 + 1.5 * sin(_t * 5.0), 0, TAU, 28, Color(0.42, 0.93, 1.0), 2.0, true)

@@ -1528,6 +1528,25 @@ func _update_sound(delta: float) -> void:
 		var ln: String = LOOP_OF.get(b.type, "")
 		if ln != "" and (b.working or b.type == "wind_turbine"):
 			lv[ln] = float(lv.get(ln, 0.0)) + w
+	# Fahrzeuge: Drohnen surren, LKW brummen, Züge rauschen
+	var engine := 0.0
+	var tubel := 0.0
+	for f in world.fern.fz:
+		if f["z"] != "faehrt" or float(f["v"]) < 0.3 and f["art"] != "drohne":
+			continue
+		var d: float = (world.fern.ort(f) * T).distance_to(view_center)
+		if d < r:
+			var w := pow(1.0 - d / r, 2.0)
+			match f["art"]:
+				"drohne": lv["loop_wind_turbine"] = float(lv.get("loop_wind_turbine", 0.0)) + w * 1.1
+				"lkw": engine += w * 0.7
+				"zug": tubel += w * 0.8 * clampf(float(f["v"]) / 8.0, 0.0, 1.0)
+	Sfx.set_loop("loop_engine", minf(0.8, engine))
+	if tube.is_empty():
+		Sfx.set_loop("loop_tube", minf(0.7, tubel))
+	for e in world.fern.neue:
+		Sfx.play_at("hatch" if e[0].ends_with("zug") else "deliver", e[1], 0.35, 0.06)
+	world.fern.neue.clear()
 	var seen := {}
 	for ln in LOOP_OF.values():
 		if seen.has(ln):
@@ -1801,6 +1820,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match k:
 			KEY_F2:
 				ui.toggle_plaene()
+			KEY_F4:
+				ui.toggle_fern()
 			KEY_F3:
 				ui.toggle_buch()
 			KEY_Q when not view.fp:
@@ -2498,6 +2519,9 @@ func start_link(b) -> void:
 	if b.type.begins_with("hypertube"):
 		ui.toast("Klicke auf die Station oder Stütze, zu der die Röhre führen soll ([Esc] bricht ab)", Color(0.6, 1.0, 1.0))
 		return
+	if Data.is_rail(b.type):
+		ui.toast("Klicke auf die Bahnstütze oder den Bahnhof, zu dem das Gleis führen soll ([Esc] bricht ab)", Color(0.6, 1.0, 1.0))
+		return
 	ui.toast("Klicke auf das Teleportband, das der Ausgang werden soll ([Esc] bricht ab)", Color(0.6, 1.0, 1.0))
 
 
@@ -2512,6 +2536,14 @@ func _finish_link(b) -> void:
 			ui.toast(he, Color(1, 0.7, 0.4))
 			return
 		Net.request("ht_link", [a.pos.x, a.pos.y, b.pos.x, b.pos.y])
+		Sfx.play("deliver")
+		return
+	if Data.is_rail(a.type):
+		var ge: String = a.link_error(b)
+		if ge != "":
+			ui.toast(ge, Color(1, 0.7, 0.4))
+			return
+		Net.request("gl_link", [a.pos.x, a.pos.y, b.pos.x, b.pos.y])
 		Sfx.play("deliver")
 		return
 	if b == null or b.type != "teleport_belt" or b == a:
@@ -2551,9 +2583,52 @@ func _tube_overlay(hb) -> void:
 				return
 
 
+## Magnetbahn: Reichweite und die Teile, die sich verbinden
+func _gleis_overlay(hb) -> void:
+	var cy := Color(0.3, 0.9, 1.0, 0.9)
+	var a = link_from
+	if a != null and Data.is_rail(a.type):
+		view.ov_ring(a.center_px(), a.SPAN * T, Color(cy, 0.6))
+		view.ov_frame(a.rect_px().grow(3), cy)
+		for b in world.rails:
+			if a.link_error(b) == "":
+				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.85, 0.3, 0.95))
+		if hb != null and a.link_error(hb) == "":
+			view.ov_beam(a.center_px(), hb.center_px(), cy)
+		return
+	if not Data.is_rail(selected):
+		return
+	var p := _ghost_pos()
+	var s := Data.building_size(selected, rot)
+	var ctr := Vector2(p * T) + Vector2(s * T) * 0.5
+	view.ov_ring(ctr, 20.0 * T, Color(cy, 0.55))
+	# Probe: mit welchen Teilen verbände es sich?
+	if _gleis_probe == null or _gleis_probe.type != selected:
+		_gleis_probe = world.SCRIPTS[selected].new()
+		_gleis_probe.type = selected
+		_gleis_probe.world = world
+	_gleis_probe.pos = p
+	_gleis_probe.dir = rot
+	_gleis_probe.size = s
+	var l: Array = _gleis_probe.vorschlag()
+	for b in l:
+		view.ov_beam(b.center_px(), ctr, cy)
+		view.ov_frame(b.rect_px().grow(3), cy)
+	if selected == "rail_station":
+		var d := Vector2(Data.DIRS[rot]) * T
+		var h: float = (s.x if rot % 2 == 0 else s.y) * 0.5
+		for q in [-1.0, 1.0]:
+			view.ov_arrow(ctr + d * q * (h + 1.6), d * q, 1.1, cy)
+	note = "Verbindet sich mit %d %s" % [l.size(), "Teil" if l.size() == 1 else "Teilen"] if not l.is_empty() else "Nichts in Reichweite – das nächste Teil höchstens 20 Felder entfernt bauen"
+
+
+var _gleis_probe = null
+
+
 ## Umkreis, mögliche Ziele und bestehende Verbindungen zeigen
 func _teleport_overlay(hb) -> void:
 	_tube_overlay(hb)
+	_gleis_overlay(hb)
 	if link_from != null and link_from.type != "teleport_belt":
 		return
 	var cy := Color(0.3, 1.0, 1.0, 0.9)
@@ -2630,7 +2705,7 @@ func _ghost(hb) -> void:
 				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "recycler", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "recycler", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
@@ -2665,6 +2740,10 @@ func _ghost(hb) -> void:
 				n_verb += 1
 		if n_verb > 0:
 			note = "Verbindet sich mit %d %s" % [n_verb, "Mast" if n_verb == 1 else "Masten"]
+	if selected == "truck_station":
+		# Haltepunkt der LKW vor der Rampe
+		var hp := ctr + d * T * ((s.x if gd % 2 == 0 else s.y) * 0.5 + 1.7)
+		view.ov_rect(Rect2(hp - Vector2(52, 36) if gd % 2 == 0 else hp - Vector2(36, 52), Vector2(104, 72) if gd % 2 == 0 else Vector2(72, 104)), Color(1.0, 0.75, 0.2, 0.25), 0.02)
 	if selected == "pipe_tunnel":
 		for k in range(1, 12):
 			view.ov_rect(Rect2(Vector2((p + Data.DIRS[rot] * k) * T), Vector2(T, T)), Color(0.45, 0.75, 1.0, 0.12), 0.02)

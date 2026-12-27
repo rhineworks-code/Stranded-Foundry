@@ -66,6 +66,7 @@ var bw_ebene := 0                # gezeigte Ebene eines Containerstapels
 var bw_info: Label
 var bw_stil: HBoxContainer        # Einstellungen merken und übernehmen
 var bw_regler: VBoxContainer
+var bw_fern: VBoxContainer
 var bw_insert_title: Label
 var bw_insert: GridContainer
 var bw_recipes_box: VBoxContainer
@@ -107,6 +108,7 @@ var tier_hud                 # Namen und Zutrauen über den Tieren
 var strom_tafel: PanelContainer
 var kompass                  # Kompassband (kompass.gd)
 var plan_win                 # Baupläne [F2]
+var fern_win                 # Fernverkehr [F4]
 var buch_win                 # Rezeptbuch [F3]
 var craft_such: LineEdit     # Suche im Handwerk
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
@@ -187,6 +189,11 @@ func _ready() -> void:
 	buch_win.ui = self
 	buch_win.visible = false
 	_center(buch_win)
+	fern_win = preload("res://scripts/fern_window.gd").new()
+	fern_win.main = main
+	fern_win.ui = self
+	fern_win.visible = false
+	_center(fern_win)
 	map_win = MapWindow.new()
 	map_win.main = main
 	map_win.ui = self
@@ -306,7 +313,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
+	if fern_win.visible or plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -976,6 +983,10 @@ func _draw_minimap_overlay() -> void:
 	for g in aura.targets:
 		var gp := _mini_pos(g["pos"] * T).clamp(Vector2(6, 6), minimap_rect.size - Vector2(6, 6))
 		minimap_overlay.draw_arc(gp, 5.0 + sin(Time.get_ticks_msec() * 0.006), 0, TAU, 18, Color(0.42, 0.93, 1.0), 1.8, true)
+	for fz in w.fern.fz:
+		var fp := _mini_pos(w.fern.ort(fz) * T)
+		if mr.has_point(fp):
+			minimap_overlay.draw_circle(fp, 2.4, {"zug": Color(0.45, 0.85, 1.0), "lkw": Color(1.0, 0.68, 0.2), "drohne": Color(0.5, 1.0, 0.75)}[fz["art"]])
 	for cr in hz.creatures:
 		if mr.has_point(_mini_pos(cr["pos"])):
 			minimap_overlay.draw_circle(_mini_pos(cr["pos"]), 1.6, Color(1, 0.3, 0.3))
@@ -1581,6 +1592,15 @@ func toggle_plaene() -> void:
 	Sfx.play("ui_open" if plan_win.visible else "ui_close")
 
 
+func toggle_fern(id := 0) -> void:
+	if fern_win.visible and id == 0:
+		fern_win.visible = false
+	else:
+		close_building()
+		fern_win.oeffnen(id)
+	Sfx.play("ui_open" if fern_win.visible else "ui_close")
+
+
 func toggle_buch(id := "") -> void:
 	if buch_win.visible and id == "":
 		buch_win.visible = false
@@ -1740,6 +1760,23 @@ func _build_building_window() -> void:
 		hbtn.pressed.connect(e[1])
 		bw_ht.add_child(hbtn)
 	v.add_child(bw_ht)
+	# Fernverkehr: Fahrzeug einsetzen, Fahrpläne, Gleise
+	bw_fern = VBoxContainer.new()
+	bw_fern.add_theme_constant_override("separation", 5)
+	for z in [[["Fahrzeug einsetzen", func(): _fern_einsetzen()], ["Fahrzeuge und Fahrpläne", func(): _fern_plan()]],
+			[["Gleis verbinden …", func(): main.start_link(open_b)], ["Gleise trennen", func(): Net.request("gl_unlink", [open_b.pos.x, open_b.pos.y]); _refresh_building()]]]:
+		var fh := HBoxContainer.new()
+		fh.add_theme_constant_override("separation", 6)
+		for e in z:
+			var fb := Button.new()
+			fb.text = e[0]
+			fb.focus_mode = Control.FOCUS_NONE
+			fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			fb.add_theme_font_size_override("font_size", 13)
+			fb.pressed.connect(e[1])
+			fh.add_child(fb)
+		bw_fern.add_child(fh)
+	v.add_child(bw_fern)
 	bw_launch = Button.new()
 	bw_launch.text = "▲  AURORA starten!"
 	bw_launch.focus_mode = Control.FOCUS_NONE
@@ -1813,7 +1850,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
+	var any: bool = fern_win.visible or plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1826,6 +1863,7 @@ func close_windows() -> bool:
 	bau_win.visible = false
 	plan_win.visible = false
 	buch_win.visible = false
+	fern_win.visible = false
 	tier_win.fenster.visible = false
 	if _schild != null:
 		_schild.visible = false
@@ -1839,6 +1877,25 @@ func close_windows() -> bool:
 			menu_panel.visible = true
 	close_building()
 	return any
+
+
+func _fern_einsetzen() -> void:
+	var it: String = main.world.fern.ITEM[main.world.fern.ART[open_b.type]]
+	if main.world.inv_count(it) > 0:
+		Net.request("fern_neu", [open_b.pos.x, open_b.pos.y, it])
+		Sfx.play("deliver", 0.7)
+		_refresh_building()
+
+
+## Fenster mit den Fahrplänen; wenn hier ein Fahrzeug hält, gleich dieses
+func _fern_plan() -> void:
+	var id := 0
+	for f in main.world.fern.fz:
+		if f["art"] == main.world.fern.ART[open_b.type] and f["plan"].any(func(e): return e["s"] == open_b.pos):
+			id = f["id"]
+	close_building()
+	fern_win.oeffnen(id)
+	Sfx.play("ui_open")
 
 
 func _on_recipe_selected(rid: String) -> void:
@@ -2399,6 +2456,19 @@ func _refresh_building() -> void:
 	bw_stil.get_child(1).tooltip_text = "Gemerkt: " + open_b.einstellung_text(main.planer.stil["s"]) if passt else "Noch nichts Passendes gemerkt"
 	bw_regler.zeige(open_b, bw_ebene)
 	bw_tp.visible = open_b.type == "teleport_belt"
+	var st_art: String = main.world.fern.ART.get(open_b.type, "")
+	bw_fern.visible = st_art != "" or Data.is_rail(open_b.type)
+	if bw_fern.visible:
+		bw_fern.get_child(0).visible = st_art != ""
+		bw_fern.get_child(1).visible = Data.is_rail(open_b.type)
+		if st_art != "":
+			var it: String = main.world.fern.ITEM[st_art]
+			var eb: Button = bw_fern.get_child(0).get_child(0)
+			eb.text = "%s einsetzen (%d)" % [Data.item_name(it), main.world.inv_count(it)]
+			eb.disabled = main.world.inv_count(it) <= 0
+		if Data.is_rail(open_b.type):
+			bw_fern.get_child(1).get_child(0).disabled = not open_b.is_free()
+			bw_fern.get_child(1).get_child(1).disabled = open_b.mates().is_empty()
 	bw_ht.visible = open_b.type.begins_with("hypertube")
 	if bw_ht.visible:
 		bw_ht.get_child(0).visible = open_b.type == "hypertube"
@@ -2584,6 +2654,13 @@ STROM
    Stromschalter: zwischen zwei Netze setzen, deren Masten sich nicht direkt erreichen. An, aus oder von selbst nach dem Stand der Speicher.
    Kernkraft: Brennstäbe und Wasser in den Reaktor, Heißdampf vorne heraus zu vier Dampfturbinen (36 MW). Reaktoren direkt nebeneinander leisten mehr.
    Abgebrannte Stäbe mit einem Greifarm herausholen und in der Zentrifuge aufbereiten.
+
+FERNVERKEHR  [F4]
+   Zwei Stationen derselben Art bauen, beide an den Strom, eine auf „beladen“, die andere auf „entladen“. Bänder laufen von jeder Seite direkt hinein und hinaus.
+   Im Fenster der Station ein Fahrzeug einsetzen, dann unter [F4] mindestens zwei Halte in den Fahrplan aufnehmen.
+   LKW (400 Teile) suchen sich ihren Weg durchs Gelände. Drohnen (200) fliegen über alles hinweg.
+   Magnetbahn: Bahnhof, alle 20 Felder eine Bahnstütze, am Ziel der zweite Bahnhof. Die Teile verbinden sich von selbst. An Endbahnhöfen entsteht eine Wendeschleife.
+   Eine Stütze neben der Strecke wird zum Abzweig. Züge ziehen bis zu sechs Wagen (je 800 Teile) und halten von selbst Abstand.
 
 HYPERTUBE
    Station bauen, alle 16 Felder eine Stütze, am Ziel die zweite Station – die Teile verbinden sich von selbst.

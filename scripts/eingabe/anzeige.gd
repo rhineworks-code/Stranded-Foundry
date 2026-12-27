@@ -207,6 +207,12 @@ func _bildchen(was: String, p: Vector2, c: Color) -> void:
 			L.call([Vector2(-20, -4), Vector2(2, -4), Vector2(2, 18)])
 			L.call([Vector2(2, -4), Vector2(2, -9)])
 			L.call([Vector2(10, 4), Vector2(20, 4)])
+		"fern":
+			L.call([Vector2(-20, 6), Vector2(-20, -10), Vector2(6, -10), Vector2(19, 2), Vector2(19, 6)], true)
+			L.call([Vector2(-22, 13), Vector2(22, 13)])
+			L.call([Vector2(-4, -10), Vector2(-4, 6)])
+			L.call([Vector2(-14, 13), Vector2(-14, 20)])
+			L.call([Vector2(14, 13), Vector2(14, 20)])
 		"buch":
 			L.call([Vector2(0, -13), Vector2(-20, -18), Vector2(-20, 13), Vector2(0, 18), Vector2(20, 13), Vector2(20, -18)], true)
 			L.call([Vector2(0, -13), Vector2(0, 18)])

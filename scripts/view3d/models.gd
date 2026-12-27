@@ -9,6 +9,7 @@ const AUR := preload("res://scripts/view3d/aurora.gd")
 const BK := preload("res://scripts/view3d/bake.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
 const P5 := preload("res://scripts/view3d/pack5.gd")
+const P6 := preload("res://scripts/view3d/pack6.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
@@ -85,6 +86,9 @@ static func _build(type: String, b = null) -> Dictionary:
 	var p := {"root": root}
 	if type in P5.TYPES:
 		P5.build(type, root, p)
+		return p
+	if type in P6.TYPES:
+		P6.build(type, root, p)
 		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
@@ -369,6 +373,9 @@ static func update_rover(p: Dictionary, speed: float, dt: float, night: float, t
 
 
 static func update(p: Dictionary, b, dt: float, night: float) -> void:
+	if b.type in P6.TYPES:
+		P6.update(p, b, dt, night)
+		return
 	if b.type in P5.TYPES:
 		P5.update(p, b, dt, night)
 		return

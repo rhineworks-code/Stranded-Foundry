@@ -275,6 +275,21 @@ Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten
 - **Kernkraft** (Forschung Stufe 3): Angereichertes Uran → Brennstäbe → Kernreaktor + Wasser → Heißdampf → vier Dampfturbinen je Reaktor (36 MW).
   Jeder laufende Nachbarreaktor bringt 50 % mehr. Der Reaktor drosselt sich selbst, wenn niemand Dampf abnimmt. Abgebrannte Stäbe bereitet die Zentrifuge auf (4 → 1 angereichertes Uran).
 
+### Fernverkehr: LKW, Magnetbahn und Drohnen
+Alle drei arbeiten gleich: zwei Stationen derselben Art bauen, an den Strom anschließen, eine auf „beladen“, die andere auf „entladen“ stellen, ein Fahrzeug einsetzen und
+unter **F4** („Fernverkehr“) die Halte in den Fahrplan aufnehmen. Bänder laufen von jeder Seite direkt in die Stationen hinein und aus ihnen heraus.
+
+| | Ladung | Weg | Forschung |
+|---|---|---|---|
+| **LKW** | 400 | sucht sich selbst einen Weg durchs Gelände, weicht neuen Gebäuden aus und fährt über Bänder hinweg | „Lastverkehr“ (Stufe 2) |
+| **Magnetbahn** | 800 je Wagen, bis 6 Wagen | auf Stützen über Fabrik, Wasser und Berge | „Magnetbahn“ (Stufe 2) |
+| **Drohnen** | 200 | Luftlinie über alles hinweg | „Frachtdrohnen“ (Stufe 3) |
+
+- **Gleise bauen:** Bahnhof, höchstens alle 20 Felder eine Bahnstütze, am Ziel der zweite Bahnhof. Die Teile verbinden sich von selbst, der Balken hat für jede Richtung eine eigene Spur.
+  An Endbahnhöfen entsteht eine Wendeschleife. Eine Stütze neben der Strecke wird zum Abzweig, eine Stütze mit drei oder vier Strecken zur Weiche.
+- **Mehrere Züge** halten von selbst Abstand und warten vor belegten Weichen und Bahnhöfen. Fällt eine Stütze aus, wird der Zug geborgen und fährt weiter, sobald die Strecke wieder steht.
+- **Fahrplan:** je Halt „bis voll oder leer“, höchstens 30 Sekunden, höchstens 2 Minuten oder nur 5 Sekunden. Karte und Minikarte zeigen alle Fahrzeuge.
+
 ### Hypertube
 
 Glasröhren, durch die du mit gut 170 km/h reist (Forschung „Hypertube“): **Station** bauen, alle 16 Felder eine **Stütze**, am Ziel die zweite Station.
@@ -374,6 +389,7 @@ project.godot, main.tscn
 scripts/data.gd        – Gegenstände, Rezepte, Gebäudewerte (Balancing hier)
 scripts/world.gd       – Karte, Simulation, Zeichnen, Speichern
 scripts/power.gd       – Stromnetze
+scripts/fern/          – Fernverkehr: Züge, LKW, Drohnen (fern.gd), Gleisverlauf (gleis.gd), Wegsuche (sucher.gd)
 scripts/fluids.gd      – Rohrnetze (Flüssigkeiten)
 scripts/hazards.gd     – Wrackteile, Smog, Nester, Kreaturen, Wetter
 scripts/main.gd        – Kamera, Eingabe, Bauen, Handwerk

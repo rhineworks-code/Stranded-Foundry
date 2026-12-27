@@ -456,7 +456,7 @@ func _ring_auf(art: String) -> void:
 				ring_n = i
 		return
 	var multi: bool = Net.is_multi()
-	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
+	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
 			["marker", "Marker setzen", KEY_K], ["ping", "Ping für alle", KEY_N], ["chat", "Nachricht", KEY_ENTER], ["dach", "Dächer ein/aus", KEY_X], ["statistik", "Statistik", KEY_G], ["stoerung", "Störungen", KEY_O], ["aufgaben", "Aufgaben", KEY_L], ["hilfe", "Hilfe", KEY_F1]]:
 		if not multi and z[0] in ["ping", "chat"]:
 			continue

@@ -37,7 +37,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {"err": err, "inv": {type: 1}}
 			var gruen: Dictionary = world.schneiden(world.footprint(type, pos, d))      # Unterholz auf dem Bauplatz
 			var nb = world.place(type, pos, d)
-			if type == "teleport_belt" or type.begins_with("hypertube"):
+			if type == "teleport_belt" or type.begins_with("hypertube") or Data.is_rail(type):
 				nb.auto_link()
 			if p.size() > 4 and p[4] is Dictionary and not p[4].is_empty():
 				nb.einstellen(p[4])
@@ -177,6 +177,32 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var h2 = world.building_at(Vector2i(p[0], p[1]))
 			if h2 != null and h2.type.begins_with("hypertube"):
 				h2.unlink()
+			return {}
+		"gl_link":
+			# zwei Teile der Magnetbahn verbinden
+			var g1 = world.building_at(Vector2i(p[0], p[1]))
+			if g1 == null or not Data.is_rail(g1.type):
+				return {}
+			var ge: String = g1.connect_to(world.building_at(Vector2i(p[2], p[3])))
+			return {"err": ge} if ge != "" else {}
+		"gl_unlink":
+			var g2 = world.building_at(Vector2i(p[0], p[1]))
+			if g2 != null and Data.is_rail(g2.type):
+				g2.unlink()
+			return {}
+		"fern_neu":
+			var fs = world.fern.station(Vector2i(p[0], p[1]))
+			var fe: String = world.fern.einsetzen(fs) if fs != null else "Hier ist keine Station"
+			return {"err": fe, "inv": {str(p[2]): 1}} if fe != "" else {}
+		"fern_ab":
+			return {"inv": world.fern.entfernen(int(p[0]))}
+		"fern_set":
+			world.fern.aendern(int(p[0]), p[1])
+			return {}
+		"fern_wagen":
+			return {"inv": world.fern.wagen(int(p[0]), 1 if int(p[1]) > 0 else -1)}
+		"fern_weg":
+			world.fern.weg_setzen(p)
 			return {}
 		"ht_ride":
 			# jemand reist: beide Stationen laufen so lange mit
@@ -426,6 +452,10 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return sum
 		"insert", "modul":
 			return {p[2]: -int(p[3])}
+		"fern_neu":
+			return {str(p[2]): -1}
+		"fern_wagen":
+			return {"rail_wagon": -1} if int(p[1]) > 0 else {}
 		"tausch":
 			return {"voucher": -int(Data.TAUSCH[int(p[2])][2])} if int(p[2]) >= 0 and int(p[2]) < Data.TAUSCH.size() else {}
 		"tier_futter":

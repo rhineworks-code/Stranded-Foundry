@@ -97,6 +97,12 @@ static func of(b) -> Dictionary:
 		"pipe_tunnel":
 			if b.gegen() == null:
 				r = _r("setup", "Kein Gegenstück – ein zweites Tunnelrohr in gleicher Richtung setzen")
+		"rail_pylon":
+			if b.mates().is_empty():
+				r = _r("setup", "Kein Gleis angeschlossen")
+		"rail_station":
+			if b.mates().is_empty():
+				r = _r("setup", "Kein Gleis angeschlossen – Bahnstütze vor oder hinter den Bahnhof bauen")
 		"power_switch":
 			if world_netze(b) < 2:
 				r = _r("setup", "Verbindet noch keine zwei Stromnetze")

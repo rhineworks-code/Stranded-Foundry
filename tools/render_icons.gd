@@ -107,6 +107,11 @@ func _model(id: String) -> Node3D:
 		return mo.gun(id)["root"]
 	if id.begins_with("jetpack"):
 		return load("res://scripts/view3d/jetpack3d.gd").build(3 if id.ends_with("3") else 2 if id.ends_with("2") else 1)["root"]
+	if id in ["rail_train", "rail_wagon", "truck", "cargo_drone"]:
+		var fz: Dictionary = load("res://scripts/view3d/pack6.gd").fahrzeug({"rail_train": "lok", "rail_wagon": "wagen", "truck": "lkw", "cargo_drone": "drohne"}[id])
+		if id != "rail_train":
+			fz["lack"].albedo_color = Color(0.80, 0.30, 0.05) if id == "rail_wagon" else Color(0.07, 0.28, 0.48)
+		return fz["root"]
 	if id in ["survey_bot", "survey_bot_mk2"]:
 		return load("res://scripts/view3d/hazard_models.gd").bot(id == "survey_bot_mk2")["root"]
 	if data.is_flat_belt(id):
