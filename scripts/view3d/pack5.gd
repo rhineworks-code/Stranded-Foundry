@@ -3,6 +3,7 @@ extends RefCounted
 ## Vorderseite zeigt nach +X, Ursprung = Mitte der Grundfläche.
 
 const M := preload("res://scripts/view3d/mat.gd")
+const S3 := preload("res://scripts/view3d/strom3d.gd")
 const G := preload("res://scripts/view3d/meshgen.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
 const F := preload("res://scripts/view3d/f2100.gd")
@@ -469,7 +470,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["marke"].rotation.y += dt * (0.5 + an)
 			p["marke"].visible = b.fach > 0
 			p["smoke"].emitting = b.working
-			p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.6, 0.15)
+			p["lamp"].emission = S3.farbe(b)
 			p["lamp"].emission_energy_multiplier = 3.0
 		"steam_turbine":
 			var la := clampf(b.last_kj * 60.0 / b.supply_kw, 0.0, 1.0) if b.working else 0.0

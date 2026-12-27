@@ -74,6 +74,19 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if not sb.nimmt_einstellung(str(p[2]), p[3]):
 				return {}
 			return {"inv": sb.einstellen(p[3])}
+		"kabel":
+			# p = [[[x, y, x, y], …], bezahltes Kupferkabel, den Rest vormerken?]
+			return world.Kabel.verlegen(world, p[0], int(p[1]), p.size() > 2 and int(p[2]) == 1)
+		"kabel_weg":
+			var kn := 0
+			for e in p[0]:
+				var kk := Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))
+				if world.kabel.has(kk):
+					kn += world.Kabel.kosten_von(world, kk)
+					world.Kabel.weg(world, kk)
+				world.kabel_g.erase(kk)
+			world.geist_rev += 1
+			return {"inv": {"copper_cable": kn}} if kn > 0 else {}
 		"geist":
 			for e in p[0]:
 				world.geist_dazu(str(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]), e[4] if e.size() > 4 and e[4] is Dictionary else {})
@@ -81,6 +94,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 		"geist_weg":
 			for e in p[0]:
 				world.geister.erase(Vector2i(int(e[0]), int(e[1])))
+			world.Kabel.putzen(world)
 			world.geist_rev += 1
 			return {}
 		"geist_t":
@@ -390,7 +404,11 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			if b.type != "rover":
 				world.geist_dazu(b.type, b.pos, b.dir, b.alles_einstellung())      # zum Wiederaufbau vormerken
+			var dk: Array = world.kabel_an.get(b.pos, []).duplicate()
 			world.remove(b)
+			for k in dk:
+				world.kabel_g[k] = true
+			world.Kabel.putzen(world)
 			world.hz.fx.emit("explosion", b.center_px(), b.size.x)
 			if game != null and game.has_method("on_building_destroyed"):
 				game.on_building_destroyed(b)
@@ -451,6 +469,11 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 					ok = not f["i"].is_empty() and (world.can_place(str(x[0]), bq, int(x[3])) == "" or world.upgradable(str(x[0]), bq, int(x[3])) != null)
 					if ok:
 						exec(world, game, "place", x)
+				"kabel":
+					var fk := Vector4i(int(f["x"][0]), int(f["x"][1]), int(f["x"][2]), int(f["x"][3]))
+					ok = not f["i"].is_empty() and world.Kabel.fehler(world, world.Kabel.von(fk), world.Kabel.nach(fk)) == ""
+					if ok:
+						world.Kabel.dazu(world, fk)
 				"teil":
 					ok = not f["i"].is_empty() and int(world.bau.build([f["x"]]).get("n", 0)) > 0
 				"pflege":
@@ -462,7 +485,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if not ok:
 				for i in f["i"]:
 					hd.add_to(hd.rest, i, int(f["i"][i]))
-			if game != null and f["a"] in ["bau", "teil"]:
+			if game != null and f["a"] in ["bau", "teil", "kabel"]:
 				Sfx.play_at("place", Vector2(float(f["z"][0]), float(f["z"][1])) * 32.0, 0.7, 0.12)
 			f["i"] = {}
 			return {}
@@ -514,6 +537,8 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return sum
 		"insert", "modul":
 			return {p[2]: -int(p[3])}
+		"kabel":
+			return {"copper_cable": -int(p[1])}
 		"fern_neu":
 			return {str(p[2]): -1}
 		"fern_wagen":

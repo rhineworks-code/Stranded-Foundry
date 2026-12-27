@@ -11,6 +11,8 @@ var main = null
 var root: Control
 var bw_tp: HBoxContainer
 var bw_ht: HBoxContainer
+var bw_strom: HBoxContainer
+var bw_strom_t: Label
 var open_b = null
 
 # HUD
@@ -1198,7 +1200,7 @@ func _hotbar_drag(i: int) -> Variant:
 
 ## Ziehbare Gegenstände (Inventar / Handwerk): nur Gebäude
 func item_drag(id: String, src: Control) -> Variant:
-	if (not Data.is_building(id) and not Data.WEAPONS.has(id)) or id == "ship":
+	if (not Data.is_building(id) and not Data.WEAPONS.has(id) and id != "copper_cable") or id == "ship":
 		return null
 	_drag_preview(id, src)
 	return {"hb_item": id, "from": -1}
@@ -1297,7 +1299,7 @@ func _refresh_hotbar() -> void:
 		var c: int = w.inv_count(id) if id != "" and open else 0
 		e["cnt"].text = _fmt(c) if c > 0 else ""
 		e["lk"].visible = open and id != "" and c == 0 and not w.is_unlocked(id)
-		b.set_pressed_no_signal(open and id != "" and (main.selected == id or main.weapon == id))
+		b.set_pressed_no_signal(open and id != "" and (main.selected == id or main.weapon == id or (id == "copper_cable" and main.kabel.an())))
 		if not open:
 			b.modulate = Color(0.4, 0.4, 0.42, 0.7)
 		elif id == "":
@@ -1833,6 +1835,28 @@ func _build_building_window() -> void:
 		hbtn.pressed.connect(e[1])
 		bw_ht.add_child(hbtn)
 	v.add_child(bw_ht)
+	# Strom: Versorgung wie an der Statuslampe, Kabel ziehen und abnehmen
+	bw_strom = HBoxContainer.new()
+	bw_strom.add_theme_constant_override("separation", 6)
+	bw_strom_t = Label.new()
+	bw_strom_t.theme_type_variation = "Small"
+	bw_strom_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bw_strom.add_child(bw_strom_t)
+	for e in [["Kabel ziehen", func():
+				var sb = open_b
+				close_building()
+				main.kabel.ein(sb)],
+			["Abnehmen", func():
+				main.planer.neue_gruppe()
+				Net.request("kabel_weg", [main.world.kabel_an.get(open_b.pos, []).map(func(k): return [k.x, k.y, k.z, k.w])])
+				_refresh_building()]]:
+		var sbtn := Button.new()
+		sbtn.text = e[0]
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.pressed.connect(e[1])
+		bw_strom.add_child(sbtn)
+	bw_strom.get_child(2).tooltip_text = "Alle Kabel an diesem Gebäude abnehmen"
+	v.add_child(bw_strom)
 	# Fernverkehr: Fahrzeug einsetzen, Fahrpläne, Gleise
 	bw_fern = VBoxContainer.new()
 	bw_fern.add_theme_constant_override("separation", 5)
@@ -2453,6 +2477,19 @@ func _refresh_building() -> void:
 	if has_prog:
 		bw_bar.value = open_b.progress
 	bw_info.text = open_b.info_at(bw_ebene) if ist_c else open_b.info()
+	bw_strom.visible = main.world.Kabel.strom(open_b)
+	if bw_strom.visible:
+		var nk: int = main.world.Kabel.belegt(main.world, open_b.pos)
+		var mk: int = main.world.Kabel.anschluesse(open_b.type)
+		(bw_strom.get_child(1) as Button).disabled = nk >= mk
+		(bw_strom.get_child(2) as Button).disabled = nk == 0
+		var li: int = main.world.power.licht(open_b)
+		bw_strom_t.add_theme_color_override("font_color", Color(0.75, 0.75, 0.72))
+		bw_strom_t.text = "Kabel %d/%d" % [nk, mk]
+		if open_b.is_consumer():
+			var wort: String = "kein Anschluss" if open_b.network < 0 else ("durch Signal aus" if not open_b.sig_frei else "%d %%" % int(main.world.power.versorgung(open_b) * 100.0))
+			bw_strom_t.text = "● Strom: %s · Kabel %d/%d" % [wort, nk, mk]
+			bw_strom_t.add_theme_color_override("font_color", [Color(1.0, 0.36, 0.28), Color(1.0, 0.8, 0.25), Color(0.4, 1.0, 0.5)][li])
 	# Slots
 	var sl: Array = open_b.slots_at(bw_ebene) if ist_c else open_b.ui_slots()
 	var ssig := str(sl)
@@ -2640,7 +2677,7 @@ func _hilfe_pad() -> String:
 		"   %s  Tier füttern, in den Rover ein- und aussteigen   ·   %s halten  vom Förderband aufheben" % [k.call("tier"), k.call("tier")],
 		"   %s  Inventar & Handwerk   ·   im Hallenbau das Baumenü" % k.call("inventar"),
 		"   %s %s  in der Schnellleiste blättern" % [k.call("leiste_l"), k.call("leiste_r")],
-		"   %s halten  Ringmenü: Forschung, Hallen, Baupläne, Rezeptbuch, Erfolge, Fotomodus, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
+		"   %s halten  Ringmenü: Forschung, Hallen, Kabel, Baupläne, Rezeptbuch, Erfolge, Fotomodus, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
 		"   %s halten  Schnellwahl: die ganze Leiste als Ring" % k.call("leiste_r"),
 		"   %s %s  Bauteil drehen, sonst die Karte   ·   %s %s  Zoom, im Hallenbau die Höhe" % [k.call("dreh_l"), k.call("dreh_r"), k.call("hoch"), k.call("runter")],
 		"   %s  Karte   ·   %s  Pause, Speichern und Laden" % [k.call("karte"), k.call("pause")],
@@ -2671,6 +2708,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
+   [C]  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
    [F5]  Speichern   ·   [F9]  Laden
    Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
 
@@ -2678,7 +2716,7 @@ const HILFE := """ERSTE SCHRITTE
    1. Lauf zum Eisenerz und baue es von Hand ab.
    2. Brenner-Bohrer auf Erz setzen, Steinofen davor, Holz oder Kohle einlegen.
    3. Kohle abbauen und mit Bändern + Greifarmen verteilen.
-   4. Strom: Kohlegenerator + Strommasten für Greifarme & Maschinen.
+   4. Strom: Kohlegenerator bauen, mit [C] Kabel zu Masten und Maschinen ziehen.
    5. Montagemaschinen stellen die komplexen Schiffsteile her.
    6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
 
@@ -2736,7 +2774,7 @@ STOCKWERKE
    Maschinen, Bänder, Rohre und Masten stehen auch auf Decken und Flachdächern. Lauf hinauf und baue dort weiter, oder wechsle in der Ansicht von oben
    mit [Bild↑/↓] das Stockwerk. Auf dem Boden bleiben Bohrer, Ölpumpe, Wasserpumpe, Windrad, Überlandmast und alles für den Fernverkehr.
    Förderlift: unten setzen, er reicht durch die nächste Decke. Er fährt nach oben, wenn unten ein Band ankommt, sonst nach unten. Heraus geht es vorne.
-   Steigrohr: verbindet Rohre auf beiden Stockwerken. Strommasten versorgen auch das Stockwerk direkt darüber und darunter.
+   Steigrohr: verbindet Rohre auf beiden Stockwerken. Stromkabel lassen sich auch von Stockwerk zu Stockwerk ziehen.
    Decken lassen sich erst abreißen, wenn nichts mehr darauf steht. Stürzt eine Decke ein, wird alles darauf zum Wiederaufbau vorgemerkt.
 
 UNTERHOLZ & GRÜNKRAFT
@@ -2751,9 +2789,13 @@ WINDKRAFT
    Am besten stehen sie frei auf einer Anhöhe. Bäume und andere Windräder in der Nähe bremsen den Wind.
 
 STROM
-   Masten verbinden sich von selbst, wenn sie nah genug stehen: Strommast 7,5 Felder, Stahlmast 11, Umspannwerk 20, Überlandmast 32. Es zählt die kürzere Reichweite.
+   [C] zieht ein Kabel: Mast oder Gebäude anklicken, dann das andere Ende. Klick auf freien Boden setzt gleich den nächsten Mast, [R] wechselt die Mastart.
+   Kabellänge und Anschlüsse: Strommast 12 Felder und 4, Stahlmast 20 und 7, Umspannwerk 24 und 10, Überlandmast 40 und 4. Zwischen zwei Gebäuden reicht ein Kabel 8 Felder.
+   Wand an Wand: Gebäude, die sich berühren, teilen sich den Strom über ein grün leuchtendes Kabel. Ein Anschluss genügt für die ganze Reihe.
+   Greifarme holen sich den Strom vom Nachbarn, geben ihn aber nicht an Maschinen weiter. Im Fenster eines Gebäudes lässt sich das Teilen abschalten.
+   Umspannwerk: versorgt ringsum alles, was kein eigenes Kabel hat. Lampe an jeder Maschine: grün = genug Strom, gelb = etwa die Hälfte, rot = aus oder kaum Strom.
    Sonne und Wind werden zuerst verbraucht, dann alles mit Brennstoff. Überschuss lädt die Stromspeicher, bei Mangel geben sie ihn wieder ab.
-   Stromschalter: zwischen zwei Netze setzen, deren Masten sich nicht direkt erreichen. An, aus oder von selbst nach dem Stand der Speicher.
+   Stromschalter: je ein Kabel zu den beiden Netzen ziehen. An, aus oder von selbst nach dem Stand der Speicher.
    Kernkraft: Brennstäbe und Wasser in den Reaktor, Heißdampf vorne heraus zu vier Dampfturbinen (36 MW). Reaktoren direkt nebeneinander leisten mehr.
    Abgebrannte Stäbe mit einem Greifarm herausholen und in der Zentrifuge aufbereiten.
 
@@ -3069,10 +3111,12 @@ func _refresh_inventory(force: bool) -> void:
 			if c <= 0:
 				continue
 			var b := slot(k, c, 46)
-			if Data.is_building(k) or Data.WEAPONS.has(k):
+			if Data.is_building(k) or Data.WEAPONS.has(k) or k == "copper_cable":
 				b.set_meta("pad_item", k)
-			if Data.is_building(k):
+			if Data.is_building(k) or k == "copper_cable":
 				b.pressed.connect(func(): main.select_item(k))
+				if k == "copper_cable":
+					b.tooltip_text += "\nKlick: Stromkabel ziehen [C]"
 				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
 			elif Data.WEAPONS.has(k):
 				b.pressed.connect(func(): main.draw_weapon(k))
@@ -3123,6 +3167,8 @@ func _update_tip() -> void:
 	var b = w.building_at(t)
 	if main.bau.an():
 		pass
+	elif main.kabel.an():
+		txt = main.kabel.text()
 	elif main.planer.an():
 		txt = main.planer.text()
 	elif main.selected != "":
@@ -3174,7 +3220,7 @@ func _update_tip() -> void:
 			elif not Data.res_minable(rt, "hand"):
 				how = "Nur mit dem Elektro-Bohrer abbaubar"
 			txt = "%s: %d\n%s" % [Data.item_name(Data.RES_ITEM[rt]), w.resource_amount(t), how]
-	if main.selected != "" or main.planer.an():
+	if main.selected != "" or main.planer.an() or main.kabel.an():
 		var et: String = main.view.ebene_text(t)
 		if et != "":
 			txt += "\n" + et + ("" if Eingabe.pad or main.view.fp else "   [Bild ↑] [Bild ↓]")

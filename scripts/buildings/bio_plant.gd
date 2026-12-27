@@ -49,7 +49,7 @@ func info() -> String:
 	if not fluessig:
 		s += "Mit Grünsprit aus einem Rohr: bis %d kW\n" % int(supply_kw)
 	if network < 0:
-		s += "Nicht mit Strommast verbunden!"
+		s += "Kein Stromanschluss – mit [C] ein Kabel ziehen"
 	else:
 		s += world.power.network_text(network)
 	return s

@@ -5,6 +5,7 @@ extends Node3D
 const MeshGen := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Models := preload("res://scripts/view3d/models.gd")
+const S3 := preload("res://scripts/view3d/strom3d.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
@@ -71,9 +72,7 @@ var tree_meshes := []
 var belt_mm := {}              # "belt_straight" ... -> MultiMeshInstance3D
 var belt_version := -1
 var item_mms := {}             # Gegenstand -> MultiMesh
-var wires: MeshInstance3D
-var wires_mesh: ImmediateMesh
-var wires_sig := ""
+var kv = null                  # Stromkabel (kabel_view.gd)
 var player_p: Dictionary
 
 # Overlay-Pools
@@ -194,15 +193,9 @@ func setup(p_main) -> void:
 		await Lade.atem()
 	_setup_belts()
 	await Lade.atem()
-	wires_mesh = ImmediateMesh.new()
-	wires = MeshInstance3D.new()
-	wires.mesh = wires_mesh
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color(0.25, 0.15, 0.08)
-	wm.roughness = 0.6
-	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	wires.material_override = wm
-	add_child(wires)
+	kv = preload("res://scripts/view3d/kabel_view.gd").new()
+	add_child(kv)
+	kv.setup(self, world)
 	player_p = Models.player()
 	player_p["root"].scale = Vector3.ONE * PLAYER_SCALE
 	add_child(player_p["root"])
@@ -319,7 +312,7 @@ func on_new_world() -> void:
 			bnodes[k]["fund"].queue_free()
 	bnodes = {}
 	belt_version = -1
-	wires_sig = ""
+	kv.neu()
 	for c in vchunks.keys():
 		_free_vchunk(c)
 	for c in cchunks.keys():
@@ -1056,7 +1049,7 @@ func _on_floor(r: Rect2i) -> void:
 				bnodes[k]["fund"].queue_free()
 			bnodes.erase(k)
 	belt_version = -1
-	wires_sig = ""
+	kv.neu()
 
 
 func _on_tiles_changed(r: Rect2i) -> void:
@@ -1316,49 +1309,6 @@ func _update_items(center: Vector2, radius: float) -> void:
 			item_mms[id].visible_instance_count = 0
 
 
-# ======================================================================
-# Stromleitungen
-# ======================================================================
-func _draht_weg(l: Array) -> bool:
-	return (l[0].oben() and verdeckt(l[0])) or (l[1].oben() and verdeckt(l[1]))
-
-
-func _rebuild_wires() -> void:
-	var links: Array = world.power.links
-	var sig := str(links.size())
-	for l in links:
-		sig += ",%d" % (l[0].get_instance_id() + l[1].get_instance_id() + (1 if _draht_weg(l) else 0))
-	if sig == wires_sig:
-		return
-	wires_sig = sig
-	wires_mesh.clear_surfaces()
-	if links.all(_draht_weg):
-		return
-	wires_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for l in links:
-		if _draht_weg(l):
-			continue
-		var pa := _drahtpunkte(l[0], l[1])
-		var pb := _drahtpunkte(l[1], l[0])
-		# seitenrichtig verbinden, damit sich die beiden Drähte nicht kreuzen
-		if (pa[1] - pa[0]).dot(pb[1] - pb[0]) < 0.0:
-			for k in range(0, pb.size(), 2):
-				var tausch: Vector3 = pb[k]
-				pb[k] = pb[k + 1]
-				pb[k + 1] = tausch
-		for k in mini(pa.size(), pb.size()):
-			var a: Vector3 = pa[k]
-			var b: Vector3 = pb[k]
-			var sag := a.distance_to(b) * (0.06 if a.distance_to(b) < 14.0 else 0.035)
-			var prev := a
-			for i in range(1, 13):
-				var t := i / 12.0
-				var p := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
-				_ribbon(prev, p, 0.022)
-				prev = p
-	wires_mesh.surface_end()
-
-
 ## Schildchen über Gebäuden mit Filter: welcher Gegenstand hier durch darf
 var _marken_n := 0
 static var _scheibe: Texture2D
@@ -1414,55 +1364,6 @@ func _marken(p: Dictionary, b) -> void:
 			s.pixel_size = gr * (1.0 if k == 0 else 0.74) / s.texture.get_width() / sc.x
 			s.position = q
 			n.add_child(s)
-
-
-## Aufhängepunkte eines Masts, paarweise links und rechts; nach = Mast am anderen Ende
-func _drahtpunkte(p, nach) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	var c: Vector2 = p.mitte()
-	var boden: float = gy(c.x, c.y) if not p.oben() else p.fuss_y()
-	if p.size != Vector2i.ONE and world.gen >= 3 and not p.oben():
-		boden = _ground_span(c, Vector2(p.size)).y
-	if p.type == "pole":
-		var wh := 2.33 * Models.POLE_K if Data.big else 2.33
-		for side in [-0.36, 0.36]:
-			out.append(Vector3(c.x + side, boden + wh, c.y))
-		return out
-	var k := Models.vis_scale(p.type, p)
-	var quer: Vector3
-	var mitte := Vector3(c.x, boden, c.y)
-	match p.type:
-		"substation":
-			mitte += Vector3(0.52, 0, 0).rotated(Vector3.UP, -p.dir * PI * 0.5) * k.x
-			quer = Vector3(0, 0, 1).rotated(Vector3.UP, -p.dir * PI * 0.5)
-		"power_switch":
-			# jede Seite hat ihren eigenen Kontakt
-			var ax := Vector3(1, 0, 0).rotated(Vector3.UP, -p.dir * PI * 0.5)
-			var hin: Vector2 = nach.mitte() - c
-			mitte += ax * 0.28 * (1.0 if ax.dot(Vector3(hin.x, 0, hin.y)) >= 0.0 else -1.0)
-			quer = Vector3(-hin.y, 0, hin.x).normalized()
-		_:
-			quer = Vector3(cos(p.blick), 0, -sin(p.blick))
-	var l: Array = P5.DRAHT[p.type]
-	if not nach.type in ["big_pole"]:
-		l = l.slice(0, 1)
-	for e in l:
-		for s in [-1.0, 1.0]:
-			out.append(mitte + quer * s * e[0] * k.x + Vector3(0, e[1] * k.y, 0))
-	return out
-
-
-func _ribbon(a: Vector3, b: Vector3, w: float) -> void:
-	var d := (b - a).normalized()
-	var side := d.cross(Vector3.UP).normalized() * w
-	var up := Vector3(0, w, 0)
-	for o in [side, up]:
-		wires_mesh.surface_add_vertex(a - o)
-		wires_mesh.surface_add_vertex(a + o)
-		wires_mesh.surface_add_vertex(b + o)
-		wires_mesh.surface_add_vertex(a - o)
-		wires_mesh.surface_add_vertex(b + o)
-		wires_mesh.surface_add_vertex(b - o)
 
 
 # ======================================================================
@@ -1548,6 +1449,7 @@ func update(dt: float) -> void:
 				continue
 		if b.type == "ship" or Vector2(b.kachel()).distance_to(center) < vr:
 			Models.update(p, b, dt, night)
+			S3.update(p, b)
 			if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
 				_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
 			p["dir"] = b.dir
@@ -1579,7 +1481,8 @@ func update(dt: float) -> void:
 		belt_version = world.belt_version
 		_rebuild_belts()
 	_update_items(center, vr)
-	_rebuild_wires()
+	kv.update(dt)
+	S3.puls(night)
 	tv.update(fp and not main.tube.is_empty())
 	fernv.update(dt, night)
 	if not world.zentralen.is_empty():

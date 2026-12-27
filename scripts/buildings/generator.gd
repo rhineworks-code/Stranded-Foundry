@@ -102,7 +102,7 @@ func info() -> String:
 	var s := fuel_text() + "\n"
 	s += "Leistung: %d / %d kW\n" % [int(last_kj * 60.0), int(supply_kw)]
 	if network < 0:
-		s += "Nicht mit Strommast verbunden!"
+		s += "Kein Stromanschluss – mit [C] ein Kabel ziehen"
 	else:
 		s += world.power.network_text(network)
 	return s

@@ -51,7 +51,7 @@ static func of(b) -> Dictionary:
 	var w = b.world
 	if b.is_consumer() and b.type != "hypertube":
 		if b.network < 0:
-			return _r("power", "Kein Stromanschluss – Strommast in die Nähe setzen")
+			return _r("power", "Kein Stromanschluss – mit [C] ein Kabel ziehen")
 		if b.wants_power() and b.power_sat < 0.05:
 			return _r("power", "Kein Strom im Netz – Generatoren prüfen")
 	if b.type in FUELED and not b.has_fuel():
@@ -79,19 +79,19 @@ static func of(b) -> Dictionary:
 			elif float(b.fluids.get("steam", 0.0)) < 1.0:
 				r = _r("missing", "Es fehlt Dampf – Kessel prüfen", "steam")
 			elif b.network < 0:
-				r = _r("setup", "Nicht mit einem Strommast verbunden")
+				r = _r("setup", "Noch kein Kabel – mit [C] eins zum Netz ziehen")
 		"bio_plant":
 			if not b.has_fuel() and b.sprit() < 1.0:
 				r = _r("fuel", "Kein Brennstoff – Grünhäcksel, Grünbriketts, Holz oder Blätter einfüllen", "mulch")
 			elif b.network < 0:
-				r = _r("setup", "Nicht mit einem Strommast verbunden")
+				r = _r("setup", "Noch kein Kabel – mit [C] eins zum Netz ziehen")
 		"steam_turbine":
 			if b.fnets.is_empty():
 				r = _r("setup", "Kein Rohr angeschlossen")
 			elif float(b.fluids.get("hot_steam", 0.0)) < 1.0:
 				r = _r("missing", "Es fehlt Heißdampf – Kernreaktor prüfen", "hot_steam")
 			elif b.network < 0:
-				r = _r("setup", "Nicht mit einem Strommast verbunden")
+				r = _r("setup", "Noch kein Kabel – mit [C] eins zum Netz ziehen")
 		"nuclear_reactor":
 			if b.alt >= b.ALT_MAX and b.energy <= 0.0:
 				r = _r("full", "Voll mit abgebrannten Stäben – mit einem Greifarm herausholen", "spent_rod")
@@ -113,10 +113,10 @@ static func of(b) -> Dictionary:
 				r = _r("setup", "Kein Gleis angeschlossen – Bahnstütze vor oder hinter den Bahnhof bauen")
 		"power_switch":
 			if world_netze(b) < 2:
-				r = _r("setup", "Verbindet noch keine zwei Stromnetze")
+				r = _r("setup", "Braucht ein Kabel zu jedem der beiden Netze")
 		"generator", "solar_panel", "wind_turbine", "accumulator":
 			if b.network < 0:
-				r = _r("setup", "Nicht mit einem Strommast verbunden")
+				r = _r("setup", "Noch kein Kabel – mit [C] eins zum Netz ziehen")
 		"offshore_pump":
 			if b.fnets.is_empty():
 				r = _r("setup", "Kein Rohr angeschlossen")

@@ -80,5 +80,5 @@ func info() -> String:
 		place = site(world, pos, size, self)
 	var s := "Leistung: %d von %d kW\nWind: %d %%\n%s\n" % [int(available_supply()), int(supply_kw), roundi(world.wind() * 100.0), site_text(place)]
 	if network < 0:
-		return s + "Nicht mit Strommast verbunden!"
+		return s + "Kein Stromanschluss – mit [C] ein Kabel ziehen"
 	return s + world.power.network_text(network)

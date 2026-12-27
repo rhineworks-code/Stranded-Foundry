@@ -49,6 +49,7 @@ func waehlen(id: String) -> void:
 	main.selected = ""
 	main.weapon = ""
 	main.link_from = null
+	main.kabel.aus()
 
 
 func aus() -> void:

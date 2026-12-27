@@ -1,9 +1,9 @@
 extends "res://scripts/buildings/building.gd"
-## Strommasten aller Größen: verbinden sich miteinander (Reichweite weit) und versorgen die Felder ringsum (um).
+## Strommasten aller Größen: Kabel zieht der Spieler von Hand (kabel.gd). Umspannwerke versorgen auch die Felder ringsum (um).
 ## Reichweiten stehen in Data.POLES.
 
-var weit := 7.5
-var um := 2
+var weit := 12.0
+var um := -1
 var blick := 0.0               # Ausleger stehen quer zu den Leitungen (nur Optik)
 
 
@@ -18,7 +18,7 @@ func mitte() -> Vector2:
 
 ## versorgte Felder
 func bereich() -> Rect2i:
-	return Rect2i(world.unten(pos), size).grow(um)
+	return Rect2i(world.unten(pos), size).grow(maxi(um, 0))
 
 
 func covers(b) -> bool:
@@ -53,7 +53,9 @@ func draw(c: CanvasItem) -> void:
 
 
 func info() -> String:
-	var s := "Reichweite %s Felder, versorgt %d × %d Felder\n" % [str(weit).replace(".", ",").trim_suffix(",0"), size.x + 2 * um, size.y + 2 * um]
+	var s := "Kabel bis %d Felder · %d von %d Anschlüssen belegt\n" % [int(weit), world.Kabel.belegt(world, pos), world.Kabel.anschluesse(type)]
+	if um >= 0:
+		s += "Versorgt %d × %d Felder ringsum auch ohne Kabel\n" % [size.x + 2 * um, size.y + 2 * um]
 	if network < 0:
 		return s + "Nicht verbunden"
 	return s + world.power.network_text(network)

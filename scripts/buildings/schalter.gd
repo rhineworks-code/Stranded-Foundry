@@ -76,7 +76,7 @@ func info() -> String:
 	if auto:
 		var f := speicherstand()
 		s += "\nAutomatik: " + ("kein Stromspeicher angeschlossen" if f < 0.0 else "Speicher zu %d %% voll" % int(f * 100.0))
-	return s + "\nSetze ihn zwischen zwei Stromnetze, deren Masten sich nicht direkt erreichen."
+	return s + "\nJe ein Kabel zu den beiden Netzen ziehen, die er verbinden soll."
 
 
 func save_state() -> Dictionary:

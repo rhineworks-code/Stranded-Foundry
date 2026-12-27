@@ -56,6 +56,7 @@ func beginne(was: String) -> void:
 	main.selected = ""
 	main.weapon = ""
 	main.link_from = null
+	main.kabel.aus()
 	if main.bau.an():
 		main.bau.aus()
 	aus()
@@ -321,7 +322,8 @@ func _pruefe() -> Dictionary:
 	if sig == _sig:
 		return _erg
 	_sig = sig
-	var out := {"o": o, "gut": [], "geist": [], "da": 0, "schlecht": [], "tgut": [], "tgeist": [], "tschlecht": [], "grund": "", "fehlt": {}}
+	var out := {"o": o, "gut": [], "geist": [], "da": 0, "schlecht": [], "tgut": [], "tgeist": [], "tschlecht": [], "grund": "", "fehlt": {}, "kabel": []}
+	var wo := []                                  # Bauplatz je Gebäude des Plans, null = geht nicht
 	var inv: Dictionary = w.inventory.duplicate()
 	var o0: Vector2i = w.unten(o)
 	var r := Rect2i(o0, Vector2i(int(plan["w"]), int(plan["h"])))
@@ -384,6 +386,7 @@ func _pruefe() -> Dictionary:
 		var d := int(e[3])
 		var hoch: int = turm.get(p, 0)
 		var q := [type, p.x, p.y, d, e[4], hoch]
+		wo.append(p)
 		if type == "container":
 			turm[p] = hoch + 1
 		var ex = w.building_at(p)
@@ -398,6 +401,7 @@ func _pruefe() -> Dictionary:
 		if why == "" and not Data.is_belt(type) and Rect2(w.unten(p), Data.building_size(type, d)).grow(0.3).has_point(main.player_pos / T) and absf((w.stand_y(p, Vector2i.ONE)) - main.foot_y) < 1.3:
 			why = "Die Spielfigur steht im Weg"
 		if why != "":
+			wo[-1] = null
 			out["schlecht"].append(q)
 			if out["grund"] == "":
 				out["grund"] = why
@@ -407,6 +411,11 @@ func _pruefe() -> Dictionary:
 		else:
 			out["fehlt"][type] = int(out["fehlt"].get(type, 0)) + 1
 			out["geist"].append(q)
+	for k in plan.get("k", []):
+		if wo[k[0]] != null and wo[k[1]] != null:
+			var kk: Vector4i = w.Kabel.schl(wo[k[0]], wo[k[1]])
+			if not w.kabel.has(kk):
+				out["kabel"].append(_kl(kk))
 	_erg = out
 	main.view.gv.zeige_plan(out)
 	return out
@@ -470,6 +479,7 @@ func _einfuegen() -> void:
 		return
 	neue_gruppe()
 	setze(e["gut"], e["tgut"], e["geist"], e["tgeist"])
+	kabel_legen(e["kabel"])
 	Sfx.play("place", 1.0, 0.08)
 	if n > 6:
 		Sfx.play("deliver", 0.6)
@@ -524,6 +534,20 @@ func neue_gruppe() -> void:
 	_gruppe += 1
 
 
+## Kabel als Liste für Net.request
+static func _kl(k: Vector4i) -> Array:
+	return [k.x, k.y, k.z, k.w]
+
+
+## Kabel verlegen; was nicht geht oder nicht bezahlt werden kann, wird vorgemerkt
+func kabel_legen(l: Array) -> void:
+	if l.is_empty():
+		return
+	for i in range(0, l.size(), PAKET):
+		var a := l.slice(i, i + PAKET)
+		Net.request("kabel", [a, mini(main.world.inv_count("copper_cable"), a.size() * 20), 1])
+
+
 ## Wird von Net.request vor jeder eigenen Aktion gerufen
 func vorher(a: String, p: Array) -> void:
 	if _still:
@@ -549,6 +573,13 @@ func vorher(a: String, p: Array) -> void:
 		"geist_t":
 			for e in p[0]:
 				_dazu(["teil_geist", e.duplicate()])
+		"kabel":
+			for e in p[0]:
+				_dazu(["kabel_neu", e.duplicate()])
+		"kabel_weg":
+			for e in p[0]:
+				if w.kabel.has(Vector4i(e[0], e[1], e[2], e[3])):
+					_dazu(["kabel_weg", e.duplicate()])
 		"bau_weg":
 			for u in p[0]:
 				if w.bau.list.has(int(u)) and w.bau.removable(w.bau.list[int(u)]) == "":
@@ -589,6 +620,8 @@ func _entfernt(b, ganz: bool) -> void:
 		for l in range(b.ebenen()) if ganz else [b.ebenen() - 1]:
 			_dazu(["weg", b.type, b.pos.x, b.pos.y, b.aus_dir(l), b.einstellung_ebene(l)])
 		return
+	for k in main.world.kabel_an.get(b.pos, []):
+		_dazu(["kabel_weg", _kl(k)])
 	_dazu(["weg", b.type, b.pos.x, b.pos.y, b.dir, b.alles_einstellung()])
 
 
@@ -607,7 +640,9 @@ func _stil_stand(b, d: Dictionary) -> Dictionary:
 func _stand(b) -> Dictionary:
 	var s: Dictionary = b.einstellung()
 	s = s if not s.is_empty() else b.ohne_einstellung()
-	return s.merged({"_sk": b.sk, "_so": b.so, "_sw": b.sw}) if b.steuerbar() else s
+	if b.steuerbar():
+		s = s.merged({"_sk": b.sk, "_so": b.so, "_sw": b.sw})
+	return s if b.strom_regler().is_empty() else s.merged({"_l": int(b.leiter)})
 
 
 func _dazu(e: Array) -> void:
@@ -641,7 +676,7 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 	var s: Dictionary = aus_l[-1]
 	var w = main.world
 	for e in s["l"]:
-		var o: Vector2 = Vector2(e[1][3], e[1][4]) if e[0].begins_with("teil") else Vector2(w.unten(Vector2i(e[3], e[4]) if e[0] == "auf" else Vector2i(e[2], e[3]) if e[0] in ["neu", "weg", "geist_neu"] else Vector2i(e[1], e[2])))
+		var o: Vector2 = Vector2(w.unten(Vector2i(e[1][0], e[1][1]))) if e[0].begins_with("kabel") else Vector2(e[1][3], e[1][4]) if e[0].begins_with("teil") else Vector2(w.unten(Vector2i(e[3], e[4]) if e[0] == "auf" else Vector2i(e[2], e[3]) if e[0] in ["neu", "weg", "geist_neu"] else Vector2i(e[1], e[2])))
 		if _zu_weit(o):
 			main.ui.toast("Zu weit entfernt – geh näher heran", Color(1, 0.6, 0.4))
 			return
@@ -653,14 +688,26 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 	var bauen := []
 	var tbauen := []
 	var auf := []
+	var kabel := {}
+	var kweg := {}
 	_still = true
 	var l: Array = s["l"].duplicate()
 	l.reverse()
 	for e in l:
 		match e[0]:
+			"kabel_neu":
+				kweg[e[1]] = true
+				g["l"].append(["kabel_weg", e[1]])
+			"kabel_weg":
+				kabel[e[1]] = true
+				g["l"].append(["kabel_neu", e[1]])
 			"neu":
 				var b = w.building_at(Vector2i(e[2], e[3]))
 				if b != null and b.type == e[1] and b.pos == Vector2i(e[2], e[3]):
+					for k in w.kabel_an.get(b.pos, []):
+						if not kweg.has(_kl(k)):
+							kweg[_kl(k)] = true
+							g["l"].append(["kabel_weg", _kl(k)])
 					weg.append([e[2], e[3]])
 					g["l"].append(["weg", e[1], e[2], e[3], b.aus_dir(b.ebenen() - 1) if b.type == "container" else b.dir, b.einstellung_ebene(b.ebenen() - 1) if b.type == "container" else b.alles_einstellung()])
 			"weg":
@@ -702,6 +749,8 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 			"teil_weg":
 				tbauen.append(Bauwerk.unpack(e[1]))
 				g["l"].append(["teil_neu", e[1]])
+	if not kweg.is_empty():
+		Net.request("kabel_weg", [kweg.keys()])
 	for i in range(0, auf.size(), PAKET):
 		Net.request("viele", [auf.slice(i, i + PAKET)])
 	for i in range(0, weg.size(), PAKET):
@@ -729,6 +778,7 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 			inv[e[0]] -= 1
 		(bg if ok else bgeist).append(e)
 	setze(bg, tg, bgeist, tgeist)
+	kabel_legen(kabel.keys())
 	_still = false
 	g["l"].reverse()
 	nach.append(g)
@@ -748,7 +798,7 @@ func geist_an(t: Vector2i) -> Variant:
 ## Vorgemerktes in Reichweite bauen, sobald das Material da ist
 func _geister_bauen() -> void:
 	var w = main.world
-	if not auto_bau or (w.geister.is_empty() and w.geister_t.is_empty()):
+	if not auto_bau or (w.geister.is_empty() and w.geister_t.is_empty() and w.kabel_g.is_empty()):
 		return
 	var me: Vector2 = main.player_pos / T
 	var weit: float = main.BUILD_REACH + main.reach_bonus()
@@ -768,6 +818,17 @@ func _geister_bauen() -> void:
 		_still = false
 		Sfx.play("place", 0.6, 0.12, 0.05)
 		return
+	for k: Vector4i in w.kabel_g:
+		var ka = w.Kabel.an_platz(w, w.Kabel.von(k))
+		if ka == null or (ka.center_px() / T).distance_to(me) > weit + 12.0 or w.Kabel.fehler(w, w.Kabel.von(k), w.Kabel.nach(k)) != "":
+			continue
+		var kn: int = w.Kabel.kosten_von(w, k)
+		if w.inv_count("copper_cable") >= kn:
+			_still = true
+			Net.request("kabel", [[_kl(k)], kn])
+			_still = false
+			Sfx.play("place", 0.5, 0.12, 0.05)
+			return
 	var best: Variant = null
 	var bd := INF
 	for p in w.geister:
@@ -844,6 +905,8 @@ func text() -> String:
 		s += "\n%d Teile baubar" % (e["gut"].size() + e["tgut"].size())
 		if e["da"] > 0:
 			s += " · %d stehen schon" % e["da"]
+		if not e["kabel"].is_empty():
+			s += " · %d Stromkabel" % e["kabel"].size()
 		if not e["fehlt"].is_empty():
 			var f := []
 			for k in e["fehlt"]:

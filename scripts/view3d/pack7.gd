@@ -3,6 +3,7 @@ extends RefCounted
 ## Baudrohne, Signaltechnik, Raketenturm, Raumstation. Vorderseite zeigt nach +X, Ursprung = Mitte der Grundfläche.
 
 const M := preload("res://scripts/view3d/mat.gd")
+const S3 := preload("res://scripts/view3d/strom3d.gd")
 const G := preload("res://scripts/view3d/meshgen.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
 const F := preload("res://scripts/view3d/f2100.gd")
@@ -453,7 +454,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				if p.has("katze"):
 					p["katze"].position.z = sin(b.anim * 1.3) * 0.55
 			var lamp: StandardMaterial3D = p["lamp"]
-			lamp.emission = Color(0.3, 1.0, 0.4) if b.working else (Color(1.0, 0.6, 0.15) if b.recipe != "" else Color(0.5, 0.5, 0.5))
+			lamp.emission = S3.farbe(b)
 			var ic: Sprite3D = p["icon"]
 			ic.visible = b.recipe != ""
 			if b.recipe != "":
@@ -461,14 +462,14 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 		"electric_drill_2":
 			if b.working:
 				p["spin"].rotation.y += dt * 9.0
-			p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.5, 0.1)
+			p["lamp"].emission = S3.farbe(b)
 			p["glut"].emission_energy_multiplier = (4.0 + 1.5 * sin(b.anim * 17.0)) if b.working else 0.5
 		"launch_pad":
 			_rampe(p, b, dt, night)
 		"drone_hub":
 			if b.working:
 				p["spin"].rotation.y += dt * 1.6
-			p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.power_sat > 0.3 else Color(1.0, 0.3, 0.15)
+			p["lamp"].emission = S3.farbe(b)
 			for k in p["plaetze"].size():
 				p["plaetze"][k].visible = k < b.daheim()
 		"sensor", "logic_unit", "signal_lamp":

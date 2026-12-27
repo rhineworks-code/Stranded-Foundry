@@ -15,6 +15,12 @@ var world = null               # Referenz auf world.gd
 var power_kw := 0.0
 var power_sat := 0.0
 var network := -1
+# für power.gd: 0 Maschine, 1 Greifarm, 2 Mast, -1 ohne Strom; Nummer im Bestand, Berührungen rechts und unten
+var s_art := -1
+var s_quelle := false
+var s_i := -1
+var s_k: Array = []
+var s_neu := true
 var working := false
 var anim := 0.0
 
@@ -448,6 +454,7 @@ var sk := ""
 var so := 0
 var sw := 0
 var sig_frei := true      # Bedingung gerade erfüllt
+var leiter := true        # gibt Strom an Gebäude Wand an Wand weiter (power.gd)
 
 
 ## je Schritt vor tick(); falsch: das Gebäude steht still
@@ -461,10 +468,16 @@ func steuerbar() -> bool:
 
 
 func signal_stand() -> Dictionary:
-	return {"_sk": sk, "_so": so, "_sw": sw} if sk != "" else {}
+	var d := {"_sk": sk, "_so": so, "_sw": sw} if sk != "" else {}
+	if not leiter:
+		d["_l"] = 0
+	return d
 
 
 func signal_stellen(d: Dictionary) -> void:
+	if d.has("_l") and leiter != (int(d["_l"]) == 1):
+		leiter = int(d["_l"]) == 1
+		world.power.dirty = true
 	if d.has("_sk"):
 		sk = Signale.pruefe(d["_sk"]) if steuerbar() else ""
 	so = clampi(int(d.get("_so", so)), 0, 2)
@@ -490,6 +503,13 @@ func signal_regler() -> Array:
 		l.append({"t": "", "k": "_so", "wahl": [["größer als", 0], ["kleiner als", 1], ["gleich", 2]], "w": so})
 		l.append({"t": "Zahl (Kanal %s führt gerade %d)" % [sk, world.sig.wert(sk)], "k": "_sw", "zahl": sw, "min": -99999, "max": 999999})
 	return l
+
+
+## Gibt dieses Gebäude Strom an seine Nachbarn weiter?
+func strom_regler() -> Array:
+	if Data.is_pole(type) or not world.Kabel.strom(self):
+		return []
+	return [{"t": "Nimmt Strom von Nachbarn" if world.Kabel.blatt(type) else "Teilt Strom mit Nachbarn", "k": "_l", "wahl": [["Ja", 1], ["Nein", 0]], "w": int(leiter)}]
 
 
 func einstellung_ebene(_l: int) -> Dictionary:
@@ -519,7 +539,7 @@ func regler() -> Array:
 
 ## Bedienelemente für eine Ebene (Containerstapel)
 func regler_ebene(_l: int) -> Array:
-	return regler() + signal_regler()
+	return regler() + signal_regler() + strom_regler()
 
 
 ## Gegenstände, die als Schildchen am Gebäude schweben (Filter): [[Kennung, seitlicher Versatz in Kacheln, durchgestrichen], …]

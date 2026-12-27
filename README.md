@@ -290,8 +290,21 @@ Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebä
 Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
 
 ### Stromnetz, Speicher und Kernkraft
-- **Masten:** Strommast (7,5 Felder Leitungsweite, versorgt 5×5), Stahlmast (11, 9×9), Umspannwerk (20, 9 Felder in jede Richtung), Überlandmast (32, für weite Strecken).
-  Zwischen zwei verschiedenen Masten zählt die kürzere Reichweite. Beim Setzen zeigt das Spiel, mit welchen Masten sich der neue verbindet.
+- **Kabel ziehen [C]:** Mast oder Gebäude anklicken, dann das andere Ende. Ein Klick auf freien Boden setzt gleich den nächsten Mast und verbindet ihn (R wechselt die Mastart). Rechtsklick lässt das Kabel los oder nimmt ein verlegtes ab, das Kupferkabel kommt zurück. Ein Kabel kostet ein Kupferkabel je zwei Felder.
+
+  | | Kabellänge | Anschlüsse |
+  |---|---|---|
+  | Strommast | 12 Felder | 4 |
+  | Stahlmast | 20 | 7 |
+  | Umspannwerk | 24 | 10 |
+  | Überlandmast | 40 | 4 |
+  | Gebäude zu Gebäude | 8 | 3 |
+
+  Zwischen zwei Masten zählt die kürzere Länge, von einem Mast zu einem Gebäude reicht ein Kabel höchstens 20 Felder. Masten mit gedrückter Maustaste gezogen stehen im größten Abstand und sind gleich verkabelt.
+- **Wand an Wand:** Gebäude, die sich berühren, teilen sich den Strom. Dazwischen hängt ein grün leuchtendes Kabel. Ein Anschluss genügt für die ganze Reihe. Greifarme nehmen Strom vom Nachbarn, verbinden aber keine zwei Maschinen. Im Fenster jedes Gebäudes lässt sich das Teilen abschalten.
+- **Umspannwerk:** versorgt im Umkreis von 9 Feldern alles, was kein eigenes Kabel hat.
+- **Statuslampe an jeder Maschine:** grün = genug Strom, gelb = etwa die Hälfte, rot = aus oder kaum Strom.
+- Baupläne enthalten die Kabel, Baudrohnen ziehen sie. In älteren Spielständen werden die früheren Verbindungen beim Laden zu Kabeln.
 - **Reihenfolge der Quellen:** Sonne und Wind zuerst, dann alles mit Brennstoff, zuletzt die Speicher.
 - **Stromspeicher:** 20 MJ, lädt und liefert bis 400 kW. Der Ladestand steht oben bei der Stromanzeige.
 - **Stromschalter:** verbindet oder trennt zwei Netze, von Hand oder von selbst nach dem Ladestand (z. B. Notstrom erst unter 20 %).
@@ -352,7 +365,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste tippen: springen, mit Jetpack in der Luft weiter halten: fliegen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · F3 Rezeptbuch · F4 Fernverkehr · F7 Erfolge · F8 Fotomodus · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · C Stromkabel ziehen · F3 Rezeptbuch · F4 Fernverkehr · F7 Erfolge · F8 Fotomodus · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
 H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden

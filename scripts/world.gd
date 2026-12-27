@@ -1884,6 +1884,7 @@ func upgrade(b, type: String, d: int) -> Dictionary:
 	n.load_state(st)
 	n.modul_laden(st)
 	n.signal_stellen(b.signal_stand())
+	n.leiter = b.leiter
 	for i in range(n.mods.size(), b.mods.size()):
 		if b.mods[i] != "":
 			refund[b.mods[i]] = int(refund.get(b.mods[i], 0)) + 1
@@ -1923,8 +1924,7 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	for t in b.tiles():
 		if Data.deco_is_busch(deco_at(t)):
 			remove_deco(t)
-	if b.is_consumer() or b.is_generator() or b.ist_speicher() or Data.is_pole(type):
-		power.dirty = true
+	power.dazu(b)
 	fluids.dirty = true
 	if Data.is_belt(type) or type == "container":
 		belts_dirty = true
@@ -1947,7 +1947,12 @@ func remove(b) -> Dictionary:
 	refund[b.type] = refund.get(b.type, 0) + 1
 	if b.type == "teleport_belt" or b.type.begins_with("hypertube"):
 		b.unlink()
+	var kb: int = Kabel.alle_weg(self, b.pos)
+	if kb > 0:
+		refund["copper_cable"] = int(refund.get("copper_cable", 0)) + kb
 	_unplace(b)
+	if not kabel_g.is_empty():
+		Kabel.putzen(self)
 	return refund
 
 
@@ -1955,6 +1960,11 @@ func remove(b) -> Dictionary:
 var geister := {}                       # Kachel -> [Art, Richtung, Einstellungen]
 var geister_t := {}                     # Schlüssel -> Hallenteil (bauwerk.pack)
 var geist_rev := 0
+var kabel := {}                         # verlegte Stromkabel (Vector4i, siehe kabel.gd)
+var kabel_an := {}                      # Gebäudeplatz -> seine Kabel
+var kabel_g := {}                       # vorgemerkte Kabel
+var kabel_rev := 0
+const Kabel := preload("res://scripts/kabel.gd")
 var _bau_n := 0                         # zählt jede Änderung am Gebäudebestand
 
 
@@ -1984,6 +1994,7 @@ func _geist_erledigt(r: Rect2i) -> void:
 
 func _unplace(b) -> void:
 	_bau_n += 1
+	power.weg(b)
 	_austragen(b, b.tiles())
 	buildings.erase(b)
 	if b.type.begins_with("hypertube"):
@@ -2487,6 +2498,8 @@ func _draw_wires(c: CanvasItem) -> void:
 	for link in power.links:
 		var p = link[0]
 		var q = link[1]
+		if not Data.is_pole(p.type) or not Data.is_pole(q.type):
+			continue
 		var a: Array = p.anchors()
 		var b: Array = q.anchors()
 		var mid: Vector2 = (a[0] + b[0]) * 0.5
@@ -2532,6 +2545,8 @@ func to_dict() -> Dictionary:
 		b.modul_stand(sd)
 		if b.sk != "":
 			sd["_sig"] = [b.sk, b.so, b.sw]
+		if not b.leiter:
+			sd["_l"] = 0
 		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
 	var cd := _pack_chunks()
 	return {
@@ -2556,6 +2571,8 @@ func to_dict() -> Dictionary:
 		"alt": alt_frei.keys(),
 		"geister": geister.keys().map(func(p): return [geister[p][0], p.x, p.y, geister[p][1], geister[p][2]]),
 		"geister_t": geister_t.values(),
+		"kabel": kabel.keys().map(func(k): return [k.x, k.y, k.z, k.w]),
+		"kabel_g": kabel_g.keys().map(func(k): return [k.x, k.y, k.z, k.w]),
 		"hazards": hz.to_dict(),
 		"suit": suit,
 		"markers": markers,
@@ -2569,6 +2586,10 @@ func to_dict() -> Dictionary:
 
 
 func clear_buildings() -> void:
+	kabel = {}
+	kabel_an = {}
+	kabel_g = {}
+	kabel_rev += 1
 	geister = {}
 	geister_t = {}
 	geist_rev += 1
@@ -2587,6 +2608,7 @@ func clear_buildings() -> void:
 	my_markers = []
 	tasks = []
 	buildings = []
+	power.leeren()
 	tubes = []
 	oben_an = {}
 	rails = []
@@ -2792,6 +2814,7 @@ func from_dict(d: Dictionary) -> bool:
 		b.modul_laden(sd)
 		if sd.has("_sig"):
 			b.signal_stellen({"_sk": sd["_sig"][0], "_so": sd["_sig"][1], "_sw": sd["_sig"][2]})
+		b.leiter = int(sd.get("_l", 1)) == 1
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):
@@ -2812,6 +2835,13 @@ func from_dict(d: Dictionary) -> bool:
 		geist_dazu(str(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]), e[4])
 	for e in d.get("geister_t", []):
 		geister_t[geist_schl(e)] = e
+	if d.has("kabel"):
+		for e in d["kabel"]:
+			Kabel.dazu(self, Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3])))
+		for e in d.get("kabel_g", []):
+			kabel_g[Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))] = true
+	else:
+		Kabel.altstand(self)           # früher verbanden sich Masten von selbst
 	geist_rev += 1
 	suit = ["", "", "", ""]
 	var su: Array = d.get("suit", [])

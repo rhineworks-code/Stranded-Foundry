@@ -20,6 +20,8 @@ const TIPPS := [
 	"Bänder, Greifarme, Bandteiler und Öfen rüstest du auf, indem du sie mit der besseren Stufe überbaust.",
 	"Lagercontainer lassen sich bis zu fünf übereinander stapeln. Vertikalbänder docken direkt an die Öffnungen an.",
 	"Maschinen stehen auch auf Decken und Dächern. Der Förderlift bringt Teile durch die Decke ins nächste Stockwerk.",
+	"Stehen Maschinen Wand an Wand, teilen sie sich den Strom. Ein Kabel mit [C] reicht für die ganze Reihe.",
+	"Die Lampe an jeder Maschine zeigt den Strom: grün genug, gelb etwa die Hälfte, rot aus oder kaum etwas.",
 	"In Wrackteilen der AURORA stecken Datenkerne. Jeder schaltet ein alternatives Rezept frei.",
 	"Ein Messfühler an der Kohlekiste und ein Signal am Generator: So läuft Strom nur, wenn er gebraucht wird.",
 	"Baudrohnen setzen Baupläne ganz allein um, wenn das Material in Kisten in der Nähe liegt.",

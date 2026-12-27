@@ -87,12 +87,12 @@ func _druck(a: String) -> void:
 				# nichts zum Benutzen im Ziel, im Laufen oder schon in der Luft: springen, gehalten zündet das Jetpack
 				_tief = true
 				Eingabe.halt["springen"] = true
-			elif bau.an() or main.planer.an() or main.selected != "" or main.link_from != null:
+			elif bau.an() or main.planer.an() or main.selected != "" or _hand():
 				_maus(MOUSE_BUTTON_LEFT, true)
 		"bauen":
 			_maus(MOUSE_BUTTON_LEFT, true)
 		"abbauen":
-			if bau.an() or main.planer.an() or main.link_from != null:
+			if bau.an() or main.planer.an() or _hand():
 				_maus(MOUSE_BUTTON_RIGHT, true)
 			elif main.world.building_at(main.hover_tile) != null and not main.world.building_at(main.hover_tile).type == "ship":
 				_fest = ziel_w
@@ -100,7 +100,7 @@ func _druck(a: String) -> void:
 			else:
 				Eingabe.halt["abbau"] = true      # sucht sich das nächste Erz, den nächsten Baum
 		"zurueck":
-			if main.link_from != null or bau.an() or main.planer.an() or main.selected != "":
+			if _hand() or bau.an() or main.planer.an() or main.selected != "":
 				_taste(KEY_ESCAPE)
 			elif main.weapon != "":
 				main.draw_weapon("")
@@ -121,7 +121,7 @@ func _druck(a: String) -> void:
 		"karte":
 			_taste(KEY_M)
 		"pause":
-			_taste(KEY_ESCAPE) if main.link_from == null and not bau.an() and main.selected == "" else main.toggle_menu()
+			_taste(KEY_ESCAPE) if not _hand() and not bau.an() and main.selected == "" else main.toggle_menu()
 		"hoch", "runter", "dreh_l", "dreh_r":
 			_wdh = 0.38
 			_kreuz(a, true)
@@ -164,7 +164,7 @@ func _kreuz(a: String, neu: bool) -> void:
 	var halle: bool = main.bau.an()
 	match a:
 		"dreh_l", "dreh_r":
-			if halle or main.planer.an() or main.selected != "":
+			if halle or main.planer.an() or main.kabel.an() or main.selected != "":
 				_taste(KEY_R, a == "dreh_l")
 			elif neu:
 				if main.view.fp:
@@ -191,11 +191,16 @@ func _kreuz(a: String, neu: bool) -> void:
 				main.zoom_target = clampf(main.zoom_target * (1.12 if um > 0 else 1.0 / 1.12), 0.35, 4.0)
 
 
+## Kabel oder eine Verbindung in der Hand?
+func _hand() -> bool:
+	return main.link_from != null or main.kabel.an()
+
+
 ## Springt der Knopf „Benutzen“ gerade?
 func springt() -> bool:
 	if main.luft or main._swimming:
 		return true
-	if main.riding or main.bau.an() or main.planer.an() or main.selected != "" or main.link_from != null:
+	if main.riding or main.bau.an() or main.planer.an() or main.selected != "" or _hand():
 		return false
 	if Eingabe.stick(0).length() > 0.55:
 		return true
@@ -328,7 +333,7 @@ func _ziel(ls: Vector2, rs: Vector2, dt: float) -> void:
 	var me: Vector2 = main.player_pos / T
 	var l := rs.length()
 	var bau = main.bau
-	var baut: bool = main.selected != "" or bau.an() or main.link_from != null
+	var baut: bool = main.selected != "" or bau.an() or _hand()
 	var rw: Vector2 = main.view.rotate_input(rs)
 	frisch = 0.0 if l > 0.0 else frisch + dt
 	if main.weapon != "" and not baut:
@@ -365,7 +370,7 @@ func _ziel(ls: Vector2, rs: Vector2, dt: float) -> void:
 		# beim Abreißen bleibt das Ziel stehen, sonst spränge es gleich aufs nächste Gebäude
 		if l <= 0.0:
 			ziel_w = _fest
-	elif not baut and frisch > 0.10:
+	elif (not baut or main.kabel.an()) and frisch > 0.10:
 		ziel_w = _magnet(ziel_w)
 	_setze(ziel_w)
 
@@ -459,12 +464,12 @@ func _ring_auf(art: String) -> void:
 				ring_n = i
 		return
 	var multi: bool = Net.is_multi()
-	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["pokal", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
+	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["copper_cable", "Kabel ziehen", KEY_C], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["pokal", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
 			["marker", "Marker setzen", KEY_K], ["ping", "Ping für alle", KEY_N], ["chat", "Nachricht", KEY_ENTER], ["dach", "Dächer ein/aus", KEY_X], ["statistik", "Statistik", KEY_G], ["stoerung", "Störungen", KEY_O], ["aufgaben", "Aufgaben", KEY_L], ["hilfe", "Hilfe", KEY_F1]]:
 		if not multi and z[0] in ["ping", "chat"]:
 			continue
 		var k: int = z[2]
-		ring_liste.append({"zeichen": z[0], "bild": Gfx.icon(z[0]) if z[0] in ["lab", "pistol", "rover"] else null, "text": z[1], "tu": (func(): ui.tier_win.umschalten()) if k < 0 else (func(): _taste(k))})
+		ring_liste.append({"zeichen": z[0], "bild": Gfx.icon(z[0]) if z[0] in ["lab", "pistol", "rover", "copper_cable"] else null, "text": z[1], "tu": (func(): ui.tier_win.umschalten()) if k < 0 else (func(): _taste(k))})
 
 
 func _ring_wahl() -> void:
@@ -520,7 +525,9 @@ func hilfen() -> Array:
 	var LT_: String = e.knopf_text("abbauen")
 	if ring != "":
 		return [[char(e.STICK_R), "wählen"], [e.knopf_text("leiste_l" if ring == "menue" else "leiste_r"), "loslassen: nehmen"], [B, "abbrechen"]]
-	if main.link_from != null:
+	if main.kabel.an():
+		return [[RT_, "Kabel anlegen" if main.kabel.haelt() else "Kabel nehmen"], [LT_, "loslassen" if main.kabel.haelt() else "Kabel abnehmen"], [char(e.KREUZ_QUER), "Mastart"], [B, "zurück"]]
+	if _hand():
 		return [[A, "verbinden"], [B, "abbrechen"]]
 	if main.bau.an():
 		return []

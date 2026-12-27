@@ -21,4 +21,4 @@ func consume_supply(kj: float) -> void:
 func info() -> String:
 	var s := "Heißdampf: %d\n" % int(fluids.get("hot_steam", 0.0))
 	s += "Leistung: %.1f / %.0f MW\n" % [last_kj * 60.0 / 1000.0, supply_kw / 1000.0]
-	return s + ("Nicht mit Strommast verbunden!" if network < 0 else world.power.network_text(network))
+	return s + ("Kein Stromanschluss – mit [C] ein Kabel ziehen" if network < 0 else world.power.network_text(network))

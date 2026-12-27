@@ -73,6 +73,7 @@ var bereit := false            # Welt und Ansicht stehen; vorher läuft hinter d
 func _ready() -> void:
 	bau.main = self
 	planer.main = self
+	kabel.main = self
 	randomize()
 	var host_err := ""
 	if Net.want_host:
@@ -1681,6 +1682,7 @@ func _process(delta: float) -> void:
 		erfolge.update(delta)
 		bau.update(delta)
 		planer.update(delta)
+		kabel.update(delta)
 	ui.bau_leiste.auffrischen()
 	var mp: Vector2 = mouse_world()
 	hover_tile = kachel_bei(mp)
@@ -1698,6 +1700,7 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				lmb = false
 				_stil_zug = false
+				kabel.maus(MOUSE_BUTTON_LEFT, false)
 				planer.maus(MOUSE_BUTTON_LEFT, false)
 				last_belt_pos = Vector2i(-9999, -9999)
 				last_place = Vector2i(-9999, -9999)
@@ -1729,7 +1732,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if paused or outro:
 			return
 		planer.neue_gruppe()
-		if planer.maus(event.button_index, true) or bau.maus(event.button_index, true):
+		if kabel.maus(event.button_index, true) or planer.maus(event.button_index, true) or bau.maus(event.button_index, true):
 			return
 		# Mausrad über einem Fenster/einer Liste: nicht zoomen (auch wenn die Liste am Ende ist)
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_viewport().gui_get_hovered_control() != null:
@@ -1808,6 +1811,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				link_from = null
 				ui.toast("Verbinden abgebrochen")
 				return
+			if kabel.an():
+				kabel.zurueck()
+				return
 			if planer.an():
 				planer.aus()
 				Sfx.play("ui_close", 0.6)
@@ -1824,7 +1830,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if paused or outro:
 			return
 		planer.neue_gruppe()
-		if planer.taste(k, event) or bau.taste(k, event):
+		if kabel.taste(k, event) or planer.taste(k, event) or bau.taste(k, event):
 			return
 		match k:
 			KEY_F2:
@@ -1857,6 +1863,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				ebene_wechsel(1 if k == KEY_PAGEUP else -1)
 			KEY_P:
 				planer.aus()
+				kabel.aus()
 				if selected != "":
 					selected = ""
 				else:
@@ -1868,7 +1875,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						stil_s = b.alles_einstellung()
 						if world.inv_count(b.type) <= 0:
 							ui.toast("Keine %s im Inventar – [Umschalt] + Klick merkt den Platz vor" % Data.item_name(b.type), Color(1, 0.8, 0.5))
-			KEY_TAB, KEY_I, KEY_C:
+			KEY_TAB, KEY_I:
 				ui.toggle_inventory()
 			KEY_F1:
 				ui.show_help(not ui.help_visible())
@@ -1947,6 +1954,7 @@ func draw_weapon(id: String) -> void:
 		return
 	weapon = id
 	selected = ""
+	kabel.aus()
 	if bau.an():
 		bau.aus()
 	_wpn_cd = 0.25
@@ -2227,8 +2235,15 @@ func select_item(id: String) -> void:
 	if Data.WEAPONS.has(id):
 		draw_weapon(id)
 		return
+	if id == "copper_cable":
+		if kabel.an():
+			kabel.aus()
+		else:
+			kabel.ein()
+		return
 	if not Data.is_building(id) or id == "ship":
 		return
+	kabel.aus()
 	bau.aus()
 	planer.aus()
 	stil_typ = ""
@@ -2314,9 +2329,40 @@ func _place_drag(p: Vector2i) -> void:
 			return
 		_try_place(selected, p, _ghost_dir(), prev.x <= -9000)
 		return
+	if Data.is_pole(selected) and selected != "power_switch":
+		_mast_zug(p, prev.x > -9000)
+		return
 	var ok := _try_place(selected, p, _ghost_dir(), true)
 	if Data.is_flat_belt(selected):
 		last_belt_pos = p if ok else Vector2i(-9999, -9999)
+
+
+## Masten mit gedrückter Taste ziehen: im größten möglichen Abstand, gleich mit Kabel dazwischen
+var _mast_letzter := Vector2i(-9999, -9999)
+
+
+func _mast_zug(p: Vector2i, zieht: bool) -> void:
+	if not zieht:
+		_mast_letzter = p if _try_place(selected, p, rot, true) else Vector2i(-9999, -9999)
+		return
+	if _mast_letzter.x < -9000 or world.etage(p) != world.etage(_mast_letzter):
+		return
+	var s := Data.building_size(selected, rot)
+	var weit: float = Data.POLES[selected]["weit"]
+	var l: float = world.Kabel.laenge(Rect2i(world.unten(_mast_letzter), s), 0.0, Rect2i(world.unten(p), s), 0.0)
+	if l < weit - 1.0:
+		return
+	# zurück bis auf Kabellänge
+	var von := Vector2(_mast_letzter)
+	var hin := Vector2(p) - von
+	for i in 12:
+		var q := Vector2i((von + hin * (1.0 - i / 12.0)).round())
+		if world.Kabel.laenge(Rect2i(world.unten(_mast_letzter), s), world.stand_y(_mast_letzter, s), Rect2i(world.unten(q), s), world.stand_y(q, s)) > weit or world.inv_count(selected) <= 0:
+			continue
+		if placement_error(selected, q, rot) == "" and _try_place(selected, q, rot, false):
+			kabel.legen(_mast_letzter, q, mini(world.inv_count("copper_cable"), 20))
+			_mast_letzter = q
+			return
 
 
 func placement_error(type: String, p: Vector2i, d: int) -> String:
@@ -2579,6 +2625,7 @@ func launch_ship() -> void:
 		return
 	ui.close_windows()
 	selected = ""
+	kabel.aus()
 	if bau.an():
 		bau.aus()
 	outro = true
@@ -2664,6 +2711,8 @@ func _overlay() -> void:
 		pass
 	elif bau.an():
 		pass
+	elif kabel.an():
+		kabel.zeichne()
 	elif planer.an():
 		planer.zeichne()
 	elif selected == "" and hb != null and not outro:
@@ -2694,6 +2743,7 @@ func _overlay() -> void:
 var note := ""                # Hinweis zum Bauplatz (steht mit im Mausfenster)
 const Werkzeug := preload("res://scripts/bau/werkzeug.gd")
 var bau = Werkzeug.new()       # Bauwerkzeug für Hallenteile
+var kabel = preload("res://scripts/kabelwerkzeug.gd").new()   # Stromkabel ziehen [C]
 var planer = preload("res://scripts/planer.gd").new()   # Kopieren, Baupläne, Rückgängig, Baugeister
 var stil_typ := ""            # mit [P] übernommen: diese Bauart bekommt beim Setzen die Einstellungen stil_s
 var stil_s := {}
@@ -2701,6 +2751,7 @@ var link_from = null         # Teleportband, zu dem gerade die Gegenstelle gesuc
 
 
 func start_link(b) -> void:
+	kabel.aus()
 	link_from = b
 	selected = ""
 	if bau.an():
@@ -2937,14 +2988,16 @@ func _ghost(hb) -> void:
 		if pd["um"] >= 0:
 			view.ov_rect(Rect2(Vector2((u - Vector2i.ONE * int(pd["um"])) * T), Vector2(s + Vector2i.ONE * 2 * int(pd["um"])) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
 		view.ov_ring(ctr, pd["weit"] * T, Color(1.0, 0.7, 0.3, 0.6))
-		# Masten, mit denen er sich verbinden wird
+		# Masten, die ein Kabel von hier erreicht
 		var n_verb := 0
 		for b in world.buildings:
-			if Data.is_pole(b.type) and b.center_px().distance_to(ctr) <= minf(b.weit, pd["weit"]) * T + 0.1 and not (selected == "power_switch" and b.type == "power_switch"):
+			if Data.is_pole(b.type) and world.Kabel.laenge(Rect2i(b.kachel(), b.size), b.fuss_y(), Rect2i(u, s), world.stand_y(p, s)) <= minf(b.weit, pd["weit"]) + 0.01:
 				view.ov_geb(b, 3, Color(1.0, 0.7, 0.3, 0.95))
 				n_verb += 1
+		note = "Kabel bis %d Felder, %d Anschlüsse" % [int(pd["weit"]), int(pd["n"])]
 		if n_verb > 0:
-			note = "Verbindet sich mit %d %s" % [n_verb, "Mast" if n_verb == 1 else "Masten"]
+			note += " · %d %s in Reichweite" % [n_verb, "Mast" if n_verb == 1 else "Masten"]
+		note += "\n[C] zieht das Kabel"
 	if selected == "truck_station":
 		# Haltepunkt der LKW vor der Rampe
 		var hp := ctr + d * T * ((s.x if gd % 2 == 0 else s.y) * 0.5 + 1.7)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Baupläne: ein Ausschnitt der Fabrik als Daten. Zusammenstellen, drehen, als Text teilen, auf der Platte ablegen.
 ##
 ## Aufbau: {"n": Name, "w": Breite, "h": Tiefe, "b": [[Art, x, y, Richtung, Einstellungen, Höhe auf Decken?], …],
+##          "k": [[i, j], …] Stromkabel zwischen den Gebäuden i und j aus "b",
 ##          "t": [[Hallenteil, Werkstoff, Farbe, x, y, Höhe über dem Boden, Drehung, Text, Kennzeichen], …]}
 ## Alle Orte zählen ab der oberen linken Ecke des Ausschnitts.
 
@@ -14,7 +15,7 @@ const NICHT := ["ship", "rover"]           # lassen sich nicht in einen Plan auf
 
 
 static func neu(name_ := "") -> Dictionary:
-	return {"n": name_, "w": 1, "h": 1, "b": [], "t": []}
+	return {"n": name_, "w": 1, "h": 1, "b": [], "t": [], "k": []}
 
 
 static func leer(p: Dictionary) -> bool:
@@ -83,7 +84,9 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 	var fuss := boden
 	if ts.is_empty() and gs.all(func(b): return b.oben()):
 		fuss = gs.reduce(func(m, b): return minf(m, b.fuss_y()), INF)
+	var nr := {}                                  # Gebäudeplatz -> Nummer in "b"
 	for b in gs:
+		nr[b.pos] = p["b"].size()
 		var u: Vector2i = b.kachel() - lo
 		var hoch := []
 		if b.oben() and b.fuss_y() - fuss > 0.05:
@@ -93,6 +96,9 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 				p["b"].append([b.type, u.x, u.y, b.aus_dir(l), b.einstellung_ebene(l)] + hoch)
 			continue
 		p["b"].append([b.type, u.x, u.y, b.dir, b.alles_einstellung()] + hoch)
+	for k: Vector4i in world.kabel:
+		if nr.has(Vector2i(k.x, k.y)) and nr.has(Vector2i(k.z, k.w)):
+			p["k"].append([nr[Vector2i(k.x, k.y)], nr[Vector2i(k.z, k.w)]])
 	for q in ts:
 		var e: Array = Bauwerk.pack(q)
 		e[3] = int(e[3]) - lo.x
@@ -136,7 +142,7 @@ static func hoehe(world, r: Rect2i, stufe := 0.0) -> float:
 
 ## Um 90° im Uhrzeigersinn gedreht
 static func drehe(p: Dictionary) -> Dictionary:
-	var q := {"n": p["n"], "w": p["h"], "h": p["w"], "b": [], "t": []}
+	var q := {"n": p["n"], "w": p["h"], "h": p["w"], "b": [], "t": [], "k": p.get("k", [])}
 	var H: int = p["h"]
 	for e in p["b"]:
 		var s := Data.building_size(e[0], int(e[3]))
@@ -195,10 +201,19 @@ static func pruefe(d: Variant) -> Dictionary:
 	if not d is Dictionary or not d.get("b") is Array or not d.get("t") is Array:
 		return {}
 	var p := neu(str(d.get("n", "")).left(60))
+	var nr := []                                  # alte Nummer -> neue Nummer oder -1
 	for e in d["b"]:
+		nr.append(-1)
 		if p["b"].size() >= MAX_TEILE or not e is Array or e.size() < 4 or not Data.buildings.has(str(e[0])) or str(e[0]) in NICHT:
 			continue
 		p["b"].append([str(e[0]), clampi(int(e[1]), 0, 400), clampi(int(e[2]), 0, 400), posmod(int(e[3]), 4), e[4] if e.size() > 4 and e[4] is Dictionary else {}] + ([clampf(float(e[5]), 0.0, 80.0)] if e.size() > 5 and float(e[5]) > 0.0 else []))
+		nr[-1] = p["b"].size() - 1
+	if d.get("k") is Array:
+		for e in d["k"]:
+			if e is Array and e.size() == 2 and int(e[0]) >= 0 and int(e[1]) >= 0 and int(e[0]) < nr.size() and int(e[1]) < nr.size() and nr[int(e[0])] >= 0 and nr[int(e[1])] >= 0 and int(e[0]) != int(e[1]):
+				p["k"].append([nr[int(e[0])], nr[int(e[1])]])
+	else:
+		_alt_kabel(p)
 	for e in d["t"]:
 		if p["t"].size() >= MAX_TEILE or not e is Array or e.size() < 9 or Teile.get_teil(str(e[0])).is_empty() or Teile.get_teil(str(e[0]))["art"] == "halle":
 			continue
@@ -213,6 +228,19 @@ static func pruefe(d: Variant) -> Dictionary:
 	p["w"] = hi.x
 	p["h"] = hi.y
 	return p
+
+
+## Baupläne aus der Zeit, als sich Masten von selbst verbanden: die Kabel nachtragen
+static func _alt_kabel(p: Dictionary) -> void:
+	var l := []
+	for e in p["b"]:
+		var def: Dictionary = Data.buildings[e[0]]
+		l.append({"type": e[0], "r": Rect2i(Vector2i(e[1], e[2]), Data.building_size(e[0], e[3])), "y": float(e[5]) if e.size() > 5 else 0.0, "e": roundi(float(e[5]) * 4.0) if e.size() > 5 else 0,
+			"strom": Data.is_pole(e[0]) or float(def.get("power", 0.0)) > 0.0 or def.has("supply") or e[0] in Data.GRATIS_STROM or e[0] == "accumulator"})
+	var r := preload("res://scripts/kabel.gd").aus_alt(l)
+	p["k"] = r["k"]
+	for i in r["t"]:
+		p["b"][i][4] = p["b"][i][4].merged({"_l": 0}, true)
 
 
 static func liste() -> Array:

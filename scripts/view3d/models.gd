@@ -13,6 +13,7 @@ const P6 := preload("res://scripts/view3d/pack6.gd")
 const P7 := preload("res://scripts/view3d/pack7.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
+const S3 := preload("res://scripts/view3d/strom3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
 ## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
 const DARK := Color(0.18, 0.18, 0.19)
@@ -79,10 +80,16 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 	if Data.is_drill(type) and vis_scale(type, b).x > 1.2:
 		key += "_alt"
 	if not BK.has(key):
-		BK.store(key, _build(type, b))
+		var neu := _build(type, b)
+		if S3.hat(type) and not OHNE_LAMPE:
+			S3.dran(neu, type, vis_scale(type, b), not type in S3.OHNE)
+		BK.store(key, neu)
 	var p := BK.instance(key)
 	p["root"].scale = vis_scale(type, b)
 	return p
+
+
+static var OHNE_LAMPE := false              # nur für tools/anschluesse.gd
 
 
 static func _build(type: String, b = null) -> Dictionary:
@@ -123,7 +130,8 @@ const ARM_SH := 0.44      # Schulterhöhe über dem Boden
 
 static func _ampel(p: Dictionary, b) -> void:
 	var l: StandardMaterial3D = p["lamp"]
-	l.emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12)
+	# Maschinen mit Strom zeigen ihre Versorgung, alle anderen, ob sie arbeiten
+	l.emission = S3.farbe(b) if b.is_consumer() else (Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12))
 	l.emission_energy_multiplier = 3.0
 
 
@@ -466,7 +474,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				p["light"].light_energy = (0.8 + 1.5 * night) if b.working else 0.0
 			if p.has("lamp"):
 				p["lamp"].emission_energy_multiplier = 3.0 if b.working else 0.4
-				p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.5, 0.1)
+				p["lamp"].emission = S3.farbe(b) if b.is_consumer() else (Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.5, 0.1))
 		"furnace":
 			var h: float = b.heat
 			var fl := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.011 + b.pos.x)
@@ -478,11 +486,11 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			if b.working:
 				p["spin"].rotation.y += dt * 2.0
 			var lamp: StandardMaterial3D = p["lamp"]
-			lamp.emission = Color(0.3, 1.0, 0.4) if b.working else (Color(1.0, 0.6, 0.15) if b.recipe != "" else Color(0.5, 0.5, 0.5))
+			lamp.emission = S3.farbe(b)
 			lamp.emission_energy_multiplier = 3.0
 			var ic: Sprite3D = p["icon"]
 			if b.recipe != "":
-				ic.texture = Gfx.icon(b.recipe)
+				ic.texture = Gfx.icon(Data.recipe_icon(b.recipe))
 				ic.visible = true
 			else:
 				ic.visible = false
@@ -527,7 +535,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			var tm := Time.get_ticks_msec()
 			p["glow_mat"].emission_energy_multiplier = hz * (2.6 + 0.3 * sin(tm * 0.004 + b.pos.x))
 			var lampe: StandardMaterial3D = p["lamp"]
-			lampe.emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12)
+			lampe.emission = S3.farbe(b)
 			lampe.emission_energy_multiplier = 3.0
 			if p.has("rods"):
 				# Lichtbogen flackert, Elektroden regeln nach
@@ -631,7 +639,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 				p["glow_mat"].emission_energy_multiplier = 2.5 if b.working else 0.3
 				p["light"].light_energy = (0.5 + 1.2 * night) if b.working else 0.0
 			var lamp2: StandardMaterial3D = p["lamp"]
-			lamp2.emission = Color(0.3, 1.0, 0.4) if b.working else (Color(1.0, 0.6, 0.15) if b.recipe != "" else Color(0.5, 0.5, 0.5))
+			lamp2.emission = S3.farbe(b)
 			lamp2.emission_energy_multiplier = 3.0
 			var ic2: Sprite3D = p["icon"]
 			ic2.visible = b.recipe != ""

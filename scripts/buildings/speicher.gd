@@ -40,7 +40,7 @@ func tick(dt: float) -> void:
 func info() -> String:
 	var s := "Ladung: %d %%  (%.1f von %.0f MJ)\n" % [int(stand() * 100.0), energie / 1000.0, MAX_KJ / 1000.0]
 	s += "Lädt mit %d kW" % int(fluss) if fluss > 0.5 else ("Gibt %d kW ab" % int(-fluss) if fluss < -0.5 else "In Bereitschaft")
-	return s + "\n" + ("Nicht mit Strommast verbunden!" if network < 0 else world.power.network_text(network))
+	return s + "\n" + ("Kein Stromanschluss – mit [C] ein Kabel ziehen" if network < 0 else world.power.network_text(network))
 
 
 func save_state() -> Dictionary:

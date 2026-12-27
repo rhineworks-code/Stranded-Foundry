@@ -132,7 +132,7 @@ func tick(dt: float) -> void:
 	if _cd > 0.0:
 		return
 	_cd = 0.25
-	if bauen and (_bauauftrag() or _teilauftrag()):
+	if bauen and (_bauauftrag() or _teilauftrag() or _kabelauftrag()):
 		return
 	if pflegen:
 		_pflegeauftrag()
@@ -218,6 +218,22 @@ func _teilauftrag() -> bool:
 		var l = finde(kost, m)
 		if l != null:
 			_los("teil", l, m, float(p["z"]), kost, world.geister_t[k], "t" + str(k))
+			return true
+	return false
+
+
+func _kabelauftrag() -> bool:
+	for k: Vector4i in world.kabel_g:
+		if _vergeben("k%s" % k) or world.Kabel.fehler(world, world.Kabel.von(k), world.Kabel.nach(k)) != "":
+			continue
+		var a = world.building_at(world.Kabel.von(k))
+		var m: Vector2 = a.center_px() / T
+		if not in_reichweite(m):
+			continue
+		var kost := {"copper_cable": world.Kabel.kosten_von(world, k)}
+		var l = finde(kost, m)
+		if l != null:
+			_los("kabel", l, m, a.fuss_y(), kost, [k.x, k.y, k.z, k.w], "k%s" % k)
 			return true
 	return false
 

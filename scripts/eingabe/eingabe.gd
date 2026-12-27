@@ -24,7 +24,7 @@ const TASTEN := [
 	["schleichen", "Schleichen (halten)", KEY_CTRL], ["abbau", "Abbauen (halten)", KEY_SPACE], ["springen", "Springen, in der Luft halten: Jetpack", KEY_SPACE], ["aufheben", "Vom Band aufheben (halten)", KEY_F],
 	["drehen", "Bauteil drehen", KEY_R], ["pipette", "Gebäude übernehmen / ablegen", KEY_P], ["frei", "Halle frei setzen (halten)", KEY_SHIFT],
 	["hoeher", "Stockwerk höher", KEY_PAGEUP], ["tiefer", "Stockwerk tiefer", KEY_PAGEDOWN],
-	["inventar", "Inventar und Handwerk", KEY_TAB], ["hallen", "Baumenü für Hallen", KEY_Y], ["forschung", "Forschung", KEY_T],
+	["inventar", "Inventar und Handwerk", KEY_TAB], ["hallen", "Baumenü für Hallen", KEY_Y], ["kabel", "Stromkabel ziehen", KEY_C], ["forschung", "Forschung", KEY_T],
 	["karte", "Karte", KEY_M], ["tier", "Tier füttern, Partner", KEY_H], ["waffe", "Waffe wechseln", KEY_U], ["rover", "Rover ein- und aussteigen", KEY_B],
 	["sonar", "Sonar-Roboter", KEY_J], ["ansicht", "Ich-Ansicht", KEY_V], ["daecher", "Dächer ausblenden", KEY_X],
 	["dreh_l", "Karte links drehen", KEY_Q], ["dreh_r", "Karte rechts drehen", KEY_E], ["stoerung", "Störungen", KEY_O], ["statistik", "Statistik", KEY_G],

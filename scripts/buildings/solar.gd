@@ -31,7 +31,7 @@ func draw(c: CanvasItem) -> void:
 func info() -> String:
 	var s := "Leistung: %d kW\n" % int(available_supply())
 	if network < 0:
-		s += "Nicht mit Strommast verbunden!"
+		s += "Kein Stromanschluss – mit [C] ein Kabel ziehen"
 	else:
 		s += world.power.network_text(network)
 	return s
