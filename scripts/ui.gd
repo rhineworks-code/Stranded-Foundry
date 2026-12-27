@@ -1665,7 +1665,7 @@ func _erfolg_naechster() -> void:
 	var br: float = root.size.x
 	p.position = Vector2((br - p.size.x) * 0.5, -90.0)
 	var tw := create_tween()
-	tw.tween_property(p, "position:y", 138.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "position:y", 156.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(4.2)
 	tw.tween_property(p, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func():
