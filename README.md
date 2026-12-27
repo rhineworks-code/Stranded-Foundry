@@ -207,6 +207,8 @@ ohne Forschung; beim Abreißen kommt alles zurück.
 - Teile rasten an Platten, Wänden und Nachbarteilen ein und finden ihre Höhe selbst; Dachecken und Rampen drehen sich passend. **Bild↑/↓** wechselt das Stockwerk, **R** dreht, **Umschalt** setzt frei.
 - **Höhe durch Zielen:** Das Teil kommt auf die Ebene, auf die Maus oder Fadenkreuz zeigen. Dächer setzen sich oben auf den Wandstapel oder in die offene
   Lücke darüber, Decken auf die nächste Fuge zwischen zwei Wänden, weitere Platten und Dächer neben die, auf die du zeigst. Beim Aufziehen bleibt alles auf dieser Ebene.
+  Ein Klick setzt immer genau ein Teil; erst wenn du die Maus oder den Blick bei gedrückter Taste deutlich bewegst, wird eine Fläche daraus.
+- **Schrägdächer** aufziehen ergibt ein fertiges Satteldach: Es steigt bis zur Mitte zwischen den beiden Wänden und fällt dann wieder ab (bei ungerader Breite oben mit einem flachen Stück) und endet an den Außenwänden. Auch einzeln gesetzte Stücke drehen sich hinter der Mitte von allein. Mit [R] oder [Umschalt] bestimmst du die Richtung selbst.
   Bild↑/↓ geht weiterhin für Sonderfälle. Wände stapeln sich wie bisher von selbst.
 - Geländer an Laufstegen und Treppen halten: Hinunter geht es nur über Treppe, Leiter oder mit einem Sprung.
 - Bodenplatten ebnen das Gelände (mit Stützmauer am Hang) und machen Wasser bebaubar. Bänder, Rohre und der Rover fahren über Bodenrampen.

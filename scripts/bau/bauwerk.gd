@@ -262,7 +262,7 @@ func check(p: Dictionary) -> String:
 						return "Hier ist eine Decke im Weg – dort die Platte weglassen"
 				["schraeg", "schraeg"]:
 					if z < zq + float(dq["steig"]) - 0.05 and z + steig > zq + 0.05:
-						return "Hier steht schon eine Rampe oder Treppe"
+						return "Hier liegt schon ein Dach" if d.get("dach", false) and dq.get("dach", false) else "Hier steht schon eine Rampe oder Treppe"
 				["pfosten", "pfosten"]:
 					if z < zq + height(q) - 0.05 and z + height(p) > zq + 0.05:
 						return "Hier steht schon etwas"

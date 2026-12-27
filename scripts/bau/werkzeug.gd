@@ -96,7 +96,10 @@ func maus(knopf: int, runter: bool, ueber_ui := false) -> bool:
 					_start = plan[0]
 					_zug = {}
 					if not _ziel.is_empty():
-						_zug = {"fest": _ziel.get("fest", false), "yr": _ziel["yr"], "ab": _ziel["p"] - _ziel["roh"], "p": _ziel["p"]}
+						var blick := strahl()
+						var t: Dictionary = _ziel.get("teil", {})
+						_zug = {"fest": _ziel.get("fest", false), "yr": _ziel["yr"], "ab": _ziel["p"] - _ziel["roh"], "p": _ziel["p"], "roh": _ziel["roh"], "ro": blick[0], "rd": blick[1],
+							"wand": not t.is_empty() and _ist_wand(Teile.get_teil(t["k"])), "los": false}
 					_sig = []
 			else:
 				if _zieht and not _klick and Teile.get_teil(k)["art"] == "halle" and not _bewegt():
@@ -206,8 +209,10 @@ func _punkt() -> Dictionary:
 	if _zieht:
 		# auf der angeklickten Ebene bleiben: das Aufgezogene folgt genau der Maus
 		ziel_teil = {}
+		if not _losgezogen(ro, rd):
+			return {"p": _zug["p"], "roh": _zug["roh"], "y": _zug["yr"], "yr": _zug["yr"], "fest": _zug["fest"], "steht": true}
 		if _zug.get("fest", false):
-			var q := _auf_ebene(ro, rd, float(_zug["yr"]))
+			var q := _zugpunkt(ro, rd, d)
 			# wurde das erste Teil neben den angeklickten Punkt gesetzt, zählt der Versatz nur, bis die Maus dort ist
 			var p := q
 			var ab: Vector2 = _zug["ab"]
@@ -221,7 +226,7 @@ func _punkt() -> Dictionary:
 	var g := _grund(ro, rd)
 	var weit: float = minf(float(h.get("d", INF)), float(g["d"]))
 	if _deckt(d) and (d.get("dach", false) or (rd.y > 0.03 and h.is_empty())):
-		var e := _luecke(ro, rd, weit)
+		var e := _luecke(ro, rd, weit, d.get("dach", false))
 		if not e.is_empty():
 			ziel_teil = {}
 			return e
@@ -242,7 +247,7 @@ static func _ist_wand(d: Dictionary) -> bool:
 ## Boden unter dem Strahl; von oben auch die Ebene, auf der die Figur steht
 func _grund(ro: Vector3, rd: Vector3) -> Dictionary:
 	var w = main.world
-	var p: Vector2 = main.view.fp_hit() if main.view.fp else main.view.ground_ray(ro, rd)
+	var p: Vector2 = main.view.fp_hit(probe) if main.view.fp else main.view.ground_ray(ro, rd)
 	var y: float = w.height_at(p)
 	var fy: float = main.foot_y
 	if not main.view.fp and fy > w.height_at(main.player_pos / T) + 0.8 and rd.y < -0.01:
@@ -251,6 +256,57 @@ func _grund(ro: Vector3, rd: Vector3) -> Dictionary:
 			p = Vector2(q.x, q.z)
 			y = fy
 	return {"p": p, "roh": p, "y": y, "yr": y, "d": ro.distance_to(Vector3(p.x, y, p.y))}
+
+
+## Ein Klick ist noch kein Ziehen: erst wenn sich Maus oder Blick deutlich bewegt haben, wird aus dem Teil eine Fläche
+func _losgezogen(ro: Vector3, rd: Vector3) -> bool:
+	if not _zug.has("rd"):
+		return true
+	if not _zug["los"]:
+		var weg: Vector3 = ro - _zug["ro"]
+		_zug["los"] = rd.angle_to(_zug["rd"]) > (0.035 if main.view.fp else 0.012) or Vector2(weg.x, weg.z).length() > 1.5
+	return _zug["los"]
+
+
+## Wohin wird gezogen? Von oben und beim Blick auf den Boden genau dorthin, wohin gezeigt wird. In der Ego-Ansicht liegt
+## die angeklickte Höhe oft fast auf Augenhöhe; da würde ein winziger Schwenk die Fläche bis zum Horizont aufspannen.
+## Deshalb zählt dort: zur Seite schauen geht zur Seite, die Tiefe wächst höchstens langsam mit dem Heben des Blicks.
+func _zugpunkt(ro: Vector3, rd: Vector3, d: Dictionary) -> Vector2:
+	var y := float(_zug["yr"])
+	var e := _auf_ebene(ro, rd, y)
+	if not main.view.fp or d["art"] == "halle":
+		return e
+	var h := y - ro.y
+	var an_wand: bool = d["art"] == "kante" and _zug["wand"]
+	var dachschraege: bool = d["art"] == "schraeg" and d.get("dach", false)
+	# bei steilem Blick auf die Ebene ist der Schnittpunkt genau: ein Grad mehr oder weniger macht unter einer Kachel aus
+	var steil: bool = h * rd.y > 0.0 and absf(h) / (rd.y * rd.y) < 50.0
+	if not an_wand and ((h < -0.6 and not dachschraege) or (absf(h) >= 0.6 and steil)):
+		return e
+	var auge := Vector2(ro.x, ro.z)
+	var ro0: Vector3 = _zug["ro"]
+	var rd0: Vector3 = _zug["rd"]
+	var hin: Vector2 = _zug["roh"] - Vector2(ro0.x, ro0.z)
+	var n := Vector2(signf(hin.x), 0.0) if absf(hin.x) > absf(hin.y) else Vector2(0.0, signf(hin.y))
+	if d["art"] == "kante" and not _start.is_empty():
+		n = Vector2(0.0, signf(hin.y)) if int(_start["r"]) % 2 == 0 else Vector2(signf(hin.x), 0.0)
+	if n == Vector2.ZERO:
+		return e
+	var flach := Vector2(rd.x, rd.z).normalized()
+	if not an_wand and absf(h) >= 0.6 and (flach.dot(n) < 0.35 or flach.dot(hin.normalized()) < 0.3):
+		# in eine ganz andere Richtung gezogen: vom letzten genauen Winkel aus gleichmäßig weiter
+		var g := asin(sqrt(minf(absf(h) / 50.0, 0.9)))
+		return auge + flach * minf(absf(h) / tan(g) + 50.0 * (g - asin(clampf(rd.y * signf(h), -1.0, 1.0))), WEIT)
+	var tief := hin.dot(n)
+	var heb := asin(clampf(rd.y, -1.0, 1.0)) - asin(clampf(rd0.y, -1.0, 1.0))
+	if an_wand:
+		tief -= (auge - Vector2(ro0.x, ro0.z)).dot(n)          # die Reihe bleibt in der Flucht der angeklickten Wand
+	elif absf(h) < 0.6:
+		tief += heb * 20.0
+	else:
+		tief = clampf((e - auge).dot(n), tief - absf(heb) * 50.0, tief + absf(heb) * 50.0)
+	var weg := flach * (maxf(tief, 0.2) / maxf(flach.dot(n), 0.12))
+	return auge + weg.limit_length(WEIT)
 
 
 func _auf_ebene(ro: Vector3, rd: Vector3, y: float) -> Vector2:
@@ -455,8 +511,16 @@ func _frei_oben(e: Vector3i, h: float) -> bool:
 	return true
 
 
+## Liegt über dieser Stelle schon ein Dach (auch ein höher ansteigendes)?
+func _ueberdacht(p: Vector2, h: float) -> bool:
+	for q in main.world.bau.tiles.get(Vector2i(p.floor()), []):
+		if Teile.get_teil(q["k"]).get("dach", false) and float(q["z"]) > h - 0.1 and float(q["z"]) < h + 12.0:
+			return true
+	return false
+
+
 ## Zeigt der Strahl durch die offene Oberseite eines umbauten Raums? Dann ist diese Lücke gemeint.
-func _luecke(ro: Vector3, rd: Vector3, weit: float) -> Dictionary:
+func _luecke(ro: Vector3, rd: Vector3, weit: float, dach := false) -> Dictionary:
 	if main.world.bau.edges.is_empty() or absf(rd.y) < 0.03:
 		return {}
 	var hs: Array = _ebenen().duplicate()
@@ -469,7 +533,7 @@ func _luecke(ro: Vector3, rd: Vector3, weit: float) -> Dictionary:
 		var q := ro + rd * t
 		var p := Vector2(q.x, q.z)
 		var um := _ringsum(p, h)
-		if um[0] >= 3 and um[1] >= 1:
+		if um[0] >= 3 and um[1] >= 1 and not (dach and _ueberdacht(p, h)):
 			return {"p": p, "roh": p, "y": h, "yr": h, "ebene": h, "luecke": true, "fest": true}
 	return {}
 
@@ -612,10 +676,13 @@ func update(dt: float) -> void:
 		return
 	_sig = sig
 	_ziel = z
-	match str(d["art"]):
-		"halle": plan = _plan_halle(d, z)
-		"kante": plan = _plan_kante(d, z, frei)
-		_: plan = _plan_flaeche(d, z, frei)
+	if z.get("steht", false) and d["art"] != "halle" and not _start.is_empty():
+		plan = [_start]                    # nur geklickt: genau das eine Teil
+	else:
+		match str(d["art"]):
+			"halle": plan = _plan_halle(d, z)
+			"kante": plan = _plan_kante(d, z, frei)
+			_: plan = _plan_flaeche(d, z, frei)
 	_pruefen()
 	var gut := []
 	var schlecht := []
@@ -661,6 +728,8 @@ func _hinweis(n: int, schlecht: Array) -> void:
 	var p: Dictionary = plan[0]
 	var h: float = float(p["z"]) - (main.world.terrain_at(Vector2i(Bauwerk.center_of(p).floor())) if p.get("b", false) else main.world.height_at(Bauwerk.center_of(p)))
 	var out := ["%d Teile" % plan.size()] if plan.size() > 1 else []
+	if plan.size() > 1 and p.get("first", false):
+		out[0] += " (Satteldach)"
 	out.append("Höhe %s%.1f m" % ["+" if h >= 0.0 else "–", absf(h) * 2.0])
 	if _deckt(Teile.get_teil(k)) and not p.get("b", false):
 		var m := Bauwerk.center_of(p)
@@ -688,13 +757,23 @@ func _plan_flaeche(d: Dictionary, z: Dictionary, frei: bool) -> Array:
 		_zielen(d, z, s, frei)
 	var o := _buendig(_raster(z["p"], s, frei), s, z)
 	var p0: Dictionary
-	if not _start.is_empty() and _zieht and _start["k"] == k:
+	var dachbahn: bool = d["art"] == "schraeg" and d.get("dach", false) and str(d.get("form", "")) == "" and not frei
+	if not _start.is_empty() and _zieht and (_start["k"] == k or _start.get("statt", "") == k):
 		p0 = _start
+		if p0.has("statt"):
+			p0 = _start.duplicate()
+			p0["k"] = k
+			p0.erase("statt")
 	else:
 		p0 = _teil(o)
 		_hoehe(p0, d, z)
 		if d["art"] == "schraeg" and s == Vector2i(4, 4) and not r_fest and not frei and not _zieht:
 			p0 = _ausrichten(p0, d, z)
+		if dachbahn and not r_fest:
+			# hinter der Mitte der Halle geht es wieder abwärts
+			var b := _dachbahn(p0, d, 0, false)
+			if b.get("n", 0) > 1 and int(b["vor"]) >= int(b["n"]) / 2:
+				p0 = _dachstueck(p0, d, b, int(b["vor"]))
 	if not _zieht or _start.is_empty():
 		return [p0]
 	# aufziehen: Rechteck, Säulen in einer Reihe
@@ -706,6 +785,12 @@ func _plan_flaeche(d: Dictionary, z: Dictionary, frei: bool) -> Array:
 		step = Vector2i(4, 4) if s == Vector2i.ONE and k != "ks" else s
 		dx = int(roundf(float(o.x - a.x) / step.x))
 		dy = int(roundf(float(o.y - a.y) / step.y))
+	if dachbahn:
+		var hin := _hang(int(p0["r"]))
+		var b := _dachbahn(p0, d, dx * hin.x + dy * hin.y, true)
+		if not b.is_empty():
+			return _dachflaeche(p0, d, b, dx * hin.x + dy * hin.y, dx if hin.x == 0 else dy)
+	var drin: bool = dachbahn and _ringsum(Bauwerk.center_of(p0), float(p0["z"]))[0] >= 3
 	var out := []
 	for j in absi(dy) + 1:
 		for i in absi(dx) + 1:
@@ -714,9 +799,11 @@ func _plan_flaeche(d: Dictionary, z: Dictionary, frei: bool) -> Array:
 			var q := p0.duplicate()
 			q["x"] = a.x + i * step.x * signi(dx)
 			q["y"] = a.y + j * step.y * signi(dy)
+			if drin and _ringsum(Bauwerk.center_of(q), float(p0["z"]))[0] < 3:
+				continue                       # nicht über die Halle hinaus
 			if d["art"] == "schraeg" and str(d.get("form", "")) == "":
 				# Schrägen setzen sich nach oben fort
-				var hang: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][r]
+				var hang := _hang(int(p0["r"]))
 				var stufe := i * signi(dx) * hang.x + j * signi(dy) * hang.y
 				q["z"] = float(p0["z"]) + stufe * float(d["steig"])
 				if not d.get("dach", false):
@@ -731,6 +818,141 @@ func _plan_flaeche(d: Dictionary, z: Dictionary, frei: bool) -> Array:
 	return out
 
 
+## Richtung, in die eine Schräge ansteigt
+static func _hang(rr: int) -> Vector2i:
+	return [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][rr % 4]
+
+
+## Oberkante des Wandstapels, der am unteren Rand der Dachreihe j auf Höhe y steht (sonst -INF).
+## Reihe 0 ist die von p, die Reihen zählen den Hang hinauf
+func _mauer(p: Dictionary, hin: Vector2i, j: int, y: float) -> float:
+	var o := Vector2i(p["x"], p["y"]) + hin * 4 * j
+	var best := -INF
+	for i in [1, 2]:
+		var e: Vector3i
+		if hin.x == 0:
+			e = Vector3i(o.x + i, o.y + (4 if hin.y < 0 else 0), 0)
+		else:
+			e = Vector3i(o.x + (4 if hin.x < 0 else 0), o.y + i, 1)
+		best = maxf(best, _stapel(e, y))
+	return best
+
+
+## Oberkante des Wandstapels an einer Kachelkante, wenn er die Höhe y erreicht
+func _stapel(e: Vector3i, y: float) -> float:
+	var ws: Array = main.world.bau.edges.get(e, []).filter(func(q): return _ist_wand(Teile.get_teil(q["k"])) and not Teile.get_teil(q["k"])["bau"] in ["giebel", "giebel_um", "glasgiebel"])
+	var oben := -INF
+	for q in ws:
+		var o := float(q["z"]) + float(Teile.get_teil(q["k"])["h"])
+		if float(q["z"]) < y + 0.06 and o > y - 0.06:
+			oben = maxf(oben, o)
+	for i in 30:
+		var o := oben
+		for q in ws:
+			if absf(float(q["z"]) - oben) < 0.06:
+				o = maxf(o, float(q["z"]) + float(Teile.get_teil(q["k"])["h"]))
+		if o <= oben + 0.05:
+			break
+		oben = o
+	return oben
+
+
+## Zwischen welchen Wänden liegt eine Dachreihe? {"e": Traufhöhe, "vor": Reihen von der Traufe bis zu p,
+## "n": Reihen bis zur gleich hohen Wand gegenüber (0 = keine), "bis": hier steht eine höhere Wand im Weg}
+func _dachbahn(p: Dictionary, d: Dictionary, ziel: int, zug: bool) -> Dictionary:
+	var hin := _hang(int(p["r"]))
+	var steig := float(d["steig"])
+	var z0 := float(p["z"])
+	var mitte := Bauwerk.center_of(p)
+	var trauf := -INF
+	var vor := 0
+	for j in 20:
+		var y := z0 - j * steig
+		if absf(_mauer(p, hin, -j, y) - y) < 0.06:
+			trauf = y
+			vor = j
+			break
+		# weiter unten muss das Dach schon liegen
+		var liegt := false
+		for q in main.world.bau.tiles.get(Vector2i((mitte - Vector2(hin) * 4.0 * (j + 1)).floor()), []):
+			var dq := Teile.get_teil(q["k"])
+			if dq.get("dach", false) and dq["art"] == "schraeg" and int(q["r"]) == int(p["r"]) and absf(float(q["z"]) + float(dq["steig"]) - y) < 0.06:
+				liegt = true
+		if not liegt:
+			break
+	if trauf == -INF and zug and _ringsum(mitte, z0)[0] >= 3:
+		# mitten im umbauten Raum begonnen: die Traufe ist die Wand dahinter
+		for j in 20:
+			if absf(_mauer(p, hin, -j, z0) - z0) < 0.06:
+				trauf = z0
+				vor = j
+				break
+	if trauf == -INF:
+		return {}
+	var out := {"e": trauf, "vor": vor, "n": 0, "bis": 0}
+	for i in range(vor + 1, 24):
+		var j := i - vor                             # Wand zwischen Reihe i-1 und i, von der Traufe aus gezählt
+		var o := _mauer(p, hin, j, trauf)
+		if absf(o - trauf) < 0.06:
+			out["n"] = i
+		elif o > trauf + i * steig - 0.06:
+			out["bis"] = i
+			out["n"] = 0
+			break
+		var drin: bool = _ringsum(mitte + Vector2(hin) * 4.0 * j, trauf)[0] >= 3
+		if out["n"] == i:
+			if i > vor + ziel or not drin:
+				break
+		elif not drin and _ringsum(mitte, trauf)[0] >= 3:
+			out["bis"] = i                           # hier endet die Halle
+			out["n"] = 0
+			break
+	return out
+
+
+## Dachstück für Reihe i: bis zur Mitte hinauf, dann hinunter; bei ungerader Breite oben ein flaches Stück
+func _dachstueck(p: Dictionary, d: Dictionary, b: Dictionary, i: int) -> Dictionary:
+	var q := p.duplicate()
+	var hin := _hang(int(p["r"])) * 4 * (i - int(b["vor"]))
+	q["x"] = int(p["x"]) + hin.x
+	q["y"] = int(p["y"]) + hin.y
+	var n: int = b["n"]
+	var stufe := i
+	if n > 1:
+		stufe = mini(i, n - 1 - i)
+		q["first"] = true
+		if n % 2 == 1 and i == n / 2:
+			q["statt"] = p["k"]
+			q["k"] = "dg0" if d["bau"] == "glasdach" else "da0"
+		elif i >= n / 2:
+			q["r"] = (int(p["r"]) + 2) % 4
+	q["z"] = float(b["e"]) + stufe * float(d["steig"])
+	return q
+
+
+## Aufgezogenes Schrägdach: Reihen zwischen den Wänden, seitlich nur bis zur Giebelwand
+func _dachflaeche(p0: Dictionary, d: Dictionary, b: Dictionary, reihen: int, spalten: int) -> Array:
+	var vor: int = b["vor"]
+	var ende: int = b["n"] if int(b["n"]) > 0 else (b["bis"] if int(b["bis"]) > 0 else 1000)
+	var i1 := clampi(vor + reihen, 0, ende - 1)
+	var hin := _hang(int(p0["r"]))
+	var quer := Vector2i(absi(hin.y), absi(hin.x)) * signi(spalten)
+	var mitte := Bauwerk.center_of(p0)
+	var drin: bool = _ringsum(mitte, float(b["e"]))[0] >= 3
+	var out := []
+	for s in absi(spalten) + 1:
+		if s > 0 and drin and _ringsum(mitte + Vector2(quer) * 4.0 * s, float(b["e"]))[0] < 3:
+			break                                      # hinter der Giebelwand ist draußen
+		for i in range(mini(vor, i1), maxi(vor, i1) + 1):
+			if out.size() >= MAX:
+				return out
+			var q := _dachstueck(p0, d, b, i)
+			q["x"] = int(q["x"]) + quer.x * 4 * s
+			q["y"] = int(q["y"]) + quer.y * 4 * s
+			out.append(q)
+	return out
+
+
 ## Rampe dicht über dem Gelände: wird bis zum Boden unterfüttert und trägt Bänder
 func _damm(p: Dictionary, d: Dictionary) -> bool:
 	var m := Bauwerk.center_of(p)
@@ -740,7 +962,11 @@ func _damm(p: Dictionary, d: Dictionary) -> bool:
 ## Dachstücke und Rampen von allein so drehen, dass sie an Nachbarn und Wände anschließen
 func _ausrichten(p0: Dictionary, d: Dictionary, z: Dictionary) -> Dictionary:
 	var best := p0
-	var wert := _passt(p0) + 0.5           # nur drehen, wenn es wirklich besser passt
+	# neben einer Dachschräge geht es in derselben Richtung weiter
+	var t: Dictionary = z.get("teil", {})
+	var dt := Teile.get_teil(t["k"]) if not t.is_empty() else {}
+	var wie: int = int(t["r"]) if dt.get("dach", false) and dt["art"] == "schraeg" and str(dt.get("form", "")) == "" and d.get("dach", false) else -1
+	var wert := _passt(p0) + 0.5 + (0.6 if r == wie else 0.0)           # nur drehen, wenn es wirklich besser passt
 	var r0 := r
 	var rb := r
 	for i in range(1, 4):
@@ -749,7 +975,7 @@ func _ausrichten(p0: Dictionary, d: Dictionary, z: Dictionary) -> Dictionary:
 		q.erase("b")
 		q["r"] = r
 		_hoehe(q, d, z)
-		var n := _passt(q)
+		var n := _passt(q) + (0.6 if r == wie else 0.0)
 		if n > wert:
 			wert = n
 			best = q

@@ -1926,10 +1926,10 @@ func _update_fp_camera(_dt: float) -> void:
 
 
 ## Fadenkreuz-Ziel in der Ego-Sicht: Strahl gegen Gebäude, Bäume, Felsen und Boden
-func fp_hit() -> Vector2:
+func fp_hit(strahl: Array = []) -> Vector2:
 	var vs := get_viewport().get_visible_rect().size
-	var ro := cam.project_ray_origin(vs * 0.5) - position
-	var rn := cam.project_ray_normal(vs * 0.5)
+	var ro: Vector3 = cam.project_ray_origin(vs * 0.5) - position if strahl.is_empty() else strahl[0]
+	var rn: Vector3 = cam.project_ray_normal(vs * 0.5) if strahl.is_empty() else strahl[1]
 	var t := 0.0
 	while t < 40.0:
 		var p := ro + rn * t
