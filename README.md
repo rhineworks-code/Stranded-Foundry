@@ -40,7 +40,7 @@ Neue Welten bestehen aus fünf Landschaften mit eigenen Pflanzen und Rohstoffen:
 |---|---|---|
 | Grasland (Start) | Eisen, Kupfer, Kohle, Stein | Grundausstattung |
 | Rostwüste | Titanerz | Titanplatten (Ofen), Titanpanzerung: 40 % weniger Schaden |
-| Eisregion | Kryo-Eis | Tempo-Modul 2: +60 % Labortempo |
+| Eisregion | Kryo-Eis | Geschwindigkeitsmodule Stufe 2 und 3 |
 | Vulkangebiet | Schwefel | Batterien ohne Umweg über Öl. Lava ist nicht begehbar |
 | Pilzwald | Leuchtsporen | Brennstoff, fast doppelt so gut wie Kohle |
 
@@ -154,7 +154,7 @@ Produktionskette (⚙ = nur Montagemaschine):
 Labore (3×3, Strom) verbrauchen Forschungspakete: rot (Kupfer + Zahnrad), grün (Greifarm + Band),
 blau (⚙ 2 erw. Schaltkreise + Motoreinheit + Batterie). Der Technologiebaum hat 4 Stufen und
 schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**).
-Schneller forschen: mehr Labore · Forschungstempo 1–3 · Tempo-Module im Labor (+30 % je Modul, 2 Plätze) ·
+Schneller forschen: mehr Labore · Forschungstempo 1–3 · Module im Labor (3 Plätze) ·
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 ## Logistik
@@ -167,6 +167,19 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
+
+### Module
+
+Mit der Forschung „Module“ baut die Montagemaschine Steckmodule für alle Produktionsgebäude: Bohrer, Öfen, Montagemaschine, Labor, Ölpumpe, Raffinerie, Chemiefabrik,
+Zentrifuge, Häcksler, Brikettpresse und Gärkessel. Je nach Gebäude gibt es 1 bis 3 Plätze, eingesetzt wird im Fenster des Gebäudes. Ein kleiner Kasten daneben zeigt, was drinsteckt.
+
+| Modul | Stufe 1 | Stufe 2 | Stufe 3 |
+|---|---|---|---|
+| Geschwindigkeit (blau) | +30 % Tempo, +40 % Verbrauch | +60 %, +70 % | +100 %, +110 % |
+| Effizienz (grün) | −25 % Verbrauch | −45 % | −70 % (zusammen höchstens −80 %) |
+| Produktivität (orange) | 5 % gratis, −5 % Tempo, +30 % Verbrauch | 9 %, −8 %, +50 % | 15 %, −12 %, +80 % |
+
+„Gratis“ heißt: zusätzliche Erzeugnisse ohne weitere Zutaten, beim Bohrer ohne das Vorkommen zu verbrauchen, im Labor zusätzliche Forschung.
 
 ### Lagercontainer und Vertikalbänder
 

@@ -123,9 +123,9 @@ func tick(dt: float) -> void:
 	working = true
 	anim += dt * power_sat
 	var rec: Dictionary = Data.recipes[recipe]
-	progress += dt * speed * power_sat / float(rec["time"])
+	progress += dt * speed * m_tempo * power_sat / float(rec["time"])
 	if progress >= 1.0:
-		progress = 0.0
+		progress = minf(progress - 1.0, 0.99)      # Rest mitnehmen, sonst geht bei schnellen Rezepten Tempo verloren
 		for k in rec["in"]:
 			add_to(inputs, k, -int(rec["in"][k]))
 		var fin: Dictionary = rec.get("fin", {})
@@ -133,11 +133,13 @@ func tick(dt: float) -> void:
 			fluids[f] = float(fluids.get(f, 0.0)) - float(fin[f])
 		var fout: Dictionary = rec.get("fout", {})
 		for f in fout:
-			fluids[f] = float(fluids.get(f, 0.0)) + float(fout[f])
+			fluids[f] = minf(fluid_cap(f), float(fluids.get(f, 0.0)) + float(fout[f]) * (1.0 + m_gratis))
 			world.stat_add(f, int(fout[f]))
-		out_count += int(rec["out"])
-		if int(rec["out"]) > 0:
-			world.on_produced(recipe, int(rec["out"]))
+		var n := int(rec["out"])
+		if n > 0:
+			n += gratis_dazu(n)
+			out_count += n
+			world.on_produced(recipe, n)
 
 
 func draw_shadow(c: CanvasItem) -> void:

@@ -36,7 +36,7 @@ func tick(dt: float) -> void:
 	rate = 0.0
 	if power_sat <= 0.0 or not wants_power():
 		return
-	rate = base_rate() * power_sat * (1.0 + world.bonus("mining"))
+	rate = base_rate() * power_sat * (1.0 + world.bonus("mining")) * m_tempo * (1.0 + m_gratis)
 	fluids["crude_oil"] = minf(fluid_cap("crude_oil"), float(fluids.get("crude_oil", 0.0)) + rate * dt)
 	working = true
 	anim += dt * power_sat
@@ -44,7 +44,7 @@ func tick(dt: float) -> void:
 
 func info() -> String:
 	var s := "Ölquellen: %d\n" % wells.size()
-	s += "Förderung: %.1f Rohöl/s\n" % base_rate()
+	s += "Förderung: %.1f Rohöl/s\n" % (base_rate() * m_tempo * (1.0 + m_gratis))
 	s += "Puffer: %d   Strom: %d%%" % [int(fluids.get("crude_oil", 0.0)), int(power_sat * 100)]
 	if fnets.is_empty():
 		s += "\nKein Rohr angeschlossen!"

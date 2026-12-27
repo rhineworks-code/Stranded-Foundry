@@ -92,7 +92,7 @@ func _ready() -> void:
 			tree.add_child(col)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	hint.text = "Klick auf eine Technologie startet die Forschung. Labore brauchen Strom und die angezeigten Forschungspakete.   Schneller forschen: mehr Labore · Forschungstempo-Technologien · Tempo-Module im Labor · reparierter Bordcomputer (ab 50 % Schiff)"
+	hint.text = "Klick auf eine Technologie startet die Forschung. Labore brauchen Strom und die angezeigten Forschungspakete.   Schneller forschen: mehr Labore · Forschungstempo-Technologien · Geschwindigkeitsmodule im Labor · reparierter Bordcomputer (ab 50 % Schiff)"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
 	hint.custom_minimum_size = Vector2(1100, 0)
 	v.add_child(hint)
@@ -287,11 +287,12 @@ func _speed_text() -> String:
 	for l in labs:
 		if l.working:
 			active += 1
-		mods += l.modules
+		if l.m_tempo > 1.0:
+			mods += 1
 	var parts := ["Grundtempo 100 %"]
 	if w.bonus("research") > 0.0:
 		parts.append("Technologien +%d %%" % int(w.bonus("research") * 100))
 	if w.ship_bonus() > 0.0:
 		parts.append("Bordcomputer +%d %%" % int(w.ship_bonus() * 100))
-	return "Forschungstempo je Labor: %d %%\n(%s)\nLabore: %d (aktiv: %d)  ·  Tempo-Module: %d (je +30 %%)" % [
+	return "Forschungstempo je Labor: %d %%\n(%s)\nLabore: %d (aktiv: %d)  ·  mit schnelleren Modulen: %d" % [
 		int(w.research_speed() * 100), ", ".join(parts), labs.size(), active, mods]

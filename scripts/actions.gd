@@ -96,6 +96,17 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				vs.setze_seite(int(p[2]))
 				world.belts_dirty = true
 			return {}
+		"modul":
+			# Module in den nächsten freien Platz eines Produktionsgebäudes setzen (p[3] = Anzahl)
+			var mb = world.building_at(Vector2i(p[0], p[1]))
+			var mr := int(p[3])
+			while mb != null and mr > 0 and mb.modul_rein(str(p[2])):
+				mr -= 1
+			return {"inv": {str(p[2]): mr}} if mr > 0 else {}
+		"modul_raus":
+			var mw = world.building_at(Vector2i(p[0], p[1]))
+			var mi: String = mw.modul_raus(int(p[2])) if mw != null else ""
+			return {"inv": {mi: 1}} if mi != "" else {}
 		"cont_um":
 			# eine Ebene eines Containerstapels umdrehen: Eingang und Ausgang tauschen die Seite
 			var cu = world.building_at(Vector2i(p[0], p[1]))
@@ -340,7 +351,7 @@ static func prepay(a: String, p: Array) -> Dictionary:
 				for i in c:
 					sum[i] = sum.get(i, 0) - int(c[i])
 			return sum
-		"insert":
+		"insert", "modul":
 			return {p[2]: -int(p[3])}
 		"tier_futter":
 			return {str(p[2]): -1} if str(p[2]) != "" else {}

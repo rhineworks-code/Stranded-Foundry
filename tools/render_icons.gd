@@ -95,6 +95,7 @@ func _dir(id: String) -> Vector3:
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt": return Vector3(-0.85, 0.75, 1.1)
 		"teleport_belt": return Vector3(1.25, 0.62, 0.9)
 		"pumpjack", "wall": return Vector3(0.6, 0.55, 1.3)
+		"speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3": return Vector3(0.25, 1.5, 0.95)
 		"brush_cutter": return Vector3(0.25, 0.55, 1.3)
 	return Vector3(1.0, 0.8, 1.2)
 

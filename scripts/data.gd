@@ -110,7 +110,14 @@ var items := {
 	"thorn_fruit": {"name": "Dornfrucht", "color": Color(0.95, 0.45, 0.12)},
 	"frost_berry": {"name": "Frostbeeren", "color": Color(0.55, 0.80, 1.0)},
 	"titanium_armor": {"name": "Titanpanzerung", "color": Color(0.70, 0.74, 0.84)},
-	"speed_module_2": {"name": "Tempo-Modul 2", "color": Color(0.35, 0.90, 1.0)},
+	"speed_module_2": {"name": "Geschwindigkeitsmodul 2", "color": Color(0.35, 0.70, 1.0)},
+	"speed_module_3": {"name": "Geschwindigkeitsmodul 3", "color": Color(0.45, 0.80, 1.0)},
+	"efficiency_module": {"name": "Effizienzmodul", "color": Color(0.25, 0.80, 0.30)},
+	"efficiency_module_2": {"name": "Effizienzmodul 2", "color": Color(0.30, 0.90, 0.35)},
+	"efficiency_module_3": {"name": "Effizienzmodul 3", "color": Color(0.40, 1.0, 0.45)},
+	"productivity_module": {"name": "Produktivitätsmodul", "color": Color(0.90, 0.35, 0.16)},
+	"productivity_module_2": {"name": "Produktivitätsmodul 2", "color": Color(1.0, 0.42, 0.18)},
+	"productivity_module_3": {"name": "Produktivitätsmodul 3", "color": Color(1.0, 0.52, 0.22)},
 	"xeno_crystal": {"name": "Xeno-Kristall", "color": Color(0.7, 0.35, 0.95)},
 	"plastic_bar": {"name": "Kunststoff", "color": Color(0.92, 0.92, 0.95)},
 	"sulfur": {"name": "Schwefel", "color": Color(0.95, 0.85, 0.2)},
@@ -168,7 +175,7 @@ var items := {
 	"red_science": {"name": "Automatisierungs-Forschungspaket", "color": Color(0.85, 0.15, 0.12)},
 	"green_science": {"name": "Logistik-Forschungspaket", "color": Color(0.2, 0.75, 0.25)},
 	"blue_science": {"name": "Raumfahrt-Forschungspaket", "color": Color(0.2, 0.45, 0.95)},
-	"speed_module": {"name": "Tempo-Modul", "color": Color(0.2, 0.5, 0.9)},
+	"speed_module": {"name": "Geschwindigkeitsmodul", "color": Color(0.2, 0.5, 0.9)},
 }
 
 # Rezepte: Zutaten -> Ergebnis. "where": hand, assembler, furnace
@@ -230,7 +237,8 @@ const CRAFT_CATS := [
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
 	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
 	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
-	["Forschung", ["red_science", "green_science", "blue_science", "speed_module", "speed_module_2"]],
+	["Forschung", ["red_science", "green_science", "blue_science"]],
+	["Module", ["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
 	["AURORA", ["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"]],
 ]
@@ -298,6 +306,13 @@ const EXTRA_RECIPES := {
 	"blue_science": {"in": {"advanced_circuit": 2, "engine_unit": 1, "battery": 1}, "out": 2, "time": 24.0, "hand": false},
 	"speed_module": {"in": {"circuit": 5, "advanced_circuit": 5}, "out": 1, "time": 15.0, "hand": false},
 	"speed_module_2": {"in": {"speed_module": 1, "cryo_ice": 10, "titanium_plate": 2, "advanced_circuit": 3}, "out": 1, "time": 20.0, "hand": false},
+	"speed_module_3": {"in": {"speed_module_2": 2, "processing_unit": 3, "cryo_ice": 10}, "out": 1, "time": 30.0, "hand": false},
+	"efficiency_module": {"in": {"circuit": 5, "advanced_circuit": 3, "battery": 1}, "out": 1, "time": 15.0, "hand": false},
+	"efficiency_module_2": {"in": {"efficiency_module": 1, "glow_spore": 10, "titanium_plate": 2, "advanced_circuit": 3}, "out": 1, "time": 20.0, "hand": false},
+	"efficiency_module_3": {"in": {"efficiency_module_2": 2, "processing_unit": 3, "glow_spore": 10}, "out": 1, "time": 30.0, "hand": false},
+	"productivity_module": {"in": {"circuit": 5, "advanced_circuit": 5, "iron_gear": 8}, "out": 1, "time": 15.0, "hand": false},
+	"productivity_module_2": {"in": {"productivity_module": 1, "sulfur": 10, "titanium_plate": 4, "advanced_circuit": 4}, "out": 1, "time": 20.0, "hand": false},
+	"productivity_module_3": {"in": {"productivity_module_2": 2, "processing_unit": 4, "enriched_uranium": 1}, "out": 1, "time": 30.0, "hand": false},
 	"titanium_armor": {"in": {"titanium_plate": 12, "steel_plate": 6, "battery": 2}, "out": 1, "time": 6.0},
 }
 
@@ -347,8 +362,9 @@ const TECHS := {
 	"mining_productivity": {"name": "Bergbau-Effizienz 1", "tier": 2, "cost": 75, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["electric_mining", "logistic_science"], "unlocks": [], "bonus": {"mining": 0.25}, "desc": "+25 % Abbautempo aller Bohrer."},
 	"research_speed_2": {"name": "Forschungstempo 2", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["research_speed_1", "logistic_science"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit."},
 	"titanium_works": {"name": "Titanverarbeitung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["steel_processing", "logistic_science"], "unlocks": ["titanium_plate", "titanium_armor"], "desc": "Öfen schmelzen Titanerz aus der Rostwüste zu Platten. Daraus entsteht die Titanpanzerung (–40 % Schaden)."},
-	"cryo_modules": {"name": "Kryo-Module", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["modules", "titanium_works", "space_science"], "unlocks": ["speed_module_2"], "desc": "Mit Kryo-Eis aus der Eisregion gekühlte Module: +60 % Labortempo je Modul."},
-	"modules": {"name": "Tempo-Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics"], "unlocks": ["speed_module"], "desc": "Module beschleunigen Labore um je +30 % (2 Plätze)."},
+	"cryo_modules": {"name": "Module Stufe 2", "tier": 3, "cost": 120, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["modules", "titanium_works", "space_science"], "unlocks": ["speed_module_2", "efficiency_module_2", "productivity_module_2"], "desc": "Etwa die doppelte Wirkung. Gekühlt mit Kryo-Eis aus der Eisregion, gespeist von Leuchtsporen aus dem Pilzwald oder gehärtet mit Schwefel und Titan."},
+	"modules_3": {"name": "Module Stufe 3", "tier": 3, "cost": 250, "time": 30.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["cryo_modules", "processors", "uranium_processing"], "unlocks": ["speed_module_3", "efficiency_module_3", "productivity_module_3"], "desc": "Die stärksten Module: doppeltes Tempo, 70 % weniger Verbrauch oder 15 % Erzeugnisse gratis je Modul."},
+	"modules": {"name": "Module", "tier": 2, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "batteries"], "unlocks": ["speed_module", "efficiency_module", "productivity_module"], "desc": "Module für alle Produktionsgebäude: Geschwindigkeit (schneller), Effizienz (sparsamer) und Produktivität (Teile gratis). Im Fenster des Gebäudes einsetzen."},
 	"space_science": {"name": "Raumfahrt-Forschung", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["advanced_electronics", "engines", "batteries"], "unlocks": ["blue_science"], "desc": "Schaltet das blaue Raumfahrt-Forschungspaket frei."},
 	# ---------- Stufe 3 ----------
 	"logistics_3": {"name": "Hyperspeed-Logistik", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["logistics_2", "titanium_works", "space_science"], "unlocks": ["hyper_belt", "hyper_splitter", "hyper_underground_belt", "hyper_vertical_belt"], "desc": "Hyperspeed-Förderbänder: sechsfaches Tempo, gleiche Teile rücken zu Stapeln zusammen. Mit Bandteiler und Tunnelband."},
@@ -481,7 +497,8 @@ const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitt
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
 	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "lab", "chest", "container",
 	"pole", "generator", "wind_turbine", "solar_panel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
-	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2",
+	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2", "speed_module_3",
+	"efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
 	"thruster", "power_cell", "nav_computer"]
 
@@ -495,6 +512,34 @@ const WEAPONS := {
 	"pistol": {"dmg": 11.0, "cd": 0.38, "range": 12.0, "spread": 0.02},
 	"machine_gun": {"dmg": 7.0, "cd": 0.09, "range": 14.0, "spread": 0.06},
 }
+
+
+# Module für Produktionsgebäude: Anteile, die sich je Modul aufaddieren. tempo = Arbeitstempo, strom = Verbrauch
+# (bei Brennern Brennstoff), gratis = zusätzliche Erzeugnisse ohne weitere Zutaten
+const MODULE := {
+	"speed_module": {"art": "tempo", "stufe": 1, "tempo": 0.30, "strom": 0.40},
+	"speed_module_2": {"art": "tempo", "stufe": 2, "tempo": 0.60, "strom": 0.70},
+	"speed_module_3": {"art": "tempo", "stufe": 3, "tempo": 1.00, "strom": 1.10},
+	"efficiency_module": {"art": "effizienz", "stufe": 1, "strom": -0.25},
+	"efficiency_module_2": {"art": "effizienz", "stufe": 2, "strom": -0.45},
+	"efficiency_module_3": {"art": "effizienz", "stufe": 3, "strom": -0.70},
+	"productivity_module": {"art": "gratis", "stufe": 1, "gratis": 0.05, "tempo": -0.05, "strom": 0.30},
+	"productivity_module_2": {"art": "gratis", "stufe": 2, "gratis": 0.09, "tempo": -0.08, "strom": 0.50},
+	"productivity_module_3": {"art": "gratis", "stufe": 3, "gratis": 0.15, "tempo": -0.12, "strom": 0.80},
+}
+const MODUL_FARBE := {"tempo": Color(0.25, 0.62, 1.0), "effizienz": Color(0.30, 1.0, 0.38), "gratis": Color(1.0, 0.42, 0.14)}
+const MODUL_PLAETZE := {"burner_drill": 1, "electric_drill": 3, "furnace": 1, "electric_furnace": 2, "electric_furnace_2": 3, "assembler": 3, "lab": 3, "pumpjack": 2, "oil_refinery": 3,
+	"chemical_plant": 3, "centrifuge": 3, "shredder": 2, "bale_press": 2, "fermenter": 2}
+
+
+## Wirkung in Worten: „+30 % Tempo, +40 % Verbrauch“
+func modul_text(m: Dictionary, trenner := ", ") -> String:
+	var t := []
+	for e in [["tempo", "Tempo"], ["gratis", "Gratis-Erzeugnisse"], ["strom", "Verbrauch"]]:
+		var v := float(m.get(e[0], 0.0))
+		if absf(v) > 0.0005:
+			t.append("%s%d %% %s" % ["+" if v > 0 else "−", roundi(absf(v) * 100), e[1]])
+	return trenner.join(t)
 
 
 # Raumanzug-Module (4 Plätze)

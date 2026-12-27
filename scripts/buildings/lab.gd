@@ -2,12 +2,8 @@ extends "res://scripts/buildings/building.gd"
 ## Labor: verbraucht Forschungspakete und erforscht die gewählte Technologie.
 
 const PACK_MAX := 200
-const MODULE_SLOTS := 2
-const MODULE_BONUS := {"speed_module": 0.3, "speed_module_2": 0.6}
 
 var packs := {}
-var modules := 0            # Tempo-Module (Stufe 1)
-var modules2 := 0           # gekühlte Tempo-Module (Stufe 2)
 var unit_active := false
 var unit_tech := ""
 var progress := 0.0
@@ -28,7 +24,7 @@ func _has_packs(t: Dictionary) -> bool:
 
 
 func speed_factor() -> float:
-	return world.research_speed() * (1.0 + modules * MODULE_BONUS["speed_module"] + modules2 * MODULE_BONUS["speed_module_2"])
+	return world.research_speed() * m_tempo
 
 
 func wants_power() -> bool:
@@ -37,30 +33,18 @@ func wants_power() -> bool:
 
 
 func accepts(item: String) -> bool:
-	if MODULE_BONUS.has(item):
-		return modules + modules2 < MODULE_SLOTS
 	return item in Data.PACKS and packs.get(item, 0) < PACK_MAX
 
 
 func insert(item: String) -> bool:
 	if not accepts(item):
 		return false
-	if item == "speed_module":
-		modules += 1
-	elif item == "speed_module_2":
-		modules2 += 1
-	else:
-		add_to(packs, item, 1)
+	add_to(packs, item, 1)
 	return true
 
 
 func contents() -> Dictionary:
-	var d := packs.duplicate()
-	if modules > 0:
-		d["speed_module"] = modules
-	if modules2 > 0:
-		d["speed_module_2"] = modules2
-	return d
+	return packs.duplicate()
 
 
 func tick(dt: float) -> void:
@@ -78,7 +62,6 @@ func tick(dt: float) -> void:
 			add_to(packs, p, -1)
 		unit_active = true
 		unit_tech = world.current_research
-		progress = 0.0
 	if power_sat <= 0.0:
 		return
 	working = true
@@ -86,9 +69,10 @@ func tick(dt: float) -> void:
 	anim += dt * rate
 	progress += dt * rate / float(t["time"])
 	if progress >= 1.0:
-		progress = 0.0
+		progress = minf(progress - 1.0, 0.99)
 		unit_active = false
-		world.research_unit_done()
+		for i in 1 + gratis_dazu(1):
+			world.research_unit_done()
 
 
 func draw_shadow(c: CanvasItem) -> void:
@@ -108,8 +92,6 @@ func draw(c: CanvasItem) -> void:
 			var p := r.position + Vector2(38 + i * 15, 86)
 			c.draw_rect(Rect2(p, Vector2(10, 3)), Color(0, 0, 0, 0.6))
 			c.draw_rect(Rect2(p, Vector2(10.0 * n / PACK_MAX, 3)), Data.item_color(Data.PACKS[i]).lightened(0.2))
-	for m in modules:
-		draw_item_icon(c, "speed_module", r.position + Vector2(14 + m * 12, 14), 11.0)
 	draw_power_warning(c)
 
 
@@ -124,9 +106,6 @@ func ui_slots() -> Array:
 	var r := []
 	for p in Data.PACKS:
 		r.append(["", p, packs.get(p, 0)])
-	r.append(["Module", "speed_module", modules])
-	if modules2 > 0:
-		r.append(["Kryo", "speed_module_2", modules2])
 	return r
 
 
@@ -143,12 +122,12 @@ func info() -> String:
 		s = "Forscht: %s\nBenötigt je Einheit: %s\n" % [t["name"], ", ".join(names)]
 		if not unit_active and not _has_packs(t):
 			s += "⚠ Es fehlen Forschungspakete!\n"
-	s += "Tempo dieses Labors: %d %%  (Module: %d/%d)" % [int(speed_factor() * 100), modules + modules2, MODULE_SLOTS]
+	s += "Tempo dieses Labors: %d %%" % int(speed_factor() * 100)
 	return s
 
 
 func save_state() -> Dictionary:
-	return {"packs": packs, "modules": modules, "modules2": modules2, "active": unit_active, "progress": progress}
+	return {"packs": packs, "active": unit_active, "progress": progress}
 
 
 func load_state(d: Dictionary) -> void:
@@ -156,8 +135,14 @@ func load_state(d: Dictionary) -> void:
 	var pp: Dictionary = d.get("packs", {})
 	for k in pp:
 		packs[str(k)] = int(pp[k])
-	modules = int(d.get("modules", 0))
-	modules2 = int(d.get("modules2", 0))
+	# früher zählte das Labor seine Tempo-Module selbst
+	if not d.has("_mod"):
+		var l := []
+		for e in [["speed_module_2", int(d.get("modules2", 0))], ["speed_module", int(d.get("modules", 0))]]:
+			for i in e[1]:
+				l.append(e[0])
+		if not l.is_empty():
+			d["_mod"] = l
 	unit_active = bool(d.get("active", false))
 	unit_tech = ""
 	progress = float(d.get("progress", 0.0))

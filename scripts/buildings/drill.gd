@@ -9,6 +9,7 @@ var out_item := ""
 var cursor := 0
 var area: Array = []
 var exhausted := false
+var extra := 0               # Gratis-Teile, die noch auf die Ausgabe warten
 var alt_area := Rect2i()     # früherer Abbaubereich eines verkleinerten Bohrers
 
 
@@ -46,7 +47,7 @@ func contents() -> Dictionary:
 	var d := {}
 	fuel_contents(d)
 	if out_item != "":
-		add_to(d, out_item, 1)
+		add_to(d, out_item, 1 + extra)
 	return d
 
 
@@ -58,8 +59,16 @@ func _try_output() -> void:
 		return
 	if Data.is_belt(t.type):
 		if push_to_belt(out_item, 0.0, 0.0):
-			out_item = ""
+			_weiter()
 	elif t.accepts(out_item) and t.insert(out_item):
+		_weiter()
+
+
+## Ausgabe ist frei: als Nächstes kommt, was die Produktivität gratis dazugibt
+func _weiter() -> void:
+	if extra > 0:
+		extra -= 1
+	else:
 		out_item = ""
 
 
@@ -72,14 +81,14 @@ func tick(dt: float) -> void:
 	if electric:
 		rate = power_sat
 	else:
-		if not burn(fuel_kw * dt):
+		if not burn(fuel_kw * m_strom * dt):
 			return
 		rate = 1.0
 	if rate <= 0.0:
 		return
 	working = true
 	anim += dt * rate
-	progress += speed * (1.0 + world.bonus("mining")) * rate * dt
+	progress += speed * m_tempo * (1.0 + world.bonus("mining")) * rate * dt
 	if progress >= 1.0:
 		progress -= 1.0
 		_mine_one()
@@ -93,7 +102,8 @@ func _mine_one() -> void:
 		if Data.res_minable(rt, "electric" if electric else "burner") and world.resource_amount(t) > 0:
 			world.deplete(t, 1)
 			out_item = Data.RES_ITEM[rt]
-			world.stat_add(out_item, 1)
+			extra = gratis_dazu(1)
+			world.stat_add(out_item, 1 + extra)
 			cursor = idx + 1
 			return
 	exhausted = true
@@ -166,6 +176,8 @@ func info() -> String:
 
 func save_state() -> Dictionary:
 	var d := save_fuel({"progress": progress, "out": out_item, "cursor": cursor})
+	if extra > 0:
+		d["extra"] = extra
 	if alt_area.has_area():
 		d["area"] = [alt_area.position.x, alt_area.position.y, alt_area.size.x, alt_area.size.y]
 	if size != Data.building_size(type, dir):
@@ -178,6 +190,7 @@ func load_state(d: Dictionary) -> void:
 	progress = float(d.get("progress", 0.0))
 	out_item = str(d.get("out", ""))
 	cursor = int(d.get("cursor", 0))
+	extra = int(d.get("extra", 0))
 	var a: Array = d.get("area", [])
 	if a.size() == 4:
 		alt_area = Rect2i(int(a[0]), int(a[1]), int(a[2]), int(a[3]))

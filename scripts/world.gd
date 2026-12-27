@@ -1673,6 +1673,7 @@ func upgradable(type: String, p: Vector2i, d: int):
 ## Aufrüsten: ersetzt b durch type und übernimmt Richtung und Inhalt. Gibt zurück, was der Bauende erhält.
 func upgrade(b, type: String, d: int) -> Dictionary:
 	var st: Dictionary = b.save_state()
+	b.modul_stand(st)
 	var had: Dictionary = b.contents()
 	var hurt: float = b.hp / maxf(1.0, b.max_hp())
 	var refund := {b.type: 1}
@@ -1680,6 +1681,10 @@ func upgrade(b, type: String, d: int) -> Dictionary:
 	_unplace(b)
 	var n = place(type, b.pos, dir)
 	n.load_state(st)
+	n.modul_laden(st)
+	for i in range(n.mods.size(), b.mods.size()):
+		if b.mods[i] != "":
+			refund[b.mods[i]] = int(refund.get(b.mods[i], 0)) + 1
 	n.hp = n.max_hp() * hurt
 	# was im neuen Gebäude keinen Platz hat (z. B. Kohle aus dem Steinofen), geht zurück
 	var now: Dictionary = n.contents()
@@ -1723,7 +1728,10 @@ func remove(b) -> Dictionary:
 		b.hp = b.full_hp
 		belts_dirty = true
 		return oben
-	var refund: Dictionary = b.contents()
+	var refund: Dictionary = b.contents().duplicate()
+	for m in b.mods:
+		if m != "":
+			refund[m] = int(refund.get(m, 0)) + 1
 	refund[b.type] = refund.get(b.type, 0) + 1
 	if b.type == "teleport_belt" or b.type.begins_with("hypertube"):
 		b.unlink()
@@ -2164,6 +2172,7 @@ func to_dict() -> Dictionary:
 			sd["_hp"] = b.hp
 		if b.wear > 0.01:
 			sd["_wear"] = snappedf(b.wear, 0.001)
+		b.modul_stand(sd)
 		bl.append({"type": b.type, "x": b.pos.x, "y": b.pos.y, "dir": b.dir, "s": sd})
 	var cd := _pack_chunks()
 	return {
@@ -2390,6 +2399,7 @@ func from_dict(d: Dictionary) -> bool:
 		var sz: Array = sd.get("sz", [])
 		var b = place(type, Vector2i(int(bd["x"]), int(bd["y"])), int(bd["dir"]), Vector2i(int(sz[0]), int(sz[1])) if sz.size() == 2 else Vector2i.ZERO)
 		b.load_state(sd)
+		b.modul_laden(sd)
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):

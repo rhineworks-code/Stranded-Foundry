@@ -92,23 +92,24 @@ func tick(dt: float) -> void:
 	var rec: Dictionary = tab[src_item]
 	if not _ready_to_smelt():
 		return
-	var rate := speed
+	var rate := speed * m_tempo
 	if electric:
 		rate *= power_sat
 		if rate <= 0.0:
 			return
-	elif not burn(fuel_kw * dt):
+	elif not burn(fuel_kw * m_strom * dt):
 		return
 	working = true
 	heat = minf(1.0, heat + dt * 2.4)
 	progress += dt * rate / float(rec["time"])
 	if progress >= 1.0:
-		progress = 0.0
+		progress = minf(progress - 1.0, 0.99)
 		src_count -= int(rec["in"])
 		if src_count == 0:
 			src_item = ""
 		out_item = rec["out"]
 		var n: int = rec.get("n", 1)
+		n += gratis_dazu(n)
 		out_count += n
 		world.on_produced(out_item, n)
 

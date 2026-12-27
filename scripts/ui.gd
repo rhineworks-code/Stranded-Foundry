@@ -58,6 +58,9 @@ var bw_status: Label
 var bw_bar: ProgressBar
 var bw_slots: HFlowContainer
 var bw_lv: VBoxContainer         # Ebenen (Lagercontainer, Vertikalband)
+var bw_mod: VBoxContainer        # Modulplätze der Produktionsgebäude
+var bw_mod_sig := ""
+var bw_rollen: ScrollContainer    # Rezeptliste
 var bw_lv_sig := ""
 var bw_ebene := 0                # gezeigte Ebene eines Containerstapels
 var bw_info: Label
@@ -318,6 +321,8 @@ func slot(item: String, count: int, sz := 46, show_count := true) -> Button:
 	if item != "":
 		b.icon = Gfx.icon(item)
 		b.tooltip_text = Data.item_name(item)
+		if Data.MODULE.has(item):
+			b.tooltip_text += "\n%s\nFür Produktionsgebäude: im Fenster des Gebäudes einsetzen" % Data.modul_text(Data.MODULE[item])
 	if show_count and count > 0:
 		var l := Label.new()
 		l.text = _fmt(count)
@@ -1574,6 +1579,9 @@ func _build_building_window() -> void:
 	bw_slots.add_theme_constant_override("h_separation", 6)
 	bw_slots.add_theme_constant_override("v_separation", 6)
 	v.add_child(bw_slots)
+	bw_mod = VBoxContainer.new()
+	bw_mod.add_theme_constant_override("separation", 3)
+	v.add_child(bw_mod)
 	bw_info = Label.new()
 	bw_info.theme_type_variation = "Small"
 	bw_info.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -1587,11 +1595,15 @@ func _build_building_window() -> void:
 	bw_recipes_box.add_child(rl)
 	var rp := PanelContainer.new()
 	rp.theme_type_variation = "Inner"
+	bw_rollen = ScrollContainer.new()
+	bw_rollen.custom_minimum_size = Vector2(0, 262)
+	bw_rollen.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rp.add_child(bw_rollen)
 	bw_recipes = GridContainer.new()
 	bw_recipes.columns = 7
 	bw_recipes.add_theme_constant_override("h_separation", 3)
 	bw_recipes.add_theme_constant_override("v_separation", 3)
-	rp.add_child(bw_recipes)
+	bw_rollen.add_child(bw_recipes)
 	bw_recipes_box.add_child(rp)
 	v.add_child(bw_recipes_box)
 	var all_r: Array = Data.machine_recipes("assembler")
@@ -1694,6 +1706,7 @@ func open_building(b) -> void:
 	bw_sig = ""
 	bw_slot_sig = ""
 	bw_lv_sig = ""
+	bw_mod_sig = ""
 	bw_ebene = main.view.ziel_ebene if b.type == "container" else 0
 	bwin.visible = true
 	bw_title.text = Data.item_name(b.type)
@@ -1703,6 +1716,9 @@ func open_building(b) -> void:
 		var allowed: Array = Data.machine_recipes(b.type)
 		for rb in bw_recipes.get_children():
 			rb.visible = str(rb.get_meta("rid")) in allowed
+			if str(rb.get_meta("rid")) == b.recipe:
+				bw_rollen.ensure_control_visible.call_deferred(rb)
+		bw_rollen.custom_minimum_size.y = minf(262.0, ceilf(allowed.size() / 7.0) * 45.0 + 2.0)
 	_refresh_building()
 
 
@@ -2139,6 +2155,56 @@ func _ebenen_box() -> void:
 		bw_lv.add_child(t)
 
 
+## Modulplätze: Klick auf ein eingesetztes Modul nimmt es heraus, darunter steht die Wirkung aller zusammen
+func _modul_box() -> void:
+	var b = open_b
+	bw_mod.visible = not b.mods.is_empty()
+	var da: bool = b.mods.any(func(m): return m != "") or Data.MODULE.keys().any(func(k): return main.world.inv_count(k) > 0)
+	var sig := "%s|%s|%s" % [b.get_instance_id(), b.mods, da]
+	if not bw_mod.visible or sig == bw_mod_sig:
+		return
+	bw_mod_sig = sig
+	for ch in bw_mod.get_children():
+		bw_mod.remove_child(ch)
+		ch.queue_free()
+	var t := Label.new()
+	t.text = "Module"
+	t.theme_type_variation = "Small"
+	bw_mod.add_child(t)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	for i in b.mods.size():
+		var id: String = b.mods[i]
+		var k := slot(id, 0, 42)
+		if id == "":
+			k.text = "+"
+			k.add_theme_font_size_override("font_size", 20)
+			k.add_theme_color_override("font_color", Color(0.62, 0.59, 0.53))
+			k.tooltip_text = "Freier Modulplatz\nModul unten aus dem Inventar einsetzen" if da else "Freier Modulplatz\nModule stellt die Montagemaschine her (Forschung „Module“)"
+		else:
+			k.tooltip_text = "%s\n%s\nKlick: herausnehmen" % [Data.item_name(id), Data.modul_text(Data.MODULE[id])]
+			k.pressed.connect(func(): Net.request("modul_raus", [b.pos.x, b.pos.y, i]); Sfx.play("remove", 0.5); _refresh_building())
+			var f := ColorRect.new()
+			f.color = Data.MODUL_FARBE[Data.MODULE[id]["art"]]
+			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			f.anchor_right = 1.0
+			f.anchor_top = 1.0
+			f.anchor_bottom = 1.0
+			f.offset_left = 5
+			f.offset_right = -5
+			f.offset_top = -7
+			f.offset_bottom = -4
+			k.add_child(f)
+		h.add_child(k)
+	var l := Label.new()
+	l.theme_type_variation = "Small"
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.text = Data.modul_text(b.modul_summe(), "\n")
+	h.add_child(l)
+	bw_mod.add_child(h)
+
+
 func _status(b) -> Array:
 	if b.type == "ship":
 		if b.is_repaired():
@@ -2166,6 +2232,7 @@ func _refresh_building() -> void:
 		close_building()
 		return
 	_ebenen_box()
+	_modul_box()
 	var ist_c: bool = open_b.type == "container"
 	var st := _status(open_b)
 	bw_status.text = st[0]
@@ -2216,6 +2283,10 @@ func _refresh_building() -> void:
 	for k in Data.items:
 		if main.world.inv_count(k) > 0 and (open_b.frei(bw_ebene) > 0 if ist_c else open_b.accepts(k) and not Data.is_vertical(open_b.type)) and (ist_c or not Data.is_building(k)):
 			ins.append(k)
+	if open_b.modul_frei() >= 0:
+		for k in Data.MODULE:
+			if main.world.inv_count(k) > 0:
+				ins.append(k)
 	var sig := ""
 	for k in ins:
 		sig += "%s:%d," % [k, main.world.inv_count(k)]
@@ -2227,7 +2298,15 @@ func _refresh_building() -> void:
 			var b := slot(k, main.world.inv_count(k), 42)
 			b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			b.tooltip_text = "%s einlegen" % Data.item_name(k)
-			b.pressed.connect(_insert_all.bind(k))
+			if Data.MODULE.has(k) and not ist_c:
+				b.tooltip_text = "%s einsetzen\n%s" % [Data.item_name(k), Data.modul_text(Data.MODULE[k])]
+				b.pressed.connect(func():
+					if open_b != null:
+						Net.request("modul", [open_b.pos.x, open_b.pos.y, k, 1])
+						Sfx.play("place", 0.5)
+						_refresh_building())
+			else:
+				b.pressed.connect(_insert_all.bind(k))
 			bw_insert.add_child(b)
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = int(open_b.summe[bw_ebene]) > 0 if ist_c else not open_b.outputs().is_empty()
@@ -2371,6 +2450,7 @@ LOGISTIK
    Lagercontainer: Bänder laufen am blauen Eingang hinein und am orangen Ausgang heraus. Auf einen stehenden Container klicken, um zu stapeln (bis 5).
    Vertikalbänder direkt vor eine Öffnung setzen: Sie verbinden die Ebenen miteinander oder mit einem Band am Boden. [R] dreht um.
    Aufrüsten: Band, Vertikalband, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
+   Module: im Fenster eines Produktionsgebäudes einsetzen. Blau = schneller, grün = sparsamer, orange = Teile gratis.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
 TIERE & PARTNER  [H]

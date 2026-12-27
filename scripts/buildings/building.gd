@@ -43,6 +43,86 @@ func armor() -> float:
 	return 1.0
 
 
+# ---------- Module ----------
+var mods: Array = []      # Modulplätze: Kennung (Data.MODULE) oder ""
+var gratis := 0.0         # angesammelter Anteil am nächsten Gratis-Erzeugnis
+var m_tempo := 1.0        # Arbeitstempo
+var m_strom := 1.0        # Verbrauch von Strom oder Brennstoff
+var m_gratis := 0.0       # Anteil zusätzlicher Erzeugnisse
+
+
+func modul_plaetze() -> int:
+	return Data.MODUL_PLAETZE.get(type, 0)
+
+
+func modul_frei() -> int:
+	return mods.find("")
+
+
+func modul_rein(id: String) -> bool:
+	var i := modul_frei()
+	if i < 0 or not Data.MODULE.has(id):
+		return false
+	mods[i] = id
+	modul_neu()
+	return true
+
+
+## Modul herausnehmen; gibt die Kennung zurück
+func modul_raus(i: int) -> String:
+	if i < 0 or i >= mods.size() or mods[i] == "":
+		return ""
+	var id: String = mods[i]
+	mods[i] = ""
+	modul_neu()
+	return id
+
+
+## Wirkung aller Module zusammenzählen
+func modul_neu() -> void:
+	var t := 1.0
+	var s := 1.0
+	m_gratis = 0.0
+	for id in mods:
+		if id != "":
+			var m: Dictionary = Data.MODULE[id]
+			t += float(m.get("tempo", 0.0))
+			s += float(m.get("strom", 0.0))
+			m_gratis += float(m.get("gratis", 0.0))
+	m_tempo = maxf(0.2, t)
+	m_strom = maxf(0.2, s)
+	power_kw = float(Data.buildings[type].get("power", 0.0)) * m_strom
+
+
+## Wie viele Erzeugnisse gibt es zu n Stück gratis dazu?
+func gratis_dazu(n: int) -> int:
+	if m_gratis <= 0.0:
+		return 0
+	gratis += n * m_gratis
+	var k := int(gratis + 0.0001)
+	gratis = maxf(0.0, gratis - k)
+	return k
+
+
+func modul_summe() -> Dictionary:
+	return {"tempo": m_tempo - 1.0, "strom": m_strom - 1.0, "gratis": m_gratis}
+
+
+## für Spielstand und Aufrüsten
+func modul_stand(d: Dictionary) -> void:
+	if mods.any(func(m): return m != ""):
+		d["_mod"] = mods.duplicate()
+		d["_mg"] = snappedf(gratis, 0.0001)
+
+
+func modul_laden(d: Dictionary) -> void:
+	var l: Array = d.get("_mod", [])
+	for i in mods.size():
+		mods[i] = str(l[i]) if i < l.size() and Data.MODULE.has(str(l[i])) else ""
+	gratis = float(d.get("_mg", 0.0))
+	modul_neu()
+
+
 # Flüssigkeiten (für Rohre & Flüssigkeitsgebäude)
 var fluids := {}          # Flüssigkeit -> Menge im Gebäude
 var fnets: Array = []     # angrenzende Rohrnetze (Index)
@@ -122,6 +202,8 @@ func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world, p_size := Vecto
 	power_kw = def.get("power", 0.0)
 	full_hp = max_hp()
 	hp = full_hp
+	mods.resize(modul_plaetze())
+	mods.fill("")
 	_init_building()
 
 

@@ -406,19 +406,38 @@ static func _make(b: B, id: String) -> void:
 				var fq: Array = G.smooth([d * 0.03 + Vector3(0, 0.14, 0), d * 0.1 + Vector3(0, 0.2, 0), d * 0.095 + Vector3(0, 0.27, 0), d * 0.035 + Vector3(0, 0.32, 0)], [1.2, 1.1, 0.9, 0.4], 5)
 				b.put(G.cached("i_rm%d" % i, func(): return G.sweep(fq[0], 0.018, 10, fq[1])), st, METAL)
 				b.put(_cyl(0.022, 0.022, 0.034), dk, METAL, d * 0.1 + Vector3(0, 0.2, 0), Vector3(PI * 0.5, -a, 0))
-		"speed_module", "speed_module_2":
-			var s2: bool = id == "speed_module_2"
-			b.put(_slab(0.24, 0.045, 0.24, 0.03, 0.012), Color(0.82, 0.85, 0.92) if s2 else Color(0.13, 0.32, 0.75), GLOSS, Vector3(0, 0.03, 0))
-			b.put(_slab(0.18, 0.02, 0.18, 0.022, 0.006), dk, GLOSS, Vector3(0, 0.058, 0))
-			if s2:
-				for i in 3:
-					b.put(G.crystal(0.018, 0.075 - i * 0.012, 70 + i), Color(0.45, 0.88, 1.0), GLOW, Vector3(0.085 - i * 0.004, 0.05, -0.06 + i * 0.05), Vector3(0, 0, -0.25))
-			for i in 2:
-				var ch := [Vector3(-0.045 + i * 0.055, 0.07, -0.05), Vector3(0.0 + i * 0.055, 0.07, 0), Vector3(-0.045 + i * 0.055, 0.07, 0.05)]
-				b.put(G.cached("i_sm%d" % i, func(): return G.sweep(ch, 0.012, 8)), Color(0.3, 0.75, 1.0), GLOW)
+		"speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3":
+			# Steckmodul: Rahmen je Stufe dunkel, silbern oder golden, Leuchtzeichen und Balken in der Farbe der Art
+			var mo: Dictionary = Data.MODULE[id]
+			var n: int = mo["stufe"]
+			var fa: Color = Data.MODUL_FARBE[mo["art"]]
+			var ra: Color = [Color(0.22, 0.23, 0.26), Color(0.80, 0.82, 0.86), Color(0.95, 0.70, 0.22)][n - 1]
+			b.put(_slab(0.25, 0.045, 0.25, 0.035, 0.012), ra, METAL if n > 1 else GLOSS, Vector3(0, 0.03, 0))
+			b.put(_slab(0.205, 0.022, 0.205, 0.024, 0.006), fa.darkened(0.55), GLOSS, Vector3(0, 0.056, 0))
+			b.put(_slab(0.125, 0.012, 0.125, 0.016, 0.004), dk, GLOSS, Vector3(0, 0.070, -0.022))
+			var zg := fa.lightened(0.12)
+			match mo["art"]:
+				"tempo":
+					for i in 2:
+						var ch := [Vector3(-0.040 + i * 0.042, 0.082, -0.062), Vector3(-0.002 + i * 0.042, 0.082, -0.022), Vector3(-0.040 + i * 0.042, 0.082, 0.018)]
+						b.put(G.cached("i_mt%d" % i, func(): return G.sweep(ch, 0.0105, 8)), zg, GLOW)
+				"effizienz":
+					# Blatt mit Stiel, schräg gestellt
+					var bl := []
+					for i in 25:
+						var a := i / 24.0
+						var k := a * 2.0 if a <= 0.5 else 2.0 - a * 2.0
+						bl.append(Vector3(-0.034 + 0.080 * k, 0, (1.0 if a <= 0.5 else -1.0) * sin(pow(k, 0.72) * PI) * 0.030))
+					b.put(G.cached("i_me", func(): return G.sweep(bl, 0.0072, 8)), zg, GLOW, Vector3(0, 0.082, -0.022), Vector3(0, PI * 0.25, 0))
+					b.put(G.cached("i_me2", func(): return G.sweep([Vector3(-0.056, 0, 0), Vector3(0.020, 0, 0)], 0.0058, 8)), zg, GLOW, Vector3(0, 0.082, -0.022), Vector3(0, PI * 0.25, 0))
+				_:
+					b.put(_rbox(0.080, 0.014, 0.022, 0.004), zg, GLOW, Vector3(0, 0.080, -0.022))
+					b.put(_rbox(0.022, 0.014, 0.080, 0.004), zg, GLOW, Vector3(0, 0.080, -0.022))
+			for i in n:
+				b.put(_rbox(0.044, 0.010, 0.014, 0.003), zg, GLOW, Vector3((i - (n - 1) * 0.5) * 0.056, 0.070, 0.074))
 			for i in 5:
 				for q in [-1.0, 1.0]:
-					b.put(_rbox(0.022, 0.014, 0.035, 0.004), Color(0.95, 0.7, 0.25), METAL, Vector3(-0.08 + i * 0.04, 0.022, q * 0.13))
+					b.put(_rbox(0.022, 0.014, 0.035, 0.004), Color(0.95, 0.7, 0.25), METAL, Vector3(-0.08 + i * 0.04, 0.022, q * 0.135))
 		"water", "crude_oil", "petroleum", "bio_spirit":
 			var fc: Color = {"bio_spirit": Color(0.55, 0.88, 0.10), "water": Color(0.12, 0.5, 1.0), "crude_oil": Color(0.05, 0.04, 0.05), "petroleum": Color(0.72, 0.28, 0.8)}[id]
 			var dp := []

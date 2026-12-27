@@ -1352,6 +1352,8 @@ func update(dt: float) -> void:
 				_kamera_frei(p, dt)
 			if b.type == "ship":
 				foot.set_wreck(p["wreck"]["root"].visible, transform.affine_inverse() * p["wreck"]["root"].global_transform)
+			if not b.mods.is_empty() and p.get("mods") != b.mods:
+				_modulkasten(p, b)
 			if p.has("fx"):
 				MFX.update(p, b, dt, night, Vector2(b.pos).distance_squared_to(center) < 1900.0)
 			if b.type == "gun_turret" or b.type == "laser_turret":
@@ -1389,6 +1391,41 @@ func update(dt: float) -> void:
 	if player_p.has("rover"):
 		_set_shadow_only(player_p["rover"]["root"], fp)
 	clouds.visible = not fp
+
+
+## Kasten an der Ecke eines Produktionsgebäudes: zeigt die eingesetzten Module als Leuchtstäbe in ihrer Farbe
+func _modulkasten(p: Dictionary, b) -> void:
+	p["mods"] = b.mods.duplicate()
+	if p.has("kasten"):
+		p["kasten"].queue_free()
+		p.erase("kasten")
+	var drin: Array = b.mods.filter(func(m): return m != "")
+	if drin.is_empty():
+		return
+	var root: Node3D = p["root"]
+	var n := Node3D.new()
+	var br: float = 0.10 + 0.085 * b.mods.size()
+	M.rbox(n, Vector3(br, 0.46, 0.20), P4.dk(), Vector3(0, 0.23, 0), 0.03)
+	M.rbox(n, Vector3(br + 0.03, 0.05, 0.23), P4.hull(), Vector3(0, 0.045, 0), 0.016)
+	for i in b.mods.size():
+		var x: float = (i - (b.mods.size() - 1) * 0.5) * 0.085
+		var id: String = b.mods[i]
+		var m := P4.black()
+		var st := 0
+		if id != "":
+			m = M.emissive(Data.MODUL_FARBE[Data.MODULE[id]["art"]], 2.0)
+			st = Data.MODULE[id]["stufe"]
+		for z in [-1, 1]:
+			M.rbox(n, Vector3(0.060, 0.30, 0.012), P4.black(), Vector3(x, 0.265, z * 0.099), 0.006)
+			for k in st:
+				P4.off(M.rbox(n, Vector3(0.036, 0.070, 0.012), m, Vector3(x, 0.170 + k * 0.095, z * 0.106), 0.005))
+		P4.off(M.rbox(n, Vector3(0.044, 0.014, 0.13), m, Vector3(x, 0.462, 0), 0.005))
+	var g := Vector2(b.size if b.dir % 2 == 0 else Vector2i(b.size.y, b.size.x)) * 0.5
+	var sk: Vector3 = root.basis.get_scale()
+	n.position = Vector3((g.x - br * 0.68 - 0.04) / sk.x, 0.0, (g.y - 0.18) / sk.z)
+	n.scale = Vector3.ONE * 1.35 / sk
+	root.add_child(n)
+	p["kasten"] = n
 
 
 ## 3D-Modell eines Gebäudes aufstellen
