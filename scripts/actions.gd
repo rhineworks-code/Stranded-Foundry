@@ -24,8 +24,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				var se: String = world.stapel_error(ex)
 				if se != "":
 					return {"err": se, "inv": {type: 1}}
-				ex.stapeln()
-				world.stapel_neu(ex)
+				ex.stapeln(d)
+				world.belts_dirty = true
 				return {}
 			var up = world.upgradable(type, pos, d)
 			if up != null:
@@ -37,10 +37,6 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var nb = world.place(type, pos, d)
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
-			elif type == "container":
-				world.stapel_neu(nb)
-			elif Data.is_vertical(type):
-				nb.von_selbst()
 			return {} if gruen.is_empty() else {"inv": gruen}
 		"tier_futter":
 			return world.tiere.versorgen(int(p[0]), str(p[1]), str(p[2]))
@@ -92,6 +88,19 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if vb != null and Data.is_vertical(vb.type):
 				vb.setze_ebene(int(p[2]), int(p[3]))
 				world.belts_dirty = true
+			return {}
+		"vb_seite":
+			# Vertikalband: Eingang vom Band am Boden (2), aus dem Container davor (0) oder von selbst (-1)
+			var vs = world.building_at(Vector2i(p[0], p[1]))
+			if vs != null and Data.is_vertical(vs.type):
+				vs.setze_seite(int(p[2]))
+				world.belts_dirty = true
+			return {}
+		"cont_um":
+			# eine Ebene eines Containerstapels umdrehen: Eingang und Ausgang tauschen die Seite
+			var cu = world.building_at(Vector2i(p[0], p[1]))
+			if cu != null and cu.type == "container":
+				cu.umdrehen(int(p[2]))
 			return {}
 		"ht_link":
 			# zwei Teile der Hypertube verbinden

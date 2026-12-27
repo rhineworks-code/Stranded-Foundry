@@ -77,6 +77,7 @@ Startwert berechnet werden: Gelände, Seen, Berge mit Höhlen, Landschaften, Roh
 Hintergrund auf den übrigen Prozessorkernen. Im Speicher und im Spielstand liegt nur, was schon erkundet bzw. verändert wurde.
 - Je weiter weg von der Absturzstelle, desto größer und ergiebiger die Vorkommen, desto zäher die Nester und größer die Angriffe.
 - Technische Grenze ist die Rechengenauigkeit: gut 130 km in jede Richtung (rund 260 × 260 km). Dort liegt Wasser.
+- Das Kompassband oben zeigt die Blickrichtung in Grad, dazu AURORA, Marker und Mitspieler mit Entfernung (abschaltbar unter Einstellungen → Anzeige).
 - Die Minikarte zeigt ab einer gewissen Größe den Umkreis der Figur, die große Karte (M) wächst mit der erkundeten Fläche.
 - **Ältere Spielstände** werden beim Laden von selbst endlos, solange dort noch nichts in der Nähe der Küste erkundet ist
   (bei der großen Karte: weniger als etwa 1,8 km vom Wrack). Sonst behalten sie ihre Insel.
@@ -172,10 +173,13 @@ mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fe
 Mit der Forschung „Containerlager“ baust du **Lagercontainer** (3×2 Felder, 4800 Teile). Bis zu fünf lassen sich übereinander stapeln: einfach einen
 weiteren Container auf den stehenden setzen. Jeder Container ist eine Ebene mit eigenem Lager, eigener Farbe und einer Tafel, die Inhalt und Füllstand zeigt.
 
-- Bänder laufen unten direkt in den Container hinein, Greifarme erreichen ebenfalls nur die unterste Ebene.
-- **Vertikalbänder** bedienen alle Ebenen. Steht vorne ein Container, heben sie Teile vom Band hinein. Steht hinten einer, holen sie sich die Teile selbst
-  und bringen sie herunter. Zwischen zwei Stapeln laden sie direkt um.
-- Die Ebene sucht sich ein Vertikalband beim Bauen selbst (die unterste freie ab Ebene 2), umstellen kannst du sie in seinem Fenster.
+- Jede Ebene hat an der einen Stirnseite zwei **Eingänge** (blau) und an der anderen zwei **Ausgänge** (orange). Bänder docken am Boden direkt an:
+  Am Eingang laufen sie hinein, am Ausgang legt der Container von selbst auf die Bänder davor. Greifarme erreichen die unterste Ebene von allen Seiten.
+- Beim Stapeln dreht sich jeder weitere Container von selbst um: Sein Eingang liegt dann über dem Ausgang darunter. Mit R stehen alle gleich herum,
+  im Fenster lässt sich jede Ebene auch später umdrehen.
+- **Vertikalbänder** gehören direkt vor eine Öffnung und richten sich von selbst aus. Sie heben Teile aus dem Ausgang einer Ebene in den Eingang der Ebene
+  darüber, vom Band am Boden in alle Eingänge ihrer Seite oder aus allen Ausgängen herunter aufs Band. Zwischen zwei Stapeln laden sie direkt um.
+- Von selbst dockt ein Vertikalband an alle passenden Öffnungen an, im Fenster kannst du es auf eine Ebene festlegen.
 - Es gibt sie in allen vier Bandstufen mit demselben Tempo wie die Förderbänder. Aufgerüstet wird durch Überbauen.
 - Beim Abreißen und bei Schäden verschwindet immer nur der oberste Container.
 

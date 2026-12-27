@@ -1469,7 +1469,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q, KEY_E:
 				pass
 			KEY_R:
-				rot = (rot + (3 if event.shift_pressed else 1)) % 4
+				if _stapel() != null:
+					stapel_gleich = not stapel_gleich
+				elif Data.is_vertical(selected) and VertikalBand.an_oeffnung(world, hover_tile):
+					rot = (_ghost_dir() + 2) % 4          # vor einer Öffnung gibt es nur hin oder weg
+				else:
+					rot = (rot + (3 if event.shift_pressed else 1)) % 4
 				Sfx.play("rotate")
 			KEY_P:
 				if selected != "":
@@ -1714,10 +1719,18 @@ func _stapel():
 	return world.stapel_at(hover_tile) if selected == "container" else null
 
 
-## Baurichtung; auf einem Stapel zählt die Lage des unteren Containers
+## Baurichtung. Auf einem Stapel steht der nächste Container von selbst andersherum: So liegt sein Eingang über dem
+## Ausgang darunter, und ein Vertikalband verbindet beide. R dreht ihn. Vertikalbänder richten sich nach der Öffnung.
+var stapel_gleich := false
+
 func _ghost_dir() -> int:
 	var st = _stapel()
-	return st.dir if st != null else rot
+	if st != null:
+		return (st.aus_dir(st.ebenen() - 1) + (0 if stapel_gleich else 2)) % 4
+	if Data.is_vertical(selected):
+		var hb = world.building_at(hover_tile)
+		return hb.dir if hb != null and Data.is_vertical(hb.type) else VertikalBand.richtung(world, hover_tile, rot)
+	return rot
 
 
 func _ghost_pos() -> Vector2i:
@@ -1773,7 +1786,7 @@ func _place_drag(p: Vector2i) -> void:
 			return
 		_try_place(selected, p, _ghost_dir(), prev.x <= -9000)
 		return
-	var ok := _try_place(selected, p, rot, true)
+	var ok := _try_place(selected, p, _ghost_dir(), true)
 	if Data.is_flat_belt(selected):
 		last_belt_pos = p if ok else Vector2i(-9999, -9999)
 
@@ -2221,21 +2234,38 @@ func _ghost(hb) -> void:
 	var sta = _stapel()
 	var form := ""
 	if sta != null:
-		note = "Kommt als Ebene %d auf den Stapel" % (sta.ebenen() + 1) if err == "" else err
+		note = err
+		if err == "":
+			note = "Kommt als Ebene %d auf den Stapel, %s · R dreht ihn um" % [sta.ebenen() + 1, "Eingang und Ausgang wie darunter" if stapel_gleich else "Eingang über dem Ausgang darunter"]
 	elif Data.is_vertical(selected):
-		var vp: Array = VertikalBand.plan(world, p, rot)
-		form = "%.2f_%.2f_%d_%d" % VertikalBand.form_of(world, p, rot, vp[0], vp[1])
-		note = "Holt aus Ebene %d" % vp[0] if world.stapel_at(p - Data.DIRS[rot]) != null else ""
-		if world.stapel_at(p + Data.DIRS[rot]) != null:
-			note += (", legt in Ebene %d" if note != "" else "Hebt in Ebene %d") % vp[1]
-		elif note == "":
-			note = "Neben einen Lagercontainer setzen"
+		var se: int = VertikalBand.seite_fuer(world, p, gd)
+		var g: Dictionary = VertikalBand.lage(world, p, gd, se)
+		form = g["form"]
+		var cq = world.stapel_at(p + Data.DIRS[(gd + se) % 4])
+		var cz = world.stapel_at(p + Data.DIRS[gd])
+		var oe: bool = cq != null and not VertikalBand.oeffnungen(cq, p, 2).is_empty()
+		var oa: bool = cz != null and not VertikalBand.oeffnungen(cz, p, 1).is_empty()
+		if oe and oa:
+			note = "Von %s nach %s" % [VertikalBand._liste(g["e"]), VertikalBand._liste(g["a"])]
+		elif oa:
+			note = "Hebt vom Band am Boden in %s" % VertikalBand._liste(g["a"])
+		elif oe:
+			note = "Holt aus %s und legt vorne aufs Band" % VertikalBand._liste(g["e"])
+		else:
+			note = "Direkt vor eine Öffnung eines Lagercontainers setzen"
 	view.ov_ghost(selected, r, gd, ok, form, sta.ebenen() * Data.CONT_H if sta != null else 0.0)
 	view.ov_rect(r, Color(0.4, 1.0, 0.5, 0.18) if ok else Color(1.0, 0.3, 0.25, 0.22), 0.025)
 	if not in_reach(r.get_center(), BUILD_REACH + maxf(r.size.x, r.size.y) / T * 0.5 - 0.5):
 		view.ov_ring(player_pos, BUILD_REACH * T, Color(1, 1, 1, 0.45))
-	var d := Vector2(Data.DIRS[rot])
+	var d := Vector2(Data.DIRS[gd])
 	var ctr := r.get_center()
+	if selected == "container":
+		# Felder vor den Öffnungen: blau = Eingang, gelb = Ausgang
+		for q in 2:
+			for k in [-0.5, 0.5]:
+				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
+				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
+				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
 	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55

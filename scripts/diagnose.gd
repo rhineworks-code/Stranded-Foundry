@@ -253,6 +253,8 @@ static func belt_text(b) -> String:
 	var v = b.world.building_at(e.pos + e.dir_vec())
 	if v != null and Data.is_splitter(v.type):
 		return "Stau – der Bandteiler %s ist voll" % wo
+	if v != null and v.type == "container" and v.anschluss(e.pos, 0) != 1:
+		return "Stau – der Container %s hat an dieser Seite keinen Eingang" % ("vorne" if n == 0 else wo)
 	if v != null and v.type == "container":
 		return "Stau – der Container %s ist voll" % ("vorne" if n == 0 else wo)
 	return "Stau – am Bandende (%s) nimmt niemand %s ab" % [wo, was]

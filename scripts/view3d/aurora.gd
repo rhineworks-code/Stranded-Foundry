@@ -279,7 +279,8 @@ static func ground_mat(teil: int) -> ShaderMaterial:
 ## aufgeschobene Erde rund um das Wrack: feines Bodenstück mit demselben Werkstoff wie die Umgebung
 static var _mound := {}            # Raster der Erdhöhen: {h, nx, step}
 
-static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D:
+## boden: Höhe des Geländes an einer Stelle (im Maß des Wracks). Die Aufschüttung läuft außen auf diese Höhe aus
+static func mound(parent: Node3D, mat: Material, low := false, boden := Callable()) -> MeshInstance3D:
 	var fn := FastNoiseLite.new()
 	fn.seed = 5
 	fn.frequency = 0.9
@@ -313,6 +314,9 @@ static func mound(parent: Node3D, mat: Material, low := false) -> MeshInstance3D
 			# vor dem Notausstieg ist die Erde niedergetreten
 			var gang := p.distance_to(Geometry2D.get_closest_point_to_segment(p, Vector2(1.34, 0.44), Vector2(1.62, 1.75)))
 			h = lerpf(minf(h, 0.045 + 0.03 * n2), h, smoothstep(0.13, 0.42, gang + 0.05 * n))
+			st.set_uv2(Vector2(h, 0.0))
+			if boden.is_valid():
+				h += float(boden.call(p.x, p.y)) * smoothstep(0.0, 0.75, d) - 0.02 * smoothstep(0.55, 0.9, d)
 			st.set_uv(p * 0.1)
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(p.x, h, p.y))

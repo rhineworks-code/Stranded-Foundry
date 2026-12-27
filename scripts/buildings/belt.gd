@@ -218,6 +218,8 @@ func _give(over: float) -> void:
 		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"])):
 			items.remove_at(0)
 	elif nb.type == "container":
+		if nb.anschluss(pos, 0) != 1:
+			return                 # hinein geht es nur durch die Eingänge an der Stirnseite
 		var c: Dictionary = items[0]
 		c["n"] = int(c["n"]) - nb.rein(0, c["item"], int(c["n"]))
 		if int(c["n"]) <= 0:

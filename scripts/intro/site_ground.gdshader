@@ -33,7 +33,7 @@ void vertex() {
 		NORMAL = normalize(vec3(h - hoehe(p + vec2(0.5, 0.0)), 0.5, h - hoehe(p + vec2(0.0, 0.5))));
 		VERTEX.y += h - smoothstep(124.0, 136.0, length(p)) * 3.0;
 	}
-	hl = VERTEX.y;
+	hl = UV2.x;      // Höhe der Aufschüttung über dem Boden
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	gn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	TANGENT = normalize(vec3(1.0, 0.0, 0.0) - NORMAL * NORMAL.x);
@@ -106,7 +106,7 @@ void fragment() {
 	if (teil == 1) {
 		// aufgeworfene Erde läuft in einzelnen Brocken aus, statt mit harter Kante im Boden zu enden
 		float rand = fract(sin(dot(floor(p * 90.0), vec2(127.1, 311.7))) * 43758.5453);
-		if (smoothstep(0.0, 0.085, hl) < 0.10 + 0.50 * mf.r + 0.42 * (1.0 - a.a) + 0.16 * (rand - 0.5)) {
+		if (smoothstep(0.0, 0.016, hl) < 0.10 + 0.50 * mf.r + 0.42 * (1.0 - a.a) + 0.16 * (rand - 0.5)) {
 			discard;
 		}
 	}

@@ -309,7 +309,14 @@ func auffrischen() -> void:
 	var p: Dictionary = main.world.tiere.partner.get(wer, {})
 	tafel.visible = not p.is_empty() and not main.outro
 	if not p.is_empty():
-		tafel.position.x = ui.strom_tafel.position.x + ui.strom_tafel.size.x + 10.0
+		# auf schmalen Bildschirmen unter die Stromanzeige, damit oben Platz für das Kompassband bleibt
+		var st: Control = ui.strom_tafel
+		if ui.root.size.x * 0.5 - (st.position.x + st.size.x + 10.0 + tafel.size.x) < 260.0:
+			tafel.position = Vector2(st.position.x, st.position.y + st.size.y + 8.0)
+		else:
+			tafel.position = Vector2(st.position.x + st.size.x + 10.0, st.position.y)
+		if ui.players_label != null:
+			ui.players_label.position.y = maxf(96.0, tafel.position.y + tafel.size.y + 6.0) if tafel.position.x < 100.0 else 96.0
 		var a: Variant = main.world.tiere.partner_tier(wer)
 		var mx := Tiere.hp_max(p["art"], Tiere.stufe(float(p["xp"])))
 		var k := clampf(float(p["hp"]) / mx, 0.0, 1.0)

@@ -1155,7 +1155,6 @@ func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 		var n: Dictionary = bnodes.get(b.get_instance_id(), {})
 		var c := Vector2(b.pos) + Vector2(0.5, 0.5)
 		var fuss: float = n["root"].position.y if n.has("root") else gy(c.x, c.y)
-		var dv := Vector2(b.dir_vec())
 		var dreh := Basis(Vector3.UP, -b.dir * PI * 0.5)
 		var schacht: float = b.lang - 1.0
 		var oben := 0.5 + schacht
@@ -1164,8 +1163,8 @@ func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 			var p := float(it["p"])
 			if p < 0.02:
 				continue
-			var o: Vector2 = b.ort(p)
-			var q := Vector3(c.x + dv.x * o.x, fuss + o.y + 0.12, c.y + dv.y * o.x)
+			var o: Vector3 = b.ort(it)
+			var q := Vector3(c.x + o.x, fuss + o.y + 0.12, c.y + o.z)
 			if p > 0.5 and p < oben:
 				lists[TABLETT].append(Transform3D(dreh, q - Vector3(0, 0.012, 0)))
 				da.append(p)
@@ -1184,7 +1183,7 @@ func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 						frei = false
 						break
 				if frei:
-					lists[TABLETT].append(Transform3D(dreh, Vector3(c.x, fuss + b.ort(p).y + 0.108, c.y)))
+					lists[TABLETT].append(Transform3D(dreh, Vector3(c.x, fuss + b.hoehe_bei(p) + 0.108, c.y)))
 				p += 0.5
 
 

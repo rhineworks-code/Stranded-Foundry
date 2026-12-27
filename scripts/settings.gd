@@ -43,6 +43,7 @@ var show_intro := true
 var day_night := true
 var show_fps := false
 var show_problems := true       # Störungszeichen über Maschinen
+var show_compass := true        # Kompassband oben am Bildschirm
 var edge_scroll := false
 var auto_update := true         # Windows: neue Versionen automatisch laden
 var zoom_speed := 1.0
@@ -130,6 +131,7 @@ func load_settings() -> void:
 	ui_scale = cf.get_value("video", "ui_scale", ui_scale)
 	show_fps = cf.get_value("video", "show_fps", show_fps)
 	show_problems = cf.get_value("video", "show_problems", show_problems)
+	show_compass = cf.get_value("video", "show_compass", show_compass)
 	show_intro = cf.get_value("game", "show_intro", show_intro)
 	day_night = cf.get_value("game", "day_night", day_night)
 	zoom_speed = cf.get_value("game", "zoom_speed", zoom_speed)
@@ -172,6 +174,7 @@ func save_settings() -> void:
 	cf.set_value("video", "ui_scale", ui_scale)
 	cf.set_value("video", "show_fps", show_fps)
 	cf.set_value("video", "show_problems", show_problems)
+	cf.set_value("video", "show_compass", show_compass)
 	cf.set_value("game", "show_intro", show_intro)
 	cf.set_value("game", "day_night", day_night)
 	cf.set_value("game", "zoom_speed", zoom_speed)

@@ -1,11 +1,13 @@
 extends "res://scripts/buildings/building.gd"
 ## Lagercontainer: bis zu Data.CONT_MAX stehen übereinander auf derselben Fläche und bilden zusammen ein Gebäude.
-## Jeder Container (Ebene) hat sein eigenes Lager. Bänder und Greifarme erreichen nur die unterste Ebene,
-## alle anderen werden über Vertikalbänder befüllt und geleert.
+## Jeder Container (Ebene) hat sein eigenes Lager, an der einen Stirnseite zwei Eingänge und gegenüber zwei Ausgänge.
+## Bänder am Boden docken an die unterste Ebene an, Vertikalbänder an alle Ebenen. Vorne (dir) ist der Ausgang der
+## untersten Ebene; jede weitere kann gleich herum oder um 180° gedreht auf dem Stapel stehen.
 
 var lager: Array = [{}]          # je Ebene: Gegenstand -> Anzahl; Ebene 0 steht am Boden
 var summe: Array = [0]           # je Ebene: Gegenstände insgesamt
-var rev := 0                     # ändert sich mit der Zahl der Ebenen (für die Ansicht)
+var um: Array = [false]          # je Ebene: umgedreht, also Ausgang hinten und Eingang vorne
+var rev := 0                     # ändert sich mit Zahl und Lage der Ebenen (für die Ansicht)
 
 
 func ebenen() -> int:
@@ -17,9 +19,37 @@ func hoehe() -> float:
 	return lager.size() * Data.CONT_H
 
 
-## Kennung der Bauform für die Ansicht
+## Kennung der Bauform für die Ansicht: je Ebene 0 oder 1 (umgedreht)
 func form() -> String:
-	return str(lager.size())
+	var s := ""
+	for u in um:
+		s += "1" if u else "0"
+	return s
+
+
+# ---------- Öffnungen ----------
+## Richtung, in die eine Ebene ausgibt
+func aus_dir(l: int) -> int:
+	return (dir + 2) % 4 if l < um.size() and um[l] else dir
+
+
+## Was hat eine Ebene zur Kachel p hin? 1 = Eingang, 2 = Ausgang, 0 = nichts (Längsseite)
+func anschluss(p: Vector2i, l: int) -> int:
+	if l < 0 or l >= lager.size():
+		return 0
+	var r := Rect2i(pos, size)
+	var d: Vector2i = Data.DIRS[aus_dir(l)]
+	if r.has_point(p) or not (r.has_point(p - d) or r.has_point(p + d)):
+		return 0
+	return 2 if r.has_point(p - d) else 1
+
+
+## Ebene um 180° drehen
+func umdrehen(l: int) -> void:
+	if l >= 0 and l < um.size():
+		um[l] = not um[l]
+		rev += 1
+		world.belts_dirty = true
 
 
 # ---------- Ebenen ----------
@@ -56,21 +86,56 @@ func haupt(l: int) -> String:
 	return best
 
 
-## noch einen Container obendrauf stellen
-func stapeln() -> void:
+## noch einen Container obendrauf stellen, der in Richtung d ausgibt
+func stapeln(d: int) -> void:
 	lager.append({})
 	summe.append(0)
+	um.append(posmod(d - dir, 4) == 2)
 	rev += 1
 
 
 ## obersten Container abnehmen; gibt seinen Inhalt zurück
 func abnehmen() -> Dictionary:
 	summe.pop_back()
+	um.pop_back()
 	rev += 1
 	return lager.pop_back()
 
 
 # ---------- Logistik (unterste Ebene) ----------
+## Am Ausgang der untersten Ebene legt der Container von selbst auf die Bänder davor
+func tick(dt: float) -> void:
+	working = false
+	if int(summe[0]) <= 0:
+		return
+	var a := aus_dir(0)
+	for t in tueren(a):
+		var nb = world.building_at(t)
+		if nb == null or int(summe[0]) <= 0:
+			continue
+		var item: String = lager[0].keys()[0]
+		if Data.is_belt(nb.type):
+			if Data.is_vertical(nb.type) or (nb.dir + 2) % 4 == a:
+				continue               # Vertikalbänder holen selbst, ein entgegenkommendes Band liefert
+			var n: int = mini(Data.STACK if nb.heap else 1, int(lager[0][item]))
+			if nb.hand_over({"item": item, "n": n}, 0.0 if nb.dir == a else 0.5, nb.speed * dt):
+				raus(0, item, n)
+				working = true
+		elif Data.is_splitter(nb.type) and nb.dir == a and nb.put(item, 1):
+			raus(0, item, 1)
+			working = true
+
+
+## die beiden Kacheln vor der Stirnseite in Richtung d
+func tueren(d: int) -> Array:
+	var r := []
+	var v: Vector2i = Data.DIRS[d]
+	for t in tiles():
+		if not Rect2i(pos, size).has_point(t + v):
+			r.append(t + v)
+	return r
+
+
 func accepts(_item: String) -> bool:
 	return int(summe[0]) < Data.CONT_CAP
 
@@ -110,6 +175,8 @@ func ui_slots() -> Array:
 	return slots_at(0)
 
 
+const HIMMEL := ["Osten", "Süden", "Westen", "Norden"]
+
 static func name_of(l: int) -> String:
 	return "Ebene %d" % (l + 1)
 
@@ -117,10 +184,11 @@ static func name_of(l: int) -> String:
 func info_at(l: int) -> String:
 	l = clampi(l, 0, lager.size() - 1)
 	var s := "%s von %d · Belegt: %d / %d" % [name_of(l), lager.size(), int(summe[l]), Data.CONT_CAP]
+	s += "\nEingang im %s, Ausgang im %s" % [HIMMEL[(aus_dir(l) + 2) % 4], HIMMEL[aus_dir(l)]]
 	if l == 0:
-		s += "\nFörderbänder und Greifarme reichen an diese Ebene heran."
+		s += "\nFörderbänder docken direkt an, die beiden Öffnungen je Seite arbeiten unabhängig voneinander."
 	else:
-		s += "\nDiese Ebene erreichst du mit einem Vertikalband."
+		s += "\nVertikalbänder docken an diese Ebene an."
 	if lager.size() < Data.CONT_MAX:
 		s += "\nWeitere Container kannst du einfach obendrauf stellen (höchstens %d)." % Data.CONT_MAX
 	return s
@@ -132,13 +200,15 @@ func info() -> String:
 
 # ---------- Speichern ----------
 func save_state() -> Dictionary:
-	return {"lv": lager}
+	return {"lv": lager, "um": um.map(func(u): return 1 if u else 0)}
 
 
 func load_state(d: Dictionary) -> void:
-	var alt := lager.size()
+	var alt := form()
 	lager = []
+	um = []
 	summe = []
+	var dreh: Array = d.get("um", [])
 	for e in d.get("lv", []):
 		var s := {}
 		var n := 0
@@ -147,12 +217,14 @@ func load_state(d: Dictionary) -> void:
 			n += int(e[k])
 		lager.append(s)
 		summe.append(n)
+		um.append(um.size() < dreh.size() and int(dreh[um.size()]) == 1)
 		if lager.size() >= Data.CONT_MAX:
 			break
 	if lager.is_empty():
 		lager = [{}]
 		summe = [0]
-	if lager.size() != alt:
+		um = [false]
+	if form() != alt:
 		rev += 1
 		if world != null:
 			world.belts_dirty = true

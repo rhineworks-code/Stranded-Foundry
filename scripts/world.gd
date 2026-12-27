@@ -1585,16 +1585,6 @@ func _decke_error(p: Vector2i, s: Vector2i, n: int) -> String:
 	return ""
 
 
-## An einem Stapel hat sich etwas geändert: Vertikalbänder daneben suchen sich ihre Ebene
-func stapel_neu(c) -> void:
-	belts_dirty = true
-	for y in range(-1, c.size.y + 1):
-		for x in range(-1, c.size.x + 1):
-			var b = building_at(c.pos + Vector2i(x, y))
-			if b != null and Data.is_vertical(b.type) and (b.ziel() == c or b.quelle() == c):
-				b.von_selbst()
-
-
 func can_place(type: String, p: Vector2i, d: int) -> String:
 	if type == "container":
 		var st = stapel_at(p)
@@ -1726,7 +1716,7 @@ func remove(b) -> Dictionary:
 		var oben: Dictionary = b.abnehmen()
 		oben["container"] = int(oben.get("container", 0)) + 1
 		b.hp = b.full_hp
-		stapel_neu(b)
+		belts_dirty = true
 		return oben
 	var refund: Dictionary = b.contents()
 	refund[b.type] = refund.get(b.type, 0) + 1

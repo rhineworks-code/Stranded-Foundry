@@ -687,7 +687,7 @@ func _build_site() -> void:
 	site_parts = Aurora.wreck(r, SITE_DUST)
 	if not site_only:
 		await Lade.atem()
-	Aurora.mound(r, ground_mat, low)
+	Aurora.mound(r, ground_mat, low, func(x: float, z: float) -> float: return boden_h(x * WS, z * WS) / WS)
 	if not site_only:
 		await Lade.atem()
 	# Trümmer der Außenhaut entlang der Schneise

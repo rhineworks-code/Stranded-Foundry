@@ -58,7 +58,7 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 			var v := {"root": Node3D.new()}
 			if type == "container":
 				LAGER.container(v["root"], v, f)
-				v["status"] = M.at(v["root"], maxi(1, int(f)) * Data.CONT_H + 0.25)
+				v["status"] = M.at(v["root"], maxi(1, f.length()) * Data.CONT_H + 0.25)
 			else:
 				LAGER.vertikal(v["root"], v, f, Data.tier(type))
 				v["status"] = M.at(v["root"], v["top"] + 0.45)

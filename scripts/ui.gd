@@ -100,6 +100,7 @@ var ui_timer := 0.0
 
 var tier_hud                 # Namen und Zutrauen über den Tieren
 var strom_tafel: PanelContainer
+var kompass                  # Kompassband (kompass.gd)
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
 
 
@@ -123,6 +124,9 @@ func _ready() -> void:
 	aura = Aura.new()
 	aura.main = main
 	root.add_child(aura)
+	kompass = preload("res://scripts/kompass.gd").new()
+	kompass.main = main
+	root.add_child(kompass)
 	_build_hud()
 	_build_minimap()
 	_build_hotbar()
@@ -2028,20 +2032,34 @@ func _ebenen_box() -> void:
 		return
 	if ist_c:
 		bw_ebene = clampi(bw_ebene, 0, b.ebenen() - 1)
-	var zeilen := []           # [Überschrift, Zahl der Ebenen, gewählt, Aktion, Container]
+	# [Überschrift, Ebenen (0 = alle), gewählt, Aktion, Container]
+	var zeilen := []
 	if ist_c:
-		zeilen.append(["", b.ebenen(), bw_ebene, func(i): bw_ebene = i; bw_sig = ""; bw_slot_sig = ""; _refresh_building(), b])
+		zeilen.append(["", range(1, b.ebenen() + 1), bw_ebene + 1, func(i): bw_ebene = i - 1; bw_sig = ""; bw_slot_sig = ""; _refresh_building(), b])
 	else:
 		for s in 2:
 			var c = b.quelle() if s == 0 else b.ziel()
-			if c != null:
-				zeilen.append(["Holt aus" if s == 0 else "Legt in", maxi(c.ebenen(), b.ein if s == 0 else b.aus), (b.ein if s == 0 else b.aus) - 1,
-					func(i): Net.request("vb_ebene", [b.pos.x, b.pos.y, s, i + 1]); _refresh_building(), c])
-	var sig := ""
+			if c == null:
+				continue
+			var l: Array = b.oeffnungen(c, b.pos, 2 if s == 0 else 1)
+			var wahl: int = b.ein if s == 0 else b.aus
+			if wahl > 0 and not wahl in l:
+				l.append(wahl)
+			if l.size() > 1 or wahl > 0:
+				l.push_front(0)
+			zeilen.append(["Holt aus" if s == 0 else "Legt in", l, wahl if l.size() > 1 else l[0] if not l.is_empty() else -1,
+				func(i): Net.request("vb_ebene", [b.pos.x, b.pos.y, s, i]); _refresh_building(), c])
+	# Drehen einer Ebene bzw. Wahl des Eingangs
+	var tausch := ""
+	if ist_c:
+		tausch = "Ebene %d umdrehen" % (bw_ebene + 1)
+	elif not b.oeffnungen(b.ziel(), b.pos, 1).is_empty() and not b.oeffnungen(b.ziel(), b.pos, 2).is_empty():
+		tausch = "Stattdessen vom Band am Boden heben" if b.seite == 0 else "Stattdessen aus dem Container davor holen"
+	var sig := tausch + "|"
 	for z in zeilen:
-		sig += "%s|%d|%d|" % [z[0], z[1], z[2]]
+		sig += "%s|%s|%d|" % [z[0], z[1], z[2]]
 		for i in z[1]:
-			sig += "%d," % (int(100.0 * z[4].summe[i] / Data.CONT_CAP) if i < z[4].ebenen() else -1)
+			sig += "%d," % (int(100.0 * z[4].summe[i - 1] / Data.CONT_CAP) if i > 0 and i <= z[4].ebenen() else -1)
 	if sig == bw_lv_sig:
 		return
 	bw_lv_sig = sig
@@ -2057,9 +2075,9 @@ func _ebenen_box() -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 4)
 		for i in z[1]:
-			var da: bool = i < z[4].ebenen()
+			var da: bool = i <= z[4].ebenen()
 			var k := Button.new()
-			k.text = "Ebene %d\n%s" % [i + 1, "%d %%" % int(100.0 * z[4].summe[i] / Data.CONT_CAP) if da else "fehlt"]
+			k.text = "Alle" if i == 0 else "Ebene %d\n%s" % [i, "%d %%" % int(100.0 * z[4].summe[i - 1] / Data.CONT_CAP) if da else "fehlt"]
 			k.add_theme_font_size_override("font_size", 12)
 			k.focus_mode = Control.FOCUS_NONE
 			k.toggle_mode = true
@@ -2070,7 +2088,7 @@ func _ebenen_box() -> void:
 			k.pressed.connect((z[3] as Callable).bind(i))
 			# Farbstreifen in der Lackfarbe des Containers
 			var f := ColorRect.new()
-			f.color = Data.CONT_COL[i].lightened(0.18)
+			f.color = Data.CONT_COL[i - 1].lightened(0.18) if i > 0 else Color(0.75, 0.72, 0.66)
 			f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			f.anchor_right = 1.0
 			f.offset_left = 5
@@ -2080,6 +2098,20 @@ func _ebenen_box() -> void:
 			k.add_child(f)
 			h.add_child(k)
 		bw_lv.add_child(h)
+	if tausch != "":
+		var t := Button.new()
+		t.text = tausch
+		if ist_c:
+			t.tooltip_text = "Eingang und Ausgang tauschen die Seite"
+		t.add_theme_font_size_override("font_size", 13)
+		t.focus_mode = Control.FOCUS_NONE
+		t.pressed.connect(func():
+			if ist_c:
+				Net.request("cont_um", [b.pos.x, b.pos.y, bw_ebene])
+			else:
+				Net.request("vb_seite", [b.pos.x, b.pos.y, 2 if b.seite == 0 else 0])
+			_refresh_building())
+		bw_lv.add_child(t)
 
 
 func _status(b) -> Array:
@@ -2309,7 +2341,8 @@ const HILFE := """ERSTE SCHRITTE
    6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
 
 LOGISTIK
-   Lagercontainer: auf einen stehenden Container klicken, um zu stapeln (bis 5). Vertikalbänder verbinden die Ebenen mit den Förderbändern.
+   Lagercontainer: Bänder laufen am blauen Eingang hinein und am orangen Ausgang heraus. Auf einen stehenden Container klicken, um zu stapeln (bis 5).
+   Vertikalbänder direkt vor eine Öffnung setzen: Sie verbinden die Ebenen miteinander oder mit einem Band am Boden. [R] dreht um.
    Aufrüsten: Band, Vertikalband, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
 
