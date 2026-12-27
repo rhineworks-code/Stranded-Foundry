@@ -352,6 +352,81 @@ func surf(x: float, z: float, y: float) -> float:
 	return best
 
 
+const RELING := 0.55             # Höhe der Geländer an Laufstegen und Stahltreppen
+const UEBER := 0.12              # so viel höher als die Füße: darüber muss man springen
+
+
+## Geländer eines Laufstegs: je Seite (vorne, rechts, hinten, links) "0" offen, "1" ganz,
+## "2" nur die erste, "3" nur die zweite Hälfte (die andere bleibt für eine Leiter frei)
+func steg_seiten(p: Dictionary) -> String:
+	if _steg_rev != rev:
+		_steg_rev = rev
+		_steg = {}
+		_steg_e = {}
+	if _steg.has(p["u"]):
+		return _steg[p["u"]]
+	var s := ""
+	var c := center_of(p)
+	var z: float = p["z"]
+	var weit: float = float(def(p)["g"].x) * 0.5
+	for q in [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
+		var w: Vector2 = (q as Vector2).rotated(int(p["r"]) * PI * 0.5).round()
+		var zu := true
+		var leiter := [false, false]
+		for i in 2:
+			var quer: Vector2 = w.orthogonal() * (0.5 if i == 0 else -0.5)
+			var a: Vector2 = c + w * (weit + 0.12) + quer
+			if surf(a.x, a.y, z) > z - 0.3 or absf(world.height_at(a) - z) < 0.3:
+				zu = false
+			var m: Vector2 = c + w * weit + quer
+			var e := Vector3i(floori(m.x), roundi(m.y), 0) if absf(w.y) > 0.5 else Vector3i(roundi(m.x), floori(m.y), 1)
+			for l in edges.get(e, []):
+				if def(l)["bau"] == "leiter" and float(l["z"]) < z - 0.1 and float(l["z"]) + float(def(l)["h"]) > z - 0.3:
+					leiter[i] = true
+		s += "0" if not zu or (leiter[0] and leiter[1]) else "3" if leiter[0] else "2" if leiter[1] else "1"
+	if p.has("u"):
+		_steg[p["u"]] = s
+		# innere Ecken einer Kreuzung oder Kurve: dort stoßen die Geländer der Nachbarn zusammen
+		var e := ""
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var a: Vector2 = c + (q as Vector2).rotated(int(p["r"]) * PI * 0.5) * (weit + 0.12)
+			e += "0" if surf(a.x, a.y, z) > z - 0.3 or absf(world.height_at(a) - z) < 0.3 else "1"
+		_steg_e[p["u"]] = e
+	return s
+
+
+var _steg_e := {}
+var _steg := {}
+var _steg_rev := -1
+
+
+## Geländer, die zu einem Laufsteg oder einer Stahltreppe gehören
+func _reling_at(p: Dictionary, d: Dictionary, x: float, z: float, a: float, b: float) -> bool:
+	var g: Vector2i = d["g"]
+	var l := local(p, x, z)
+	if d["bau"] == "steg":
+		var z0 := float(p["z"])
+		if z0 > b or z0 + RELING < a:
+			return false
+		var ab := [l.y + g.y * 0.5, g.x * 0.5 - l.x, g.y * 0.5 - l.y, l.x + g.x * 0.5]
+		var lang := [l.x, l.y, -l.x, -l.y]         # entlang der Seite, vom ersten zum zweiten Pfosten
+		for i in 4:
+			if ab[i] < 0.11:
+				var s: String = steg_seiten(p)[i]
+				if s == "1" or (s == "2" and lang[i] < 0.0) or (s == "3" and lang[i] > 0.0):
+					return true
+		for i in 4:
+			if ab[i] < 0.16 and ab[(i + 3) % 4] < 0.16:
+				steg_seiten(p)
+				return str(_steg_e.get(p.get("u"), "0000"))[i] == "1"
+		return false
+	# Treppen und Rampen mit Geländer an beiden Seiten
+	if g.x * 0.5 - absf(l.x) > 0.12:
+		return false
+	var h := top_at(p, x, z)
+	return h < b and h + RELING > a
+
+
 ## Steht an diesem Punkt ein Hindernis für eine Figur mit den Füßen auf Höhe foot?
 func solid(x: float, z: float, foot: float) -> bool:
 	var a := foot + 0.40
@@ -362,6 +437,8 @@ func solid(x: float, z: float, foot: float) -> bool:
 			if d.get("haengt", false) or d.get("aufsatz", false):
 				continue
 			var z0 := float(p["z"])
+			if d.get("bau", "") in ["steg", "stahltreppe", "stegrampe"] and _reling_at(p, d, x, z, foot + UEBER, b):
+				return true
 			if d["art"] == "pfosten":
 				if z0 < b and z0 + height(p) > a:
 					var l := local(p, x, z)
@@ -388,7 +465,8 @@ func _wall_at(e: Vector3i, x: float, z: float, off: float, a: float, b: float) -
 		var d := def(p)
 		if d.has("an_wand") or d.get("haengt", false) or d.get("oben", false):
 			continue
-		if d.get("duenn", false) and off > 0.07:
+		var duenn: bool = d.get("duenn", false)
+		if duenn and off > 0.10:
 			continue
 		var z0 := float(p["z"])
 		if z0 > b:
@@ -396,7 +474,7 @@ func _wall_at(e: Vector3i, x: float, z: float, off: float, a: float, b: float) -
 		var s: float = local(p, x, z).x + float(d["g"].x) * 0.5
 		if p.has("s"):
 			s = float(d["g"].x) - s
-		if z0 + _edge_top(d, s) < a or z0 + _edge_bottom(d, s) > b:
+		if z0 + _edge_top(d, s) < (a - 0.40 + UEBER if duenn else a) or z0 + _edge_bottom(d, s) > b:
 			continue
 		if d["bau"] == "strebe":
 			continue

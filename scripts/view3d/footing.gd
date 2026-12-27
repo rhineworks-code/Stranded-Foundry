@@ -155,51 +155,220 @@ func _near_rocks(x: float, z: float, r: float) -> Array:
 	return out
 
 
-# ---------------------------------------------------------------- Gebäude, auf denen man landen kann
+# ---------------------------------------------------------------- Gebäude: ihre sichtbare Form versperrt den Weg und trägt
+const FEIN := 0.1                # Rasterweite, mit der die Form abgetastet wird
+const STUFE := 0.24              # so hohe Sockel und Fundamente nimmt die Figur im Gehen
+const KOPF := 0.92               # Körpergröße: was darüber hängt, stört nicht
+const SCHMAL := 0.61             # zwischen Maschinen macht sich die Figur schmal (gut 50 cm breit)
+const RINGE := [Vector2.ZERO, Vector2(0.5, 0.0), Vector2(0.0, 0.5), Vector2(-0.5, 0.0), Vector2(0.0, -0.5),
+	Vector2(1, 0), Vector2(0.707, 0.707), Vector2(0, 1), Vector2(-0.707, 0.707), Vector2(-1, 0), Vector2(-0.707, -0.707), Vector2(0, -1), Vector2(0.707, -0.707)]
+## Stammdicke der Bäume und Riesenpilze (Kacheln, bei Größe 1), über die Wurzeln steigt man hinweg
+const STAMM := {0: 0.21, 1: 0.20, 2: 0.27, 3: 0.19, 6: 0.19, 7: 0.19, 9: 0.17, 12: 0.20, 14: 0.50, 15: 0.42, 16: 0.24}
+
 var view = null                  # view3d.gd: dort stehen die Modelle
-var _geb := {}                   # Gebäude -> {"rev", "teile": [[Umkehrung, TriangleMesh, Lage, Grundriss], ...]}
+var _geb := {}                   # Gebäude -> {"rev", "root", "teile", "zellen"}
 
 
-## Oberkante eines Gebäudes an einem Punkt, gerechnet mit seinem Modell (-99 = hier ist nichts)
-func gebaeude(b, x: float, z: float) -> float:
+func _gebaut(b) -> Dictionary:
 	var id: int = b.get_instance_id()
 	var rev: int = int(b.get("rev")) if "rev" in b else 0
+	var n: Dictionary = view.bnodes.get(id, {}) if view != null else {}
+	var root: int = n["root"].get_instance_id() if n.has("root") and is_instance_valid(n["root"]) else 0
 	var g: Dictionary = _geb.get(id, {})
-	if g.is_empty() or g["rev"] != rev:
+	var jetzt := Time.get_ticks_msec()
+	# nach einer Weile neu ansehen: Solarmodule, Türme und Rotoren drehen sich
+	if g.is_empty() or g["rev"] != rev or g["root"] != root or g["dir"] != b.dir or jetzt - int(g["seit"]) > 20000:
 		if _geb.size() > 160:
 			_geb = {}
-		g = {"rev": rev, "teile": _teile(b)}
+		g = {"rev": rev, "root": root, "dir": b.dir, "teile": _teile(n) if root != 0 else [], "zellen": {}, "seit": jetzt}
 		_geb[id] = g
-	if g["teile"].is_empty():
-		return world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe"] else 1.0)
-	var best := -99.0
-	var p := Vector2(x, z)
-	for e in g["teile"]:
-		if (e[3] as Rect2).has_point(p):
-			best = maxf(best, _down(e[1], e[0], e[2], x, z))
-	return best
+	return g
 
 
-func _teile(b) -> Array:
+## Dreiecksnetze eines Gebäudes: [[Umkehrung, TriangleMesh, Lage, Grundriss, unten, oben, Dreiecke, Vorzeichen], ...]
+func _teile(n: Dictionary) -> Array:
 	var out := []
-	var n: Dictionary = view.bnodes.get(b.get_instance_id(), {}) if view != null else {}
-	if not n.has("root") or not is_instance_valid(n["root"]):
-		return out
 	var welt: Transform3D = view.global_transform.affine_inverse()
-	for mi: MeshInstance3D in n["root"].find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh is ImmediateMesh:
+	var netze: Array = n["root"].find_children("*", "MeshInstance3D", true, false)
+	if n.get("fund") != null:
+		netze.append(n["fund"])
+	for mi: MeshInstance3D in netze:
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh is ImmediateMesh or _nur_schein(mi):
 			continue
 		if not _tm.has(mi.mesh):
 			_tm[mi.mesh] = [mi.mesh.generate_triangle_mesh(), mi.mesh.get_aabb()]
 		var tm: TriangleMesh = _tm[mi.mesh][0]
 		if tm == null:
 			continue
+		if _tm[mi.mesh].size() < 3:
+			_tm[mi.mesh].append(tm.get_faces())
 		var tf: Transform3D = welt * mi.global_transform
-		if absf(tf.basis.determinant()) < 1e-7:
+		var det := tf.basis.determinant()
+		if absf(det) < 1e-7:
 			continue
 		var bb: AABB = tf * (_tm[mi.mesh][1] as AABB)
-		out.append([tf.affine_inverse(), tm, tf, Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z).grow(0.01)])
+		out.append([tf.affine_inverse(), tm, tf, Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z).grow(0.01), bb.position.y, bb.end.y, _tm[mi.mesh][2], signf(det)])
 	return out
+
+
+## Lichtkegel, Leuchtscheine und Flammenflächen sind keine Hindernisse
+static func _nur_schein(mi: MeshInstance3D) -> bool:
+	var m: Material = mi.material_override if mi.material_override != null else mi.mesh.surface_get_material(0) if mi.mesh.get_surface_count() > 0 else null
+	return m is BaseMaterial3D and (m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD or m.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED)
+
+
+## Erster Treffer eines senkrechten Strahls: [Höhe, zeigt die Fläche nach oben?] oder []
+static func _lot(e: Array, x: float, y: float, z: float, runter: bool) -> Array:
+	var inv: Transform3D = e[0]
+	var hit: Dictionary = (e[1] as TriangleMesh).intersect_ray(inv * Vector3(x, y, z), (inv.basis * (Vector3.DOWN if runter else Vector3.UP)).normalized())
+	if hit.is_empty():
+		return []
+	var fs: PackedVector3Array = e[6]
+	var i := int(hit["face_index"]) * 3
+	var n := (fs[i] - fs[i + 2]).cross(fs[i] - fs[i + 1])
+	return [((e[2] as Transform3D) * (hit["position"] as Vector3)).y, n.dot(inv.basis * Vector3.UP) * float(e[7]) > 0.0]
+
+
+## Ist an diesem Punkt zwischen den Höhen lo und hi etwas im Weg?
+static func _belegt(teile: Array, x: float, z: float, lo: float, hi: float) -> bool:
+	var p := Vector2(x, z)
+	for e in teile:
+		if float(e[5]) < lo or float(e[4]) > hi or not (e[3] as Rect2).has_point(p):
+			continue
+		var h := _lot(e, x, hi, z, true)
+		if not h.is_empty() and float(h[0]) > lo:
+			return true
+		if float(e[5]) > hi:
+			h = _lot(e, x, hi, z, false)
+			if not h.is_empty() and h[1]:
+				return true                # mitten in einem Körper: darüber kommt gleich seine Oberseite
+	return false
+
+
+## Dünne senkrechte Bleche rutschen zwischen den Lotstrahlen hindurch: quer durch die Rasterzelle nachsehen
+static func _blech(teile: Array, x: float, z: float, lo: float, hi: float) -> bool:
+	var feld := Rect2(x - FEIN * 0.5, z - FEIN * 0.5, FEIN, FEIN)
+	for e in teile:
+		if float(e[5]) < lo or float(e[4]) > hi or not (e[3] as Rect2).intersects(feld):
+			continue
+		var inv: Transform3D = e[0]
+		for f: float in [0.08, 0.4, 0.75]:
+			var y := lerpf(lo, hi, f)
+			if y < float(e[4]) or y > float(e[5]):
+				continue
+			for q: Vector3 in [Vector3(FEIN * 0.62, 0, 0), Vector3(0, 0, FEIN * 0.62)]:
+				var m := Vector3(x, y, z)
+				if not (e[1] as TriangleMesh).intersect_segment(inv * (m - q), inv * (m + q)).is_empty():
+					return true
+	return false
+
+
+## Höchste Fläche eines Gebäudes unterhalb von y (-99 = keine)
+static func _flaeche(teile: Array, x: float, z: float, y: float) -> float:
+	var p := Vector2(x, z)
+	var best := -99.0
+	for e in teile:
+		if float(e[4]) > y or not (e[3] as Rect2).has_point(p):
+			continue
+		var h := _lot(e, x, y, z, true)
+		if not h.is_empty() and h[1]:
+			best = maxf(best, h[0])
+	return best
+
+
+## Steht das Gebäude einer Figur mit den Füßen auf Höhe fuss hier im Weg? Am Boden zählt dessen Höhe.
+func versperrt(b, x: float, z: float, fuss: float) -> bool:
+	return _zelle(b, x, z, fuss)[0]
+
+
+func _zelle(b, x: float, z: float, fuss: float) -> Array:
+	var g := _gebaut(b)
+	if g["teile"].is_empty():
+		return [fuss < world.stand_y(b.pos, b.size) + 0.95, -99.0]
+	var c := Vector2i(floori(x / FEIN), floori(z / FEIN))
+	var cx := (c.x + 0.5) * FEIN
+	var cz := (c.y + 0.5) * FEIN
+	var grund := land(cx, cz)
+	var stock := 0
+	if absf(fuss - grund) > 0.3:
+		stock = roundi(fuss * 20.0)
+		grund = stock / 20.0
+	var key := Vector3i(c.x, c.y, stock)
+	var zs: Dictionary = g["zellen"]
+	if not zs.has(key):
+		if zs.size() > 6000:
+			zs.clear()
+		var zu := false
+		var tritt := -99.0
+		for i in 4:
+			var px := cx + (0.025 if i % 2 == 0 else -0.025)
+			var pz := cz + (0.025 if i < 2 else -0.025)
+			if _belegt(g["teile"], px, pz, grund + STUFE, grund + KOPF):
+				zu = true
+				break
+			tritt = maxf(tritt, _flaeche(g["teile"], px, pz, grund + STUFE))
+		zs[key] = [zu or _blech(g["teile"], cx, cz, grund + STUFE, grund + KOPF), tritt]
+	return zs[key]
+
+
+## Hindernis für eine Figur mit Schulterbreite r: Gebäude nach ihrer Form, Bäume nach ihrem Stamm
+func im_weg(x: float, z: float, r: float, fuss: float) -> bool:
+	r *= SCHMAL
+	var da := false
+	for o: Vector2i in [Vector2i(floori(x - r), floori(z - r)), Vector2i(floori(x + r), floori(z - r)), Vector2i(floori(x - r), floori(z + r)), Vector2i(floori(x + r), floori(z + r))]:
+		da = da or world.building_at(o) != null
+	if da:
+		for o: Vector2 in RINGE:
+			var px := x + o.x * r
+			var pz := z + o.y * r
+			var b = world.building_at(Vector2i(floori(px), floori(pz)))
+			if b != null and _fest(b) and versperrt(b, px, pz, fuss):
+				return true
+	var t := Vector2i(floori(x), floori(z))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var q := t + Vector2i(dx, dy)
+			var v: int = world.deco_at(q)
+			if Data.deco_is_tree(v):
+				var st: Vector3 = view.baum_stamm(q, v)
+				if fuss < world.height_at(Vector2(st.x, st.z)) + 4.0 and Vector2(st.x - x, st.z - z).length() < st.y + r:
+					return true
+	return false
+
+
+func _fest(b) -> bool:
+	return (b.type != "ship" or not _wreck_on) and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
+
+
+## Sockel oder Fundament, auf das man im Gehen tritt (-99 = keins)
+func sockel(x: float, z: float, fuss: float) -> float:
+	var h := -99.0
+	for i in 5:
+		var px: float = x + RINGE[i].x * 0.2
+		var pz: float = z + RINGE[i].y * 0.2
+		var b = world.building_at(Vector2i(floori(px), floori(pz)))
+		if b != null and _fest(b):
+			var c := _zelle(b, px, pz, fuss)
+			if not c[0]:
+				h = maxf(h, c[1])
+	return h
+
+
+## In der Luft: Ist zwischen Füßen und Kopf ein Gebäudeteil im Weg?
+func luft_zu(b, x: float, z: float, lo: float, hi: float) -> bool:
+	var g := _gebaut(b)
+	if g["teile"].is_empty():
+		return lo < world.stand_y(b.pos, b.size) + 0.95
+	return _belegt(g["teile"], x, z, lo, hi)
+
+
+## Oberkante eines Gebäudes an einem Punkt, höchstens y (-99 = hier ist nichts)
+func gebaeude(b, x: float, z: float, y := 60.0) -> float:
+	var g := _gebaut(b)
+	if g["teile"].is_empty():
+		var h: float = world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe"] else 1.0)
+		return h if h <= y else -99.0
+	return _flaeche(g["teile"], x, z, y)
 
 
 ## Höchste Fläche unter den Füßen, auf der man nur von oben landen kann: Gebäude, lose Felsen, das Wrack (-99 = keine)
@@ -211,10 +380,8 @@ func oben(x: float, z: float, von: float, stufe := 0.19) -> float:
 		var px: float = x if i == 6 else x + RING[i].x * 0.15
 		var pz: float = z if i == 6 else z + RING[i].y * 0.15
 		var b = world.building_at(Vector2i(floori(px), floori(pz)))
-		if b != null and (b.type != "ship" or not _wreck_on) and (not Data.is_belt(b.type) or Data.is_vertical(b.type)):
-			var h := gebaeude(b, px, pz)
-			if h <= grenze:
-				best = maxf(best, h)
+		if b != null and _fest(b):
+			best = maxf(best, gebaeude(b, px, pz, grenze))
 		for e in rocks:
 			var h := _down(e[1], e[0], e[5], px, pz)
 			if h <= grenze:

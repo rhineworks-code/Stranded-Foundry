@@ -521,6 +521,12 @@ const TREES := [0, 1, 2, 3, 6, 7, 9, 12, 14, 15, 16]     # Bäume und Riesenpilz
 const TREE_H := 2.0
 const TREE_W := 1.45
 
+## Stamm eines Baums: x, z = Fußpunkt, y = Halbmesser
+func baum_stamm(t: Vector2i, v: int) -> Vector3:
+	var s := (0.8 + _h(t.x, t.y, 9) * 0.55) * (TREE_W if v in TREES else 1.0)
+	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, float(foot.STAMM.get(v, 0.2)) * s), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
+
+
 func _build_vchunk(c: Vector2i) -> void:
 	var e := {"nodes": [], "tiles": []}
 	vchunks[c] = e
@@ -1502,7 +1508,7 @@ func _hieb_abstand(p: Dictionary, root: Node3D, an: bool, dt: float) -> float:
 		var weg := clampf(weit - foot.front(root.position + Vector3(0, PILOT.HIEB_HOCH * PLAYER_SCALE, 0), dir, weit), 0.0, 0.48)
 		while weg > 0.02:      # hinter der Figur muss Platz sein
 			var q := root.position - dir * weg
-			if not main._solid_at(Vector2i(floori(q.x), floori(q.z))) and not foot.wall(q.x, q.z, root.position.y) and absf(foot.feet(q.x, q.z) - root.position.y) < 0.12:
+			if not main._voll(Vector2i(floori(q.x), floori(q.z))) and not foot.im_weg(q.x, q.z, 0.15, root.position.y) and not foot.wall(q.x, q.z, root.position.y) and absf(foot.feet(q.x, q.z) - root.position.y) < 0.12:
 				break
 			weg -= 0.1
 		p["weg_v"] = maxf(weg, 0.0) / PLAYER_SCALE

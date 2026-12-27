@@ -719,7 +719,7 @@ func _gelaender(len: float, h: float, m: int, f: int) -> void:
 	_reling(Vector3(-L + 0.03, 0, 0), Vector3(L - 0.03, 0, 0), h, m, f)
 
 
-## muster: Seiten mit Geländer, Reihenfolge vorne, rechts, hinten, links ("1010")
+## muster: Geländer je Seite (vorne, rechts, hinten, links), Ziffern wie bei Bauwerk.steg_seiten
 func _steg(g: Vector2i, m: int, muster: String) -> void:
 	var w := g.x * 0.5
 	var d := g.y * 0.5
@@ -731,8 +731,12 @@ func _steg(g: Vector2i, m: int, muster: String) -> void:
 	var i := 0.035
 	var ecke := [Vector3(-w + i, 0, -d + i), Vector3(w - i, 0, -d + i), Vector3(w - i, 0, d - i), Vector3(-w + i, 0, d - i)]
 	for q in 4:
-		if q < muster.length() and muster[q] == "1":
-			_reling(ecke[q], ecke[(q + 1) % 4], 0.55, m)
+		if q >= muster.length() or muster[q] == "0":
+			continue
+		var von: Vector3 = ecke[q]
+		var bis: Vector3 = ecke[(q + 1) % 4]
+		var halb := (von + bis) * 0.5
+		_reling(halb if muster[q] == "3" else von, halb if muster[q] == "2" else bis, 0.55, m)
 
 
 # ---------------------------------------------------------------- Dächer, Rampen

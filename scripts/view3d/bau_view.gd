@@ -15,6 +15,7 @@ var gmat: ShaderMaterial
 var chunks := {}                 # Chunk -> {"n": [Knoten], "tuer": [...], "licht": [...], "schild": [...], "rad": [...], "muster": {u: Muster}}
 var modus := 0                   # Dächer: 0 automatisch, 1 immer offen, 2 immer geschlossen
 var nur_zu := false              # Bauwerkzeug setzt gerade ein Dach: nichts aufschneiden
+var maus_zu := false             # Bauwerkzeug setzt gerade eine Decke: unter der Maus nichts aufschneiden
 var _k := [0.0, 0.0, 0.0]        # Stärke der Schnitte (Figur, Maus, überall)
 var _r := [Rect2(), Rect2()]
 var _h := [1e6, 1e6]
@@ -83,18 +84,7 @@ func muster(p: Dictionary) -> String:
 		"boden":
 			return "u" if p.get("b", false) else ""
 		"steg":
-			var s := ""
-			var c := Bauwerk.center_of(p)
-			var z: float = p["z"]
-			for q in [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]:
-				var w := (q as Vector2).rotated(int(p["r"]) * PI * 0.5)
-				var zu := true
-				for o in [-0.5, 0.5]:
-					var a: Vector2 = c + w * 1.12 + w.orthogonal() * o
-					if world.bau.surf(a.x, a.y, z) > z - 0.3 or absf(world.height_at(a) - z) < 0.3:
-						zu = false
-				s += "1" if zu else "0"
-			return s
+			return world.bau.steg_seiten(p)
 		"giebel", "giebel_um", "glasgiebel":
 			return "s" if p.has("s") else ""
 		"wand", "band", "fenster", "fassade", "tuer", "tor", "oeffnung":
@@ -470,7 +460,7 @@ func _schnitt(dt: float) -> void:
 			_h[0] = y + SCHNITT
 		var ht: Vector2i = m.hover_tile
 		var hy: float = world.bau.floor_at(ht)
-		if world.bau.roof_over(ht, hy) < INF and get_viewport().gui_get_hovered_control() == null:
+		if not maus_zu and world.bau.roof_over(ht, hy) < INF and get_viewport().gui_get_hovered_control() == null:
 			_maus_t = 0.6
 			var r := haus(ht, hy)
 			if r != _r[0] or not an[0]:

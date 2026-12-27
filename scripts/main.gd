@@ -631,8 +631,14 @@ var _swimming := false
 var _fall_v := 0.0
 
 
+## Kachel, die niemand betreten kann: Lava, Fels, für den Rover auch steile Hänge
+func _voll(t: Vector2i) -> bool:
+	return (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or (riding and world.slope_at(t) == 2)
+
+
+## Steht auf dieser Kachel etwas? (grob, für Rover und Partner; die Figur rechnet mit der Form: _im_weg)
 func _solid_at(t: Vector2i) -> bool:
-	if (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or Data.deco_fest(world.deco_at(t)) or (riding and world.slope_at(t) == 2):
+	if _voll(t) or Data.deco_fest(world.deco_at(t)):
 		return true
 	var b = world.building_at(t)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
@@ -645,8 +651,12 @@ func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
 		return _luft_frei(p, half)
 	for o in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half)]:
 		var q: Vector2 = p + o
-		if _solid_at(Vector2i(floori(q.x / T), floori(q.y / T))):
+		var t := Vector2i(floori(q.x / T), floori(q.y / T))
+		if _solid_at(t) if riding else _voll(t):
 			return false
+	# Gebäude und Bäume versperren nur dort den Weg, wo man sie auch sieht
+	if not riding and view.foot.im_weg(p.x / T, p.y / T, half / T, foot_y):
+		return false
 	if riding and half >= PLAYER_HALF and not world.bau.edges.is_empty():
 		# der Rover ist breiter als die Figur: durch Tore ja, durch Türen nein
 		for i in 8:
@@ -677,6 +687,18 @@ func _step_to(p: Vector2, room: int) -> void:
 			_climb_to = maxf(_climb_to, h)
 		return
 	player_pos = p
+
+
+## Vor einem Mast, einer Hausecke oder einem Türrahmen hängen geblieben: ein Stück zur Seite, wenn es daneben weitergeht
+func _vorbei(dir: Vector2, weit: float) -> void:
+	var quer := dir.orthogonal()
+	for s: float in [0.07, 0.14, 0.21, 0.28]:
+		for seite: float in [1.0, -1.0]:
+			var q := player_pos + quer * seite * s * T
+			if _box_free(q + dir * 0.10 * T) and _box_free(q) and _box_free(q - quer * seite * s * 0.5 * T):
+				if absf(_stand_h(q + dir * 0.10 * T) - foot_y) < 0.3:
+					player_pos += quer * seite * minf(weit * 0.8, s * T)
+					return
 
 
 # ---------------- Hypertube ----------------
@@ -852,8 +874,15 @@ func walk(mv: Vector2, delta: float) -> void:
 	_climb_to = -99.0
 	if vel != Vector2.ZERO:
 		var room := _room(player_pos)
-		_step_to(player_pos + Vector2(vel.x * delta, 0), room)
-		_step_to(player_pos + Vector2(0, vel.y * delta), room)
+		# in kleinen Schritten, damit niemand durch ein dünnes Geländer rutscht
+		var vorher := player_pos
+		var teile := 1 if world.bau.list.is_empty() else clampi(ceili(vel.length() * delta / (0.09 * T)), 1, 4)
+		var weg := vel * delta / teile
+		for i in teile:
+			_step_to(player_pos + Vector2(weg.x, 0), room)
+			_step_to(player_pos + Vector2(0, weg.y), room)
+		if moving and not riding and not luft and player_pos.distance_to(vorher) < vel.length() * delta * 0.35:
+			_vorbei(vel.normalized(), vel.length() * delta)
 		if moving and not riding and not luft:
 			_climb_to = maxf(_climb_to, world.bau.ladder(player_pos.x / T, player_pos.y / T, foot_y, mv.normalized()))
 		player_pos = player_pos.clamp(Vector2.ONE * (world.lo + 3) * T, Vector2.ONE * (world.hi - 3) * T)
@@ -1007,7 +1036,8 @@ func springe() -> bool:
 func _stand_h(p: Vector2, merken := false) -> float:
 	var h: float = view.foot.feet(p.x / T, p.y / T, view.foot.R, foot_y)
 	if not luft and not auf:
-		return h
+		var so: float = view.foot.sockel(p.x / T, p.y / T, foot_y) if not riding else -99.0
+		return maxf(h, so)              # über Sockel und Fundamente gehen
 	var o: float = view.foot.oben(p.x / T, p.y / T, foot_y, view.foot.WALL * 0.5 + 0.02 if luft else DACH_STUFE)
 	if merken:
 		auf = o > h + 0.04 and not luft
@@ -1022,12 +1052,12 @@ func _luft_frei(p: Vector2, half: float) -> bool:
 		var t := Vector2i(q.floor())
 		if world.is_rock(t):
 			return false
-		if tief and not world.is_water(t) and _solid_at(t):
+		if tief and not world.is_water(t) and _voll(t):
 			return false
 		var b = world.building_at(t)
-		if b != null and (b.type != "ship" or not view.foot.wreck_on()) and _solid_at(t) and view.foot.gebaeude(b, q.x, q.y) > foot_y + (view.foot.WALL * 0.5 if luft else DACH_STUFE):
+		if b != null and view.foot._fest(b) and view.foot.luft_zu(b, q.x, q.y, foot_y + (view.foot.WALL * 0.5 if luft else DACH_STUFE), foot_y + 0.95):
 			return false
-		if Data.deco_is_tree(world.deco_at(t)) and q.distance_to(Vector2(t) + Vector2(0.5, 0.5)) < 0.45 and foot_y < world.height_at(q) + BAUM_H:
+		if Data.deco_is_tree(world.deco_at(t)) and q.distance_to(Vector2(t) + Vector2(0.5, 0.5)) < 0.40 and foot_y < world.height_at(q) + BAUM_H:
 			return false
 	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
 
@@ -1079,9 +1109,9 @@ func _abrutschen(delta: float) -> void:
 	var frei := func(p: Vector2) -> bool:
 		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 			var t := Vector2i(((p + o * PLAYER_HALF) / T).floor())
-			if _solid_at(t) and not world.is_water(t):
+			if _voll(t) and not world.is_water(t):
 				return false
-		return true
+		return not view.foot.im_weg(p.x / T, p.y / T, PLAYER_HALF / T, world.height_at(p / T))
 	if frei.call(player_pos):
 		return
 	for r in range(1, 9):
