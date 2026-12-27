@@ -8,6 +8,9 @@ var cur_name: Label
 var cur_bar: ProgressBar
 var cur_info: Label
 var speed_info: Label
+var queue_row: HBoxContainer
+var roll: ScrollContainer
+var _qsig := "?"
 var _sig := ""
 
 
@@ -64,10 +67,19 @@ func _ready() -> void:
 	ch.add_child(speed_info)
 	v.add_child(cp)
 
+	# Warteschlange
+	queue_row = HBoxContainer.new()
+	queue_row.add_theme_constant_override("separation", 4)
+	queue_row.custom_minimum_size = Vector2(0, 40)
+	v.add_child(queue_row)
+
 	# Baum
 	var tree := HBoxContainer.new()
 	tree.add_theme_constant_override("separation", 14)
-	v.add_child(tree)
+	roll = ScrollContainer.new()
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.add_child(tree)
+	v.add_child(roll)
 	var col: VBoxContainer = null
 	for tier in [1, 2, 3, 4]:
 		if tier != 4:
@@ -92,7 +104,7 @@ func _ready() -> void:
 			tree.add_child(col)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	hint.text = "Klick auf eine Technologie startet die Forschung. Labore brauchen Strom und die angezeigten Forschungspakete.   Schneller forschen: mehr Labore · Forschungstempo-Technologien · Geschwindigkeitsmodule im Labor · reparierter Bordcomputer (ab 50 % Schiff)"
+	hint.text = "Klick auf eine Technologie startet die Forschung oder stellt sie hinten an, samt fehlender Voraussetzungen. Noch ein Klick nimmt sie heraus. Labore brauchen Strom und die angezeigten Forschungspakete.   Schneller forschen: mehr Labore · Forschungstempo-Technologien · Geschwindigkeitsmodule im Labor · reparierter Bordcomputer (ab 50 % Schiff)"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
 	hint.custom_minimum_size = Vector2(1100, 0)
 	v.add_child(hint)
@@ -204,32 +216,88 @@ func _card(id: String) -> Control:
 		names.append(Data.item_name(p))
 	tip += "\n\nKosten: %d Einheiten à (%s), je %.0f s" % [t["cost"], " + ".join(names), t["time"]]
 	b.tooltip_text = tip
-	cards[id] = {"btn": b, "bar": bar, "lock": lock, "check": check, "name": n}
+	var nr := Label.new()
+	nr.add_theme_font_size_override("font_size", 14)
+	nr.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	nr.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(nr)
+	cards[id] = {"nr": nr, "btn": b, "bar": bar, "lock": lock, "check": check, "name": n}
 	return b
 
 
 func _select(id: String) -> void:
 	var w = main.world
+	var n: String = Data.TECHS[id]["name"]
 	if w.researched.has(id):
 		main.ui.toast("Bereits erforscht", Color(0.6, 1, 0.6))
-	elif w.tech_available(id):
-		Net.request("research", [id])
-		main.ui.toast("Forschung gestartet: " + Data.TECHS[id]["name"], Color(0.6, 0.85, 1))
+	elif id == w.current_research or id in w.research_queue:
+		Net.request("research", [id, "weg"])
+		main.ui.toast("Aus der Warteschlange genommen: " + n, Color(1, 0.8, 0.5))
 	else:
-		var missing := []
-		for p in Data.TECHS[id]["pre"]:
-			if not w.researched.has(p):
-				missing.append(Data.TECHS[p]["name"])
-		main.ui.toast("Zuerst erforschen: " + ", ".join(missing), Color(1, 0.7, 0.4))
+		var davor: Array = w.kette(id).slice(0, -1).filter(func(t): return t != w.current_research and not t in w.research_queue)
+		var los: bool = w.current_research == ""
+		Net.request("research", [id])
+		if not davor.is_empty():
+			main.ui.toast("Eingereiht: %s, vorher noch %s" % [n, ", ".join(davor.map(func(t): return Data.TECHS[t]["name"]))], Color(0.6, 0.85, 1))
+		else:
+			main.ui.toast(("Forschung gestartet: " if los else "Eingereiht: ") + n, Color(0.6, 0.85, 1))
 	refresh()
+
+
+func _schlange() -> void:
+	var w = main.world
+	var sig := "%s|%s" % [w.current_research, ",".join(w.research_queue)]
+	if sig == _qsig:
+		return
+	_qsig = sig
+	for c in queue_row.get_children():
+		queue_row.remove_child(c)
+		c.queue_free()
+	var l := Label.new()
+	l.theme_type_variation = "Small"
+	l.text = "Danach:" if not w.research_queue.is_empty() else "Warteschlange leer – klick mehrere Technologien an, sie werden der Reihe nach erforscht."
+	l.custom_minimum_size = Vector2(60, 0)
+	queue_row.add_child(l)
+	var i := 0
+	for id in w.research_queue:
+		if i >= 20:
+			var m := Label.new()
+			m.text = "+ %d" % (w.research_queue.size() - i)
+			queue_row.add_child(m)
+			break
+		i += 1
+		var b := Button.new()
+		b.theme_type_variation = "Slot"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(40, 40)
+		b.expand_icon = true
+		b.icon = tech_icon(id)
+		b.tooltip_text = "%d. %s\nKlick: als Nächstes erforschen\nRechtsklick: herausnehmen" % [i, Data.TECHS[id]["name"]]
+		b.pressed.connect(func():
+			Net.request("research", [id, "vor"])
+			refresh())
+		b.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+				Net.request("research", [id, "weg"])
+				refresh())
+		queue_row.add_child(b)
 
 
 func refresh() -> void:
 	if main == null or not visible:
 		return
 	var w = main.world
+	# der Baum rollt, wenn er höher ist als der Bildschirm
+	var frei: float = get_viewport_rect().size.y / Settings.ui_factor() - 300.0
+	var hoch := minf(roll.get_child(0).get_combined_minimum_size().y, maxf(300.0, frei))
+	if absf(roll.custom_minimum_size.y - hoch) > 1.0:
+		roll.custom_minimum_size.y = hoch
+	_schlange()
 	for id in cards:
 		var c: Dictionary = cards[id]
+		var platz: int = w.research_queue.find(id)
+		c["nr"].text = str(platz + 1) if platz >= 0 else ""
 		var done: bool = w.researched.has(id)
 		var avail: bool = w.tech_available(id)
 		c["btn"].set_pressed_no_signal(w.current_research == id)

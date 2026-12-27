@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-14"
+const VERSION := "fg-mp-15"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -330,6 +330,8 @@ func _set_plist(plist: Dictionary) -> void:
 # ======================================================================
 ## Aktion auslösen (vom eigenen Spieler). Gibt bei sofortiger Ausführung das Ergebnis zurück.
 func request(a: String, p: Array) -> Dictionary:
+	if game != null and "planer" in game:
+		game.planer.vorher(a, p)
 	_apply_inv(Actions.prepay(a, p))
 	if not is_client():
 		var r: Dictionary = Actions.exec(world, game, a, p)
@@ -702,7 +704,7 @@ func _send_snapshots() -> void:
 			by_chunk[c] = []
 		by_chunk[c].append(b)
 	var glob := {"time": world.time, "researched": world.researched.keys(), "units": world.research_units,
-		"current": world.current_research, "goals": world.goals_done, "produced": world.produced,
+		"current": world.current_research, "queue": world.research_queue, "goals": world.goals_done, "produced": world.produced,
 		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
 		"pol": world.hz.pack_smog(),
 		"bots": world.sv.pack()}
@@ -754,6 +756,7 @@ func _apply_global(g: Dictionary) -> void:
 			world._complete(id)
 	world.research_units = g["units"]
 	world.current_research = g["current"]
+	world.research_queue = g.get("queue", [])
 	world.goals_done = g["goals"]
 	world.produced = g["produced"]
 	if g.has("ship") and game != null and game.ship != null:

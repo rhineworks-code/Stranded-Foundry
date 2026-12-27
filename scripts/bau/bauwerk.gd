@@ -619,6 +619,8 @@ func build(a: Array) -> Dictionary:
 						back[i] = back.get(i, 0) + int(y[i])
 					world.remove_deco(t)
 		add(p)
+		if not world.geister_t.is_empty() and world.geister_t.erase(world.geist_schl(e)):
+			world.geist_rev += 1
 		n += 1
 	var out := {"n": n}
 	if not back.is_empty():

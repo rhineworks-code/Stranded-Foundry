@@ -168,6 +168,18 @@ Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 Zu jeder Stufe gibt es Bandteiler und Tunnelband. **Teleportbänder** (Strom nötig) verbinden zwei Punkte im Umkreis von 24 Feldern,
 mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fertig. Umverbinden, umdrehen und trennen im Fenster des Teleportbands.
 
+### Baupläne, Rückgängig und Rezeptbuch
+
+- **Rückgängig / Wiederholen:** Strg+Z und Strg+Y (oder Strg+Umschalt+Z), bis zu 120 Schritte, für Maschinen, Bänder und Hallenteile.
+- **Kopieren, Ausschneiden, Einfügen:** Strg+C, Strg+X, Strg+V und eine Fläche aufziehen. Rezepte und Einstellungen kommen mit, R dreht den Plan.
+- **Baupläne (F2):** eigene Sammlung für alle Spielstände, mit Vorschau und Bedarf. Pläne lassen sich als Text verschicken.
+- **Baugeister:** Was beim Einfügen an Material fehlt, bleibt als blauer Umriss stehen und baut sich, sobald du mit dem Material danebenstehst.
+  Von Kreaturen Zerstörtes wird genauso vorgemerkt. Umschalt+Klick mit einem Gebäude, das du nicht hast, merkt den Platz vor.
+- **Fläche abreißen (Entf)** und **Fläche aufrüsten** (in F2): 1 und 2 schalten Maschinen und Hallenteile einzeln ein und aus.
+- **Einstellungen übertragen:** Umschalt+Rechtsklick merkt sie, Umschalt+Linksklick überträgt sie, auch mit gedrückter Taste über viele Maschinen.
+- **Forschungs-Warteschlange:** beliebig viele Technologien anklicken, fehlende Voraussetzungen reihen sich von selbst davor ein.
+- **Rezeptbuch (F3):** Suche, Herstellung, Verwendung und ein Rechner, der für eine Menge je Minute alle Maschinen, Rohstoffe und den Strom ausrechnet.
+
 ### Module
 
 Mit der Forschung „Module“ baut die Montagemaschine Steckmodule für alle Produktionsgebäude: Bohrer, Öfen, Montagemaschine, Labor, Ölpumpe, Raffinerie, Chemiefabrik,
@@ -274,7 +286,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste tippen: springen, mit Jetpack in der Luft weiter halten: fliegen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · F3 Rezeptbuch · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
 H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden

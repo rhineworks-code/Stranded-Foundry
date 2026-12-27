@@ -7,10 +7,10 @@ var e = null
 ## Angabe im Text -> Kennung in Eingabe.TASTEN
 const MARKEN := {"W": "vor", "Strg": "schleichen", "F": "aufheben", "R": "drehen", "P": "pipette", "Umschalt": "frei", "Tab": "inventar", "Y": "hallen", "T": "forschung", "M": "karte", "H": "tier",
 	"U": "waffe", "B": "rover", "J": "sonar", "V": "ansicht", "X": "daecher", "Q": "dreh_l", "E": "dreh_r", "O": "stoerung", "G": "statistik", "L": "aufgaben", "K": "marker", "N": "ping", "F1": "hilfe",
-	"F5": "sichern", "F9": "laden"}
+	"F2": "planer", "F3": "buch", "Entf": "abrissfeld", "F5": "sichern", "F9": "laden"}
 ## Kennung -> Knopf am Controller; „ring“ = im Ringmenü
 const AM_PAD := {"schleichen": "schleichen", "aufheben": "tier", "pipette": "benutzen", "inventar": "inventar", "karte": "karte", "tier": "tier", "rover": "tier", "ansicht": "ansicht",
-	"hallen": "ring", "forschung": "ring", "waffe": "ring", "sonar": "ring", "daecher": "ring", "stoerung": "ring", "statistik": "ring", "aufgaben": "ring", "marker": "ring", "ping": "ring", "hilfe": "ring",
+	"hallen": "ring", "forschung": "ring", "waffe": "ring", "sonar": "ring", "daecher": "ring", "stoerung": "ring", "statistik": "ring", "aufgaben": "ring", "marker": "ring", "ping": "ring", "hilfe": "ring", "planer": "ring", "buch": "ring", "abrissfeld": "ring",
 	"dreh_l": "dreh_l", "dreh_r": "dreh_r", "sichern": "pause", "laden": "pause"}
 var _re: RegEx
 var _merk := {}
@@ -50,7 +50,7 @@ func wandle(s: String) -> String:
 	if _merk.size() > 600:
 		_merk = {}
 	if _re == null:
-		_re = RegEx.create_from_string("\\[(Bild[^\\]]{1,3}|Umschalt|Strg|Leertaste|Esc|Tab|F\\d{1,2}|[A-Z])\\]")
+		_re = RegEx.create_from_string("\\[(Bild[^\\]]{1,3}|Umschalt|Strg|Leertaste|Esc|Tab|Entf|F\\d{1,2}|[A-Z])\\]")
 	var o := ""
 	var i := 0
 	for m in _re.search_all(s):

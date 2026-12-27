@@ -402,6 +402,35 @@ func load_state(_d: Dictionary) -> void:
 	pass
 
 
+# ---------- Einstellungen (übertragen, Baupläne) ----------
+## Was der Spieler an diesem Gebäude eingestellt hat; leer = nichts zu übertragen
+func einstellung() -> Dictionary:
+	return {}
+
+
+## Zustand ohne Einstellungen (für Rückgängig)
+func ohne_einstellung() -> Dictionary:
+	return {}
+
+
+func einstellung_ebene(_l: int) -> Dictionary:
+	return {}
+
+
+## Einstellungen übernehmen; gibt zurück, was dabei herausfällt
+func einstellen(_d: Dictionary) -> Dictionary:
+	return {}
+
+
+## Passen Einstellungen eines Gebäudes der Art t hierher?
+func nimmt_einstellung(t: String, _d: Dictionary) -> bool:
+	return t == type or Data.same_kind(t, type)
+
+
+func einstellung_text(_d: Dictionary) -> String:
+	return Data.item_name(type)
+
+
 # ---------- Hilfsfunktionen ----------
 func add_to(dict: Dictionary, item: String, n: int) -> void:
 	dict[item] = dict.get(item, 0) + n

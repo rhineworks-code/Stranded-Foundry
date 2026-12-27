@@ -36,6 +36,7 @@ var is_mining := false
 
 var selected := ""
 var rot := 0
+var _stil_zug := false        # Umschalt + linke Taste gehalten: Einstellungen auf alles unter der Maus
 var lmb := false
 var rmb := false
 var last_place := Vector2i(-9999, -9999)
@@ -71,6 +72,7 @@ var bereit := false            # Welt und Ansicht stehen; vorher läuft hinter d
 
 func _ready() -> void:
 	bau.main = self
+	planer.main = self
 	randomize()
 	var host_err := ""
 	if Net.want_host:
@@ -522,6 +524,7 @@ func new_game() -> void:
 	selected = ""
 	if bau.an():
 		bau.aus()
+	planer.vergiss()
 	play_time = 0.0
 	ui.close_building()
 	_ensure_ship()
@@ -1649,11 +1652,14 @@ func _process(delta: float) -> void:
 	ui.jet_anzeige()
 	if not paused and not outro:
 		bau.update(delta)
+		planer.update(delta)
 	ui.bau_leiste.auffrischen()
 	var mp: Vector2 = mouse_world()
 	hover_tile = Vector2i(floori(mp.x / T), floori(mp.y / T))
 	if lmb and selected != "" and not paused and hover_tile != last_place:
 		_place_drag(_ghost_pos())
+	elif lmb and _stil_zug and not paused:
+		planer.gib_stil(world.building_at(hover_tile), true)
 
 
 func _input(event: InputEvent) -> void:
@@ -1663,12 +1669,15 @@ func _input(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				lmb = false
+				_stil_zug = false
+				planer.maus(MOUSE_BUTTON_LEFT, false)
 				last_belt_pos = Vector2i(-9999, -9999)
 				last_place = Vector2i(-9999, -9999)
 				bau.maus(MOUSE_BUTTON_LEFT, false)
 			MOUSE_BUTTON_RIGHT:
 				rmb = false
 				mine_progress = 0.0
+				planer.maus(MOUSE_BUTTON_RIGHT, false)
 				bau.maus(MOUSE_BUTTON_RIGHT, false)
 			MOUSE_BUTTON_MIDDLE:
 				mmb = false
@@ -1691,7 +1700,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if paused or outro:
 			return
-		if bau.maus(event.button_index, true):
+		planer.neue_gruppe()
+		if planer.maus(event.button_index, true) or bau.maus(event.button_index, true):
 			return
 		# Mausrad über einem Fenster/einer Liste: nicht zoomen (auch wenn die Liste am Ende ist)
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_viewport().gui_get_hovered_control() != null:
@@ -1711,6 +1721,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				lmb = true
 				if weapon != "" and selected == "":
 					pass
+				elif selected == "" and link_from == null and event.shift_pressed and not planer.stil.is_empty() and world.building_at(hover_tile) != null:
+					_stil_zug = true
+					planer.gib_stil(world.building_at(hover_tile))
 				elif selected != "":
 					last_place = Vector2i(-9999, -9999)
 					_place_drag(_ghost_pos())
@@ -1742,6 +1755,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					link_from = null
 					ui.toast("Verbinden abgebrochen")
 					return
+				if event.shift_pressed and selected == "" and world.building_at(hover_tile) != null:
+					planer.merke_stil(world.building_at(hover_tile))
+					return
+				if world.building_at(hover_tile) == null:
+					var gp: Variant = planer.geist_an(hover_tile)
+					if gp != null:
+						Net.request("geist_weg", [[[gp.x, gp.y]]])
+						Sfx.play("remove", 0.6)
+						return
 				rmb = true
 				mine_progress = 0.0
 				mine_tile = hover_tile
@@ -1758,6 +1780,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				link_from = null
 				ui.toast("Verbinden abgebrochen")
 				return
+			if planer.an():
+				planer.aus()
+				Sfx.play("ui_close", 0.6)
+				return
 			if bau.an():
 				bau.aus()
 				Sfx.play("ui_close", 0.6)
@@ -1769,9 +1795,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if paused or outro:
 			return
-		if bau.taste(k, event):
+		planer.neue_gruppe()
+		if planer.taste(k, event) or bau.taste(k, event):
 			return
 		match k:
+			KEY_F2:
+				ui.toggle_plaene()
+			KEY_F3:
+				ui.toggle_buch()
 			KEY_Q when not view.fp:
 				view.rotate_view(-1)
 				Sfx.play("rotate", 0.6)
@@ -1789,13 +1820,18 @@ func _unhandled_input(event: InputEvent) -> void:
 					rot = (rot + (3 if event.shift_pressed else 1)) % 4
 				Sfx.play("rotate")
 			KEY_P:
+				planer.aus()
 				if selected != "":
 					selected = ""
 				else:
 					var b = world.building_at(hover_tile)
-					if b != null and b.type != "ship" and world.inv_count(b.type) > 0:
+					if b != null and b.type != "ship":
 						selected = b.type
 						rot = b.dir
+						stil_typ = b.type
+						stil_s = b.einstellung()
+						if world.inv_count(b.type) <= 0:
+							ui.toast("Keine %s im Inventar – [Umschalt] + Klick merkt den Platz vor" % Data.item_name(b.type), Color(1, 0.8, 0.5))
 			KEY_TAB, KEY_I, KEY_C:
 				ui.toggle_inventory()
 			KEY_F1:
@@ -2018,6 +2054,8 @@ func select_item(id: String) -> void:
 	if not Data.is_building(id) or id == "ship":
 		return
 	bau.aus()
+	planer.aus()
+	stil_typ = ""
 	if selected == id:
 		selected = ""
 	else:
@@ -2124,6 +2162,13 @@ func _try_place(type: String, p: Vector2i, d: int, verbose: bool) -> bool:
 		if existing.dir != d:
 			Net.request("orient", [p.x, p.y, d])
 		return true
+	if world.inv_count(type) <= 0 and Input.is_key_pressed(KEY_SHIFT) and type != "container":
+		# ohne Material: Platz vormerken
+		if world.geister.has(p) or world.can_place(type, p, d) != "":
+			return false
+		Net.request("geist", [[[type, p.x, p.y, d, stil_s if stil_typ == type else {}]]])
+		Sfx.play("place", 0.5, 0.1)
+		return true
 	if world.inv_count(type) <= 0:
 		if verbose:
 			ui.toast("Keine %s im Inventar" % Data.item_name(type), Color(1, 0.6, 0.4))
@@ -2135,7 +2180,7 @@ func _try_place(type: String, p: Vector2i, d: int, verbose: bool) -> bool:
 			Sfx.play("error", 0.7, 0.0, 0.25)
 		return false
 	Sfx.play("place", 0.9, 0.08, 0.06)
-	Net.request("place", [type, p.x, p.y, d])
+	Net.request("place", [type, p.x, p.y, d] + ([stil_s] if stil_typ == type and not stil_s.is_empty() else []))
 	return true
 
 
@@ -2305,6 +2350,7 @@ func load_game(id := "") -> void:
 	selected = ""
 	if bau.an():
 		bau.aus()
+	planer.vergiss()
 	if not await world.from_dict(d):
 		ui.toast("Spielstand stammt aus einer älteren Version – neues Spiel gestartet", Color(1, 0.7, 0.4))
 		await new_game()
@@ -2410,6 +2456,8 @@ func _overlay() -> void:
 		pass
 	elif bau.an():
 		pass
+	elif planer.an():
+		planer.zeichne()
 	elif selected == "" and hb != null and not outro:
 		view.ov_frame(hb.rect_px().grow(2), Color(1, 0.8, 0.3, 0.95))
 	elif selected == "" and not outro and (Data.deco_fest(world.deco_at(hover_tile)) or world.resource_type(hover_tile) != 0):
@@ -2434,6 +2482,9 @@ func _overlay() -> void:
 var note := ""                # Hinweis zum Bauplatz (steht mit im Mausfenster)
 const Werkzeug := preload("res://scripts/bau/werkzeug.gd")
 var bau = Werkzeug.new()       # Bauwerkzeug für Hallenteile
+var planer = preload("res://scripts/planer.gd").new()   # Kopieren, Baupläne, Rückgängig, Baugeister
+var stil_typ := ""            # mit [P] übernommen: diese Bauart bekommt beim Setzen die Einstellungen stil_s
+var stil_s := {}
 var link_from = null         # Teleportband, zu dem gerade die Gegenstelle gesucht wird
 
 

@@ -1699,6 +1699,9 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	var b = SCRIPTS[type].new()
 	b.setup(type, p, d, self, p_size)
 	buildings.append(b)
+	_bau_n += 1
+	if not geister.is_empty():
+		_geist_erledigt(Rect2i(b.pos, b.size))
 	if type.begins_with("hypertube"):
 		tubes.append(b)
 		tube_rev += 1
@@ -1739,7 +1742,39 @@ func remove(b) -> Dictionary:
 	return refund
 
 
+# ================= Baugeister (vorgemerkte Teile) =================
+var geister := {}                       # Kachel -> [Art, Richtung, Einstellungen]
+var geister_t := {}                     # Schlüssel -> Hallenteil (bauwerk.pack)
+var geist_rev := 0
+var _bau_n := 0                         # zählt jede Änderung am Gebäudebestand
+
+
+## ändert sich, sobald irgendwo gebaut oder abgerissen wurde
+func rev_bau() -> int:
+	return _bau_n * 100003 + bau.rev
+
+
+static func geist_schl(e: Array) -> String:
+	return "%s|%d|%d|%.2f|%d" % [e[0], int(e[3]), int(e[4]), float(e[5]), int(e[6])]
+
+
+func geist_dazu(type: String, p: Vector2i, d: int, s: Dictionary) -> void:
+	if not SCRIPTS.has(type) or type in ["ship", "rover", "container"] or geister.size() >= 4000:
+		return
+	geister[p] = [type, posmod(d, 4), s]
+	geist_rev += 1
+
+
+## Hier wurde wirklich gebaut: Vorgemerktes an dieser Stelle ist erledigt
+func _geist_erledigt(r: Rect2i) -> void:
+	for p in geister.keys():
+		if r.intersects(Rect2i(p, Data.building_size(geister[p][0], geister[p][1]))):
+			geister.erase(p)
+			geist_rev += 1
+
+
 func _unplace(b) -> void:
+	_bau_n += 1
 	for t in b.tiles():
 		grid.erase(t)
 	buildings.erase(b)
@@ -1870,6 +1905,7 @@ func reset_research() -> void:
 	researched = {}
 	research_units = {}
 	current_research = ""
+	research_queue = []
 	_recalc_bonuses()
 
 
@@ -1909,11 +1945,65 @@ func tech_available(id: String) -> bool:
 	return true
 
 
-func start_research(id: String) -> bool:
-	if not tech_available(id):
+var research_queue: Array = []          # danach zu erforschende Technologien
+
+
+## Forschung starten oder einreihen. wie: "" = starten, sonst hinten anstellen (fehlende Voraussetzungen zuerst),
+## "vor" = sofort und das Laufende zurückstellen, "weg" = aus der Schlange nehmen bzw. abbrechen
+func start_research(id: String, wie := "") -> bool:
+	if not Data.TECHS.has(id):
 		return false
-	current_research = id
+	if wie == "weg":
+		if current_research == id:
+			current_research = ""
+			_naechste_forschung()
+		research_queue.erase(id)
+		_schlange_pruefen()
+		return true
+	if researched.has(id):
+		return false
+	if wie == "vor" and tech_available(id):
+		if current_research != "" and current_research != id:
+			research_queue.push_front(current_research)
+		research_queue.erase(id)
+		current_research = id
+		return true
+	for t in kette(id):
+		if t != current_research and not t in research_queue:
+			research_queue.append(t)
+	_naechste_forschung()
 	return true
+
+
+## Alles, was bis zu dieser Technologie noch fehlt, in erforschbarer Reihenfolge (sie selbst am Ende)
+func kette(id: String) -> Array:
+	var out := []
+	for p in Data.TECHS[id]["pre"]:
+		if not researched.has(p):
+			for t in kette(p):
+				if not t in out:
+					out.append(t)
+	out.append(id)
+	return out
+
+
+func _naechste_forschung() -> void:
+	while current_research == "" and not research_queue.is_empty():
+		var n: String = research_queue.pop_front()
+		if tech_available(n):
+			current_research = n
+
+
+## Fällt eine Voraussetzung weg, fallen auch die Technologien dahinter aus der Schlange
+func _schlange_pruefen() -> void:
+	var da := researched.duplicate()
+	da[current_research] = true
+	var neu := []
+	for t in research_queue:
+		if Data.TECHS[t]["pre"].all(func(p): return da.has(p)):
+			neu.append(t)
+			da[t] = true
+	research_queue = neu
 
 
 func research_progress(id: String) -> float:
@@ -1935,8 +2025,10 @@ func _complete(id: String) -> void:
 	researched[id] = true
 	for r in Data.TECHS[id]["unlocks"]:
 		unlocked[r] = true
+	research_queue.erase(id)
 	if current_research == id:
 		current_research = ""
+		_naechste_forschung()
 	_recalc_bonuses()
 	on_produced("research_" + id, 1)
 	message.emit("Forschung abgeschlossen: " + Data.TECHS[id]["name"])
@@ -2191,6 +2283,9 @@ func to_dict() -> Dictionary:
 		"hotbar": hotbar,
 		"research_units": research_units,
 		"current_research": current_research,
+		"research_queue": research_queue,
+		"geister": geister.keys().map(func(p): return [geister[p][0], p.x, p.y, geister[p][1], geister[p][2]]),
+		"geister_t": geister_t.values(),
 		"hazards": hz.to_dict(),
 		"suit": suit,
 		"markers": markers,
@@ -2203,6 +2298,11 @@ func to_dict() -> Dictionary:
 
 
 func clear_buildings() -> void:
+	geister = {}
+	geister_t = {}
+	geist_rev += 1
+	_bau_n += 1
+	research_queue = []
 	bau.clear()
 	tiere.clear()
 	suit = ["", "", "", ""]
@@ -2388,6 +2488,7 @@ func from_dict(d: Dictionary) -> bool:
 	current_research = str(d.get("current_research", ""))
 	if current_research != "" and not Data.TECHS.has(current_research):
 		current_research = ""
+	research_queue = d.get("research_queue", []).map(func(q): return str(q)).filter(func(q): return Data.TECHS.has(q) and not researched.has(q))
 	_recalc_bonuses()
 	if Data.big and not d.has("small_drills"):
 		_shrink_drills(d.get("buildings", []))
@@ -2416,6 +2517,11 @@ func from_dict(d: Dictionary) -> bool:
 			if slots.has(chunk_of(q)) and Data.deco_is_busch(deco[ixt(q)]):
 				remove_deco(q)
 	hz.from_dict_post(d.get("hazards", {}))
+	for e in d.get("geister", []):
+		geist_dazu(str(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]), e[4])
+	for e in d.get("geister_t", []):
+		geister_t[geist_schl(e)] = e
+	geist_rev += 1
 	suit = ["", "", "", ""]
 	var su: Array = d.get("suit", [])
 	for i in mini(su.size(), 4):

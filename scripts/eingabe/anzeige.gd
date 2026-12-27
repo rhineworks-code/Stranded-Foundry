@@ -202,6 +202,16 @@ func _bildchen(was: String, p: Vector2, c: Color) -> void:
 		"bau":
 			L.call([Vector2(-21, 20), Vector2(-21, -4), Vector2(0, -20), Vector2(21, -4), Vector2(21, 20)], true)
 			L.call([Vector2(-9, 20), Vector2(-9, 3), Vector2(9, 3), Vector2(9, 20)])
+		"plan":
+			L.call([Vector2(-20, -18), Vector2(20, -18), Vector2(20, 18), Vector2(-20, 18)], true)
+			L.call([Vector2(-20, -4), Vector2(2, -4), Vector2(2, 18)])
+			L.call([Vector2(2, -4), Vector2(2, -9)])
+			L.call([Vector2(10, 4), Vector2(20, 4)])
+		"buch":
+			L.call([Vector2(0, -13), Vector2(-20, -18), Vector2(-20, 13), Vector2(0, 18), Vector2(20, 13), Vector2(20, -18)], true)
+			L.call([Vector2(0, -13), Vector2(0, 18)])
+			L.call([Vector2(-14, -7), Vector2(-6, -5)])
+			L.call([Vector2(6, -5), Vector2(14, -7)])
 		"pistol":
 			L.call([Vector2(-20, -12), Vector2(20, -12), Vector2(20, -2), Vector2(-2, -2), Vector2(-8, 18), Vector2(-19, 18), Vector2(-14, -2), Vector2(-20, -2)], true)
 			L.call([Vector2(-4, 6), Vector2(5, 6), Vector2(6, -2)])

@@ -796,6 +796,8 @@ const TUNNELS := ["underground_belt", "fast_underground_belt", "express_undergro
 const SPLITTERS := ["splitter", "fast_splitter", "express_splitter", "hyper_splitter"]
 const VERTICALS := ["vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt"]
 const INSERTERS := ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]
+## weitere Reihen gleicher Bauart, die sich durch Überbauen aufrüsten lassen
+const STUFEN := []
 const FURNACES := ["furnace", "electric_furnace", "electric_furnace_2"]
 const STACK := 4                  # so viele gleiche Teile liegen höchstens übereinander auf einem Band
 const CONT_H := 1.44               # Höhe eines Lagercontainers in Kacheln (= Abstand zweier Ebenen)
@@ -851,7 +853,7 @@ func tier(t: String) -> int:
 
 ## Darf a direkt durch b ersetzt werden (Aufrüsten durch Darüberbauen)?
 func same_kind(a: String, b: String) -> bool:
-	for l in [FLAT_BELTS, TUNNELS, SPLITTERS, VERTICALS, INSERTERS, FURNACES]:
+	for l in [FLAT_BELTS, TUNNELS, SPLITTERS, VERTICALS, INSERTERS, FURNACES] + STUFEN:
 		if a in l:
 			return b in l
 	return false

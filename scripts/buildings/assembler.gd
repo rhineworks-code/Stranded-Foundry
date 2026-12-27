@@ -56,6 +56,31 @@ func set_recipe(r: String) -> Dictionary:
 	return refund
 
 
+func einstellung() -> Dictionary:
+	return {"r": recipe} if recipe != "" and Data.machine_recipes(type).size() > 1 else {}
+
+
+func ohne_einstellung() -> Dictionary:
+	return {"r": ""}
+
+
+func einstellen(d: Dictionary) -> Dictionary:
+	var r := str(d.get("r", ""))
+	if r == "" and d.has("r") and recipe != "" and type == "assembler":
+		return set_recipe("")
+	if r == "" or r == recipe or not r in Data.machine_recipes(type) or not world.is_unlocked(r):
+		return {}
+	return set_recipe(r)
+
+
+func nimmt_einstellung(_t: String, d: Dictionary) -> bool:
+	return str(d.get("r", "")) in Data.machine_recipes(type) or str(d.get("r", "?")) == ""
+
+
+func einstellung_text(d: Dictionary) -> String:
+	return Data.recipe_name(str(d.get("r", "")))
+
+
 func _can_craft() -> bool:
 	if recipe == "":
 		return false

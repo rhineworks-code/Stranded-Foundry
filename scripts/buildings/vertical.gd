@@ -405,6 +405,22 @@ func stoerung() -> Array:
 	return []
 
 
+func einstellung() -> Dictionary:
+	return {"ein": ein, "aus": aus, "seite": seite_soll} if ein != 0 or aus != 0 or seite_soll >= 0 else {}
+
+
+func ohne_einstellung() -> Dictionary:
+	return {"ein": 0, "aus": 0, "seite": -1}
+
+
+func einstellen(d: Dictionary) -> Dictionary:
+	setze_seite(int(d.get("seite", -1)))
+	setze_ebene(0, int(d.get("ein", 0)))
+	setze_ebene(1, int(d.get("aus", 0)))
+	world.belts_dirty = true
+	return {}
+
+
 func save_state() -> Dictionary:
 	var d := super.save_state()
 	d["v"] = 2

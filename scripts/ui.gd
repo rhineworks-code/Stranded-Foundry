@@ -64,6 +64,7 @@ var bw_rollen: ScrollContainer    # Rezeptliste
 var bw_lv_sig := ""
 var bw_ebene := 0                # gezeigte Ebene eines Containerstapels
 var bw_info: Label
+var bw_stil: HBoxContainer        # Einstellungen merken und übernehmen
 var bw_insert_title: Label
 var bw_insert: GridContainer
 var bw_recipes_box: VBoxContainer
@@ -104,6 +105,9 @@ var ui_timer := 0.0
 var tier_hud                 # Namen und Zutrauen über den Tieren
 var strom_tafel: PanelContainer
 var kompass                  # Kompassband (kompass.gd)
+var plan_win                 # Baupläne [F2]
+var buch_win                 # Rezeptbuch [F3]
+var craft_such: LineEdit     # Suche im Handwerk
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
 
 
@@ -164,6 +168,11 @@ func _ready() -> void:
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bl.add_child(bau_leiste)
 	root.add_child(bl)
+	plan_win = preload("res://scripts/plan_window.gd").new()
+	plan_win.main = main
+	plan_win.ui = self
+	plan_win.visible = false
+	_center(plan_win)
 	stats_win = StatsWindow.new()
 	stats_win.main = main
 	stats_win.visible = false
@@ -172,6 +181,11 @@ func _ready() -> void:
 	research_win.main = main
 	research_win.visible = false
 	_center(research_win)
+	buch_win = preload("res://scripts/rezeptbuch.gd").new()
+	buch_win.main = main
+	buch_win.ui = self
+	buch_win.visible = false
+	_center(buch_win)
 	map_win = MapWindow.new()
 	map_win.main = main
 	map_win.ui = self
@@ -254,7 +268,7 @@ var console = null
 func blocks_input() -> bool:
 	if console != null and console.is_open():
 		return true
-	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or bau_win.schreibt() or tier_win.schreibt() or (_schild != null and _schild.visible)
+	return map_win.visible or story_panel.visible or victory_panel.visible or settings_panel.visible or save_win.visible or chat_open() or task_input_active() or plan_win.schreibt() or buch_win.schreibt() or craft_such.has_focus() or bau_win.schreibt() or tier_win.schreibt() or (_schild != null and _schild.visible)
 
 
 var crosshair: Control = null
@@ -291,7 +305,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
+	if plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -1332,7 +1346,24 @@ func _build_inventory() -> void:
 	rt.text = "Handwerk"
 	rt.theme_type_variation = "Title"
 	rt.add_theme_font_size_override("font_size", 15)
-	rv.add_child(rt)
+	var rk := HBoxContainer.new()
+	rk.add_theme_constant_override("separation", 8)
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rk.add_child(rt)
+	craft_such = LineEdit.new()
+	craft_such.placeholder_text = "Suchen …"
+	craft_such.clear_button_enabled = true
+	craft_such.custom_minimum_size = Vector2(190, 30)
+	craft_such.text_changed.connect(func(_x): _show_craft_cat(craft_cat))
+	craft_such.text_submitted.connect(func(_x): craft_such.release_focus())
+	rk.add_child(craft_such)
+	var rb := Button.new()
+	rb.text = "Rezeptbuch"
+	rb.focus_mode = Control.FOCUS_NONE
+	rb.tooltip_text = "Woraus entsteht was, wofür wird es gebraucht, wie viele Maschinen? [F3]"
+	rb.pressed.connect(func(): toggle_buch(""))
+	rk.add_child(rb)
+	rv.add_child(rk)
 	var tabs := HFlowContainer.new()
 	tabs.add_theme_constant_override("h_separation", 3)
 	tabs.add_theme_constant_override("v_separation", 3)
@@ -1346,7 +1377,9 @@ func _build_inventory() -> void:
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_size_override("font_size", 13)
 		var ci := i
-		tb.pressed.connect(func(): _show_craft_cat(ci))
+		tb.pressed.connect(func():
+			craft_such.text = ""
+			_show_craft_cat(ci))
 		tabs.add_child(tb)
 		craft_tab_btns.append(tb)
 	var sc := ScrollContainer.new()
@@ -1388,7 +1421,18 @@ func _show_craft_cat(i: int) -> void:
 	for ch in craft_list.get_children():
 		ch.queue_free()
 	craft_rows = []
-	for rid in Data.CRAFT_CATS[i][1]:
+	var such := craft_such.text.strip_edges().to_lower()
+	var zeigen: Array = Data.CRAFT_CATS[i][1]
+	if such != "":
+		# Suche über alle Reiter
+		zeigen = []
+		for c in Data.CRAFT_CATS:
+			for rid in c[1]:
+				if such in Data.item_name(rid).to_lower() and not rid in zeigen and zeigen.size() < 40:
+					zeigen.append(rid)
+		for tb in craft_tab_btns:
+			tb.set_pressed_no_signal(false)
+	for rid in zeigen:
 		craft_rows.append(_craft_row(rid))
 	if main != null:
 		_refresh_craft_rows()
@@ -1411,6 +1455,7 @@ func _craft_row(rid: String) -> Dictionary:
 	row.add_child(h)
 	var ic := slot(rid, 0, 40, false)
 	ic.pressed.connect(func(): main.craft(rid, 1); refresh(true))
+	_nachschlagen(ic, rid)
 	if Data.is_building(rid):
 		ic.set_drag_forwarding(func(_p): return item_drag(rid, ic), Callable(), Callable())
 	var lk := _lock_icon(Vector2(23, 1))
@@ -1527,6 +1572,22 @@ func toggle_stats() -> void:
 		stats_win.refresh()
 
 
+func toggle_plaene() -> void:
+	if plan_win.visible:
+		plan_win.visible = false
+	else:
+		plan_win.oeffnen()
+	Sfx.play("ui_open" if plan_win.visible else "ui_close")
+
+
+func toggle_buch(id := "") -> void:
+	if buch_win.visible and id == "":
+		buch_win.visible = false
+	else:
+		buch_win.oeffnen(id)
+	Sfx.play("ui_open" if buch_win.visible else "ui_close")
+
+
 func toggle_research() -> void:
 	research_win.visible = not research_win.visible
 	Sfx.play("ui_open" if research_win.visible else "ui_close")
@@ -1535,6 +1596,7 @@ func toggle_research() -> void:
 
 func toggle_inventory() -> void:
 	inv_window.visible = not inv_window.visible
+	craft_such.release_focus()
 	Sfx.play("ui_open" if inv_window.visible else "ui_close")
 	refresh(true)
 
@@ -1634,6 +1696,17 @@ func _build_building_window() -> void:
 	bw_take.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	bw_take.pressed.connect(_take_all)
 	v.add_child(bw_take)
+	bw_stil = HBoxContainer.new()
+	bw_stil.add_theme_constant_override("separation", 6)
+	for e in [["Einstellungen merken", func(): main.planer.merke_stil(open_b); _refresh_building()], ["Übernehmen", func(): main.planer.gib_stil(open_b); bw_dirty()]]:
+		var sb := Button.new()
+		sb.text = e[0]
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.add_theme_font_size_override("font_size", 13)
+		sb.pressed.connect(e[1])
+		bw_stil.add_child(sb)
+	v.add_child(bw_stil)
 	# Teleportband: verbinden, umdrehen, trennen
 	bw_tp = HBoxContainer.new()
 	bw_tp.add_theme_constant_override("separation", 6)
@@ -1735,7 +1808,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
+	var any: bool = plan_win.visible or buch_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1746,6 +1819,8 @@ func close_windows() -> bool:
 	stats_win.visible = false
 	problem_win.visible = false
 	bau_win.visible = false
+	plan_win.visible = false
+	buch_win.visible = false
 	tier_win.fenster.visible = false
 	if _schild != null:
 		_schild.visible = false
@@ -2311,6 +2386,12 @@ func _refresh_building() -> void:
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = int(open_b.summe[bw_ebene]) > 0 if ist_c else not open_b.outputs().is_empty()
 	bw_take.text = "Ebene %d leeren" % (bw_ebene + 1) if ist_c and open_b.ebenen() > 1 else "Alles entnehmen"
+	var mein: Dictionary = open_b.einstellung()
+	var passt: bool = not main.planer.stil.is_empty() and open_b.nimmt_einstellung(main.planer.stil["type"], main.planer.stil["s"]) and mein != main.planer.stil["s"]
+	bw_stil.visible = not mein.is_empty() or passt
+	bw_stil.get_child(0).disabled = mein.is_empty()
+	bw_stil.get_child(1).disabled = not passt
+	bw_stil.get_child(1).tooltip_text = "Gemerkt: " + open_b.einstellung_text(main.planer.stil["s"]) if passt else "Noch nichts Passendes gemerkt"
 	bw_tp.visible = open_b.type == "teleport_belt"
 	bw_ht.visible = open_b.type.begins_with("hypertube")
 	if bw_ht.visible:
@@ -2407,7 +2488,7 @@ func _hilfe_pad() -> String:
 		"   %s  Tier füttern, in den Rover ein- und aussteigen   ·   %s halten  vom Förderband aufheben" % [k.call("tier"), k.call("tier")],
 		"   %s  Inventar & Handwerk   ·   im Hallenbau das Baumenü" % k.call("inventar"),
 		"   %s %s  in der Schnellleiste blättern" % [k.call("leiste_l"), k.call("leiste_r")],
-		"   %s halten  Ringmenü: Forschung, Hallen, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
+		"   %s halten  Ringmenü: Forschung, Hallen, Baupläne, Rezeptbuch, Waffe, Rover, Partner, Sonar, Marker, Dächer, Statistik, Störungen, Aufgaben, Hilfe" % k.call("leiste_l"),
 		"   %s halten  Schnellwahl: die ganze Leiste als Ring" % k.call("leiste_r"),
 		"   %s %s  Bauteil drehen, sonst die Karte   ·   %s %s  Zoom, im Hallenbau die Höhe" % [k.call("dreh_l"), k.call("dreh_r"), k.call("hoch"), k.call("runter")],
 		"   %s  Karte   ·   %s  Pause, Speichern und Laden" % [k.call("karte"), k.call("pause")],
@@ -2434,6 +2515,9 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    Umschalt + [V]  Draufsicht ↔ Schrägansicht   ·   Pos1  Kamera nach Norden ausrichten
    [O]  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
    [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
+   [Strg] + Z  Rückgängig   ·   [Strg] + Y  Wiederholen   ·   [Strg] + C  Fläche kopieren   ·   [Strg] + X  ausschneiden   ·   [Strg] + V  einfügen
+   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner
+   Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
    [F5]  Speichern   ·   [F9]  Laden
    Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
@@ -2445,6 +2529,12 @@ const HILFE := """ERSTE SCHRITTE
    4. Strom: Kohlegenerator + Strommasten für Greifarme & Maschinen.
    5. Montagemaschinen stellen die komplexen Schiffsteile her.
    6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).
+
+BAUPLÄNE  [F2]
+   Kopiere ein fertiges Stück Fabrik und setze es beliebig oft ein, mit allen Rezepten. [R] dreht den Plan. In der Sammlung bleibt er für alle Spielstände.
+   Fehlt Material, bleiben blaue Umrisse stehen: Sie bauen sich von selbst, sobald du mit dem Material in der Nähe bist. Zerstörtes wird ebenso vorgemerkt.
+   Fläche aufrüsten ersetzt Bänder, Bandteiler, Tunnel, Greifarme und Öfen im markierten Bereich durch die beste Stufe aus deinem Inventar.
+   Forschung: Klick mehrere Technologien nacheinander an, sie werden der Reihe nach erforscht.
 
 LOGISTIK
    Lagercontainer: Bänder laufen am blauen Eingang hinein und am orangen Ausgang heraus. Auf einen stehenden Container klicken, um zu stapeln (bis 5).
@@ -2742,6 +2832,13 @@ func _kw(v: float) -> String:
 	return "%d kW" % int(v)
 
 
+## Rechtsklick auf einen Gegenstand schlägt ihn im Rezeptbuch nach
+func _nachschlagen(b: Control, id: String) -> void:
+	b.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			toggle_buch(id))
+
+
 func _refresh_inventory(force: bool) -> void:
 	var w = main.world
 	var sig := ""
@@ -2779,6 +2876,8 @@ func _refresh_inventory(force: bool) -> void:
 			elif Data.SUIT_MODULES.has(k):
 				b.pressed.connect(func(): main.equip(k); refresh(true))
 				b.tooltip_text += "\n" + Data.SUIT_MODULES[k] + "\nKlick: anlegen"
+			b.tooltip_text += "\nRechtsklick: im Rezeptbuch nachschlagen"
+			_nachschlagen(b, k)
 			inv_grid.add_child(b)
 			n += 1
 		while n < 35:
@@ -2819,6 +2918,8 @@ func _update_tip() -> void:
 	var b = w.building_at(t)
 	if main.bau.an():
 		pass
+	elif main.planer.an():
+		txt = main.planer.text()
 	elif main.selected != "":
 		txt = "%s  ×%d" % [Data.item_name(main.selected), w.inv_count(main.selected)]
 		if not Eingabe.pad:                    # beim Controller stehen die Knöpfe unten in der Leiste
@@ -2836,6 +2937,9 @@ func _update_tip() -> void:
 		var st := _status(b)
 		if st[0] != "":
 			txt += "\n" + st[0]
+	elif main.planer.geist_an(t) != null:
+		var ge: Array = w.geister[main.planer.geist_an(t)]
+		txt = "Vorgemerkt: %s\n%s · Rechtsklick entfernt" % [Data.item_name(ge[0]), "Baut sich, wenn du näher kommst" if w.inv_count(ge[0]) > 0 else "Es fehlt: %s" % Data.item_name(ge[0])]
 	elif not w.hz.feature_at(t).is_empty():
 		var f: Array = w.hz.feature_at(t)
 		if f[0] == "wreck":

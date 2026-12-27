@@ -87,12 +87,12 @@ func _druck(a: String) -> void:
 				# nichts zum Benutzen im Ziel, im Laufen oder schon in der Luft: springen, gehalten zündet das Jetpack
 				_tief = true
 				Eingabe.halt["springen"] = true
-			elif bau.an() or main.selected != "" or main.link_from != null:
+			elif bau.an() or main.planer.an() or main.selected != "" or main.link_from != null:
 				_maus(MOUSE_BUTTON_LEFT, true)
 		"bauen":
 			_maus(MOUSE_BUTTON_LEFT, true)
 		"abbauen":
-			if bau.an() or main.link_from != null:
+			if bau.an() or main.planer.an() or main.link_from != null:
 				_maus(MOUSE_BUTTON_RIGHT, true)
 			elif main.world.building_at(main.hover_tile) != null and not main.world.building_at(main.hover_tile).type == "ship":
 				_fest = ziel_w
@@ -100,7 +100,7 @@ func _druck(a: String) -> void:
 			else:
 				Eingabe.halt["abbau"] = true      # sucht sich das nächste Erz, den nächsten Baum
 		"zurueck":
-			if main.link_from != null or bau.an() or main.selected != "":
+			if main.link_from != null or bau.an() or main.planer.an() or main.selected != "":
 				_taste(KEY_ESCAPE)
 			elif main.weapon != "":
 				main.draw_weapon("")
@@ -164,7 +164,7 @@ func _kreuz(a: String, neu: bool) -> void:
 	var halle: bool = main.bau.an()
 	match a:
 		"dreh_l", "dreh_r":
-			if halle or main.selected != "":
+			if halle or main.planer.an() or main.selected != "":
 				_taste(KEY_R, a == "dreh_l")
 			elif neu:
 				if main.view.fp:
@@ -192,7 +192,7 @@ func _kreuz(a: String, neu: bool) -> void:
 func springt() -> bool:
 	if main.luft or main._swimming:
 		return true
-	if main.riding or main.bau.an() or main.selected != "" or main.link_from != null:
+	if main.riding or main.bau.an() or main.planer.an() or main.selected != "" or main.link_from != null:
 		return false
 	if Eingabe.stick(0).length() > 0.55:
 		return true
@@ -456,7 +456,7 @@ func _ring_auf(art: String) -> void:
 				ring_n = i
 		return
 	var multi: bool = Net.is_multi()
-	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
+	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
 			["marker", "Marker setzen", KEY_K], ["ping", "Ping für alle", KEY_N], ["chat", "Nachricht", KEY_ENTER], ["dach", "Dächer ein/aus", KEY_X], ["statistik", "Statistik", KEY_G], ["stoerung", "Störungen", KEY_O], ["aufgaben", "Aufgaben", KEY_L], ["hilfe", "Hilfe", KEY_F1]]:
 		if not multi and z[0] in ["ping", "chat"]:
 			continue
@@ -521,6 +521,8 @@ func hilfen() -> Array:
 		return [[A, "verbinden"], [B, "abbrechen"]]
 	if main.bau.an():
 		return []
+	if main.planer.an():
+		return [[RT_, "einsetzen"], [char(e.KREUZ_QUER), "drehen"], [B, "fertig"]] if main.planer.art == "einfuegen" else [[RT_, "halten und aufziehen"], [B, "abbrechen"]]
 	var o := []
 	if main.selected != "":
 		o = [[RT_, "bauen"], [char(e.KREUZ_QUER), "drehen"], [LT_, "abbauen"], [B, "ablegen"]]

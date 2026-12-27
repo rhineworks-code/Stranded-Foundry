@@ -29,7 +29,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var up = world.upgradable(type, pos, d)
 			if up != null:
-				return {"inv": world.upgrade(up, type, d)}
+				return {"inv": world.upgrade(up, type, d), "n": 1}
 			var err: String = world.can_place(type, pos, d)
 			if err != "":
 				return {"err": err, "inv": {type: 1}}
@@ -37,7 +37,58 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var nb = world.place(type, pos, d)
 			if type == "teleport_belt" or type.begins_with("hypertube"):
 				nb.auto_link()
-			return {} if gruen.is_empty() else {"inv": gruen}
+			if p.size() > 4 and p[4] is Dictionary and not p[4].is_empty():
+				nb.einstellen(p[4])
+			return {"n": 1} if gruen.is_empty() else {"inv": gruen, "n": 1}
+		"viele":
+			# mehrere Gebäude auf einmal (Bauplan, Aufrüsten, Rückgängig)
+			var vi := {}
+			var vn := 0
+			var ve := ""
+			for e in p[0]:
+				if not e is Array or e.size() < 4 or not world.SCRIPTS.has(str(e[0])) or str(e[0]) == "ship":
+					continue
+				var vr := exec(world, game, "place", e)
+				_dazu(vi, vr.get("inv", {}))
+				vn += int(vr.get("n", 0))
+				ve = str(vr.get("err", ve))
+			return {"inv": vi, "n": vn, "err": ve} if ve != "" and vn == 0 else {"inv": vi, "n": vn}
+		"weg_viele", "weg_einzeln":
+			var wi := {}
+			for e in p[0]:
+				var wb = world.building_at(Vector2i(int(e[0]), int(e[1])))
+				if wb == null or wb.type == "ship":
+					continue
+				var wn: int = wb.ebenen() if a == "weg_viele" and wb.type == "container" else 1
+				for i in wn:
+					_dazu(wi, world.remove(wb))
+			return {"inv": wi}
+		"stil":
+			# Einstellungen eines anderen Gebäudes übernehmen
+			var sb = world.building_at(Vector2i(p[0], p[1]))
+			if sb == null or not p[3] is Dictionary or not sb.nimmt_einstellung(str(p[2]), p[3]):
+				return {}
+			return {"inv": sb.einstellen(p[3])}
+		"geist":
+			for e in p[0]:
+				world.geist_dazu(str(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]), e[4] if e.size() > 4 and e[4] is Dictionary else {})
+			return {}
+		"geist_weg":
+			for e in p[0]:
+				world.geister.erase(Vector2i(int(e[0]), int(e[1])))
+			world.geist_rev += 1
+			return {}
+		"geist_t":
+			for e in p[0]:
+				if e is Array and e.size() >= 9 and world.geister_t.size() < 4000:
+					world.geister_t[world.geist_schl(e)] = e
+			world.geist_rev += 1
+			return {}
+		"geist_t_weg":
+			for e in p[0]:
+				world.geister_t.erase(str(e))
+			world.geist_rev += 1
+			return {}
 		"tier_futter":
 			return world.tiere.versorgen(int(p[0]), str(p[1]), str(p[2]))
 		"tier_partner":
@@ -232,7 +283,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			return {"inv": b.set_recipe(p[2])}
 		"research":
-			world.start_research(p[0])
+			world.start_research(p[0], str(p[1]) if p.size() > 1 else "")
 			return {}
 		# ---------- Mehrspieler-Komfort ----------
 		"marker_add":
@@ -289,6 +340,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var b = world.building_at(Vector2i(p[0], p[1]))
 			if b == null or b.type == "ship":
 				return {}
+			if b.type != "rover":
+				world.geist_dazu(b.type, b.pos, b.dir, b.einstellung())      # zum Wiederaufbau vormerken
 			world.remove(b)
 			world.hz.fx.emit("explosion", b.center_px(), b.size.x)
 			if game != null and game.has_method("on_building_destroyed"):
@@ -337,11 +390,22 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 	return {}
 
 
+static func _dazu(d: Dictionary, was: Dictionary) -> void:
+	for k in was:
+		d[k] = int(d.get(k, 0)) + int(was[k])
+
+
 ## Kosten, die der Auslöser vorab zahlt (damit nichts doppelt verbaut wird)
 static func prepay(a: String, p: Array) -> Dictionary:
 	match a:
 		"place":
 			return {p[0]: -1}
+		"viele":
+			var su := {}
+			for e in p[0]:
+				if e is Array and e.size() >= 4 and Data.buildings.has(str(e[0])) and str(e[0]) != "ship":
+					su[e[0]] = int(su.get(e[0], 0)) - 1
+			return su
 		"bau":
 			var sum := {}
 			for e in p[0]:

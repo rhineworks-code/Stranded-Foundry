@@ -38,6 +38,7 @@ func an() -> bool:
 
 
 func waehlen(id: String) -> void:
+	main.planer.aus()
 	k = id
 	lift = 0
 	r_fest = false
