@@ -358,6 +358,9 @@ func hurt(dmg: float) -> void:
 	Sfx.play("hurt", 0.8, 0.1)
 	if player_hp <= 0.0:
 		player_hp = MAX_HP
+		luft = false
+		auf = false
+		jet_an = false
 		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 		player_prev = player_pos
 		view_center = player_pos
@@ -505,7 +508,7 @@ func new_game() -> void:
 	world.clear_buildings()
 	var o: Dictionary = Settings.new_opts
 	var mp := str(o.get("map", "endless"))
-	world.opts = {"mode": o.get("mode", "normal"), "map": "large" if mp == "endless" else mp, "res": o.get("res", "normal"), "gen": int(o.get("gen", 4)), "aura": 0, "endless": mp == "endless"}
+	world.opts = {"mode": o.get("mode", "normal"), "map": "large" if mp == "endless" else mp, "res": o.get("res", "normal"), "gen": int(o.get("gen", 5)), "aura": 0, "endless": mp == "endless"}
 	var sd := int(o.get("seed", 0))
 	await Lade.schritt("Gelände, Berge und Rohstoffe", 0.46)
 	await world.generate(sd if sd != 0 else randi())
@@ -575,15 +578,17 @@ func _physics_process(delta: float) -> void:
 		player_prev = player_pos
 	world.focus_window(player_pos / T)
 	world.update_exploration(player_pos / T, delta)
-	if tube.is_empty():
+	if tube.is_empty() and not luft:
 		_pickup_from_belts(delta)
 	if not outro:
 		if tube.is_empty():
 			_combat(delta)
 		_update_suit(delta)
 	is_mining = false
-	var space: bool = Eingabe.aktiv("abbau") and not ui.blocks_input() and not paused
-	if rmb and not outro and tube.is_empty():
+	var space: bool = Eingabe.aktiv("abbau") and not ui.blocks_input() and not paused and _spr_abbau()
+	if luft:
+		mine_progress = 0.0
+	elif rmb and not outro and tube.is_empty():
 		_handle_mining(delta, hover_tile)
 	elif space and not outro and tube.is_empty():
 		var t := _space_target()
@@ -636,6 +641,8 @@ func _solid_at(t: Vector2i) -> bool:
 
 
 func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
+	if luft or auf:
+		return _luft_frei(p, half)
 	for o in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half)]:
 		var q: Vector2 = p + o
 		if _solid_at(Vector2i(floori(q.x / T), floori(q.y / T))):
@@ -664,9 +671,9 @@ func _step_to(p: Vector2, room: int) -> void:
 	# Eingeklemmt (z. B. Gebäude direkt daneben)? Dann darf sich die Figur befreien, aber nicht tiefer hinein
 	if p == player_pos or not (_box_free(p) or (room < 5 and _room(p) >= room)):
 		return
-	var h: float = view.foot.feet(p.x / T, p.y / T, view.foot.R, foot_y)
+	var h: float = _stand_h(p)
 	if h - foot_y > view.foot.WALL * 0.5:
-		if not riding:
+		if not riding and not luft:
 			_climb_to = maxf(_climb_to, h)
 		return
 	player_pos = p
@@ -728,6 +735,9 @@ func _ride_tube(delta: float) -> void:
 	_swimming = false
 	climb = 0.0
 	_fall_v = 0.0
+	luft = false
+	auf = false
+	jet_an = false
 	if tube["rev"] != world.tube_rev:
 		# An den Röhren wurde gebaut: Ist diese Strecke noch heil?
 		tube["rev"] = world.tube_rev
@@ -793,6 +803,7 @@ func _move_player(delta: float) -> void:
 	if not paused and not outro and not ui.blocks_input():
 		mv = Eingabe.bewegung()
 	mv = view.rotate_input(mv)
+	_sprung(delta)
 	walk(mv, delta)
 	if mv != Vector2.ZERO and _tube_cd <= 0.0 and not world.tubes.is_empty():
 		_tube_door(mv.normalized())
@@ -805,7 +816,7 @@ func schleicht() -> bool:
 
 ## Figur in Richtung mv bewegen (auch von den Tests benutzt)
 func walk(mv: Vector2, delta: float) -> void:
-	swim = view.foot.swim(player_pos.x / T, player_pos.y / T) if not riding else 0.0
+	swim = view.foot.swim(player_pos.x / T, player_pos.y / T) if not riding and not luft and not auf else 0.0
 	# mit dem Stick gibt die Neigung das Tempo vor
 	var vel := mv.limit_length(1.0) * WALK_SPEED * speed_mult() * lerpf(1.0, 0.5, swim) * (0.36 if schleicht() else 1.0)
 	moving = mv != Vector2.ZERO
@@ -815,9 +826,19 @@ func walk(mv: Vector2, delta: float) -> void:
 	# Förderbänder tragen die Spielfigur mit
 	var pt := Vector2i(floori(player_pos.x / T), floori(player_pos.y / T))
 	var under = world.building_at(pt)
-	if under != null and Data.is_belt(under.type) and not Data.is_vertical(under.type):
+	if under != null and Data.is_belt(under.type) and not Data.is_vertical(under.type) and not luft and not auf:
 		vel += Vector2(under.dir_vec()) * under.speed * T
-	if moving:
+	if luft:
+		# in der Luft bleibt der Schwung, die Richtung lässt sich nur nach und nach ändern
+		if jet_an:
+			vel *= float(jet().get("tempo", 1.0))
+		luft_v = luft_v.move_toward(vel, (16.0 if jet_an else 14.0 if mv == Vector2.ZERO else 9.0) * T * delta)
+		vel = luft_v
+	else:
+		luft_v = vel
+	if moving and luft:
+		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 9.0))
+	elif moving:
 		facing = lerp_angle(facing, mv.angle(), minf(1.0, delta * 14.0))
 		var st0 := floori(walk_anim / PI)
 		# Schritttakt passt zum Tempo (1 Kachel = 2 m); beim Schwimmen ruhige Armzüge
@@ -833,7 +854,7 @@ func walk(mv: Vector2, delta: float) -> void:
 		var room := _room(player_pos)
 		_step_to(player_pos + Vector2(vel.x * delta, 0), room)
 		_step_to(player_pos + Vector2(0, vel.y * delta), room)
-		if moving and not riding:
+		if moving and not riding and not luft:
 			_climb_to = maxf(_climb_to, world.bau.ladder(player_pos.x / T, player_pos.y / T, foot_y, mv.normalized()))
 		player_pos = player_pos.clamp(Vector2.ONE * (world.lo + 3) * T, Vector2.ONE * (world.hi - 3) * T)
 	_update_foot(delta)
@@ -841,7 +862,17 @@ func walk(mv: Vector2, delta: float) -> void:
 
 ## Standhöhe nachführen: klettern, Stufen nehmen, hinunterspringen
 func _update_foot(delta: float) -> void:
-	var h: float = view.foot.feet(player_pos.x / T, player_pos.y / T, view.foot.R, foot_y)
+	var vorher := auf
+	var h: float = _stand_h(player_pos, true)
+	if luft and player_prev.distance_to(player_pos) < T * 2.0:
+		_fliege(delta, h)
+		return
+	luft = false
+	if foot_y - h > 0.6 and foot_y - h < (60.0 if vorher or not world.bau.list.is_empty() else 6.0) and not riding and climb <= 0.0 and player_prev.distance_to(player_pos) < T:
+		luft = true                     # über eine Kante gelaufen
+		vy = 0.0
+		jet_an = false
+		return
 	var oben: bool = h > world.height_at(player_pos / T) + 0.05 or world.bau.belegt(Vector2i((player_pos / T).floor()))
 	if absf(h - foot_y) > 6.0 and not world.bau.list.is_empty() and player_prev.distance_to(player_pos) < T:
 		pass                            # Sprung von einem Hallendach
@@ -863,10 +894,236 @@ func _update_foot(delta: float) -> void:
 		foot_y = h
 		_fall_v = 0.0
 	climb = move_toward(climb, 1.0 if _climb_to > h else 0.0, delta * (7.0 if _climb_to > h else 3.0))
+	if not auf and not world.is_water(Vector2i((player_pos / T).floor())):
+		_sicher = player_pos
+
+
+# ---------------- Springen und Jetpack ----------------
+const GRAV := 6.2              # Schwerkraft in der Luft: spürbar weicher als auf der Erde, ohne zu schweben
+const SPRUNG := 2.8            # Absprungtempo in Kacheln je Sekunde: gut 1,3 m hoch
+const TIPPEN := 0.17           # so kurz gilt die Taste als getippt (Springen), länger gehalten wird abgebaut
+var luft := false              # Figur ist in der Luft
+var auf := false               # Figur steht auf einem Gebäude, Felsen oder dem Wrack
+var vy := 0.0                  # Steigtempo
+var luft_v := Vector2.ZERO     # waagerechtes Tempo in der Luft (Pixel je Sekunde)
+var jet_an := false            # Düsen laufen
+var jet_tank := 1.0            # Tankfüllung 0..1
+var jet_inf := false           # Konsole: Tank wird nie leer
+var landung := 0.0             # 1..0 nach dem Aufkommen (Haltung federt nach)
+var _spr_war := false          # Taste war im letzten Schritt gedrückt
+var _spr_t := 0.0              # wie lange schon
+var _spr_modus := ""           # was dieser Tastendruck tut: "warten", "abbau", "sprung"
+var _sicher := Vector2.ZERO    # letzte Stelle mit festem Boden
+
+
+## angelegtes Jetpack (Data.JETS) oder leer
+func jet() -> Dictionary:
+	for m in world.suit:
+		if Data.JETS.has(m):
+			return Data.JETS[m]
+	return {}
+
+
+## Für die Ansicht und die Mitspieler: Stufe + 4 in der Luft + 8 Düsen an
+func jet_code() -> int:
+	return int(jet().get("stufe", 0)) + (4 if luft else 0) + (8 if jet_an else 0)
+
+
+## Lautstärke der Düsen: eigene und die der Mitspieler in Hörweite
+func _jet_laut() -> float:
+	var l := 0.55 if jet_an else 0.0
+	for id in Net.players:
+		if id != Net.my_id() and int(Net.players[id].get("jet", 0)) & 8:
+			l = maxf(l, 0.5 * clampf(1.0 - player_pos.distance_to(Net.players[id]["pos"]) / (22.0 * T), 0.0, 1.0))
+	return l
+
+
+## Darf die Abbautaste gerade abbauen? Springen und Abbauen liegen ab Werk auf derselben Taste.
+func _spr_abbau() -> bool:
+	return not luft and (not _spr_gleich() or Eingabe.halt.has("abbau") or _spr_modus == "abbau")
+
+
+func _spr_gleich() -> bool:
+	return Eingabe.tasten["abbau"] == Eingabe.tasten["springen"]
+
+
+func _sprung(delta: float) -> void:
+	landung = maxf(0.0, landung - delta * 3.2)
+	var an: bool = Eingabe.aktiv("springen") and not Eingabe.halt.has("abbau") and not ui.blocks_input() and not paused and not outro
+	var neu := an and not _spr_war
+	var los := not an and _spr_war
+	_spr_war = an
+	_spr_t = 0.0 if neu else _spr_t + delta
+	if neu:
+		_spr_modus = "sprung"
+		if not luft and not riding and _spr_gleich() and not Eingabe.halt.has("springen") and _space_target().x > -9000:
+			_spr_modus = "warten"          # kurz abwarten: tippen = springen, halten = abbauen
+		elif not luft:
+			springe()
+	elif an and _spr_modus == "warten" and _spr_t > TIPPEN:
+		_spr_modus = "abbau"
+	elif los:
+		if _spr_modus == "warten":
+			springe()
+		_spr_modus = ""
+	# Düsen: in der Luft halten. Nach dem Absprung zünden sie kurz vor dem höchsten Punkt
+	var j := jet()
+	var war := jet_an
+	jet_an = false
+	if j.is_empty() or riding or not tube.is_empty():
+		jet_tank = 1.0 if j.is_empty() else jet_tank
+	elif an and _spr_modus == "sprung" and jet_tank > 0.0 and (luft and vy < 1.1 or war or _swimming):
+		if not luft:
+			luft = true                    # Start aus dem Wasser
+			vy = 0.6
+			Sfx.play("splash", 0.7, 0.1)
+		jet_an = true
+		if not jet_inf:
+			jet_tank = maxf(0.0, jet_tank - delta / float(j["zeit"]))
+			if jet_tank <= 0.0:
+				Sfx.play("error", 0.5)
+	elif not luft:
+		jet_tank = minf(1.0, jet_tank + delta / float(j["laden"]))
+	if jet_inf:
+		jet_tank = 1.0
+	Sfx.set_loop("loop_jet", _jet_laut())
+	if jet_an and not war:
+		Sfx.play("jet_start", 0.6, 0.06)
+		Eingabe.ruckeln(0.3, 0.3, 0.15)
+
+
+## Abspringen (auch von den Tests benutzt)
+func springe() -> bool:
+	if luft or riding or outro or not tube.is_empty() or swim > 0.3 or climb > 0.4:
+		return false
+	luft = true
+	vy = SPRUNG
+	_spr_modus = "sprung"
+	Sfx.play("jump", 0.8, 0.07)
+	return true
+
+
+## Standhöhe an einer Stelle. In der Luft und auf Gebäuden zählt alles, was unter den Füßen liegt
+func _stand_h(p: Vector2, merken := false) -> float:
+	var h: float = view.foot.feet(p.x / T, p.y / T, view.foot.R, foot_y)
+	if not luft and not auf:
+		return h
+	var o: float = view.foot.oben(p.x / T, p.y / T, foot_y, view.foot.WALL * 0.5 + 0.02 if luft else DACH_STUFE)
+	if merken:
+		auf = o > h + 0.04 and not luft
+	return maxf(h, o)
+
+
+## Ist in der Luft (oder auf einem Dach) an dieser Stelle Platz?
+func _luft_frei(p: Vector2, half: float) -> bool:
+	var tief: bool = not auf and foot_y < world.height_at(p / T) + 0.40
+	for o in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half)]:
+		var q: Vector2 = (p + o) / T
+		var t := Vector2i(q.floor())
+		if world.is_rock(t):
+			return false
+		if tief and not world.is_water(t) and _solid_at(t):
+			return false
+		var b = world.building_at(t)
+		if b != null and (b.type != "ship" or not view.foot.wreck_on()) and _solid_at(t) and view.foot.gebaeude(b, q.x, q.y) > foot_y + (view.foot.WALL * 0.5 if luft else DACH_STUFE):
+			return false
+		if Data.deco_is_tree(world.deco_at(t)) and q.distance_to(Vector2(t) + Vector2(0.5, 0.5)) < 0.45 and foot_y < world.height_at(q) + BAUM_H:
+			return false
+	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
+
+const BAUM_H := 4.6            # darüber sind nur noch dünne Zweige
+const DACH_STUFE := 0.62       # so hohe Stufen klettert die Figur auf Maschinen und Containern hinauf
+
+
+## Höhe, gegen die der Kopf stößt
+func _decke() -> float:
+	var t := Vector2i((player_pos / T).floor())
+	var d := INF
+	if not world.bau.list.is_empty():
+		d = world.bau.roof_over(t, foot_y)
+	if world.is_cave(t):
+		d = minf(d, world.height_at(player_pos / T) + 2.2)
+	return d - 0.98
+
+
+func _fliege(delta: float, h: float) -> void:
+	climb = move_toward(climb, 0.0, delta * 6.0)
+	_fall_v = 0.0
+	var boden: float = world.height_at(player_pos / T)
+	if jet_an:
+		var j := jet()
+		var ziel: float = float(j["steig"]) * clampf((boden + float(j["hoch"]) - foot_y) / 1.5, -0.4, 1.0)
+		vy = move_toward(vy, ziel, 11.0 * delta)
+	else:
+		vy = maxf(vy - GRAV * delta, -13.0)
+	var y := foot_y + vy * delta
+	var d := _decke()
+	if vy > 0.0 and y > d:
+		y = maxf(foot_y, d)
+		vy = 0.0
+	if y > h:
+		foot_y = y
+		if vy < 0.0 and y < h + 1.6:
+			_abrutschen(delta)
+		return
+	foot_y = h
+	if vy > 0.4:
+		return                          # beim Steigen über eine Kante gestreift
+	_lande()
+
+
+## Über einem Baum oder dicht neben einer Maschine: sanft dorthin schieben, wo man stehen kann
+func _abrutschen(delta: float) -> void:
+	if view.foot.oben(player_pos.x / T, player_pos.y / T, foot_y) > world.height_at(player_pos / T) + 0.4:
+		return
+	var frei := func(p: Vector2) -> bool:
+		for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var t := Vector2i(((p + o * PLAYER_HALF) / T).floor())
+			if _solid_at(t) and not world.is_water(t):
+				return false
+		return true
+	if frei.call(player_pos):
+		return
+	for r in range(1, 9):
+		for k in 12:
+			var q := player_pos + Vector2.from_angle(k * TAU / 12.0) * r * 0.2 * T
+			if frei.call(q) and not world.is_rock(Vector2i((q / T).floor())):
+				player_pos = player_pos.move_toward(q, 3.2 * T * delta)
+				return
+
+
+func _lande() -> void:
+	var hart := clampf(-vy / 6.0, 0.15, 1.0)
+	luft = false
+	jet_an = false
+	vy = 0.0
+	_stand_h(player_pos)
+	auf = true
+	_stand_h(player_pos, true)              # steht die Figur auf einem Gebäude oder am Boden?
+	var t := Vector2i((player_pos / T).floor())
+	if not auf and world.is_water(t) and not world.is_frozen(t) and not world.is_swim(t):
+		# Lava: ein Satz zurück ans Ufer
+		hurt(25.0)
+		if player_hp < MAX_HP or cheat_god or shield_hp > 0.0:
+			player_pos = _sicher
+			player_prev = _sicher
+			foot_y = view.foot.feet(_sicher.x / T, _sicher.y / T)
+			foot_prev = foot_y
+		ui.toast("Zu heiß! Du hast dich gerade noch ans Ufer gerettet.", Color(1, 0.6, 0.35))
+		return
+	landung = hart
+	if view.foot.swim(player_pos.x / T, player_pos.y / T) < 0.5 or auf:
+		Sfx.play("land", 0.35 + 0.6 * hart, 0.07)
+		_step_sound()
+		Eingabe.ruckeln(0.2 * hart, 0.5 * hart, 0.09)
+		if hart > 0.3:
+			view.landestaub(player_pos / T, foot_y, hart)
 
 
 ## Für die Mitspieler: Höhe und Neigung während einer Fahrt in der Hypertube (sonst 0)
 func fly() -> Vector2:
+	if tube.is_empty() and (luft or auf):
+		return Vector2(foot_y, 99.0)
 	if tube.is_empty():
 		# auf Decken, Treppen und Dächern sehen auch die anderen, wie hoch man steht
 		var g: float = world.height_at(player_pos / T)
@@ -934,6 +1191,16 @@ func set_role(r: String) -> void:
 func equip(item: String) -> void:
 	if not Data.SUIT_MODULES.has(item) or world.inv_count(item) <= 0:
 		return
+	if Data.JETS.has(item):
+		# es passt nur ein Jetpack auf den Rücken: ein anderes wird getauscht
+		for i in Data.SUIT_SLOTS:
+			if world.suit[i] == item:
+				ui.toast("%s ist schon angelegt" % Data.item_name(item), Color(1, 0.7, 0.4))
+				return
+		for i in Data.SUIT_SLOTS:
+			if Data.JETS.has(world.suit[i]):
+				world.inv_add(world.suit[i], 1)
+				world.suit[i] = ""
 	for i in Data.SUIT_SLOTS:
 		if world.suit[i] == "":
 			world.suit[i] = item
@@ -954,7 +1221,7 @@ func unequip(i: int) -> void:
 
 ## B: in den Rover ein- bzw. aussteigen
 func toggle_rover() -> void:
-	if not tube.is_empty():
+	if not tube.is_empty() or luft or auf:
 		return
 	if riding:
 		var p := Vector2i(floori(player_pos.x / T) - 1, floori(player_pos.y / T) - 1)
@@ -1335,6 +1602,7 @@ func _process(delta: float) -> void:
 	view.update(delta)
 	_update_diag(delta)
 	_overlay()
+	ui.jet_anzeige()
 	if not paused and not outro:
 		bau.update(delta)
 	ui.bau_leiste.auffrischen()

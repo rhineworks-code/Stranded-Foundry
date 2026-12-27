@@ -87,6 +87,7 @@ func _dir(id: String) -> Vector3:
 		"pistol", "machine_gun": return Vector3(1.0, 0.22, 0.22)
 		"night_vision", "nav_computer": return Vector3(0.55, 0.55, 1.25)
 		"exoskeleton": return Vector3(0.7, 0.35, 1.2)
+		"jetpack", "jetpack_2", "jetpack_3": return Vector3(-0.62, 0.42, -1.2)
 		"ship": return Vector3(0.75, 0.62, 1.2)
 		"solar_panel": return Vector3(1.25, 0.75, 0.85)
 		"water", "crude_oil", "petroleum", "steam", "bio_spirit": return Vector3(0.3, 0.25, 1.0)
@@ -103,6 +104,8 @@ func _model(id: String) -> Node3D:
 	var data = get_root().get_node("Data")
 	if id in ["pistol", "machine_gun"]:
 		return mo.gun(id)["root"]
+	if id.begins_with("jetpack"):
+		return load("res://scripts/view3d/jetpack3d.gd").build(3 if id.ends_with("3") else 2 if id.ends_with("2") else 1)["root"]
 	if id in ["survey_bot", "survey_bot_mk2"]:
 		return load("res://scripts/view3d/hazard_models.gd").bot(id == "survey_bot_mk2")["root"]
 	if data.is_flat_belt(id):

@@ -254,7 +254,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 ## Steuerung (Auszug)
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
-WASD laufen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
+WASD laufen · Leertaste tippen: springen, mit Jetpack in der Luft weiter halten: fliegen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
 Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen ·
 H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
@@ -271,7 +271,7 @@ blendet unten ein, was gerade geht. Bewegst du die Maus, geht es mit Maus und Ta
 | Linker Stick | laufen, leicht geneigt langsam · gedrückt: schleichen an/aus |
 | Rechter Stick | Ziel bewegen, in der Ich-Ansicht umsehen · gedrückt: Ich-Ansicht an/aus |
 | RT / LT | bauen und feuern / abbauen und abreißen (halten) |
-| A | Gebäude öffnen, Wrackteil durchsuchen · halten: Gebäude in die Hand nehmen |
+| A | Gebäude öffnen, Wrackteil durchsuchen · halten: Gebäude in die Hand nehmen · im Laufen oder ohne Ziel: springen, in der Luft halten: Jetpack |
 | B | zurück, Bauteil ablegen, Waffe wegstecken |
 | X | Tier füttern, Rover · halten: vom Förderband aufheben |
 | Y | Inventar & Handwerk, im Hallenbau das Baumenü |
@@ -305,6 +305,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; Handwaffen (Pistole ab Start, Maschinengewehr nach „Verteidigung“) mit Munition
+- Springen und Jetpacks in drei Stufen (4, 10 und 25 Sekunden Schub): Der Tank füllt sich am Boden von selbst, landen kann man auch auf Containern, Maschinen und Dächern
 - Raumanzug-Module (Exoskelett, Schild, Titanpanzerung, Nachtsicht, Greifverstärker) und ein Rover
 - Mehrspieler: eigene und gemeinsame Kartenmarker, Ping, Rollen, gemeinsame Aufgabenliste
 

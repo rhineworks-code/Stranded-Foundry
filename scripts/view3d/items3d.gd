@@ -348,6 +348,21 @@ static func _make(b: B, id: String) -> void:
 				b.put(_rbox(0.018, q[1], 0.012, 0.002), Color(0.4, 1.0, 0.6), GLOW, Vector3(q[0], 0.125 + q[1] * 0.5, -0.029 - (0.125 + q[1] * 0.5 - 0.173) * 0.31), Vector3(-0.3, 0, 0))
 			for i in 8:
 				b.put(_rbox(0.03, 0.014, 0.026, 0.004), Color(0.75, 0.77, 0.8) if i != 5 else Color(1.0, 0.5, 0.1), GLOSS, Vector3(-0.075 + (i % 4) * 0.05, 0.1, 0.02 + (i / 4) * 0.042))
+		"jetpack", "jetpack_2", "jetpack_3":
+			var n := 1 if id == "jetpack" else 2 if id == "jetpack_2" else 3
+			var la: Color = [Color(0.95, 0.62, 0.1), Color(0.86, 0.87, 0.88), Color(0.84, 0.86, 0.90)][n - 1]
+			var ba: Color = [dk, Color(0.80, 0.09, 0.06), Color(0.06, 0.14, 0.32)][n - 1]
+			b.put(_slab(0.13, 0.20, 0.06, 0.02, 0.016), ba if n > 1 else la, GLOSS, Vector3(0, 0.18, 0))
+			b.put(_rbox(0.07, 0.014, 0.01, 0.003), [Color(1.0, 0.5, 0.14), Color(1.0, 0.42, 0.2), Color(0.35, 0.75, 1.0)][n - 1], GLOW, Vector3(0, 0.21, 0.033))
+			for q in [-1.0, 1.0]:
+				b.put(_cyl(0.040, 0.044, 0.20 + n * 0.012), la, GLOSS, Vector3(0.088 * q, 0.175, 0.01))
+				b.put(_cyl(0.024, 0.034, 0.03), dk, METAL, Vector3(0.088 * q, 0.285 + n * 0.006, 0.01))
+				b.put(_tor(0.044, 0.006), ba, METAL, Vector3(0.088 * q, 0.235, 0.01))
+				b.put(_cyl(0.022, 0.042, 0.05), st, METAL, Vector3(0.088 * q, 0.045, 0.01))
+				if n == 3:
+					b.put(_rbox(0.07, 0.045, 0.02, 0.006), ba, GLOSS, Vector3(0.145 * q, 0.19, 0.0))
+					b.put(_cyl(0.022, 0.025, 0.11), la, GLOSS, Vector3(0.18 * q, 0.18, 0.0))
+					b.put(_cyl(0.012, 0.022, 0.026), st, METAL, Vector3(0.18 * q, 0.112, 0.0))
 		"exoskeleton":
 			var yl := Color(0.95, 0.62, 0.1)
 			b.put(_tor(0.075, 0.018), dk, METAL, Vector3(0, 0.3, 0), Vector3.ZERO, Vector3(1.15, 1.6, 0.8))

@@ -69,6 +69,9 @@ items kabel
 | `god` | Unverwundbar an/aus |
 | `heal` | Gesundheit und Schild auffüllen |
 | `speed [faktor]` | Laufgeschwindigkeit, 0.1 bis 10 (1 = normal) |
+| `jetpack unbegrenzt` | Der Tank des Jetpacks wird nie leer (legt Stufe 3 an, wenn du noch keins trägst) |
+| `jetpack normal` | Tank leert sich wieder wie üblich |
+| `jetpack 1` / `2` / `3` / `aus` | Jetpack dieser Stufe anlegen bzw. ablegen |
 | `tp <x> <y>` | Zu einer Kachel teleportieren |
 | `tp ship` | Zurück zur AURORA |
 | `pos` | Eigene Position in Kacheln anzeigen |

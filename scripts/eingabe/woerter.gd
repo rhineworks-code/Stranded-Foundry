@@ -43,6 +43,8 @@ func wandle(s: String) -> String:
 	elif not "[" in s:
 		return s
 	var schl := ("p" if e.pad else "t") + s
+	if e.pad and "Leertaste] tippen" in s:
+		s = s.replace("[Leertaste] tippen", e.knopf_text("benutzen") + " drücken")
 	if _merk.has(schl):
 		return _merk[schl]
 	if _merk.size() > 600:

@@ -136,6 +136,27 @@ func biome(x: float, y: float) -> Vector4:
 	return v
 
 
+## Womit sich ein See hier füllt: 0 Wasser, 1 Eis, 2 Lava
+static func _nass(k: int) -> int:
+	return 1 if k == ICE else (2 if k == VOLC else 0)
+
+
+## Generator 5: Zwischen Wasser, Eis und Lava bleibt immer ein Streifen Land, damit jeder See ganz zu einer Landschaft
+## gehört. 1 = mitten auf der Grenze, 0 = weit genug weg
+func trennung(x: float, y: float) -> float:
+	var c0: Vector2 = world.center()
+	var p := Vector2(x, y) - c0 + Vector2(_b.get_noise_2d(x, y), _b.get_noise_2d(x + 731.0, y - 512.0)) * 46.0
+	var c := Vector2i(roundi(p.x / CELL), roundi(p.y / CELL))
+	var d := [INF, INF, INF]
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var s := _site(c + Vector2i(dx, dy))
+			var n := _nass(int(s.z))
+			d[n] = minf(d[n], Vector2(s.x, s.y).distance_to(p))
+	d.sort()
+	return smoothstep(19.0, 9.0, d[1] - d[0])
+
+
 static func main_of(v: Vector4) -> int:
 	var b := 1.0 - v.x - v.y - v.z - v.w
 	var k := 0

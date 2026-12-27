@@ -8,6 +8,7 @@ const BODY := "res://assets/pilot/pilot.glb"
 const ARMS := "res://assets/pilot/pilot_arme.glb"
 const M := preload("res://scripts/view3d/mat.gd")
 const G := preload("res://scripts/view3d/meshgen.gd")
+const JET := preload("res://scripts/view3d/jetpack3d.gd")
 
 const EYE := Vector3(0.0, 1.70, 0.10)      # Auge im Modellraum (Blick +Z)
 const V_WALK := 1.35                       # natürliche Geschwindigkeiten der Aufnahmen (m/s)
@@ -314,7 +315,7 @@ static func body(gun: Callable, tint := Color(0, 0, 0, 0)) -> Dictionary:
 	lamp.rotation = Vector3(-0.38, -PI * 0.5, 0)
 	lean.add_child(lamp)
 	p["lamp"] = lamp
-	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll", "weg", "swim", "kraul", "tube"]:
+	for k in ["mv", "run", "back", "mine", "aim", "sit", "hip", "pitch", "roll", "weg", "swim", "kraul", "tube", "luft", "schub"]:
 		p["w_" + k] = 0.0
 	p["ph"] = 0.0
 	p["idle_t"] = randf()
@@ -362,7 +363,14 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 		return p["w_" + k]
 	var sw: float = go.call("swim", smoothstep(0.3, 0.9, float(st.get("swim", 0.0))), 7.0)
 	var kr: float = go.call("kraul", sw if moving and not mine else 0.0, 5.0)
-	var mv: float = go.call("mv", smoothstep(0.05, 0.9, v) * (1.0 - sw) if moving else 0.0, 13.0)
+	var jc: int = int(st.get("jet", 0))
+	var lu: float = go.call("luft", 1.0 if jc & 4 else 0.0, 16.0 if jc & 4 else 12.0)
+	var schub: float = go.call("schub", 1.0 if jc & 8 else 0.0, 11.0)
+	var mv: float = go.call("mv", smoothstep(0.05, 0.9, v) * (1.0 - sw) * (0.0 if jc & 4 else 1.0) if moving else 0.0, 13.0)
+	_jetpack(p, jc & 3)
+	if p["jet"] != null:
+		JET.update(p["jet"], schub)
+	p["jet_c"] = jc
 	var run: float = go.call("run", smoothstep(1.6, 3.6, v), 9.0)
 	var aim: float = go.call("aim", 1.0 if wpn != "" else 0.0, 14.0)
 	var mw: float = go.call("mine", 1.0 if mine else 0.0, 11.0)
@@ -449,6 +457,11 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	var tb: float = go.call("tube", 0.0 if is_inf(rohr) else 1.0, 9.0)
 	if tb > 0.01:
 		_flug(rig, tb)
+	var ld: float = float(st.get("land", 0.0)) * (1.0 - lu) * (1.0 - sit)
+	if lu > 0.01 and sit < 0.5:
+		_sprung(rig, lu, float(st.get("vy", 0.0)), schub, aim)
+	if ld > 0.01:
+		_federn(rig, ld)
 	rig.apply()
 	# Schräglage: Beschleunigen, Bremsen, Kurven
 	var acc: Vector3 = (vel - (p.get("vel2", vel) as Vector3))
@@ -460,7 +473,14 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 	(p["lean"] as Node3D).rotation = Vector3(roll, 0, -pitch) * (1.0 - sit)
 	# Beim Schlagen so weit zurücktreten, dass die Spitze die Oberfläche trifft und nicht im Stein steckt
 	(p["lean"] as Node3D).position.x = -float(go.call("weg", float(st.get("weg", 0.0)) if mine else 0.0, 9.0)) * (1.0 - sit)
-	(p["lean"] as Node3D).position.y = 0.0
+	(p["lean"] as Node3D).position.y = -0.20 * sin(minf(ld, 1.0) * PI * 0.5) * ld
+	if lu > 0.01 and sit < 0.5:
+		# beim Fliegen legt sich der Körper in die Flugrichtung
+		var ln: Node3D = p["lean"]
+		var k := clampf(v / 6.0, 0.0, 1.0) * (0.12 + 0.42 * schub)
+		ln.rotation += Vector3(vel.normalized().dot(s) * k * 0.6, 0, -vel.normalized().dot(f) * k) * lu
+		if schub > 0.01:
+			ln.position += Vector3(sin(Time.get_ticks_msec() * 0.0031) * 0.02, sin(Time.get_ticks_msec() * 0.0043) * 0.025, 0) * schub
 	if sw > 0.01 and sit < 0.5:
 		# Kraulen: Körper liegt fast waagerecht, Schultern am Wasserspiegel; im Stand aufrecht mit leichtem Auf und Ab
 		var ln: Node3D = p["lean"]
@@ -544,6 +564,63 @@ static func arms_pose(p: Dictionary, clip: String, t: float, kick := 0.0) -> voi
 		var g: Dictionary = p["gun_" + gk]
 		g["root"].visible = clip == ("fp_pistol" if gk == "pistol" else "fp_mg")
 		g["flash"].visible = g["root"].visible and kick > 0.55
+
+
+## Jetpack anlegen, wechseln oder ablegen
+static func _jetpack(p: Dictionary, stufe: int) -> void:
+	if int(p.get("jet_stufe", 0)) == stufe and p.has("jet"):
+		return
+	p["jet_stufe"] = stufe
+	if p.get("jet") != null:
+		for m in p["jet"]["meshes"]:
+			(p["meshes"] as Array).erase(m)
+		p["jet"]["root"].queue_free()
+	p["jet"] = null
+	if stufe == 0:
+		return
+	var j := JET.build(stufe)
+	var rig: Rig = p["rig"]
+	j["root"].transform = rig.sk.get_bone_global_rest(rig.sk.find_bone("spine_03")).affine_inverse()
+	p["chest"].add_child(j["root"])
+	j["meshes"] = []
+	var ov: Material = (p["meshes"][0] as MeshInstance3D).material_overlay
+	for mi: MeshInstance3D in j["root"].find_children("*", "MeshInstance3D", true, false):
+		if not mi.material_override is ShaderMaterial or mi.visible:
+			mi.material_overlay = ov
+			j["meshes"].append(mi)
+			p["meshes"].append(mi)
+	p["jet"] = j
+	p["jet_neu"] = true
+
+
+## In der Luft: beim Steigen ein Knie angezogen, im Fallen breite Haltung, mit Schub hängen die Beine leicht nach hinten
+static func _sprung(rig: Rig, k: float, vy: float, schub: float, aim: float) -> void:
+	var auf := smoothstep(-0.6, 1.4, vy) * (1.0 - schub)
+	var ab := (1.0 - smoothstep(-0.6, 1.4, vy)) * (1.0 - schub)
+	var t := Time.get_ticks_msec() * 0.001
+	var w := sin(t * 5.2) * 0.05
+	rig.turn("thigh_r", Vector3.RIGHT, (-0.95 * auf - 0.52 * ab + (0.10 + w) * schub) * k)
+	rig.turn("calf_r", Vector3.RIGHT, (1.25 * auf + 0.70 * ab + (0.42 - w) * schub) * k)
+	rig.turn("thigh_l", Vector3.RIGHT, (0.16 * auf - 0.22 * ab + (0.24 - w) * schub) * k)
+	rig.turn("calf_l", Vector3.RIGHT, (0.42 * auf + 0.48 * ab + (0.60 + w) * schub) * k)
+	for sd in ["l", "r"]:
+		rig.turn("foot_" + sd, Vector3.RIGHT, (0.45 * auf + 0.10 * ab + 0.50 * schub) * k)
+	var a := k * (1.0 - aim)
+	for sd in [["l", 1.0], ["r", -1.0]]:
+		var s: float = sd[1]
+		var vor := 0.75 * s
+		rig.turn("upperarm_" + sd[0], Vector3.RIGHT, (vor * 0.8 * auf - 0.35 * ab - 0.30 * schub) * a)
+		rig.turn("upperarm_" + sd[0], Vector3.BACK, s * (0.22 * auf + (0.62 + w) * ab + 0.30 * schub) * a)
+		rig.turn("lowerarm_" + sd[0], Vector3.RIGHT, -(0.95 * auf + 0.45 * ab + 0.95 * schub) * a)
+
+
+## Aufkommen: in die Knie federn
+static func _federn(rig: Rig, k: float) -> void:
+	for sd in ["l", "r"]:
+		rig.turn("thigh_" + sd, Vector3.RIGHT, -0.72 * k)
+		rig.turn("calf_" + sd, Vector3.RIGHT, 1.30 * k)
+		rig.turn("foot_" + sd, Vector3.RIGHT, -0.55 * k)
+	rig.turn("spine_01", Vector3.RIGHT, 0.26 * k)
 
 
 ## Hypertube: gestreckt, Arme am Körper, Kopf im Nacken

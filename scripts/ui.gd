@@ -992,6 +992,8 @@ func toggle_minimap() -> void:
 # ======================================================================
 var hp_bar: ProgressBar
 var shield_bar: ProgressBar
+var jet_bar: ProgressBar
+var _jet_leer := false
 var suit_slots: Array = []
 var suit_info: Label
 var wreck_panel: PanelContainer
@@ -1024,8 +1026,31 @@ func _build_hp_bar() -> void:
 	hp_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.9, 0.25, 0.2), Color(0, 0, 0, 0), 0, 2, 0.0))
 	hp_bar.add_theme_stylebox_override("background", UITheme.box(Color(0, 0, 0, 0.6), Color(0.3, 0.3, 0.3), 1, 2, 0.0))
 	vb.add_child(hp_bar)
+	jet_bar = ProgressBar.new()
+	jet_bar.custom_minimum_size = Vector2(300, 9)
+	jet_bar.show_percentage = false
+	jet_bar.max_value = 1.0
+	jet_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jet_bar.add_theme_stylebox_override("fill", UITheme.box(Color(1.0, 0.70, 0.24), Color(0, 0, 0, 0), 0, 2, 0.0))
+	jet_bar.add_theme_stylebox_override("background", UITheme.box(Color(0, 0, 0, 0.6), Color(0.3, 0.3, 0.3), 1, 2, 0.0))
+	jet_bar.visible = false
+	vb.add_child(jet_bar)
 	wrap.visible = false
 	root.add_child(wrap)
+
+
+## Tank des Jetpacks (jedes Bild): sichtbar, solange geflogen oder nachgefüllt wird
+func jet_anzeige() -> void:
+	var an: bool = not main.jet().is_empty() and (main.jet_tank < 0.995 or main.jet_an)
+	if not an and not jet_bar.visible:
+		return
+	jet_bar.visible = an
+	jet_bar.value = main.jet_tank
+	hp_bar.get_parent().get_parent().visible = an or hp_bar.visible
+	var leer: bool = main.jet_tank < 0.2
+	if leer != _jet_leer:
+		_jet_leer = leer
+		jet_bar.add_theme_stylebox_override("fill", UITheme.box(Color(1.0, 0.34, 0.20) if leer else Color(1.0, 0.70, 0.24), Color(0, 0, 0, 0), 0, 2, 0.0))
 
 
 ## Fundstück aus einem Wrackteil anzeigen
@@ -2283,7 +2308,7 @@ func show_menu(on: bool) -> void:
 ## Kurzfassung für den ersten Tag
 func _pad_kurz() -> String:
 	var e = Eingabe
-	return "Laufen: %s  ·  Zielen: %s  ·  Abbauen: %s  ·  Benutzen: %s  ·  Inventar & Handwerk: %s  ·  Ringmenü: %s halten  ·  Karte: %s" % [char(e.STICK_L), char(e.STICK_R), e.knopf_text("abbauen"), e.knopf_text("benutzen"), e.knopf_text("inventar"), e.knopf_text("leiste_l"), e.knopf_text("karte")]
+	return "Laufen: %s  ·  Zielen: %s  ·  Abbauen: %s  ·  Benutzen, Springen: %s  ·  Inventar & Handwerk: %s  ·  Ringmenü: %s halten  ·  Karte: %s" % [char(e.STICK_L), char(e.STICK_R), e.knopf_text("abbauen"), e.knopf_text("benutzen"), e.knopf_text("inventar"), e.knopf_text("leiste_l"), e.knopf_text("karte")]
 
 
 func _hilfe_text() -> String:
@@ -2297,6 +2322,7 @@ func _hilfe_pad() -> String:
 		"   %s  laufen, leicht geneigt langsam   ·   %s  schleichen an/aus (Tiere erschrecken nicht)" % [char(e.STICK_L), k.call("schleichen")],
 		"   %s  Ziel bewegen, in der Ich-Ansicht umsehen   ·   %s  Ich-Ansicht an/aus" % [char(e.STICK_R), k.call("ansicht")],
 		"   %s  bauen (gehalten: in einer Reihe), mit Waffe feuern   ·   %s  abbauen, abreißen (halten)" % [k.call("bauen"), k.call("abbauen")],
+		"   %s  springen (im Laufen oder ohne Ziel), mit Jetpack in der Luft halten: fliegen" % k.call("benutzen"),
 		"   %s  Gebäude öffnen, Wrackteil durchsuchen   ·   %s halten  Gebäude im Ziel in die Hand nehmen" % [k.call("benutzen"), k.call("benutzen")],
 		"   %s  zurück, Bauteil ablegen, Waffe wegstecken" % k.call("zurueck"),
 		"   %s  Tier füttern, in den Rover ein- und aussteigen   ·   %s halten  vom Förderband aufheben" % [k.call("tier"), k.call("tier")],
@@ -2319,6 +2345,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [Tab]  Inventar & Handwerk   ·   [T]  Forschung   ·   [G]  Statistik   ·   [Esc]  Menü
    [M]  Große Karte mit Markern   ·   Umschalt + [M]  Minikarte ein/aus
    [Leertaste] halten  nächstes Erz, nächsten Baum abbauen
+   [Leertaste] tippen  springen · mit einem Jetpack in der Luft weiter halten: fliegen
    [F] halten  Gegenstände vom Förderband aufheben
    [Q] [E]  Karte um 90° drehen (N – W – S – O)
    [U]  Handwaffe ziehen, wechseln, wegstecken – dann Linksklick (halten) feuert zur Maus
@@ -2432,7 +2459,7 @@ func _build_story() -> void:
 	v.add_child(h)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
-	var hs := func(_p = false): hint.text = _pad_kurz() if Eingabe.pad else "Laufen: [W] [A] [S] [D]  ·  Abbauen: [Leertaste]  ·  Aufheben: [F]  ·  Ansicht drehen: [Q] [E]  ·  Forschung: [T]  ·  Inventar & Handwerk: [Tab]  ·  Hallen: [Y]  ·  Hilfe: [F1]"
+	var hs := func(_p = false): hint.text = _pad_kurz() if Eingabe.pad else "Laufen: [W] [A] [S] [D]  ·  Abbauen: [Leertaste] halten  ·  Springen: [Leertaste] tippen  ·  Aufheben: [F]  ·  Ansicht drehen: [Q] [E]  ·  Forschung: [T]  ·  Inventar & Handwerk: [Tab]  ·  Hallen: [Y]  ·  Hilfe: [F1]"
 	hs.call()
 	Eingabe.geraet.connect(hs)
 	root.tree_exiting.connect(func(): Eingabe.geraet.disconnect(hs))
@@ -2585,9 +2612,11 @@ func refresh(force: bool) -> void:
 	# Lebenspunkte
 	if hp_bar != null:
 		var sm: float = main.shield_max()
-		hp_bar.get_parent().get_parent().visible = main.player_hp < main.MAX_HP - 0.5 or (sm > 0.0 and main.shield_hp < sm - 0.5)
+		var wund: bool = main.player_hp < main.MAX_HP - 0.5 or (sm > 0.0 and main.shield_hp < sm - 0.5)
+		hp_bar.visible = wund
+		hp_bar.get_parent().get_parent().visible = wund or jet_bar.visible
 		hp_bar.value = main.player_hp / main.MAX_HP
-		shield_bar.visible = sm > 0.0
+		shield_bar.visible = sm > 0.0 and wund
 		shield_bar.value = main.shield_hp / sm if sm > 0.0 else 0.0
 	fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	# Ziel

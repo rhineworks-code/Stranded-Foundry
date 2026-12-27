@@ -392,10 +392,15 @@ func _players() -> Array:
 		for id in Net.players:
 			if id == 1 and Net.mode == Net.DEDICATED:
 				continue
-			out.append([id, Net.players[id]["pos"]])
+			out.append([id, Net.players[id]["pos"], _hoch(Net.players[id]["pos"], Net.players[id].get("fly", Vector2.ZERO))])
 	elif world.game_ref != null and "player_pos" in world.game_ref:
-		out.append([1, world.game_ref.player_pos])
+		out.append([1, world.game_ref.player_pos, _hoch(world.game_ref.player_pos, world.game_ref.fly())])
 	return out
+
+
+## Höhe eines Spielers über dem Boden (Springen, Jetpack, Dächer)
+func _hoch(p: Vector2, fly: Vector2) -> float:
+	return fly.x - world.height_at(p / T) if fly != Vector2.ZERO else 0.0
 
 
 func _creature_step(dt: float) -> void:
@@ -435,7 +440,7 @@ func _creature_step(dt: float) -> void:
 				nah = dd
 				goal = pp
 				# durch eine Hallenwand hindurch trifft niemand
-				hit_player = pl[0] if dd < 1.1 * T and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null else -1
+				hit_player = pl[0] if dd < 1.1 * T and (pl.size() < 3 or pl[2] < 1.3) and world.bau.blocks(Vector2i((pos / T).floor()), Vector2i((pp / T).floor())) == null else -1
 		var tb = world.building_at(cr["target"])
 		var jagt := nah < 7.0 * T and float(cr["life"]) < 300.0       # jemand ist in der Nähe: dranbleiben, auch ohne Fabrik als Ziel
 		if hit_player == -1 and not jagt and (tb == null or tb.type == "ship"):

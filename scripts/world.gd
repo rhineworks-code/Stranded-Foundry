@@ -106,7 +106,8 @@ var tick_no := 0               # Nummer des Simulationsschritts
 
 var seed_value := 0
 # Spieleinstellungen (beim Start gewählt, im Spielstand gespeichert)
-## gen = Fassung des Weltgenerators: 1 = kleine Karte, 2 = große Karte mit Gebirgen, 3 = dazu Höhenebenen und Landschaften
+## gen = Fassung des Weltgenerators: 1 = kleine Karte, 2 = große Karte mit Gebirgen, 3 = dazu Höhenebenen und Landschaften,
+## 4 = weite Hügel, 5 = Seen gehören ganz zu einer Landschaft
 var opts := {"mode": "normal", "map": "large", "res": "normal", "gen": 3, "endless": false}
 var gen := 3
 const MAP_LIMIT := {"small": 176, "medium": 272, "large": 372}       # Kacheln ab Mitte (gen 1)
@@ -434,8 +435,12 @@ func _calc_water(x: int, y: int) -> bool:
 
 
 ## Nässe eines Ortes (ab 0.36 ist Wasser). Generator 4: Seen liegen in den Senken, nicht auf den Höhen
+## Generator 5: dazu nie quer über die Grenze zwischen Wasser, Eis und Lava
 func wet(x: float, y: float) -> float:
-	return _wn.get_noise_2d(x, y) - (land.dry(x, y) if gen >= 4 else 0.0)
+	var v: float = _wn.get_noise_2d(x, y) - (land.dry(x, y) if gen >= 4 else 0.0)
+	if gen >= 5 and v > 0.22:
+		v = lerpf(v, 0.22, land.trennung(x, y))
+	return v
 
 
 ## Generator 2: je 72er-Region höchstens ein Feld, dafür größer und ergiebiger. Zwischen den Feldern liegt viel Land.

@@ -21,7 +21,7 @@ const Anzeige := preload("res://scripts/eingabe/anzeige.gd")
 ## Tastatur: [Kennung, Name, Standardtaste]. Die Standardtaste ist zugleich der Name, unter dem das Spiel sie kennt.
 const TASTEN := [
 	["vor", "Vorwärts", KEY_W], ["zurueck", "Rückwärts", KEY_S], ["links", "Nach links", KEY_A], ["rechts", "Nach rechts", KEY_D],
-	["schleichen", "Schleichen (halten)", KEY_CTRL], ["abbau", "Abbauen (halten)", KEY_SPACE], ["aufheben", "Vom Band aufheben (halten)", KEY_F],
+	["schleichen", "Schleichen (halten)", KEY_CTRL], ["abbau", "Abbauen (halten)", KEY_SPACE], ["springen", "Springen, in der Luft halten: Jetpack", KEY_SPACE], ["aufheben", "Vom Band aufheben (halten)", KEY_F],
 	["drehen", "Bauteil drehen", KEY_R], ["pipette", "Gebäude übernehmen / ablegen", KEY_P], ["frei", "Halle frei setzen (halten)", KEY_SHIFT],
 	["hoeher", "Halle: Stockwerk höher", KEY_PAGEUP], ["tiefer", "Halle: Stockwerk tiefer", KEY_PAGEDOWN],
 	["inventar", "Inventar und Handwerk", KEY_TAB], ["hallen", "Baumenü für Hallen", KEY_Y], ["forschung", "Forschung", KEY_T],
@@ -34,7 +34,7 @@ const TASTEN := [
 
 ## Controller: [Kennung, Name, Standardknopf]
 const PAD := [
-	["benutzen", "Benutzen, Öffnen (halten: übernehmen)", JOY_BUTTON_A],
+	["benutzen", "Benutzen, Springen, Jetpack (halten)", JOY_BUTTON_A],
 	["zurueck", "Zurück, Ablegen", JOY_BUTTON_B],
 	["tier", "Tier füttern, Rover, vom Band aufheben", JOY_BUTTON_X],
 	["inventar", "Inventar, Baumenü", JOY_BUTTON_Y],

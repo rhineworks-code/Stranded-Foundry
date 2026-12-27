@@ -29,6 +29,7 @@ func clear() -> void:
 	_rocks = {}
 	_rock_tiles = {}
 	_wreck_on = false
+	_geb = {}
 	_mt_c = Vector2i(-9999, -9999)
 
 
@@ -152,6 +153,78 @@ func _near_rocks(x: float, z: float, r: float) -> Array:
 				if p.distance_to(e[2]) < float(e[3]) + r:
 					out.append(e)
 	return out
+
+
+# ---------------------------------------------------------------- Gebäude, auf denen man landen kann
+var view = null                  # view3d.gd: dort stehen die Modelle
+var _geb := {}                   # Gebäude -> {"rev", "teile": [[Umkehrung, TriangleMesh, Lage, Grundriss], ...]}
+
+
+## Oberkante eines Gebäudes an einem Punkt, gerechnet mit seinem Modell (-99 = hier ist nichts)
+func gebaeude(b, x: float, z: float) -> float:
+	var id: int = b.get_instance_id()
+	var rev: int = int(b.get("rev")) if "rev" in b else 0
+	var g: Dictionary = _geb.get(id, {})
+	if g.is_empty() or g["rev"] != rev:
+		if _geb.size() > 160:
+			_geb = {}
+		g = {"rev": rev, "teile": _teile(b)}
+		_geb[id] = g
+	if g["teile"].is_empty():
+		return world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe"] else 1.0)
+	var best := -99.0
+	var p := Vector2(x, z)
+	for e in g["teile"]:
+		if (e[3] as Rect2).has_point(p):
+			best = maxf(best, _down(e[1], e[0], e[2], x, z))
+	return best
+
+
+func _teile(b) -> Array:
+	var out := []
+	var n: Dictionary = view.bnodes.get(b.get_instance_id(), {}) if view != null else {}
+	if not n.has("root") or not is_instance_valid(n["root"]):
+		return out
+	var welt: Transform3D = view.global_transform.affine_inverse()
+	for mi: MeshInstance3D in n["root"].find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh is ImmediateMesh:
+			continue
+		if not _tm.has(mi.mesh):
+			_tm[mi.mesh] = [mi.mesh.generate_triangle_mesh(), mi.mesh.get_aabb()]
+		var tm: TriangleMesh = _tm[mi.mesh][0]
+		if tm == null:
+			continue
+		var tf: Transform3D = welt * mi.global_transform
+		if absf(tf.basis.determinant()) < 1e-7:
+			continue
+		var bb: AABB = tf * (_tm[mi.mesh][1] as AABB)
+		out.append([tf.affine_inverse(), tm, tf, Rect2(bb.position.x, bb.position.z, bb.size.x, bb.size.z).grow(0.01)])
+	return out
+
+
+## Höchste Fläche unter den Füßen, auf der man nur von oben landen kann: Gebäude, lose Felsen, das Wrack (-99 = keine)
+func oben(x: float, z: float, von: float, stufe := 0.19) -> float:
+	var best := -99.0
+	var grenze := von + stufe
+	var rocks := _near_rocks(x, z, 0.16).filter(func(e): return not e[4])
+	for i in 7:
+		var px: float = x if i == 6 else x + RING[i].x * 0.15
+		var pz: float = z if i == 6 else z + RING[i].y * 0.15
+		var b = world.building_at(Vector2i(floori(px), floori(pz)))
+		if b != null and (b.type != "ship" or not _wreck_on) and (not Data.is_belt(b.type) or Data.is_vertical(b.type)):
+			var h := gebaeude(b, px, pz)
+			if h <= grenze:
+				best = maxf(best, h)
+		for e in rocks:
+			var h := _down(e[1], e[0], e[5], px, pz)
+			if h <= grenze:
+				best = maxf(best, h)
+		if _wreck_on:
+			var q := _wreck * Vector3(px, 0, pz)
+			var h := Aurora.wreck_height(q.x, q.z) / _wreck.basis.get_scale().y
+			if h > 0.05 and h <= grenze:
+				best = maxf(best, h)
+	return best
 
 
 ## Oberkante von allem, worauf man stehen oder klettern kann

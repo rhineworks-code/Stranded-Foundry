@@ -6,7 +6,7 @@ const DIR := "res://assets/sfx/"
 const POOL := 20
 const LOOPS := ["amb_wind", "amb_birds", "amb_night", "amb_rain", "amb_storm", "loop_furnace", "loop_fire", "loop_burner_drill",
 	"loop_electric_drill", "loop_assembler", "loop_belt", "loop_generator", "loop_lab", "loop_engine",
-	"loop_pump", "loop_chem", "loop_centrifuge", "loop_steam", "loop_electric", "loop_tube", "loop_wind_turbine", "loop_shredder",
+	"loop_pump", "loop_chem", "loop_centrifuge", "loop_steam", "loop_electric", "loop_tube", "loop_jet", "loop_wind_turbine", "loop_shredder",
 	"amb_cave", "amb_ice", "amb_lava", "amb_shroom"]
 
 var streams := {}
@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 		var p: AudioStreamPlayer = loops[n]
 		var target: float = loop_target[n]
 		var cur := db_to_linear(p.volume_db) if p.playing else 0.0
-		cur = move_toward(cur, target, delta * 1.5)
+		cur = move_toward(cur, target, delta * (5.0 if n == "loop_jet" else 1.5))
 		if cur <= 0.003:
 			if p.playing:
 				p.stop()

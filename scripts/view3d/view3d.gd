@@ -96,6 +96,7 @@ func setup(p_main) -> void:
 	main = p_main
 	world = main.world
 	foot.setup(world)
+	foot.view = self
 	# Umgebung
 	env = Environment.new()
 	var sky := Sky.new()
@@ -1376,9 +1377,13 @@ func update(dt: float) -> void:
 	_update_remote_players(dt, night)
 	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding or main._swimming or not main.tube.is_empty() else main.weapon,
 		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb, "weg": _hieb_abstand(player_p, pr, main.is_mining, dt), "swim": main.swim,
-		"tube": main.tube_pitch if not main.tube.is_empty() else INF}, dt)
+		"tube": main.tube_pitch if not main.tube.is_empty() else INF, "jet": main.jet_code(), "vy": main.vy, "land": main.landung}, dt)
+	_jet_fx(player_p, dt)
 	_swim_fx(player_p, pr, main.swim, main.moving, dt)
 	fp_bob = main.walk_vis()
+	if player_p.get("jet_neu", false):
+		player_p["jet_neu"] = false
+		_shadow_only_state.erase(pr.get_instance_id())
 	_set_shadow_only(pr, fp)
 	PILOT.xray(player_p, not fp)
 	if player_p.has("rover"):
@@ -1534,7 +1539,13 @@ func _update_remote_players(dt: float, night: float) -> void:
 		var fo: float = rp.get("foot", fy)
 		var fn: float = fy if absf(fy - fo) > 3.0 else (move_toward(fo, fy, dt * (3.2 if fy > fo else 6.0)) if fly == Vector2.ZERO else lerpf(fo, fy, minf(1.0, dt * 12.0)))
 		rp["foot"] = fn
-		rp["climb"] = move_toward(float(rp.get("climb", 0.0)), 1.0 if fn - fo > dt * 0.8 else 0.0, dt * 5.0)
+		# Springen und Jetpack der Mitspieler: Steigtempo und Aufkommen aus der Höhe ablesen
+		var jc: int = pl.get("jet", 0)
+		var flog: bool = rp.get("flog", false)
+		rp["vy"] = lerpf(float(rp.get("vy", 0.0)), (fn - fo) / maxf(dt, 0.001), minf(1.0, dt * 14.0)) if jc & 4 else 0.0
+		rp["land"] = 0.7 if flog and not jc & 4 else maxf(0.0, float(rp.get("land", 0.0)) - dt * 3.2)
+		rp["flog"] = jc & 4 != 0
+		rp["climb"] = move_toward(float(rp.get("climb", 0.0)), 1.0 if fn - fo > dt * 0.8 and fly == Vector2.ZERO else 0.0, dt * 5.0)
 		root.position = Vector3(vp.x / T, fn, vp.y / T)
 		root.rotation.y = lerp_angle(root.rotation.y, -float(pl["facing"]), minf(1.0, dt * 12.0))
 		if pl["mining"]:
@@ -1550,8 +1561,27 @@ func _update_remote_players(dt: float, night: float) -> void:
 		_swim_fx(rp, root, sw, pl["moving"], dt)
 		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride or sw > 0.5 else str(pl.get("weapon", "")),
 			"kick": 0.0, "sit": ride, "phase": -1.0, "climb": rp["climb"], "weg": _hieb_abstand(rp, root, pl["mining"], dt), "swim": sw,
-			"tube": fly.y if fly != Vector2.ZERO and fly.y < 50.0 else INF}, dt)
+			"tube": fly.y if fly != Vector2.ZERO and fly.y < 50.0 else INF, "jet": jc, "vy": rp["vy"], "land": rp["land"]}, dt)
+		_jet_fx(rp, dt)
 		PILOT.xray(rp, not fp, (pl["color"] as Color).lightened(0.35))
+
+
+## Staubring beim Aufkommen; hart = 0..1
+func landestaub(p: Vector2, y: float, hart: float) -> void:
+	hv.staubring(Vector3(p.x, y + 0.04, p.y), hart)
+
+
+## Strahl der Düsen: wirbelt dicht über dem Boden Staub auf
+func _jet_fx(p: Dictionary, dt: float) -> void:
+	var c: int = int(p.get("jet_c", 0))
+	if not c & 8:
+		return
+	p["wirbel"] = float(p.get("wirbel", 0.0)) - dt
+	var pr: Vector3 = p["root"].position
+	var hoch := pr.y - foot.feet(pr.x, pr.z, 0.1)
+	if hoch < 1.6 and p["wirbel"] <= 0.0:
+		p["wirbel"] = 0.11
+		hv.staubring(Vector3(pr.x, pr.y - hoch + 0.04, pr.z), 0.42 * (1.0 - hoch / 1.6))
 
 
 ## Kringel und Spritzer um eine schwimmende Figur

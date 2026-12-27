@@ -33,6 +33,8 @@ const TIPPS := [
 	"Leuchtsporen aus dem Pilzwald brennen fast doppelt so lange wie Kohle.",
 	"In den Bergen gibt es Höhlen. Deine Helmlampe geht dort von selbst an.",
 	"Zugefrorene Seen in der Eisregion kannst du zu Fuß überqueren.",
+	"Leertaste tippen: springen. Mit einem Jetpack hältst du sie in der Luft gedrückt und fliegst.",
+	"Der Tank des Jetpacks füllt sich von selbst, sobald du wieder stehst. Auch auf einem Containerstapel.",
 	"Das Kompassband oben zeigt dir, in welcher Richtung AURORA, deine Marker und deine Mitspieler liegen.",
 	"Auf der großen Karte [M] setzt du Marker mit Namen, Symbol und Farbe. In der Welt leuchten sie als Lichtsäule.",
 	"Mit [P] nimmst du das Gebäude oder Hallenteil unter der Maus gleich in die Hand.",

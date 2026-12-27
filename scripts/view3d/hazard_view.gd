@@ -387,6 +387,48 @@ func _burst(pos: Vector3, col: Color, n: int, size: float, speed: float, grav :=
 
 
 ## Wasserspritzer beim Armzug
+## Staub, der flach nach außen treibt (Landung, Düsenstrahl)
+func staubring(pos: Vector3, k: float) -> void:
+	if k < 0.05:
+		return
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.5, 0.5)
+	p.mesh = q
+	p.material_override = M.puff()
+	p.amount = int(lerpf(5.0, 14.0, k))
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = lerpf(0.45, 0.9, k)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.16
+	p.emission_ring_inner_radius = 0.06
+	p.emission_ring_height = 0.02
+	p.direction = Vector3(0, 0.25, 0)
+	p.spread = 180.0
+	p.flatness = 0.92
+	p.initial_velocity_min = 0.5 + k
+	p.initial_velocity_max = 0.9 + 1.9 * k
+	p.damping_min = 1.8
+	p.damping_max = 3.0
+	p.gravity = Vector3(0, 0.10, 0)
+	p.scale_amount_min = 0.35 + 0.3 * k
+	p.scale_amount_max = 0.7 + 0.5 * k
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.15, 1.0])
+	var c := Color(0.52, 0.45, 0.36)
+	g.colors = PackedColorArray([Color(c, 0.0), Color(c, 0.30 * k + 0.10), Color(c.lightened(0.15), 0.0)])
+	p.color_ramp = g
+	p.local_coords = false
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	fx.append({"node": p, "life": 1.1, "kind": "burst"})
+
+
 func spritzer(pos: Vector3, vorn: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	var k := SphereMesh.new()

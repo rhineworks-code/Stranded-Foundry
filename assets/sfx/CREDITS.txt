@@ -47,6 +47,8 @@ freesound.org, einzelne Clips (über ESC-50, https://github.com/karolpiczak/ESC-
 - Vacuum cleaner – MrAuralization (http://www.freesound.org/people/MrAuralization/sounds/231551/) [CC0]
 - Idle and Rev - Engine.wav – wikusv (http://www.freesound.org/people/wikusv/sounds/232272/) [CC-BY]
 
+Springen und Jetpack (jump_*, land_*, jet_start, loop_jet): aus den Aufnahmen oben neu geschnitten (tools/build_jetpack.py)
+
 Stimme der Bord-KI (aura_*): Sprachsynthese Supertonic 3 (Supertone Inc.), tools/gen_aura_voice.py
 
 Tierstimmen (tier_*), freesound.org über ESC-50; Tonhöhe, Verlauf und Klang neu gezeichnet (WORLD-Vocoder), dazu eigene Klangsynthese für Eulenrufe,

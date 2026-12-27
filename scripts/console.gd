@@ -27,6 +27,7 @@ const HELP := [
 	["god", "Unverwundbar an/aus"],
 	["heal", "Gesundheit und Schild auffüllen"],
 	["speed [faktor]", "Laufgeschwindigkeit (1 = normal)"],
+	["jetpack [unbegrenzt|normal|1|2|3|aus]", "Jetpack: Tank unbegrenzt, Stufe anlegen oder ablegen"],
 	["timescale [faktor]", "Spielgeschwindigkeit (1 = normal, max. 10)"],
 	["tp <x> <y> | tp ship", "Teleportieren (Kachel-Koordinaten)"],
 	["pos", "Eigene Position anzeigen"],
@@ -44,7 +45,7 @@ const HELP := [
 ]
 
 const CHEATS := ["give", "take", "clearinv", "research", "unlock", "aurora", "time", "weather", "evolution",
-	"killall", "god", "heal", "speed", "timescale", "tp", "reveal", "survey"]
+	"killall", "god", "heal", "speed", "jetpack", "timescale", "tp", "reveal", "survey"]
 
 
 func _ready() -> void:
@@ -495,6 +496,45 @@ func _cmd_speed(args: Array) -> void:
 		return
 	main.cheat_speed = clampf(_num(args[0], 1.0), 0.1, 10.0)
 	_ok("Laufgeschwindigkeit: %.1f×" % main.cheat_speed)
+
+
+func _cmd_jetpack(args: Array) -> void:
+	var a: String = str(args[0]).to_lower() if args.size() > 0 else ""
+	var ids := ["jetpack", "jetpack_2", "jetpack_3"]
+	match a:
+		"unbegrenzt", "unendlich", "inf", "unlimited", "infinite":
+			main.jet_inf = true
+			if main.jet().is_empty():
+				_jetpack_an("jetpack_3")
+			_ok("Jetpack: Tank unbegrenzt (zurück mit „jetpack normal“)")
+		"normal", "begrenzt", "limited":
+			main.jet_inf = false
+			_ok("Jetpack: Der Tank leert sich wieder")
+		"1", "2", "3":
+			_jetpack_an(ids[int(a) - 1])
+			_ok("%s angelegt" % Data.item_name(ids[int(a) - 1]))
+		"aus", "off", "0":
+			for i in Data.SUIT_SLOTS:
+				if Data.JETS.has(_w().suit[i]):
+					main.unequip(i)
+			main.jet_inf = false
+			_ok("Jetpack abgelegt")
+		"":
+			var j: Dictionary = main.jet()
+			_print("Jetpack: %s · Tank %s" % ["keins angelegt" if j.is_empty() else "Stufe %d" % j["stufe"], "unbegrenzt" if main.jet_inf else "%d %%" % int(main.jet_tank * 100)])
+		_:
+			_err("Benutzung: jetpack [unbegrenzt|normal|1|2|3|aus]")
+
+
+func _jetpack_an(id: String) -> void:
+	var w = _w()
+	for i in Data.SUIT_SLOTS:
+		if w.suit[i] == id:
+			return
+	if not Data.JETS.keys().any(func(k): return k in w.suit) and not "" in w.suit:
+		main.unequip(Data.SUIT_SLOTS - 1)
+	w.inv_add(id, 1)
+	main.equip(id)
 
 
 func _cmd_timescale(args: Array) -> void:

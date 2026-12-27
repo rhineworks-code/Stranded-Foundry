@@ -83,7 +83,11 @@ func _druck(a: String) -> void:
 	match a:
 		"benutzen":
 			_tief = false
-			if bau.an() or main.selected != "" or main.link_from != null:
+			if springt():
+				# nichts zum Benutzen im Ziel, im Laufen oder schon in der Luft: springen, gehalten zündet das Jetpack
+				_tief = true
+				Eingabe.halt["springen"] = true
+			elif bau.an() or main.selected != "" or main.link_from != null:
 				_maus(MOUSE_BUTTON_LEFT, true)
 		"bauen":
 			_maus(MOUSE_BUTTON_LEFT, true)
@@ -126,6 +130,7 @@ func _druck(a: String) -> void:
 func _loslassen(a: String, dauer: float) -> void:
 	match a:
 		"benutzen":
+			Eingabe.halt.erase("springen")
 			if _halt_maus == 1:
 				_los_maus()
 			elif not _tief and ring == "":
@@ -181,6 +186,17 @@ func _kreuz(a: String, neu: bool) -> void:
 					_taste(KEY_V)                  # ganz nah: in die Ich-Ansicht
 			else:
 				main.zoom_target = clampf(main.zoom_target * (1.12 if um > 0 else 1.0 / 1.12), 0.35, 4.0)
+
+
+## Springt der Knopf „Benutzen“ gerade?
+func springt() -> bool:
+	if main.luft or main._swimming:
+		return true
+	if main.riding or main.bau.an() or main.selected != "" or main.link_from != null:
+		return false
+	if Eingabe.stick(0).length() > 0.55:
+		return true
+	return main.world.building_at(main.hover_tile) == null and main.world.hz.feature_at(main.hover_tile).is_empty()
 
 
 ## Benutzen: Gebäude öffnen, Wrackteil durchsuchen, Tier versorgen – auch mit gezogener Waffe
@@ -530,6 +546,11 @@ func hilfen() -> Array:
 			o.append([X, ("%s versorgen" % a["p"]["name"]) if a.has("p") else ("%s füttern" % Tiere.ARTEN[a["art"]]["name"])])
 		elif rover_nah():
 			o.append([X, "Rover"])
+	if main.luft and not main.jet().is_empty():
+		o.push_front([A, "halten: fliegen"])
+	elif springt():
+		o = o.filter(func(q): return q[0] != A)
+		o.append([A, "springen"])
 	if main.weapon == "":
 		o.append([e.knopf_text("inventar"), "Inventar"])
 		o.append([e.knopf_text("leiste_l"), "halten: Menü"])
