@@ -29,6 +29,7 @@ const LAMPS := {
 	"centrifuge": [Vector3(-1.34, 0.0, 1.34), 3.0, Vector3(0.3, 0, 0.0), COOL],
 	"fluid_tank": [Vector3(1.36, 0.0, -1.36), 3.0, Vector3(0.3, 0, 0.0), WARM],
 	"steam_turbine": [Vector3(-1.84, 0.0, 0.84), 2.6, Vector3(0.0, 0, 0.0), WARM],
+	"recycler": [Vector3(-1.36, 0.0, 1.36), 3.0, Vector3(0.2, 0, -0.2), WARM],
 	"nuclear_reactor": [Vector3(1.84, 0.0, 1.84), 3.6, Vector3(0.6, 0, 0.6), COOL],
 }
 # Funken: [Ort, Menge, Dauer s, Pause s]

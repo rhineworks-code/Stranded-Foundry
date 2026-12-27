@@ -19,6 +19,8 @@ func zeige(p_b, p_ebene := 0) -> void:
 	var l: Array = b.regler_ebene(ebene) if b != null else []
 	visible = not l.is_empty()
 	var sig := str(l) + _offen + ("" if b == null else str(b.get_instance_id()))
+	if l.any(func(e): return e.has("laden")):
+		sig += str(b.world.inv_count("voucher"))
 	if sig == _sig:
 		return
 	_sig = sig
@@ -33,7 +35,7 @@ func zeige(p_b, p_ebene := 0) -> void:
 func _setz(k: String, w) -> void:
 	ui.main.planer.neue_gruppe()
 	Net.request("stil", [b.pos.x, b.pos.y, b.type, {k: w, "l": ebene} if b.type == "container" else {k: w}])
-	Sfx.play("click", 0.6)
+	Sfx.play("ui_click", 0.6)
 	_sig = ""
 	ui.bw_dirty()
 
@@ -106,12 +108,59 @@ func _zeile(e: Dictionary) -> void:
 		add_child(h)
 		if _offen == e["k"]:
 			_auswahl(e)
+	elif e.has("laden"):
+		_text(e["t"])
+		var h := HBoxContainer.new()
+		h.add_child(_bild("voucher", 22))
+		var l := Label.new()
+		l.text = "%d Wertmarken im Inventar" % b.world.inv_count("voucher")
+		h.add_child(l)
+		add_child(h)
+		var g := HFlowContainer.new()
+		g.add_theme_constant_override("h_separation", 4)
+		g.add_theme_constant_override("v_separation", 4)
+		for i in e["laden"].size():
+			var a: Array = e["laden"][i]
+			if not b.world.kennt(a[0]):
+				continue
+			var sp := VBoxContainer.new()
+			sp.add_theme_constant_override("separation", 0)
+			var k: Button = ui.slot(a[0], a[1], 50)
+			k.tooltip_text = "%d × %s\nfür %d %s" % [a[1], Data.item_name(a[0]), a[2], "Wertmarke" if a[2] == 1 else "Wertmarken"]
+			k.disabled = b.world.inv_count("voucher") < int(a[2])
+			k.modulate = Color(1, 1, 1, 0.45) if k.disabled else Color.WHITE
+			k.pressed.connect(func():
+				if b.world.inv_count("voucher") >= int(a[2]):
+					Net.request("tausch", [b.pos.x, b.pos.y, i])
+					Sfx.play("craft_done", 0.7)
+					_sig = ""
+					ui.bw_dirty())
+			sp.add_child(k)
+			var pr := HBoxContainer.new()
+			pr.alignment = BoxContainer.ALIGNMENT_CENTER
+			pr.add_child(_bild("voucher", 14))
+			var pl := Label.new()
+			pl.text = str(a[2])
+			pl.theme_type_variation = "Small"
+			pr.add_child(pl)
+			sp.add_child(pr)
+			g.add_child(sp)
+		add_child(g)
 	elif e.has("knopf"):
 		var k := _knopf(e["knopf"], func(): _setz(e["k"], e.get("w", 1)))
 		k.disabled = e.get("zu", false)
 		add_child(k)
 	else:
 		_text(e["t"])
+
+
+func _bild(id: String, sz: int) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = Gfx.icon(id)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(sz, sz)
+	return t
 
 
 func _text(t: String) -> void:

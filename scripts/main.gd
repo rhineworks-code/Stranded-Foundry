@@ -1481,7 +1481,7 @@ const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace",
 	"assembler": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "nuclear_reactor": "loop_steam", "steam_turbine": "loop_generator", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge",
-	"shredder": "loop_shredder", "bale_press": "loop_assembler", "fermenter": "loop_chem", "bio_plant": "loop_furnace"}
+	"shredder": "loop_shredder", "bale_press": "loop_assembler", "recycler": "loop_shredder", "fermenter": "loop_chem", "bio_plant": "loop_furnace"}
 
 
 func _update_sound(delta: float) -> void:
@@ -2630,7 +2630,7 @@ func _ghost(hb) -> void:
 				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "recycler", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))

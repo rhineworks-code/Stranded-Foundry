@@ -335,6 +335,14 @@ static func _make(b: B, id: String) -> void:
 			for y in [0.03, 0.165, 0.30]:
 				b.put(_cyl(0.078, 0.078, 0.022 if y > 0.1 and y < 0.2 else 0.034), st if neu else Color(0.42, 0.38, 0.33), METAL, Vector3(0, y, 0))
 			b.put(_tor(0.034, 0.009), Color(0.95, 0.66, 0.12) if neu else Color(0.45, 0.30, 0.16), METAL, Vector3(0, 0.345, 0), Vector3(PI * 0.5, 0, 0))
+		"voucher":
+			b.put(_cyl(0.125, 0.125, 0.034), Color(0.95, 0.66, 0.18), METAL, Vector3(0, 0.135, 0), Vector3(PI * 0.5 - 0.25, 0, 0))
+			for q in [0.115, 0.060]:
+				b.put(_tor(q, 0.011), Color(1.0, 0.82, 0.38), METAL, Vector3(0, 0.140, 0.017), Vector3(PI * 0.5 - 0.25, 0, 0))
+			for i in 12:
+				var a := i * TAU / 12.0
+				b.put(_rbox(0.010, 0.030, 0.010, 0.003), Color(1.0, 0.82, 0.38), METAL, Vector3(sin(a) * 0.088, 0.139 + cos(a) * 0.088 * cos(0.25), 0.019 - cos(a) * 0.088 * sin(0.25)), Vector3(-0.25, 0, -a))
+			b.put(G.cached("i_vou", func(): return G.crystal(0.030, 0.07, 7)), Color(0.25, 0.8, 1.0), GLOW, Vector3(0, 0.108, 0.026), Vector3(-0.25, 0, 0))
 		"enriched_uranium":
 			b.put(_cyl(0.07, 0.07, 0.17), Color(0.2, 1.0, 0.25), GLOW, Vector3(0, 0.1, 0))
 			for y in [0.02, 0.19]:

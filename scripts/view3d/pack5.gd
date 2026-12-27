@@ -12,11 +12,11 @@ const ORANGE := P4.ORANGE
 const X90 := P4.X90
 const Z90 := P4.Z90
 
-const TYPES := ["medium_pole", "big_pole", "substation", "power_switch", "accumulator", "fluid_tank", "pipe_tunnel", "nuclear_reactor", "steam_turbine"]
+const TYPES := ["medium_pole", "big_pole", "substation", "power_switch", "accumulator", "fluid_tank", "pipe_tunnel", "nuclear_reactor", "steam_turbine", "recycler"]
 ## Aufhängepunkte der Leitungen: [seitlicher Abstand, Höhe] im Modellmaß
 const DRAHT := {"medium_pole": [[0.40, 3.12]], "big_pole": [[1.10, 3.09], [0.86, 3.79], [0.62, 4.44]], "substation": [[0.36, 2.32]], "power_switch": [[0.05, 1.0]]}
 ## Höhe der Störungsanzeige über dem Boden
-const HOCH := {"medium_pole": 3.2, "big_pole": 5.6, "substation": 2.4, "power_switch": 1.5, "accumulator": 1.7, "fluid_tank": 2.6, "pipe_tunnel": 0.9, "nuclear_reactor": 4.4, "steam_turbine": 2.2}
+const HOCH := {"medium_pole": 3.2, "big_pole": 5.6, "substation": 2.4, "power_switch": 1.5, "accumulator": 1.7, "fluid_tank": 2.6, "pipe_tunnel": 0.9, "nuclear_reactor": 4.4, "steam_turbine": 2.2, "recycler": 3.0}
 
 
 static func build(type: String, r: Node3D, p: Dictionary) -> void:
@@ -30,6 +30,7 @@ static func build(type: String, r: Node3D, p: Dictionary) -> void:
 		"pipe_tunnel": pipe_tunnel(r, p)
 		"nuclear_reactor": reactor(r, p)
 		"steam_turbine": turbine(r, p)
+		"recycler": recycler(r, p)
 	p["status"] = M.at(r, HOCH.get(type, 2.9))
 
 
@@ -317,6 +318,72 @@ static func turbine(r: Node3D, p: Dictionary) -> void:
 		P4.flange(r, Vector3(1.88 * s, 0.42, -0.5), true, Color(0.95, 0.35, 0.10))
 
 
+## Verwerter: von allen Seiten laufen Bänder in die Brechwalzen, vorne steht der Materialdrucker
+static func recycler(r: Node3D, p: Dictionary) -> void:
+	P4.base(r, 2.94, 2.94, 0.14)
+	P4.sl(r, 2.26, 0.86, 2.26, P4.hull(), Vector3(0, 0.62, 0), 0.30, 0.06)
+	P4.sl(r, 2.32, 0.12, 2.32, P4.yel(), Vector3(0, 1.04, 0), 0.31, 0.04)
+	# Einwürfe an allen vier Seiten mit Gummilamellen
+	for k in 4:
+		var q := Node3D.new()
+		q.rotation.y = k * PI * 0.5
+		r.add_child(q)
+		P4.sl(q, 0.44, 0.56, 1.06, P4.dk(), Vector3(1.20, 0.44, 0), 0.06, 0.03)
+		P4.off(M.rbox(q, Vector3(0.02, 0.36, 0.80), P4.black(), Vector3(1.415, 0.40, 0), 0.004))
+		for i in 7:
+			M.rbox(q, Vector3(0.018, 0.30, 0.095), P4.hose(), Vector3(1.432, 0.42, -0.33 + i * 0.11), 0.004, Vector3(0, 0, 0.10))
+		P4.sl(q, 0.10, 0.06, 1.10, P4.yel(), Vector3(1.40, 0.72, 0), 0.02, 0.015)
+		M.rbox(q, Vector3(0.10, 0.07, 0.86), P4.steel(), Vector3(1.42, 0.17, 0), 0.02)
+	# Trichter mit zwei Brechwalzen
+	var tr := Vector3(0, 1.08, 0)
+	M.add(r, G.cached("p5_vt", func(): return G.with_tangents(G.loft([
+		[Vector3(0, 0.0, 0), Vector3(0.80, 0, 0), Vector3(0, 0, 0.80), 6.0],
+		[Vector3(0, 0.50, 0), Vector3(1.06, 0, 0), Vector3(0, 0, 1.06), 6.0],
+		[Vector3(0, 0.58, 0), Vector3(1.10, 0, 0), Vector3(0, 0, 1.10), 6.0]], 40, true, false))), P4.light_hull(), tr)
+	var innen: StandardMaterial3D = M.paint(Color(0.16, 0.15, 0.15), 0.6).duplicate()
+	innen.cull_mode = BaseMaterial3D.CULL_DISABLED
+	M.add(r, G.cached("p5_vi", func(): return G.with_tangents(G.loft([
+		[Vector3(0, 0.06, 0), Vector3(0.74, 0, 0), Vector3(0, 0, 0.74), 6.0],
+		[Vector3(0, 0.52, 0), Vector3(1.02, 0, 0), Vector3(0, 0, 1.02), 6.0],
+		[Vector3(0, 0.585, 0), Vector3(1.09, 0, 0), Vector3(0, 0, 1.09), 6.0]], 40, true, false))), innen, tr)
+	var gm := M.emissive_unique(Color(1.0, 0.38, 0.06), 0.4)
+	gm.albedo_color = Color(0.20, 0.06, 0.02)
+	P4.off(P4.sl(r, 1.40, 0.02, 1.40, gm, tr + Vector3(0, 0.07, 0), 0.2, 0.005))
+	p["glow_mat"] = gm
+	var wz := []
+	for s in [-1, 1]:
+		var w := Node3D.new()
+		w.position = tr + Vector3(s * 0.36, 0.26, 0)
+		r.add_child(w)
+		P4.cy(w, 0.17, 0.17, 1.62, P4.dk(), Vector3.ZERO, X90)
+		for j in 8:
+			for i in 6:
+				var a := i * TAU / 6.0 + j * 0.42 + (0.26 if s > 0 else 0.0)
+				M.taper(w, [Vector3(cos(a) * 0.15, sin(a) * 0.15, -0.70 + j * 0.2), Vector3(cos(a + 0.12) * 0.30, sin(a + 0.12) * 0.30, -0.70 + j * 0.2)], 0.055, [1.3, 0.45], P4.steel())
+		wz.append(w)
+	p["walzen"] = wz
+	# Bügel mit Lampe und Schornstein
+	for z in [-0.95, 0.95]:
+		M.tube(r, [Vector3(-0.98, 1.5, z), Vector3(-0.90, 2.05, z), Vector3(0.90, 2.05, z), Vector3(0.98, 1.5, z)], 0.045, P4.yel(), 0.16)
+	P4.cy(r, 0.13, 0.15, 1.5, P4.hull(), Vector3(-1.24, 0.9, -1.24))
+	M.ring(r, 0.14, 0.03, P4.dk(), Vector3(-1.24, 1.66, -1.24))
+	p["smoke"] = M.particles(r, Vector3(-1.24, 1.78, -1.24), "steam")
+	P4.column(r, Vector3(-1.22, 0.14, 1.22), 0.17, 0.95, P4.copper())
+	# Materialdrucker an der Ecke: Schacht, Anzeige, Marke
+	P4.sl(r, 0.62, 1.12, 0.62, P4.light_hull(), Vector3(1.14, 0.70, 1.14), 0.10, 0.04)
+	SF.display(r, Vector3(1.14, 1.02, 1.46), 0.0, 0.42, 0.26)
+	P4.sl(r, 0.44, 0.20, 0.05, P4.black(), Vector3(1.14, 0.60, 1.45), 0.04, 0.015)
+	P4.off(M.rbox(r, Vector3(0.36, 0.02, 0.02), M.emissive(CYAN, 2.2), Vector3(1.14, 0.70, 1.475), 0.004))
+	var mk := Node3D.new()
+	mk.position = Vector3(1.14, 1.44, 1.14)
+	r.add_child(mk)
+	P4.cy(mk, 0.19, 0.19, 0.045, P4.brass(), Vector3.ZERO, X90)
+	M.ring(mk, 0.17, 0.018, M.chrome(Color(1.0, 0.80, 0.35), 0.2), Vector3(0, 0, 0.024), X90)
+	P4.cy(mk, 0.075, 0.075, 0.06, M.chrome(Color(1.0, 0.80, 0.35), 0.2), Vector3.ZERO, X90)
+	p["marke"] = mk
+	P4.lampe(r, Vector3(0.98, 1.12, -0.98), p)
+
+
 ## Bewegung und Licht je Bild
 static func update(p: Dictionary, b, dt: float, night: float) -> void:
 	match b.type:
@@ -351,6 +418,17 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["kran"].position.x = sin(b.anim * 0.12) * 0.9 if b.fuel > 0 else 0.0
 			p["steam"].emitting = gl > 0.3
 			p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.55, 0.12)
+		"recycler":
+			p["an"] = move_toward(float(p.get("an", 0.0)), float(b.working), dt * 1.5)
+			var an: float = p["an"]
+			for k in 2:
+				p["walzen"][k].rotation.z += dt * an * 3.4 * (-1.0 if k == 0 else 1.0)
+			p["glow_mat"].emission_energy_multiplier = 0.15 + an * (2.2 + 0.5 * sin(b.anim * 9.0))
+			p["marke"].rotation.y += dt * (0.5 + an)
+			p["marke"].visible = b.fach > 0
+			p["smoke"].emitting = b.working
+			p["lamp"].emission = Color(0.3, 1.0, 0.4) if b.working else Color(1.0, 0.6, 0.15)
+			p["lamp"].emission_energy_multiplier = 3.0
 		"steam_turbine":
 			var la := clampf(b.last_kj * 60.0 / b.supply_kw, 0.0, 1.0) if b.working else 0.0
 			p["wheel"].rotation.z -= dt * (1.0 * float(la > 0.0) + 14.0 * la)

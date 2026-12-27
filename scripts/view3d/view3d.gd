@@ -1356,7 +1356,7 @@ func _marken(p: Dictionary, b) -> void:
 			q = Vector3((b.size.x if b.dir % 2 == 0 else b.size.y) * (0.5 if b.um[e[3]] else -0.5), (e[3] + 0.55) * Data.CONT_H, 0)
 			q.x *= 1.06
 		q /= sc
-		var gr := 0.40 if e.size() < 4 else 0.62
+		var gr := 0.34 if e.size() < 4 else 0.52
 		for k in 3 if e[2] else 2:
 			var s := Sprite3D.new()
 			s.billboard = BaseMaterial3D.BILLBOARD_ENABLED

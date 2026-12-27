@@ -224,7 +224,7 @@ func _give(over: float) -> void:
 		c["n"] = int(c["n"]) - nb.rein(0, c["item"], int(c["n"]))
 		if int(c["n"]) <= 0:
 			items.remove_at(0)
-	elif nb.type == "chest":
+	elif nb.type in ["chest", "recycler"]:
 		var it: Dictionary = items[0]
 		while int(it["n"]) > 0 and nb.accepts(it["item"]) and nb.insert(it["item"]):
 			it["n"] = int(it["n"]) - 1

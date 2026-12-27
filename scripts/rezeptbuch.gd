@@ -177,6 +177,8 @@ static func wege(id: String) -> Array:
 			out.append({"id": id, "masch": "boiler", "in": {}, "fin": {"water": 1}, "out": 0.0, "time": 1.0, "speed": 1.0, "hand": false})
 		"hot_steam":
 			out.append({"id": id, "masch": "nuclear_reactor", "in": {"fuel_rod": 1}, "fin": {"water": 48000}, "out": 48000.0, "time": 200.0, "speed": 1.0, "hand": false})
+		"voucher":
+			out.append({"id": id, "masch": "recycler", "in": {}, "fin": {}, "out": 0.0, "time": 1.0, "speed": 1.0, "hand": false})
 		"spent_rod":
 			out.append({"id": id, "masch": "nuclear_reactor", "in": {"fuel_rod": 1}, "fin": {}, "out": 1.0, "time": 200.0, "speed": 1.0, "hand": false})
 	return out

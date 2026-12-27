@@ -279,6 +279,13 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 					break
 				got[outs[0]] = got.get(outs[0], 0) + 1
 			return {"inv": got}
+		"tausch":
+			# Wertmarken gegen Ware: p = [x, y, Nummer im Angebot]; die Marken sind schon bezahlt
+			var ang: Array = Data.TAUSCH[int(p[2])] if int(p[2]) >= 0 and int(p[2]) < Data.TAUSCH.size() else []
+			var vb = world.building_at(Vector2i(p[0], p[1]))
+			if ang.is_empty() or vb == null or vb.type != "recycler" or not world.kennt(ang[0]):
+				return {"err": "Das gibt es hier nicht", "inv": {"voucher": ang[2]} if not ang.is_empty() else {}}
+			return {"inv": {ang[0]: ang[1]}}
 		"recipe":
 			var b = world.building_at(Vector2i(p[0], p[1]))
 			if b == null or not b.type in ["assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
@@ -419,6 +426,8 @@ static func prepay(a: String, p: Array) -> Dictionary:
 			return sum
 		"insert", "modul":
 			return {p[2]: -int(p[3])}
+		"tausch":
+			return {"voucher": -int(Data.TAUSCH[int(p[2])][2])} if int(p[2]) >= 0 and int(p[2]) < Data.TAUSCH.size() else {}
 		"tier_futter":
 			return {str(p[2]): -1} if str(p[2]) != "" else {}
 		"shoot":

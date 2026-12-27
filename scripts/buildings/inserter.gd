@@ -276,7 +276,7 @@ func marken() -> Array:
 	if art > 0:
 		var da := filter.filter(func(i): return i != "")
 		for k in da.size():
-			l.append([da[k], (k - (da.size() - 1) * 0.5) * 0.36, art == 2])
+			l.append([da[k], (k - (da.size() - 1) * 0.5) * 0.32, art == 2])
 	return l
 
 

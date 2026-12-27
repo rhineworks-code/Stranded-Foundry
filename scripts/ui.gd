@@ -1711,6 +1711,7 @@ func _build_building_window() -> void:
 	bw_regler = preload("res://scripts/regler.gd").new()
 	bw_regler.ui = self
 	v.add_child(bw_regler)
+	v.move_child(bw_regler, bw_insert_title.get_index())
 	# Teleportband: verbinden, umdrehen, trennen
 	bw_tp = HBoxContainer.new()
 	bw_tp.add_theme_constant_override("separation", 6)
@@ -2547,6 +2548,11 @@ LOGISTIK
    Aufrüsten: Band, Vertikalband, Bandteiler, Tunnel, Greifarm oder Ofen einfach mit der besseren Stufe überbauen.
    Module: im Fenster eines Produktionsgebäudes einsetzen. Blau = schneller, grün = sparsamer, orange = Teile gratis.
    Teleportbänder: Eingang bauen, Ausgang im Umkreis bauen, beide an den Strom – sie verbinden sich von selbst.
+
+SORTIEREN
+   Bandteiler anklicken: Jeder Ausgang bekommt eine Regel – alles, nur ein bestimmtes Teil, nur Überlauf oder zu. Der Eingang kann einer Seite Vorrang geben.
+   Greifarme: „Nur diese“ oder „Alles außer“ mit bis zu vier Teilen. Kisten und jede Containerebene: nur ein bestimmtes Teil annehmen, höchstens bis zu einer Menge.
+   Verwerter: nimmt jeden Überschuss direkt vom Band, prägt daraus Wertmarken und tauscht sie gegen fertige Waren.
 
 TIERE & PARTNER  [H]
    Alle Tiere sind friedlich, aber scheu: Halte [Strg] und geh langsam heran, dann bleib stehen: Neugierige Tiere kommen ganz zu dir. Gib ihnen mit [H] ihr Lieblingsfutter, das über ihnen steht.

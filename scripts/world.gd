@@ -67,6 +67,7 @@ const SCRIPTS := {
 	"pipe_tunnel": preload("res://scripts/buildings/rohrtunnel.gd"),
 	"nuclear_reactor": preload("res://scripts/buildings/reaktor.gd"),
 	"steam_turbine": preload("res://scripts/buildings/turbine.gd"),
+	"recycler": preload("res://scripts/buildings/verwerter.gd"),
 	"generator": preload("res://scripts/buildings/generator.gd"),
 	"shredder": preload("res://scripts/buildings/furnace.gd"),
 	"bale_press": preload("res://scripts/buildings/furnace.gd"),
@@ -1920,6 +1921,13 @@ func is_unlocked(recipe: String) -> bool:
 	return unlocked.has(recipe) or not Data.tech_of.has(recipe)
 
 
+## Ist ein Gegenstand schon bekannt (Rezept frei bzw. schon einmal gewonnen)?
+func kennt(id: String) -> bool:
+	if Data.tech_of.has(id):
+		return unlocked.has(id)
+	return Data.recipes.has(id) or produced.get(id, 0) > 0 or inv_count(id) > 0
+
+
 func bonus(kind: String) -> float:
 	return bonuses.get(kind, 0.0)
 
@@ -1952,6 +1960,7 @@ func tech_available(id: String) -> bool:
 	return true
 
 
+var marken_n := 0                       # bisher geprägte Wertmarken (jede wird etwas teurer)
 var research_queue: Array = []          # danach zu erforschende Technologien
 
 
@@ -2291,6 +2300,7 @@ func to_dict() -> Dictionary:
 		"research_units": research_units,
 		"current_research": current_research,
 		"research_queue": research_queue,
+		"marken_n": marken_n,
 		"geister": geister.keys().map(func(p): return [geister[p][0], p.x, p.y, geister[p][1], geister[p][2]]),
 		"geister_t": geister_t.values(),
 		"hazards": hz.to_dict(),
@@ -2310,6 +2320,7 @@ func clear_buildings() -> void:
 	geist_rev += 1
 	_bau_n += 1
 	research_queue = []
+	marken_n = 0
 	bau.clear()
 	tiere.clear()
 	suit = ["", "", "", ""]
@@ -2495,6 +2506,7 @@ func from_dict(d: Dictionary) -> bool:
 	current_research = str(d.get("current_research", ""))
 	if current_research != "" and not Data.TECHS.has(current_research):
 		current_research = ""
+	marken_n = int(d.get("marken_n", 0))
 	research_queue = d.get("research_queue", []).map(func(q): return str(q)).filter(func(q): return Data.TECHS.has(q) and not researched.has(q))
 	_recalc_bonuses()
 	if Data.big and not d.has("small_drills"):

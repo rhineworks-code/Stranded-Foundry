@@ -173,6 +173,8 @@ var items := {
 	"fuel_rod": {"name": "Brennstab", "color": Color(0.35, 1.0, 0.35)},
 	"spent_rod": {"name": "Abgebrannter Brennstab", "color": Color(0.42, 0.44, 0.36)},
 	"hot_steam": {"name": "Heißdampf", "color": Color(1.0, 0.62, 0.42)},
+	"recycler": {"name": "Verwerter", "color": Color(0.85, 0.5, 0.2)},
+	"voucher": {"name": "Wertmarke", "color": Color(1.0, 0.78, 0.25)},
 	"lab": {"name": "Labor", "color": Color(0.3, 0.55, 0.9)},
 	"fast_belt": {"name": "Schnelles Förderband", "color": Color(0.85, 0.22, 0.15)},
 	"express_belt": {"name": "Sehr schnelles Förderband", "color": Color(0.20, 0.50, 0.95)},
@@ -258,7 +260,7 @@ const CRAFT_CATS := [
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
-	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "lab", "radar"]],
+	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar"]],
 	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
 	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
@@ -281,6 +283,7 @@ const EXTRA_RECIPES := {
 	"pipe_tunnel": {"in": {"pipe": 10, "iron_plate": 5}, "out": 2, "time": 0.5},
 	"nuclear_reactor": {"in": {"steel_plate": 150, "stone_brick": 200, "copper_plate": 100, "titanium_plate": 40, "advanced_circuit": 80}, "out": 1, "time": 20.0},
 	"steam_turbine": {"in": {"steel_plate": 10, "iron_gear": 40, "copper_plate": 40, "pipe": 20}, "out": 1, "time": 5.0},
+	"recycler": {"in": {"steel_plate": 15, "iron_gear": 20, "circuit": 10, "stone_brick": 10}, "out": 1, "time": 5.0},
 	"fuel_rod": {"in": {"enriched_uranium": 1, "titanium_plate": 1, "steel_plate": 2}, "out": 2, "time": 8.0, "hand": false},
 	"fast_belt": {"in": {"iron_gear": 5, "belt": 1}, "out": 1, "time": 0.5},
 	"express_belt": {"in": {"fast_belt": 1, "iron_gear": 6, "steel_plate": 1}, "out": 1, "time": 0.5},
@@ -389,6 +392,7 @@ const TECHS := {
 	"fermentation": {"name": "Vergärung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["briquettes", "logistic_science", "steel_processing"], "unlocks": ["fermenter", "fermenting"], "desc": "Der Gärkessel macht aus Grünhäcksel und Wasser flüssigen Grünsprit. Über Rohre versorgt er Grünmeiler, die damit doppelt so viel Strom liefern."},
 	"batteries": {"name": "Batterien", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["battery"], "desc": "Energiespeicher aus Eisen, Kupfer und Schwefel."},
 	"fluid_storage": {"name": "Tanklager", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["pipe_works", "steel_processing", "logistic_science"], "unlocks": ["fluid_tank"], "desc": "Ein Flüssigkeitstank fasst 25 000 Einheiten Wasser, Öl, Gas oder Dampf und schließt ringsum an Rohre an."},
+	"recycling": {"name": "Verwertung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["recycler"], "desc": "Der Verwerter zerlegt alles, was übrig ist, und prägt daraus Wertmarken. Sein Materialdrucker tauscht sie gegen fertige Waren. So steht kein Band mehr wegen Überschuss still."},
 	"power_storage": {"name": "Stromspeicher", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "power_grid"], "unlocks": ["accumulator"], "desc": "Stromspeicher laden sich mit überschüssigem Strom und springen ein, wenn die Sonne untergeht oder der Verbrauch steigt."},
 	"substations": {"name": "Umspannwerke", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["power_grid", "advanced_electronics"], "unlocks": ["substation"], "desc": "Ein Umspannwerk versorgt eine ganze Halle: 9 Felder in jede Richtung und 20 Felder Leitungsweite."},
 	"engines": {"name": "Motoren", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["engine_unit"], "desc": "Motoreinheiten für Triebwerke."},
@@ -488,6 +492,7 @@ var buildings := {
 	"fluid_tank": {"size": Vector2i(3, 3), "hp": 700.0},
 	"pipe_tunnel": {"size": Vector2i(1, 1)},
 	"nuclear_reactor": {"size": Vector2i(4, 4), "hp": 1500.0},
+	"recycler": {"size": Vector2i(3, 3), "power": 200.0, "hp": 500.0},
 	"steam_turbine": {"size": Vector2i(4, 2), "supply": 9000.0, "hp": 500.0},
 	"generator": {"size": Vector2i(2, 3), "supply": 900.0},
 	"wind_turbine": {"size": Vector2i(2, 2), "supply": 200.0},
@@ -546,7 +551,7 @@ const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitt
 	"pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod",
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
-	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "lab", "chest", "container",
+	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "recycler", "lab", "chest", "container",
 	"pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod", "fluid_tank", "pipe_tunnel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2", "speed_module_3",
 	"efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3",
@@ -681,6 +686,43 @@ func machine_recipes(machine: String) -> Array:
 ## Was kommt bei einem Rezept heraus? (die Kennung selbst, außer bei weiteren Rezepten für denselben Gegenstand)
 func produkt(rid: String) -> String:
 	return recipes[rid].get("gibt", rid) if recipes.has(rid) else rid
+
+
+# Tauschangebote des Verwerters: [Gegenstand, Anzahl, Wertmarken]
+const TAUSCH := [["stone_brick", 200, 1], ["iron_gear", 100, 1], ["steel_plate", 80, 2], ["circuit", 100, 2], ["glow_spore", 60, 1], ["titanium_plate", 80, 2], ["advanced_circuit", 40, 3], ["battery", 60, 2],
+	["engine_unit", 30, 2], ["speed_module", 1, 1], ["efficiency_module", 1, 1], ["productivity_module", 1, 1], ["processing_unit", 10, 5], ["cryo_ice", 60, 1], ["uranium_ore", 100, 2], ["xeno_crystal", 5, 3]]
+var _wert := {}
+
+
+## Wert eines Gegenstands aus dem, was in ihm steckt (Eisenplatte ≈ 1)
+func wert(id: String) -> float:
+	if _wert.has(id):
+		return _wert[id]
+	_wert[id] = 0.5                 # falls sich Rezepte im Kreis drehen
+	var roh := {"iron_ore": 0.7, "copper_ore": 0.7, "stone": 0.4, "coal": 0.6, "titanium_ore": 1.6, "uranium_ore": 3.0, "sulfur": 1.5, "plastic_bar": 2.0, "solid_fuel": 2.0, "xeno_crystal": 60.0, "cryo_ice": 3.0, "glow_spore": 2.0, "wood": 0.8, "leaves": 0.1, "water": 0.0, "enriched_uranium": 40.0, "spent_rod": 1.0}
+	var w := 0.5
+	if roh.has(id):
+		w = roh[id]
+	elif recipes.has(id) and not HAND_SMELT.has(id):
+		w = 0.0
+		for k in recipes[id]["in"]:
+			w += wert(k) * float(recipes[id]["in"][k])
+		w = w * 1.1 / maxf(1.0, float(recipes[id]["out"])) + float(recipes[id]["time"]) * 0.05
+	else:
+		for k in smelting:
+			if smelting[k]["out"] == id:
+				w = wert(k) * float(smelting[k]["in"]) * 1.2 + 0.1
+		for m in PROCESS:
+			for k in PROCESS[m]:
+				if PROCESS[m][k]["out"] == id:
+					w = wert(k) * float(PROCESS[m][k]["in"]) * 1.1 / float(PROCESS[m][k]["n"])
+	_wert[id] = w
+	return w
+
+
+## Punkte für die n-te Wertmarke
+func marken_preis(n: int) -> float:
+	return 400.0 * (1.0 + 0.08 * n)
 
 
 func recipe_name(id: String) -> String:

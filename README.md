@@ -180,6 +180,14 @@ mit der Forschung „Teleport-Reichweite“ 48: Eingang bauen, Ausgang bauen, fe
 - **Forschungs-Warteschlange:** beliebig viele Technologien anklicken, fehlende Voraussetzungen reihen sich von selbst davor ein.
 - **Rezeptbuch (F3):** Suche, Herstellung, Verwendung und ein Rechner, der für eine Menge je Minute alle Maschinen, Rohstoffe und den Strom ausrechnet.
 
+### Sortieren und Überschuss
+- **Bandteiler** haben je Ausgang eine Regel: alles, nur ein bestimmter Gegenstand, nur Überlauf (wenn die andere Seite steht) oder zu. Auf Wunsch hat ein Eingang Vorrang.
+- **Greifarme** (alle Bauarten) filtern bis zu vier Gegenstände: „Nur diese“ oder „Alles außer“.
+- **Kisten und Lagercontainer** nehmen auf Wunsch nur einen Gegenstand an, und nur bis zu einer Höchstmenge. Beim Container gilt das je Ebene.
+- Schildchen über den Gebäuden zeigen, was eingestellt ist. Einstellungen lassen sich wie Rezepte übertragen und stecken auch in Bauplänen.
+- **Verwerter** (Forschung „Verwertung“): Bänder laufen von jeder Seite direkt hinein. Aus dem Wert der Teile prägt er **Wertmarken**; jede weitere kostet etwas mehr Punkte.
+  Sein Materialdrucker tauscht sie gegen fertige Waren: Ziegel, Stahl, Schaltkreise, Module, Uranerz, Xeno-Kristalle.
+
 ### Module
 
 Mit der Forschung „Module“ baut die Montagemaschine Steckmodule für alle Produktionsgebäude: Bohrer, Öfen, Montagemaschine, Labor, Ölpumpe, Raffinerie, Chemiefabrik,
