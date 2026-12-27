@@ -5,6 +5,7 @@ extends Node3D
 const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
+const Busch := preload("res://scripts/view3d/busch.gd")
 const Flora := preload("res://scripts/view3d/flora.gd")
 const Aurora := preload("res://scripts/view3d/aurora.gd")
 
@@ -766,6 +767,7 @@ func _build_site() -> void:
 			var s := rng.randf_range(0.8, 1.7)
 			tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
 		_mm(Nature.herb(kind), tf, false)
+	_unterholz()
 	# Wiese: am Wrack verbrannt, nach außen immer dichter
 	var fn := FastNoiseLite.new()
 	fn.seed = 11
@@ -817,6 +819,46 @@ func _build_site() -> void:
 	crash = preload("res://scripts/intro/crash.gd").new()
 	site.add_child(crash)
 	crash.setup(self)
+
+
+## Farne, Riesenblätter, Sträucher und hohes Gras rund um die Absturzstelle – dieselben Pflanzen wie im Spiel.
+## Schneise, verbrannter Boden und die Blickachsen der Kameras (Süden) bleiben frei.
+func _unterholz() -> void:
+	var wuerfel := RandomNumberGenerator.new()       # eigener Zufall, damit alles andere stehen bleibt, wo es war
+	wuerfel.seed = 77
+	var fleck := FastNoiseLite.new()
+	fleck.seed = 29
+	fleck.frequency = 0.055
+	var saetze := {}
+	var weit := 74 if not low else 40
+	var schritt := 1 if not low else 2
+	for z in range(-weit, weit + 1, schritt):
+		for x in range(-weit, weit + 1, schritt):
+			var p := Vector3(x + wuerfel.randf_range(-0.45, 0.45), 0, z + wuerfel.randf_range(-0.45, 0.45))
+			var wahl := wuerfel.randf()
+			var d := Vector2(p.x, p.z).length()
+			if d < 11.5 or d > weit or (absf(p.z) < 6.0 + absf(p.x) * 0.04 and p.x < 6.0):
+				continue
+			if p.z > 2.0 and d < 24.0 and absf(p.x) < 21.0:
+				continue
+			var n := fleck.get_noise_2d(p.x, p.z)
+			if wahl > smoothstep(-0.22, 0.16, n) * smoothstep(10.5, 17.0, d) * lerpf(0.95, 0.55, d / weit):
+				continue
+			# in jedem Fleck überwiegt eine Art
+			var art := fleck.get_noise_2d(p.x * 0.8 + 500.0, p.z * 0.8) + wuerfel.randfn() * 0.13
+			var k := 17 if art < -0.20 else 22 if art < -0.04 else 19 if art < 0.07 else 18 if art < 0.17 else 20 if art < 0.30 else 21
+			var fern := 1 if d > 27.0 or low else 0
+			var key := Vector2i(k, fern)
+			if not saetze.has(key):
+				saetze[key] = [[], []]
+			for i in 2 if fern == 0 else 1:
+				var s := wuerfel.randf_range(0.85, 1.45) * (1.0 if i == 0 else 0.55) * (1.0 if fern == 0 else 1.25)
+				var q := p if i == 0 else p + Vector3(wuerfel.randf_range(-0.7, 0.7), 0, wuerfel.randf_range(-0.7, 0.7))
+				q.y = land_h(q.x, q.z) - 0.02
+				saetze[key][0].append(Transform3D(Basis(Vector3.UP, wuerfel.randf() * TAU).scaled(Vector3(s, s * wuerfel.randf_range(0.88, 1.18), s)), q))
+				saetze[key][1].append(Color(1.0, 1.0, wuerfel.randf()))
+	for key: Vector2i in saetze:
+		_mm(Busch.eins(key.x, key.y == 1), saetze[key][0], key.y == 0, saetze[key][1])
 
 
 ## Brandherd: Flammenkern, züngelnde Flammen, dichter Rauch und flackerndes Licht

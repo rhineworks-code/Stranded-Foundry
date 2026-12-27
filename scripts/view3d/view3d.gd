@@ -249,7 +249,7 @@ func _tint_mat(c: Color) -> StandardMaterial3D:
 func _on_ore_changed(t: Vector2i) -> void:
 	var c: Vector2i = world.chunk_of(t)
 	if vchunks.has(c):
-		_free_vchunk(c)
+		_neu_v(c)
 
 
 func fx_shot(from_px: Vector2, to_px: Vector2, laser: bool, y0 := 0.9) -> void:
@@ -304,6 +304,11 @@ func on_new_world() -> void:
 		_free_vchunk(c)
 	for c in cchunks.keys():
 		_free_cchunk(c)
+	for c in _alt_v.keys():
+		foot.drop_rocks(c)
+		_alt_v_weg(c)
+	for c in _alt_c.keys():
+		_alt_c_weg(c)
 	deco_inst = {}
 	ore_inst = {}
 	_stream_t = 0.0
@@ -428,10 +433,20 @@ func _stream_chunks(budget: int, us := 3000) -> int:
 	for e in cand:
 		if budget <= 0 or (timed and Time.get_ticks_usec() - t0 > us):
 			break
+		var c: Vector2i = e[1]
 		if e[2] == 0:
-			_build_vchunk(e[1])
+			if _alt_v.has(c):
+				foot.drop_rocks(c)
+				for k in _alt_v[c]["tiles"]:
+					deco_inst.erase(k)
+					ore_inst.erase(k)
+			_build_vchunk(c)
+			if _alt_v.has(c):
+				_alt_v_weg(c)
 		else:
-			_build_cchunk(e[1])
+			_build_cchunk(c)
+			if _alt_c.has(c):
+				_alt_c_weg(c)
 		budget -= 1
 		rest -= 1
 	for c in vchunks.keys():
@@ -440,6 +455,14 @@ func _stream_chunks(budget: int, us := 3000) -> int:
 	for c in cchunks.keys():
 		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > crad + 1.5:
 			_free_cchunk(c)
+	for c in _alt_v.keys():
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > rad + 2.0:
+			vchunks[c] = _alt_v[c]
+			_alt_v.erase(c)
+			_free_vchunk(c)
+	for c in _alt_c.keys():
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(ctr) > crad + 1.5:
+			_alt_c_weg(c)
 	return rest
 
 
@@ -957,15 +980,42 @@ func _free_cchunk(c: Vector2i) -> void:
 	cchunks.erase(c)
 
 
+## Bewuchs eines Chunks erneuern: Der alte bleibt stehen, bis der neue fertig ist. Sonst wäre die Wiese beim Bauen kurz kahl.
+var _alt_v := {}               # Chunk -> bisheriger Eintrag aus vchunks
+var _alt_c := {}               # Chunk -> bisherige Knoten aus cchunks
+
+func _neu_v(c: Vector2i) -> void:
+	_alt_v[c] = vchunks[c]
+	vchunks.erase(c)
+
+
+func _neu_c(c: Vector2i) -> void:
+	_alt_c[c] = cchunks[c]
+	cchunks.erase(c)
+
+
+func _alt_v_weg(c: Vector2i) -> void:
+	var e: Dictionary = _alt_v[c]
+	_alt_v.erase(c)
+	for n in e["nodes"]:
+		n.queue_free()
+
+
+func _alt_c_weg(c: Vector2i) -> void:
+	for n in _alt_c[c]:
+		n.queue_free()
+	_alt_c.erase(c)
+
+
 ## Sonar hat Erz aufgedeckt: Erzbrocken und Bodenbewuchs dort neu aufbauen
 func _on_surveyed(r: Rect2i) -> void:
 	for y in range(r.position.y >> 4, ((r.end.y - 1) >> 4) + 1):
 		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 			var c := Vector2i(x, y)
 			if vchunks.has(c):
-				_free_vchunk(c)
+				_neu_v(c)
 			if cchunks.has(c):
-				_free_cchunk(c)
+				_neu_c(c)
 
 
 ## Bodenplatte gelegt oder entfernt: Bewuchs, Klippensteine und die Maschinen darauf neu setzen
@@ -974,9 +1024,9 @@ func _on_floor(r: Rect2i) -> void:
 		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 			var c := Vector2i(x, y)
 			if vchunks.has(c):
-				_free_vchunk(c)
+				_neu_v(c)
 			if cchunks.has(c):
-				_free_cchunk(c)
+				_neu_c(c)
 	var a := Rect2(r).grow(0.6)
 	for k in bnodes.keys():
 		var b = bnodes[k]["b"]
@@ -994,7 +1044,7 @@ func _on_tiles_changed(r: Rect2i) -> void:
 		for x in range(r.position.x >> 4, ((r.end.x - 1) >> 4) + 1):
 			var c := Vector2i(x, y)
 			if cchunks.has(c):
-				_free_cchunk(c)
+				_neu_c(c)
 
 
 func _on_deco_removed(t: Vector2i) -> void:
