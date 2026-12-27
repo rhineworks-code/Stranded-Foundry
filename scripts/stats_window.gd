@@ -132,6 +132,9 @@ func refresh() -> void:
 	var txt := "Smog gesamt: %d  ·  Wetter: %s" % [int(pol), hz.WEATHER_NAMES[hz.weather]]
 	if hz.hostile():
 		txt += "\nEvolution der Kreaturen: %d %%  ·  bekannte Nester: %d  ·  Kreaturen unterwegs: %d" % [int(hz.evolution * 100.0), hz.nests.size(), hz.creatures.size()]
+	var sp: Vector3 = w.power.speicher_stats()
+	if sp.y > 0.0:
+		txt += "\nStromspeicher: %.1f von %.0f MJ, %s" % [sp.x / 1000.0, sp.y / 1000.0, "laden mit %d kW" % int(sp.z) if sp.z > 0.5 else ("geben %d kW ab" % int(-sp.z) if sp.z < -0.5 else "in Bereitschaft")]
 	txt += "\nWrackteile durchsucht: %d" % hz.wrecks_opened.size()
 	env_lbl.text = txt
 

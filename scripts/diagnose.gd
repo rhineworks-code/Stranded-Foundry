@@ -80,7 +80,27 @@ static func of(b) -> Dictionary:
 				r = _r("fuel", "Kein Brennstoff – Grünhäcksel, Grünbriketts, Holz oder Blätter einfüllen", "mulch")
 			elif b.network < 0:
 				r = _r("setup", "Nicht mit einem Strommast verbunden")
-		"generator", "solar_panel", "wind_turbine":
+		"steam_turbine":
+			if b.fnets.is_empty():
+				r = _r("setup", "Kein Rohr angeschlossen")
+			elif float(b.fluids.get("hot_steam", 0.0)) < 1.0:
+				r = _r("missing", "Es fehlt Heißdampf – Kernreaktor prüfen", "hot_steam")
+			elif b.network < 0:
+				r = _r("setup", "Nicht mit einem Strommast verbunden")
+		"nuclear_reactor":
+			if b.alt >= b.ALT_MAX and b.energy <= 0.0:
+				r = _r("full", "Voll mit abgebrannten Stäben – mit einem Greifarm herausholen", "spent_rod")
+			elif not b.has_fuel():
+				r = _r("fuel", "Keine Brennstäbe", "fuel_rod")
+			elif float(b.fluids.get("water", 0.0)) < 1.0:
+				r = _r("missing", "Es fehlt Wasser – Rohr zur Pumpe prüfen", "water")
+		"pipe_tunnel":
+			if b.gegen() == null:
+				r = _r("setup", "Kein Gegenstück – ein zweites Tunnelrohr in gleicher Richtung setzen")
+		"power_switch":
+			if world_netze(b) < 2:
+				r = _r("setup", "Verbindet noch keine zwei Stromnetze")
+		"generator", "solar_panel", "wind_turbine", "accumulator":
 			if b.network < 0:
 				r = _r("setup", "Nicht mit einem Strommast verbunden")
 		"offshore_pump":
@@ -121,6 +141,14 @@ static func of(b) -> Dictionary:
 	if r.is_empty() and b.is_consumer() and b.wants_power() and b.power_sat < 0.6:
 		return _r("weak", "Zu wenig Strom (%d %%) – läuft langsamer" % int(b.power_sat * 100))
 	return r
+
+
+static func _filter_leer(b) -> bool:
+	return b.art == 1 and b.filter.all(func(i): return i == "")
+
+
+static func world_netze(b) -> int:
+	return b.world.power.nb.get(b, []).size()
 
 
 static func _drill(b) -> Dictionary:
@@ -165,7 +193,7 @@ static func _assembler(b) -> Dictionary:
 		return _r("setup", "Kein Rezept gewählt")
 	var rec: Dictionary = Data.recipes[b.recipe]
 	if b.out_count + int(rec["out"]) > b.OUT_MAX:
-		return _r("full", "%s wird nicht abgeholt (Ausgang voll)" % _nm(b.recipe), b.recipe)
+		return _r("full", "%s wird nicht abgeholt (Ausgang voll)" % _nm(Data.produkt(b.recipe)), Data.produkt(b.recipe))
 	var fehlt := []
 	var first := ""
 	for k in rec["in"]:
@@ -211,6 +239,8 @@ static func _inserter(b) -> Dictionary:
 		return _r("setup", "Vor dem Greifarm ist nichts, wo er ablegen kann", b.hand)
 	if s == null and b.hand == "":
 		return _r("setup", "Hinter dem Greifarm ist nichts zum Greifen")
+	if _filter_leer(b) and b.hand == "":
+		return _r("setup", "Filter „Nur diese“ ist leer – im Fenster einen Gegenstand wählen")
 	if b.hand != "" and b.phase >= 1.0:
 		if _never(t, b.hand):
 			return _r("wrong", "Klemmt: %s kann %s nicht gebrauchen" % [Data.item_name(t.type), _nm(b.hand)], b.hand)
@@ -221,6 +251,10 @@ static func _inserter(b) -> Dictionary:
 ## Kann dieses Ziel das Teil überhaupt je annehmen?
 static func _never(t, item: String) -> bool:
 	match t.type:
+		"chest":
+			return t.nur != "" and t.nur != item
+		"container":
+			return not t.passt(0, item)
 		"assembler", "oil_refinery", "chemical_plant", "centrifuge", "fermenter":
 			return t.recipe == "" or not Data.recipes[t.recipe]["in"].has(item)
 		"bio_plant":
@@ -251,10 +285,14 @@ static func belt_text(b) -> String:
 	if e.next_belt() != null:
 		return "Stau – %s geht es nicht weiter" % wo
 	var v = b.world.building_at(e.pos + e.dir_vec())
+	if v != null and Data.is_splitter(v.type) and v.geregelt() and v.wege(str(e.items[0]["item"])) == [[], []]:
+		return "Stau – der Bandteiler %s hat für %s keinen Ausgang" % ["vorne" if n == 0 else wo, was]
 	if v != null and Data.is_splitter(v.type):
 		return "Stau – der Bandteiler %s ist voll" % wo
 	if v != null and v.type == "container" and v.anschluss(e.pos, 0) != 1:
 		return "Stau – der Container %s hat an dieser Seite keinen Eingang" % ("vorne" if n == 0 else wo)
+	if v != null and (v.type == "container" and not v.passt(0, str(e.items[0]["item"])) or v.type == "chest" and v.nur != "" and v.nur != str(e.items[0]["item"])):
+		return "Stau – %s %s nimmt %s nicht an (Filter)" % ["der Container" if v.type == "container" else "die Kiste", "vorne" if n == 0 else wo, was]
 	if v != null and v.type == "container":
 		return "Stau – der Container %s ist voll" % ("vorne" if n == 0 else wo)
 	return "Stau – am Bandende (%s) nimmt niemand %s ab" % [wo, was]

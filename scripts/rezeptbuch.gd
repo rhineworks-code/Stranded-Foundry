@@ -155,7 +155,7 @@ static func wege(id: String) -> Array:
 		var r: Dictionary = Data.recipes[k]
 		if Data.HAND_SMELT.has(k):
 			continue
-		if (k == id and int(r["out"]) > 0) or r.get("fout", {}).has(id) or r.get("gibt", "") == id:
+		if (k == id and int(r["out"]) > 0 and not r.has("gibt")) or r.get("fout", {}).has(id) or r.get("gibt", "") == id:
 			var m: String = r.get("machine", "assembler")
 			var n: float = float(r["fout"][id]) if r.get("fout", {}).has(id) else float(r["out"])
 			out.append({"id": k, "masch": m, "in": r["in"], "fin": r.get("fin", {}), "out": n, "time": float(r["time"]), "speed": float(Data.buildings[m].get("speed", 1.0)), "hand": r.get("hand", true)})
@@ -175,6 +175,10 @@ static func wege(id: String) -> Array:
 			out.append({"id": id, "masch": "pumpjack", "in": {}, "fin": {}, "out": 0.0, "time": 1.0, "speed": 1.0, "hand": false})
 		"steam":
 			out.append({"id": id, "masch": "boiler", "in": {}, "fin": {"water": 1}, "out": 0.0, "time": 1.0, "speed": 1.0, "hand": false})
+		"hot_steam":
+			out.append({"id": id, "masch": "nuclear_reactor", "in": {"fuel_rod": 1}, "fin": {"water": 48000}, "out": 48000.0, "time": 200.0, "speed": 1.0, "hand": false})
+		"spent_rod":
+			out.append({"id": id, "masch": "nuclear_reactor", "in": {"fuel_rod": 1}, "fin": {}, "out": 1.0, "time": 200.0, "speed": 1.0, "hand": false})
 	return out
 
 
@@ -184,6 +188,9 @@ static func wofuer(id: String) -> Array:
 	for k in Data.recipes:
 		if (Data.recipes[k]["in"].has(id) or Data.recipes[k].get("fin", {}).has(id)) and not k in out:
 			out.append(k)
+	if id == "fuel_rod":
+		out.append("spent_rod")
+		out.append("hot_steam")
 	for k in Data.smelting:
 		if k == id and not Data.smelting[k]["out"] in out:
 			out.append(Data.smelting[k]["out"])

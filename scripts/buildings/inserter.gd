@@ -27,6 +27,8 @@ var reach := 1
 var hand_base := 1
 var stacks := false
 var _wait := 0.0
+var filter := ["", "", "", ""]
+var art := 0              # 0 = nimmt alles, 1 = nur die Teile im Filter, 2 = alles außer diesen
 
 
 func _init_building() -> void:
@@ -63,9 +65,14 @@ func wants_power() -> bool:
 	if s == null or t == null:
 		return false
 	for it in s.outputs():
-		if t.accepts(it):
+		if darf(it) and t.accepts(it):
 			return true
 	return false
+
+
+## Lässt der Filter diesen Gegenstand durch?
+func darf(item: String) -> bool:
+	return art == 0 or (item in filter) == (art == 1)
 
 
 # Brennstoff direkt einfüllen (Hand / anderer Greifarm)
@@ -122,7 +129,7 @@ func tick(dt: float) -> void:
 		if s == null or t == null:
 			return
 		for it in s.outputs():
-			if t.accepts(it) and s.take(it):
+			if darf(it) and t.accepts(it) and s.take(it):
 				hand = it
 				hand_n = 1
 				grab = GRAB_TIME
@@ -226,6 +233,53 @@ func info() -> String:
 	return s
 
 
+func regler() -> Array:
+	var l := [{"t": "Filter", "k": "a", "wahl": [["Nimmt alles", 0], ["Nur diese", 1], ["Alles außer", 2]], "w": art}]
+	if art > 0:
+		for k in filter.size():
+			if filter[k] != "" or k == 0 or filter[k - 1] != "":
+				l.append({"t": "%d. Gegenstand" % (k + 1), "k": "f%d" % k, "teil": filter[k], "leer": "klicken und wählen"})
+	return l
+
+
+func einstellung() -> Dictionary:
+	return {"a": art, "f0": filter[0], "f1": filter[1], "f2": filter[2], "f3": filter[3]} if art > 0 else {}
+
+
+func ohne_einstellung() -> Dictionary:
+	return {"a": 0, "f0": "", "f1": "", "f2": "", "f3": ""}
+
+
+func einstellen(d: Dictionary) -> Dictionary:
+	art = clampi(int(d.get("a", art)), 0, 2)
+	var l := []
+	for k in filter.size():
+		var i := str(d.get("f%d" % k, filter[k]))
+		if Data.items.has(i) and not i in l:
+			l.append(i)
+	while l.size() < filter.size():
+		l.append("")
+	filter = l
+	return {}
+
+
+func einstellung_text(d: Dictionary) -> String:
+	var l := []
+	for k in 4:
+		if str(d.get("f%d" % k, "")) != "":
+			l.append(Data.item_name(str(d["f%d" % k])))
+	return ["nimmt alles", "nur ", "alles außer "][clampi(int(d.get("a", 0)), 0, 2)] + (", ".join(l) if int(d.get("a", 0)) > 0 else "")
+
+
+func marken() -> Array:
+	var l := []
+	if art > 0:
+		var da := filter.filter(func(i): return i != "")
+		for k in da.size():
+			l.append([da[k], (k - (da.size() - 1) * 0.5) * 0.36, art == 2])
+	return l
+
+
 func contents() -> Dictionary:
 	var d := {hand: hand_n} if hand != "" else {}
 	if burner:
@@ -235,6 +289,8 @@ func contents() -> Dictionary:
 
 func save_state() -> Dictionary:
 	var d := {"hand": hand, "n": hand_n, "phase": phase}
+	if art > 0:
+		d["e"] = einstellung()
 	return save_fuel(d) if burner else d
 
 
@@ -242,5 +298,6 @@ func load_state(d: Dictionary) -> void:
 	hand = str(d.get("hand", ""))
 	hand_n = maxi(1, int(d.get("n", 1))) if hand != "" else 0
 	phase = float(d.get("phase", 0.0))
+	einstellen(d.get("e", ohne_einstellung()))
 	if burner:
 		load_fuel(d)

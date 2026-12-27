@@ -65,6 +65,7 @@ var bw_lv_sig := ""
 var bw_ebene := 0                # gezeigte Ebene eines Containerstapels
 var bw_info: Label
 var bw_stil: HBoxContainer        # Einstellungen merken und übernehmen
+var bw_regler: VBoxContainer
 var bw_insert_title: Label
 var bw_insert: GridContainer
 var bw_recipes_box: VBoxContainer
@@ -1698,7 +1699,7 @@ func _build_building_window() -> void:
 	v.add_child(bw_take)
 	bw_stil = HBoxContainer.new()
 	bw_stil.add_theme_constant_override("separation", 6)
-	for e in [["Einstellungen merken", func(): main.planer.merke_stil(open_b); _refresh_building()], ["Übernehmen", func(): main.planer.gib_stil(open_b); bw_dirty()]]:
+	for e in [["Einstellungen merken", func(): main.planer.merke_stil(open_b, bw_ebene); _refresh_building()], ["Übernehmen", func(): main.planer.gib_stil(open_b, false, bw_ebene); bw_dirty()]]:
 		var sb := Button.new()
 		sb.text = e[0]
 		sb.focus_mode = Control.FOCUS_NONE
@@ -1707,6 +1708,9 @@ func _build_building_window() -> void:
 		sb.pressed.connect(e[1])
 		bw_stil.add_child(sb)
 	v.add_child(bw_stil)
+	bw_regler = preload("res://scripts/regler.gd").new()
+	bw_regler.ui = self
+	v.add_child(bw_regler)
 	# Teleportband: verbinden, umdrehen, trennen
 	bw_tp = HBoxContainer.new()
 	bw_tp.add_theme_constant_override("separation", 6)
@@ -2295,7 +2299,7 @@ func _status(b) -> Array:
 		return ["● Arbeitet", Color(0.45, 1.0, 0.45)]
 	if b.type == "container":
 		return ["Ebene %d ist voll" % (bw_ebene + 1), Diagnose.color("full").lightened(0.15)] if b == open_b and b.frei(bw_ebene) <= 0 and bw_ebene < b.ebenen() else ["", Color.WHITE]
-	if b.type in ["chest", "pole", "wall", "pipe", "lightning_rod", "rover"]:
+	if b.type in ["chest", "wall", "lightning_rod", "rover"] or Data.is_pole(b.type) or Data.is_pipe(b.type):
 		return ["", Color.WHITE]
 	return ["● Bereit", Color(0.75, 0.85, 0.75)]
 
@@ -2386,12 +2390,13 @@ func _refresh_building() -> void:
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = int(open_b.summe[bw_ebene]) > 0 if ist_c else not open_b.outputs().is_empty()
 	bw_take.text = "Ebene %d leeren" % (bw_ebene + 1) if ist_c and open_b.ebenen() > 1 else "Alles entnehmen"
-	var mein: Dictionary = open_b.einstellung()
+	var mein: Dictionary = open_b.einstellung_ebene(bw_ebene) if ist_c else open_b.einstellung()
 	var passt: bool = not main.planer.stil.is_empty() and open_b.nimmt_einstellung(main.planer.stil["type"], main.planer.stil["s"]) and mein != main.planer.stil["s"]
 	bw_stil.visible = not mein.is_empty() or passt
 	bw_stil.get_child(0).disabled = mein.is_empty()
 	bw_stil.get_child(1).disabled = not passt
 	bw_stil.get_child(1).tooltip_text = "Gemerkt: " + open_b.einstellung_text(main.planer.stil["s"]) if passt else "Noch nichts Passendes gemerkt"
+	bw_regler.zeige(open_b, bw_ebene)
 	bw_tp.visible = open_b.type == "teleport_belt"
 	bw_ht.visible = open_b.type.begins_with("hypertube")
 	if bw_ht.visible:
@@ -2567,6 +2572,13 @@ WINDKRAFT
    Windräder laufen Tag und Nacht, je nach Wind mit 25 bis 130 % (bei Gewitter und Sandsturm am stärksten).
    Am besten stehen sie frei auf einer Anhöhe. Bäume und andere Windräder in der Nähe bremsen den Wind.
 
+STROM
+   Masten verbinden sich von selbst, wenn sie nah genug stehen: Strommast 7,5 Felder, Stahlmast 11, Umspannwerk 20, Überlandmast 32. Es zählt die kürzere Reichweite.
+   Sonne und Wind werden zuerst verbraucht, dann alles mit Brennstoff. Überschuss lädt die Stromspeicher, bei Mangel geben sie ihn wieder ab.
+   Stromschalter: zwischen zwei Netze setzen, deren Masten sich nicht direkt erreichen. An, aus oder von selbst nach dem Stand der Speicher.
+   Kernkraft: Brennstäbe und Wasser in den Reaktor, Heißdampf vorne heraus zu vier Dampfturbinen (36 MW). Reaktoren direkt nebeneinander leisten mehr.
+   Abgebrannte Stäbe mit einem Greifarm herausholen und in der Zentrifuge aufbereiten.
+
 HYPERTUBE
    Station bauen, alle 16 Felder eine Stütze, am Ziel die zweite Station – die Teile verbinden sich von selbst.
    Zum Einsteigen vorne in die Röhre laufen. Die Station, an der du einsteigst, braucht Strom.
@@ -2575,6 +2587,7 @@ FLÜSSIGKEITEN
    Wasserpumpe ans Ufer → Rohr → Dampfkessel → Rohr → Dampfmaschinen (900 kW).
    Gebäude mit Ein- und Ausgang geben vorne (Pfeilrichtung) aus, die übrigen Seiten sind Eingänge.
    Ein Rohrnetz führt immer nur eine Flüssigkeit – Netze nicht vermischen.
+   Tunnelrohr: erstes Stück taucht ab, zweites in gleicher Richtung (bis 10 Felder dazwischen) kommt wieder hoch. Der Flüssigkeitstank gehört zum Rohrnetz und fasst 25 000.
    Öl gibt es weiter draußen: Ölpumpe → Raffinerie → Chemiefabrik (Kunststoff, Schwefel, Festbrennstoff).
    Uran und Xeno-Kristalle liegen weiter draußen und brauchen den Elektro-Bohrer.
    Die Welt hat keinen Rand: Sie entsteht beim Erkunden immer weiter. Je weiter draußen, desto ergiebiger
@@ -2771,8 +2784,11 @@ func refresh(force: bool) -> void:
 	var w = main.world
 	var ps: Vector2 = w.power.total_stats()
 	power_label.text = "%s / %s" % [_kw(ps.x), _kw(ps.y)]
+	var sp: Vector3 = w.power.speicher_stats()
+	if sp.y > 0.0:
+		power_label.text += "  ·  Speicher %d %% %s" % [int(100.0 * sp.x / sp.y), "▲" if sp.z > 0.5 else ("▼" if sp.z < -0.5 else "")]
 	power_bar.value = (ps.x / ps.y) if ps.y > 0.0 else 0.0
-	var fill := Color(0.4, 0.9, 0.4) if ps.x <= ps.y else Color(1, 0.35, 0.3)
+	var fill := Color(0.4, 0.9, 0.4) if ps.x <= ps.y else (Color(1.0, 0.8, 0.3) if sp.x > 0.0 else Color(1, 0.35, 0.3))
 	power_bar.add_theme_stylebox_override("fill", UITheme.box(fill, Color(0, 0, 0, 0), 0, 2, 0.0))
 	var l: float = w.daylight()
 	var hour := int(fmod(w.time / w.DAY_LENGTH * 24.0 + 12.0, 24.0))

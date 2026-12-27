@@ -1479,7 +1479,7 @@ var _snd_t := 0.0
 var _snd_cave := 0.0
 const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace", "electric_furnace_2": "loop_furnace", "burner_drill": "loop_burner_drill", "electric_drill": "loop_electric_drill",
 	"assembler": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
-	"boiler": "loop_furnace", "steam_engine": "loop_steam", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
+	"boiler": "loop_furnace", "steam_engine": "loop_steam", "nuclear_reactor": "loop_steam", "steam_turbine": "loop_generator", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge",
 	"shredder": "loop_shredder", "bale_press": "loop_assembler", "fermenter": "loop_chem", "bio_plant": "loop_furnace"}
 
@@ -2438,12 +2438,13 @@ func format_time(t: float) -> String:
 # ======================================================================
 func _overlay() -> void:
 	view.overlay_begin()
-	var power_view := (Data.is_inserter(selected) and selected != "burner_inserter") or selected in ["pole", "electric_furnace", "electric_furnace_2", "teleport_belt", "electric_drill", "assembler", "generator", "wind_turbine", "solar_panel", "lab", "radar", "shredder", "bale_press", "fermenter", "bio_plant",
-		"steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]
+	var bd: Dictionary = Data.buildings.get(selected, {})
+	var power_view: bool = bd.has("power") or bd.has("supply") or Data.is_pole(selected) or selected == "accumulator"
 	if power_view:
 		for b in world.buildings:
-			if b.type == "pole":
-				var r := Rect2(Vector2((b.pos - Vector2i(2, 2)) * T), Vector2(5, 5) * T)
+			if Data.is_pole(b.type) and b.um >= 0:
+				var ri: Rect2i = b.bereich()
+				var r := Rect2(Vector2(ri.position * T), Vector2(ri.size * T))
 				if world.view_rect.intersects(r):
 					view.ov_rect(r, Color(0.3, 0.65, 1.0, 0.14), 0.02)
 	if not spot.is_empty():
@@ -2629,7 +2630,7 @@ func _ghost(hb) -> void:
 				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not selected in ["pipe", "pole", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "fluid_tank", "accumulator", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
@@ -2651,9 +2652,22 @@ func _ghost(hb) -> void:
 		for k in range(1, Data.TUNNEL_GAP[Data.tier(selected)] + 2):
 			var t: Vector2i = p + Data.DIRS[rot] * k
 			view.ov_rect(Rect2(Vector2(t * T), Vector2(T, T)), Color(1, 0.85, 0.3, 0.1), 0.02)
-	if selected == "pole":
-		view.ov_rect(Rect2(Vector2((p - Vector2i(2, 2)) * T), Vector2(5, 5) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
-		view.ov_ring(ctr, 7.5 * T, Color(1.0, 0.7, 0.3, 0.6))
+	if Data.is_pole(selected):
+		var pd: Dictionary = Data.POLES[selected]
+		if pd["um"] >= 0:
+			view.ov_rect(Rect2(Vector2((p - Vector2i.ONE * int(pd["um"])) * T), Vector2(s + Vector2i.ONE * 2 * int(pd["um"])) * T), Color(0.3, 0.7, 1.0, 0.2), 0.02)
+		view.ov_ring(ctr, pd["weit"] * T, Color(1.0, 0.7, 0.3, 0.6))
+		# Masten, mit denen er sich verbinden wird
+		var n_verb := 0
+		for b in world.buildings:
+			if Data.is_pole(b.type) and b.center_px().distance_to(ctr) <= minf(b.weit, pd["weit"]) * T + 0.1 and not (selected == "power_switch" and b.type == "power_switch"):
+				view.ov_frame(b.rect_px().grow(3), Color(1.0, 0.7, 0.3, 0.95))
+				n_verb += 1
+		if n_verb > 0:
+			note = "Verbindet sich mit %d %s" % [n_verb, "Mast" if n_verb == 1 else "Masten"]
+	if selected == "pipe_tunnel":
+		for k in range(1, 12):
+			view.ov_rect(Rect2(Vector2((p + Data.DIRS[rot] * k) * T), Vector2(T, T)), Color(0.45, 0.75, 1.0, 0.12), 0.02)
 	if Data.is_inserter(selected):
 		var rd := d * T * float(world.SCRIPTS[selected].KINDS[selected]["reach"])
 		view.ov_frame(Rect2(ctr - rd - Vector2(13, 13), Vector2(26, 26)), Color(0.4, 0.7, 1.0, 0.9), 0.05)
@@ -2663,7 +2677,7 @@ func _ghost(hb) -> void:
 	if Data.is_drill(selected) or Data.is_furnace(selected) or selected in ["assembler", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
 		var ft := _drill_front(p, s)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
-	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter"]:
+	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter", "nuclear_reactor"]:
 		# Flüssigkeits-Ausgang: ganze Vorderseite
 		for k in (s.y if rot % 2 == 0 else s.x):
 			var t2: Vector2i

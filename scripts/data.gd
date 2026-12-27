@@ -41,7 +41,19 @@ const FLUIDS := {
 	"crude_oil": {"name": "Rohöl", "color": Color(0.12, 0.1, 0.12)},
 	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
 	"bio_spirit": {"name": "Grünsprit", "color": Color(0.62, 0.86, 0.16)},
+	"hot_steam": {"name": "Heißdampf", "color": Color(1.0, 0.62, 0.42)},
 }
+
+# Strommasten: Reichweite der Leitung zum nächsten Mast (es zählt der kürzere) und versorgte Felder ringsum (-1 = keine)
+const POLES := {
+	"pole": {"weit": 7.5, "um": 2},
+	"medium_pole": {"weit": 11.0, "um": 4},
+	"big_pole": {"weit": 32.0, "um": 2},
+	"substation": {"weit": 20.0, "um": 9},
+	"power_switch": {"weit": 7.5, "um": -1},
+}
+const PIPES := ["pipe", "fluid_tank", "pipe_tunnel"]
+const GRATIS_STROM := ["solar_panel", "wind_turbine"]      # wird zuerst verbraucht
 
 # Brennwert in kJ
 const FUEL_VALUE := {"coal": 4000.0, "wood": 2000.0, "solid_fuel": 12000.0, "glow_spore": 7000.0,
@@ -149,6 +161,18 @@ var items := {
 	"water": {"name": "Wasser", "color": Color(0.25, 0.55, 0.95)},
 	"steam": {"name": "Dampf", "color": Color(0.85, 0.88, 0.92)},
 	"petroleum": {"name": "Petroleumgas", "color": Color(0.7, 0.35, 0.75)},
+	"medium_pole": {"name": "Stahlmast", "color": Color(0.75, 0.78, 0.82)},
+	"big_pole": {"name": "Überlandmast", "color": Color(0.55, 0.58, 0.62)},
+	"substation": {"name": "Umspannwerk", "color": Color(0.35, 0.75, 0.95)},
+	"power_switch": {"name": "Stromschalter", "color": Color(0.85, 0.45, 0.2)},
+	"accumulator": {"name": "Stromspeicher", "color": Color(0.3, 0.85, 0.95)},
+	"fluid_tank": {"name": "Flüssigkeitstank", "color": Color(0.62, 0.66, 0.72)},
+	"pipe_tunnel": {"name": "Tunnelrohr", "color": Color(0.6, 0.62, 0.66)},
+	"nuclear_reactor": {"name": "Kernreaktor", "color": Color(0.25, 0.55, 1.0)},
+	"steam_turbine": {"name": "Dampfturbine", "color": Color(0.85, 0.62, 0.35)},
+	"fuel_rod": {"name": "Brennstab", "color": Color(0.35, 1.0, 0.35)},
+	"spent_rod": {"name": "Abgebrannter Brennstab", "color": Color(0.42, 0.44, 0.36)},
+	"hot_steam": {"name": "Heißdampf", "color": Color(1.0, 0.62, 0.42)},
 	"lab": {"name": "Labor", "color": Color(0.3, 0.55, 0.9)},
 	"fast_belt": {"name": "Schnelles Förderband", "color": Color(0.85, 0.22, 0.15)},
 	"express_belt": {"name": "Sehr schnelles Förderband", "color": Color(0.20, 0.50, 0.95)},
@@ -218,6 +242,7 @@ const MACHINE_RECIPES := {
 	"solid_fuel": {"machine": "chemical_plant", "in": {}, "fin": {"petroleum": 20}, "out": 1, "time": 2.0},
 	"fermenting": {"machine": "fermenter", "name": "Grünhäcksel vergären", "in": {"mulch": 4}, "fin": {"water": 40}, "fout": {"bio_spirit": 30}, "out": 0, "time": 4.0, "icon": "bio_spirit"},
 	"enriched_uranium": {"machine": "centrifuge", "in": {"uranium_ore": 10}, "out": 1, "time": 12.0},
+	"rod_recycling": {"machine": "centrifuge", "name": "Brennstäbe aufbereiten", "in": {"spent_rod": 4}, "gibt": "enriched_uranium", "icon": "spent_rod", "out": 1, "time": 20.0},
 }
 
 # Von Hand schmelzen (langsamer als im Ofen, nur im Handwerk – nicht in der Montagemaschine)
@@ -231,12 +256,13 @@ const HAND_SMELT := {
 const CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "chest", "container", "pole", "hypertube", "hypertube_pylon"]],
+		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
 	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
-	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "generator", "wind_turbine", "solar_panel", "shredder", "bale_press", "fermenter", "bio_plant", "lab", "radar"]],
+	["Produktion", ["burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "shredder", "bale_press", "fermenter", "lab", "radar"]],
+	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
 	["Verteidigung", ["pistol", "machine_gun", "ammo", "wall", "gun_turret", "laser_turret", "lightning_rod"]],
 	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
-	["Flüssigkeiten", ["pipe", "offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
+	["Flüssigkeiten", ["pipe", "pipe_tunnel", "fluid_tank", "offshore_pump", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
 	["Forschung", ["red_science", "green_science", "blue_science"]],
 	["Module", ["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]],
 	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
@@ -246,6 +272,16 @@ const CRAFT_CATS := [
 # Forschung, Module, Logistik (werden unten an recipes angehängt)
 const EXTRA_RECIPES := {
 	"lab": {"in": {"circuit": 10, "iron_gear": 10, "belt": 4}, "out": 1, "time": 2.0},
+	"medium_pole": {"in": {"steel_plate": 2, "copper_plate": 2, "copper_cable": 2}, "out": 1, "time": 0.5},
+	"big_pole": {"in": {"steel_plate": 5, "iron_gear": 4, "copper_cable": 10}, "out": 1, "time": 1.0},
+	"substation": {"in": {"steel_plate": 10, "advanced_circuit": 5, "copper_plate": 10}, "out": 1, "time": 3.0},
+	"power_switch": {"in": {"iron_plate": 5, "copper_cable": 5, "circuit": 2}, "out": 1, "time": 1.0},
+	"accumulator": {"in": {"battery": 5, "steel_plate": 2, "copper_plate": 2}, "out": 1, "time": 4.0},
+	"fluid_tank": {"in": {"steel_plate": 6, "iron_plate": 20}, "out": 1, "time": 3.0},
+	"pipe_tunnel": {"in": {"pipe": 10, "iron_plate": 5}, "out": 2, "time": 0.5},
+	"nuclear_reactor": {"in": {"steel_plate": 150, "stone_brick": 200, "copper_plate": 100, "titanium_plate": 40, "advanced_circuit": 80}, "out": 1, "time": 20.0},
+	"steam_turbine": {"in": {"steel_plate": 10, "iron_gear": 40, "copper_plate": 40, "pipe": 20}, "out": 1, "time": 5.0},
+	"fuel_rod": {"in": {"enriched_uranium": 1, "titanium_plate": 1, "steel_plate": 2}, "out": 2, "time": 8.0, "hand": false},
 	"fast_belt": {"in": {"iron_gear": 5, "belt": 1}, "out": 1, "time": 0.5},
 	"express_belt": {"in": {"fast_belt": 1, "iron_gear": 6, "steel_plate": 1}, "out": 1, "time": 0.5},
 	"hyper_belt": {"in": {"express_belt": 1, "titanium_plate": 1, "copper_cable": 6, "advanced_circuit": 1}, "out": 1, "time": 0.5},
@@ -336,6 +372,8 @@ const TECHS := {
 	"radar_tech": {"name": "Radar", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["radar"], "desc": "Ein Radar deckt die Karte in großem Umkreis von selbst auf."},
 	"steel_processing": {"name": "Stahlverarbeitung", "tier": 1, "cost": 30, "time": 5.0, "packs": ["red_science"], "pre": [], "unlocks": ["steel_plate"], "desc": "Öfen können Eisenplatten zu Stahl schmelzen."},
 	"container_storage": {"name": "Containerlager", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["logistics", "steel_processing"], "unlocks": ["container", "vertical_belt", "fast_vertical_belt"], "desc": "Lagercontainer fassen so viel wie sechs Kisten und lassen sich bis zu fünf übereinander stapeln. Förderbänder docken direkt an Eingang und Ausgang an. Vertikalbänder verbinden die Ebenen untereinander und mit dem Boden."},
+	"power_grid": {"name": "Stromnetz", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["steel_processing"], "unlocks": ["medium_pole", "big_pole", "power_switch"], "desc": "Der Stahlmast reicht 11 Felder weit und versorgt 9 × 9 Felder, der Überlandmast überbrückt 32 Felder. Ein Stromschalter trennt oder verbindet zwei Netze – von Hand oder nach dem Stand der Stromspeicher."},
+	"pipe_works": {"name": "Rohrleitungsbau", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["pipe_tunnel"], "desc": "Tunnelrohre führen Flüssigkeiten bis zu 10 Felder unter Förderbändern, Wegen und anderen Rohren hindurch."},
 	"green_power": {"name": "Grünkraft", "tier": 1, "cost": 25, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["shredder", "bio_plant", "brush_cutter"], "desc": "Strom aus dem Unterholz: Der Häcksler zerkleinert Blätter und Holz zu Grünhäcksel, der Grünmeiler verheizt es fast ohne Smog. Die Motorsense mäht einen ganzen Kreis auf einmal."},
 	"briquettes": {"name": "Presstechnik", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["green_power"], "unlocks": ["bale_press"], "desc": "Die Brikettpresse verdichtet Grünhäcksel zu Grünbriketts mit doppelt so viel Brennwert wie Kohle. Passt in jeden Ofen, Kessel und Rover."},
 	"research_speed_1": {"name": "Forschungstempo 1", "tier": 1, "cost": 30, "time": 15.0, "packs": ["red_science"], "pre": ["automation"], "unlocks": [], "bonus": {"research": 0.25}, "desc": "+25 % Forschungsgeschwindigkeit aller Labore."},
@@ -350,6 +388,9 @@ const TECHS := {
 	"oil_processing_tech": {"name": "Ölverarbeitung", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["pumpjack", "oil_refinery", "chemical_plant", "oil_processing", "plastic_bar", "sulfur", "solid_fuel"], "desc": "Ölpumpe, Raffinerie und Chemiefabrik – Kunststoff, Schwefel und Festbrennstoff."},
 	"fermentation": {"name": "Vergärung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["briquettes", "logistic_science", "steel_processing"], "unlocks": ["fermenter", "fermenting"], "desc": "Der Gärkessel macht aus Grünhäcksel und Wasser flüssigen Grünsprit. Über Rohre versorgt er Grünmeiler, die damit doppelt so viel Strom liefern."},
 	"batteries": {"name": "Batterien", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["battery"], "desc": "Energiespeicher aus Eisen, Kupfer und Schwefel."},
+	"fluid_storage": {"name": "Tanklager", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["pipe_works", "steel_processing", "logistic_science"], "unlocks": ["fluid_tank"], "desc": "Ein Flüssigkeitstank fasst 25 000 Einheiten Wasser, Öl, Gas oder Dampf und schließt ringsum an Rohre an."},
+	"power_storage": {"name": "Stromspeicher", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "power_grid"], "unlocks": ["accumulator"], "desc": "Stromspeicher laden sich mit überschüssigem Strom und springen ein, wenn die Sonne untergeht oder der Verbrauch steigt."},
+	"substations": {"name": "Umspannwerke", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["power_grid", "advanced_electronics"], "unlocks": ["substation"], "desc": "Ein Umspannwerk versorgt eine ganze Halle: 9 Felder in jede Richtung und 20 Felder Leitungsweite."},
 	"engines": {"name": "Motoren", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["engine_unit"], "desc": "Motoreinheiten für Triebwerke."},
 	"advanced_electronics": {"name": "Erweiterte Elektronik", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["advanced_circuit"], "desc": "Erweiterte Schaltkreise für komplexe Bauteile."},
 	"hull_construction": {"name": "Rumpfbau", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["hull_plate", "heat_shield"], "desc": "Rumpfplatten und Hitzeschild-Kacheln für das Schiff."},
@@ -377,6 +418,7 @@ const TECHS := {
 	"jetpack_3": {"name": "Jetpack Stufe 3", "tier": 3, "cost": 220, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["jetpack_2", "processors", "rocket_fuel_tech"], "unlocks": ["jetpack_3"], "desc": "Vier Düsen mit Treibstoff aus der Raumfahrt: 25 Sekunden Schub, damit überquerst du ganze Seen und Täler."},
 	"rocket_fuel_tech": {"name": "Treibstoffchemie", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["rocket_fuel"], "desc": "Treibstoffzellen für den Rückflug."},
 	"uranium_processing": {"name": "Uranverarbeitung", "tier": 3, "cost": 100, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["centrifuge", "enriched_uranium"], "desc": "Zentrifugen reichern Uranerz an – Uran gibt es nur weit draußen."},
+	"nuclear_power": {"name": "Kernkraft", "tier": 3, "cost": 250, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing", "titanium_works", "fluid_storage"], "unlocks": ["nuclear_reactor", "steam_turbine", "fuel_rod", "rod_recycling"], "desc": "Ein Kernreaktor macht aus Brennstäben und Wasser 36 MW Heißdampf für vier Dampfturbinen. Reaktoren nebeneinander leisten mehr. Abgebrannte Stäbe lassen sich in der Zentrifuge aufbereiten."},
 	"energy_storage": {"name": "Energiespeicher", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["uranium_processing"], "unlocks": ["power_cell"], "desc": "Energiezellen mit angereichertem Uran für die Bordsysteme."},
 	"processors": {"name": "Prozessoren", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science"], "unlocks": ["processing_unit"], "desc": "Prozessoreinheiten für den Navigationscomputer."},
 	"thrusters": {"name": "Shuttle-Triebwerke", "tier": 3, "cost": 200, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["space_science", "hull_construction"], "unlocks": ["thruster"], "desc": "Neue Haupttriebwerke für die AURORA."},
@@ -438,6 +480,15 @@ var buildings := {
 	"assembler": {"size": Vector2i(3, 3), "power": 150.0, "speed": 0.75},
 	"chest": {"size": Vector2i(1, 1)},
 	"pole": {"size": Vector2i(1, 1)},
+	"medium_pole": {"size": Vector2i(1, 1), "hp": 160.0},
+	"big_pole": {"size": Vector2i(2, 2), "hp": 260.0},
+	"substation": {"size": Vector2i(2, 2), "hp": 300.0},
+	"power_switch": {"size": Vector2i(1, 1), "hp": 140.0},
+	"accumulator": {"size": Vector2i(2, 2)},
+	"fluid_tank": {"size": Vector2i(3, 3), "hp": 700.0},
+	"pipe_tunnel": {"size": Vector2i(1, 1)},
+	"nuclear_reactor": {"size": Vector2i(4, 4), "hp": 1500.0},
+	"steam_turbine": {"size": Vector2i(4, 2), "supply": 9000.0, "hp": 500.0},
 	"generator": {"size": Vector2i(2, 3), "supply": 900.0},
 	"wind_turbine": {"size": Vector2i(2, 2), "supply": 200.0},
 	"shredder": {"size": Vector2i(2, 2), "power": 60.0, "speed": 1.0},
@@ -496,7 +547,7 @@ const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitt
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
 	"burner_drill", "electric_drill", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "lab", "chest", "container",
-	"pole", "generator", "wind_turbine", "solar_panel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
+	"pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod", "fluid_tank", "pipe_tunnel", "shredder", "bale_press", "fermenter", "bio_plant", "brush_cutter", "iron_gear", "copper_cable", "circuit", "pipe",
 	"red_science", "green_science", "blue_science", "speed_module", "speed_module_2", "speed_module_3",
 	"efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3",
 	"battery", "engine_unit", "advanced_circuit", "processing_unit", "hull_plate", "heat_shield", "rocket_fuel",
@@ -625,6 +676,11 @@ func machine_recipes(machine: String) -> Array:
 		if MACHINE_RECIPES[id]["machine"] == machine:
 			r.append(id)
 	return r
+
+
+## Was kommt bei einem Rezept heraus? (die Kennung selbst, außer bei weiteren Rezepten für denselben Gegenstand)
+func produkt(rid: String) -> String:
+	return recipes[rid].get("gibt", rid) if recipes.has(rid) else rid
 
 
 func recipe_name(id: String) -> String:
@@ -806,6 +862,18 @@ const CONT_CAP := 4800            # Gegenstände je Container
 const CONT_COL := [Color(0.05, 0.25, 0.34), Color(0.78, 0.30, 0.03), Color(0.56, 0.58, 0.60), Color(0.12, 0.30, 0.13), Color(0.42, 0.05, 0.04)]      # Lack je Ebene
 const TELEPORT_R := 24.0          # Umkreis in Kacheln, in dem sich Teleportbänder verbinden lassen
 var _belts := {}
+
+
+func is_pole(t: String) -> bool:
+	return POLES.has(t)
+
+
+func is_pipe(t: String) -> bool:
+	return t in PIPES
+
+
+func kw_text(v: float) -> String:
+	return "%.1f MW" % (v / 1000.0) if v >= 10000.0 else "%d kW" % int(v)
 
 
 func is_belt(t: String) -> bool:

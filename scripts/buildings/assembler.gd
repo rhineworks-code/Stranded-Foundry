@@ -46,7 +46,7 @@ func set_recipe(r: String) -> Dictionary:
 	# Gibt zurückgegebene Gegenstände zurück
 	var refund := inputs.duplicate()
 	if out_count > 0 and recipe != "":
-		add_to(refund, recipe, out_count)
+		add_to(refund, Data.produkt(recipe), out_count)
 	inputs = {}
 	out_count = 0
 	progress = 0.0
@@ -122,11 +122,11 @@ func insert(item: String) -> bool:
 
 
 func outputs() -> Array:
-	return [recipe] if out_count > 0 and Data.items.has(recipe) else []
+	return [Data.produkt(recipe)] if out_count > 0 and Data.items.has(Data.produkt(recipe)) else []
 
 
 func take(item: String) -> bool:
-	if out_count > 0 and item == recipe:
+	if out_count > 0 and item == Data.produkt(recipe):
 		out_count -= 1
 		return true
 	return false
@@ -135,13 +135,13 @@ func take(item: String) -> bool:
 func contents() -> Dictionary:
 	var d := inputs.duplicate()
 	if out_count > 0:
-		add_to(d, recipe, out_count)
+		add_to(d, Data.produkt(recipe), out_count)
 	return d
 
 
 func tick(dt: float) -> void:
-	if out_count > 0 and recipe != "" and push_to_belt(recipe, dt):
-		take(recipe)
+	if out_count > 0 and recipe != "" and push_to_belt(Data.produkt(recipe), dt):
+		take(Data.produkt(recipe))
 	working = false
 	if not _can_craft() or power_sat <= 0.0:
 		return
@@ -164,7 +164,7 @@ func tick(dt: float) -> void:
 		if n > 0:
 			n += gratis_dazu(n)
 			out_count += n
-			world.on_produced(recipe, n)
+			world.on_produced(Data.produkt(recipe), n)
 
 
 func draw_shadow(c: CanvasItem) -> void:
@@ -201,7 +201,7 @@ func ui_slots() -> Array:
 	for k in Data.recipes[recipe]["in"]:
 		r.append(["Zutat", k, inputs.get(k, 0)])
 	if int(Data.recipes[recipe]["out"]) > 0:
-		r.append(["Ausgang", recipe, out_count])
+		r.append(["Ausgang", Data.produkt(recipe), out_count])
 	return r
 
 

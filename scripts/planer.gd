@@ -447,8 +447,8 @@ func setze(gs: Array, ts: Array, geist_g := [], geist_t := []) -> void:
 
 # ---------------------------------------------------------------- Einstellungen übertragen
 ## Rezept, Filter und Ähnliches eines Gebäudes merken
-func merke_stil(b) -> void:
-	var s: Dictionary = b.einstellung()
+func merke_stil(b, ebene := -1) -> void:
+	var s: Dictionary = b.einstellung_ebene(ebene if ebene >= 0 else main.view.ziel_ebene) if b.type == "container" else b.einstellung()
 	if s.is_empty():
 		main.ui.toast("%s hat keine Einstellungen zum Übertragen" % Data.item_name(b.type), Color(1, 0.8, 0.5))
 		return
@@ -457,14 +457,14 @@ func merke_stil(b) -> void:
 	Sfx.play("ui_click", 0.8)
 
 
-func gib_stil(b, leise := false) -> bool:
+func gib_stil(b, leise := false, ebene := -1) -> bool:
 	if stil.is_empty() or b == null:
 		return false
-	if not b.nimmt_einstellung(stil["type"], stil["s"]) or b.einstellung() == stil["s"]:
+	if not b.nimmt_einstellung(stil["type"], stil["s"]) or (b.type != "container" and b.einstellung() == stil["s"]):
 		if not leise and b.einstellung() != stil["s"]:
 			main.ui.toast("Passt nicht zu: %s" % Data.item_name(b.type), Color(1, 0.8, 0.5))
 		return false
-	Net.request("stil", [b.pos.x, b.pos.y, stil["type"], stil["s"]])
+	Net.request("stil", [b.pos.x, b.pos.y, stil["type"], stil["s"].merged({"l": ebene if ebene >= 0 else main.view.ziel_ebene}, true) if b.type == "container" else stil["s"]])
 	Sfx.play("place", 0.6, 0.1)
 	return true
 
@@ -510,7 +510,13 @@ func vorher(a: String, p: Array) -> void:
 		"stil", "recipe":
 			var b = w.building_at(Vector2i(p[0], p[1]))
 			if b != null and not _stand(b).is_empty():
-				_dazu(["stil", b.pos.x, b.pos.y, b.type, _stand(b)])
+				# mehrere Klicks kurz hintereinander am selben Gebäude sind ein Schritt
+				var jetzt := Time.get_ticks_msec()
+				var gleich: bool = _stil_b == b and jetzt - _stil_t < 1500 and not _schritte.is_empty() and _schritte[-1]["l"][-1][0] == "stil"
+				_stil_b = b
+				_stil_t = jetzt
+				if not gleich:
+					_dazu(["stil", b.pos.x, b.pos.y, b.type, _stil_stand(b, p[3] if p.size() > 3 and p[3] is Dictionary else {})])
 
 
 func _platziert(e: Array) -> void:
@@ -534,6 +540,18 @@ func _entfernt(b, ganz: bool) -> void:
 			_dazu(["weg", b.type, b.pos.x, b.pos.y, b.aus_dir(l), b.einstellung_ebene(l)])
 		return
 	_dazu(["weg", b.type, b.pos.x, b.pos.y, b.dir, b.einstellung()])
+
+
+var _stil_b = null
+var _stil_t := 0
+
+
+## jetzige Einstellungen, bei Containern die der Ebene, um die es in d geht
+func _stil_stand(b, d: Dictionary) -> Dictionary:
+	if b.type != "container":
+		return _stand(b)
+	var l := int(d.get("l", 0))
+	return (b.einstellung_ebene(l) if not b.einstellung_ebene(l).is_empty() else b.ohne_einstellung()).merged({"l": l})
 
 
 func _stand(b) -> Dictionary:
@@ -608,7 +626,7 @@ func _zurueck(aus_l: Array, nach: Array, wort: String) -> void:
 			"stil":
 				var b = w.building_at(Vector2i(e[1], e[2]))
 				if b != null:
-					g["l"].append(["stil", e[1], e[2], b.type, _stand(b)])
+					g["l"].append(["stil", e[1], e[2], b.type, _stil_stand(b, e[4])])
 					Net.request("stil", [e[1], e[2], e[3], e[4]])
 			"geist_neu":
 				# schon gebaut? Dann verschwindet das Gebäude selbst

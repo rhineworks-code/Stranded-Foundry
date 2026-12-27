@@ -58,6 +58,15 @@ const SCRIPTS := {
 	"assembler": preload("res://scripts/buildings/assembler.gd"),
 	"chest": preload("res://scripts/buildings/chest.gd"),
 	"pole": preload("res://scripts/buildings/pole.gd"),
+	"medium_pole": preload("res://scripts/buildings/pole.gd"),
+	"big_pole": preload("res://scripts/buildings/pole.gd"),
+	"substation": preload("res://scripts/buildings/pole.gd"),
+	"power_switch": preload("res://scripts/buildings/schalter.gd"),
+	"accumulator": preload("res://scripts/buildings/speicher.gd"),
+	"fluid_tank": preload("res://scripts/buildings/tank.gd"),
+	"pipe_tunnel": preload("res://scripts/buildings/rohrtunnel.gd"),
+	"nuclear_reactor": preload("res://scripts/buildings/reaktor.gd"),
+	"steam_turbine": preload("res://scripts/buildings/turbine.gd"),
 	"generator": preload("res://scripts/buildings/generator.gd"),
 	"shredder": preload("res://scripts/buildings/furnace.gd"),
 	"bale_press": preload("res://scripts/buildings/furnace.gd"),
@@ -1630,7 +1639,7 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 			return "Hier ist massiver Fels"
 		if grid.has(t):
 			return "Platz belegt"
-		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole"])
+		var bt: String = bau_blocks(t, Data.is_flat_belt(type) or type in ["pipe", "wall", "pole", "medium_pole", "pipe_tunnel"])
 		if bt != "":
 			return bt
 		if Data.deco_fest(deco_at(t)):
@@ -1712,10 +1721,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		grid[t] = b
 		if Data.deco_is_busch(deco_at(t)):
 			remove_deco(t)
-	if b.is_consumer() or b.is_generator() or type == "pole":
+	if b.is_consumer() or b.is_generator() or b.ist_speicher() or Data.is_pole(type):
 		power.dirty = true
-	if type == "pipe" or b.has_fluids():
-		fluids.dirty = true
 	fluids.dirty = true
 	if Data.is_belt(type) or type == "container":
 		belts_dirty = true
@@ -2197,7 +2204,7 @@ func _draw_entities() -> void:
 			b.draw_shadow(c)
 	# 3. Gebäude
 	for b in vis:
-		if not Data.is_belt(b.type) and b.type != "inserter" and b.type != "pole":
+		if not Data.is_belt(b.type) and b.type != "inserter" and not Data.is_pole(b.type):
 			b.draw(c)
 	for b in vis:
 		if b.type == "inserter":
@@ -2210,7 +2217,7 @@ func _draw_entities() -> void:
 		_draw_deco(c, t, deco[ixt(t)], false)
 	# 5. Masten & Leitungen
 	for b in vis:
-		if b.type == "pole":
+		if Data.is_pole(b.type):
 			b.draw(c)
 	_draw_wires(c)
 	# 6. Rauch

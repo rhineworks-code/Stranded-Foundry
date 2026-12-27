@@ -26,6 +26,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 					return {"err": se, "inv": {type: 1}}
 				ex.stapeln(d)
 				world.belts_dirty = true
+				if p.size() > 4 and p[4] is Dictionary and not p[4].is_empty():
+					ex.einstellen(p[4].merged({"l": ex.ebenen() - 1}, true))
 				return {}
 			var up = world.upgradable(type, pos, d)
 			if up != null:

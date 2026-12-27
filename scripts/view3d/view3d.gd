@@ -8,6 +8,7 @@ const Models := preload("res://scripts/view3d/models.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
+const P5 := preload("res://scripts/view3d/pack5.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
@@ -1127,7 +1128,7 @@ func _rebuild_belts() -> void:
 func _tilts(type: String) -> bool:
 	if Data.is_vertical(type):
 		return false
-	return Data.is_flat_belt(type) or Data.is_belt(type) or Data.is_splitter(type) or Data.is_tunnel(type) or type in ["teleport_belt", "pipe", "rover"]
+	return Data.is_flat_belt(type) or Data.is_belt(type) or Data.is_splitter(type) or Data.is_tunnel(type) or type in ["teleport_belt", "pipe", "pipe_tunnel", "rover"]
 
 
 ## tiefster (x) und höchster Punkt (y) des Bodens unter einer Fläche; c = Mitte, sz = Größe in Kacheln
@@ -1157,7 +1158,7 @@ func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int) -> vo
 	if world.gen >= 3 and type != "ship":
 		if _tilts(type):
 			b = _tilt_basis(c) * b
-		elif not type in ["pole", "lightning_rod"]:
+		elif not type in ["pole", "medium_pole", "lightning_rod"]:
 			var sp := _ground_span(c, sz)
 			y = sp.y + (0.015 if sp.y - sp.x > 0.05 else 0.0)
 	root.transform = Transform3D(b, Vector3(c.x, y, c.y))
@@ -1165,7 +1166,7 @@ func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int) -> vo
 
 ## Betonsockel bis hinunter zum tiefsten Punkt (null, wenn der Boden eben ist)
 func _fundament(type: String, c: Vector2, sz: Vector2) -> Node3D:
-	if world.gen < 3 or type in ["ship", "pole", "lightning_rod"] or _tilts(type):
+	if world.gen < 3 or type in ["ship", "pole", "medium_pole", "lightning_rod"] or _tilts(type):
 		return null
 	var sp := _ground_span(c, sz)
 	if sp.y - sp.x <= 0.05:
@@ -1303,11 +1304,18 @@ func _rebuild_wires() -> void:
 		return
 	wires_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for l in links:
-		for side in [-0.36, 0.36]:
-			var wh := 2.33 * Models.POLE_K if Data.big else 2.33
-			var a := Vector3(l[0].pos.x + 0.5 + side, wh + gy(l[0].pos.x + 0.5, l[0].pos.y + 0.5), l[0].pos.y + 0.5)
-			var b := Vector3(l[1].pos.x + 0.5 + side, wh + gy(l[1].pos.x + 0.5, l[1].pos.y + 0.5), l[1].pos.y + 0.5)
-			var sag := a.distance_to(b) * 0.06
+		var pa := _drahtpunkte(l[0], l[1])
+		var pb := _drahtpunkte(l[1], l[0])
+		# seitenrichtig verbinden, damit sich die beiden Drähte nicht kreuzen
+		if (pa[1] - pa[0]).dot(pb[1] - pb[0]) < 0.0:
+			for k in range(0, pb.size(), 2):
+				var tausch: Vector3 = pb[k]
+				pb[k] = pb[k + 1]
+				pb[k + 1] = tausch
+		for k in mini(pa.size(), pb.size()):
+			var a: Vector3 = pa[k]
+			var b: Vector3 = pb[k]
+			var sag := a.distance_to(b) * (0.06 if a.distance_to(b) < 14.0 else 0.035)
 			var prev := a
 			for i in range(1, 13):
 				var t := i / 12.0
@@ -1315,6 +1323,99 @@ func _rebuild_wires() -> void:
 				_ribbon(prev, p, 0.022)
 				prev = p
 	wires_mesh.surface_end()
+
+
+## Schildchen über Gebäuden mit Filter: welcher Gegenstand hier durch darf
+var _marken_n := 0
+static var _scheibe: Texture2D
+
+
+func _marken(p: Dictionary, b) -> void:
+	if p.has("marken_n"):
+		p["marken_n"].queue_free()
+		p.erase("marken_n")
+	if p["marken"].is_empty():
+		return
+	if _scheibe == null:
+		var im := Image.create(64, 64, true, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var r := Vector2(x - 31.5, y - 31.5).length()
+				var rand := clampf(1.0 - absf(r - 28.5) / 2.2, 0.0, 1.0)
+				im.set_pixel(x, y, Color(0.06, 0.07, 0.09).lerp(Color(1.0, 0.72, 0.25), rand) * Color(1, 1, 1, clampf(31.0 - r, 0.0, 1.0) * 0.92))
+		im.generate_mipmaps()
+		_scheibe = ImageTexture.create_from_image(im)
+	var n := Node3D.new()
+	(p["root"] as Node3D).add_child(n)
+	p["marken_n"] = n
+	var sc: Vector3 = (p["root"] as Node3D).transform.basis.get_scale()
+	var hoch: float = {"chest": 1.35}.get(b.type, 1.55 if Data.is_inserter(b.type) else 1.15)
+	for e in p["marken"]:
+		var q := Vector3(0, hoch, e[1])
+		if e.size() > 3:
+			q = Vector3((b.size.x if b.dir % 2 == 0 else b.size.y) * (0.5 if b.um[e[3]] else -0.5), (e[3] + 0.55) * Data.CONT_H, 0)
+			q.x *= 1.06
+		q /= sc
+		var gr := 0.40 if e.size() < 4 else 0.62
+		for k in 3 if e[2] else 2:
+			var s := Sprite3D.new()
+			s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			s.shaded = false
+			s.render_priority = 2 + k
+			s.texture = _scheibe if k == 0 else (Gfx.icon(e[0]) if k == 1 and not str(e[0]).begins_with("#") else null)
+			s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+			if s.texture == null:
+				var l := Label3D.new()
+				l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				l.text = "»" if e[0] == "#ueber" else "✕"
+				l.modulate = Color(1.0, 0.8, 0.3) if e[0] == "#ueber" else Color(1.0, 0.3, 0.22, 0.95)
+				l.outline_size = 0
+				l.font_size = 96
+				l.pixel_size = gr / 96.0 * (1.0 if k == 1 else 1.3) / sc.x
+				l.render_priority = 2 + k
+				l.position = q
+				n.add_child(l)
+				s.free()
+				continue
+			s.pixel_size = gr * (1.0 if k == 0 else 0.74) / s.texture.get_width() / sc.x
+			s.position = q
+			n.add_child(s)
+
+
+## Aufhängepunkte eines Masts, paarweise links und rechts; nach = Mast am anderen Ende
+func _drahtpunkte(p, nach) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var c: Vector2 = p.mitte()
+	var boden := gy(c.x, c.y)
+	if p.size != Vector2i.ONE and world.gen >= 3:
+		boden = _ground_span(c, Vector2(p.size)).y
+	if p.type == "pole":
+		var wh := 2.33 * Models.POLE_K if Data.big else 2.33
+		for side in [-0.36, 0.36]:
+			out.append(Vector3(c.x + side, boden + wh, c.y))
+		return out
+	var k := Models.vis_scale(p.type, p)
+	var quer: Vector3
+	var mitte := Vector3(c.x, boden, c.y)
+	match p.type:
+		"substation":
+			mitte += Vector3(0.52, 0, 0).rotated(Vector3.UP, -p.dir * PI * 0.5) * k.x
+			quer = Vector3(0, 0, 1).rotated(Vector3.UP, -p.dir * PI * 0.5)
+		"power_switch":
+			# jede Seite hat ihren eigenen Kontakt
+			var ax := Vector3(1, 0, 0).rotated(Vector3.UP, -p.dir * PI * 0.5)
+			var hin: Vector2 = nach.mitte() - c
+			mitte += ax * 0.28 * (1.0 if ax.dot(Vector3(hin.x, 0, hin.y)) >= 0.0 else -1.0)
+			quer = Vector3(-hin.y, 0, hin.x).normalized()
+		_:
+			quer = Vector3(cos(p.blick), 0, -sin(p.blick))
+	var l: Array = P5.DRAHT[p.type]
+	if not nach.type in ["big_pole"]:
+		l = l.slice(0, 1)
+	for e in l:
+		for s in [-1.0, 1.0]:
+			out.append(mitte + quer * s * e[0] * k.x + Vector3(0, e[1] * k.y, 0))
+	return out
 
 
 func _ribbon(a: Vector3, b: Vector3, w: float) -> void:
@@ -1399,6 +1500,7 @@ func update(dt: float) -> void:
 			bnodes.erase(id)
 	var center := Vector2(target.x, target.z)
 	var vr := dist * 2.2 + 30.0
+	_marken_n += 1
 	for id in bnodes:
 		var p: Dictionary = bnodes[id]
 		var b = p["b"]
@@ -1413,6 +1515,11 @@ func update(dt: float) -> void:
 				_kamera_frei(p, dt)
 			if b.type == "ship":
 				foot.set_wreck(p["wreck"]["root"].visible, transform.affine_inverse() * p["wreck"]["root"].global_transform)
+			if (id + _marken_n) % 12 == 0:
+				var mk: Array = b.marken()
+				if p.get("marken", []) != mk:
+					p["marken"] = mk
+					_marken(p, b)
 			if not b.mods.is_empty() and p.get("mods") != b.mods:
 				_modulkasten(p, b)
 			if p.has("fx"):
@@ -1997,7 +2104,7 @@ func status_y(b) -> float:
 
 func _bheight(type: String) -> float:
 	match type:
-		"pole", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter", "teleport_belt", "pipe", "wall", "solar_panel":
+		"pole", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter", "teleport_belt", "pipe", "pipe_tunnel", "wall", "solar_panel":
 			return 1.0
 		"burner_drill", "electric_drill":
 			return 2.5

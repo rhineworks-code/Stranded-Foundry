@@ -3,7 +3,6 @@ extends RefCounted
 ## Gebäude mit Flüssigkeits-Anschlüssen tauschen mit allen angrenzenden Netzen aus.
 ## Ein Netz merkt sich seine Flüssigkeit (auch leer), damit Ein- und Ausgänge sauber getrennt bleiben.
 
-const PIPE_CAP := 100.0
 var world = null
 var dirty := true
 var networks: Array = []      # [{pipes, members, fluid, amount, cap}]
@@ -13,15 +12,15 @@ func rebuild() -> void:
 	dirty = false
 	# Vorräte zurück in die Rohre schreiben
 	for n in networks:
-		var per: float = n["amount"] / maxf(1.0, n["pipes"].size())
+		var per: float = n["amount"] / maxf(1.0, n["cap"])
 		for p in n["pipes"]:
-			p.amount = per
+			p.amount = per * p.rohr_cap()
 			p.ftype = n["fluid"]
 	networks = []
 	var pipes := []
 	for b in world.buildings:
 		b.fnets = []
-		if b.type == "pipe":
+		if Data.is_pipe(b.type):
 			b.fnet = -1
 			pipes.append(b)
 	for p in pipes:
@@ -38,16 +37,21 @@ func rebuild() -> void:
 			net["pipes"].append(cur)
 			if cur.ftype != "":
 				totals[cur.ftype] = float(totals.get(cur.ftype, 0.0)) + cur.amount
-			for d in Data.DIRS:
-				var o = world.building_at(cur.pos + d)
-				if o == null:
+			net["cap"] += cur.rohr_cap()
+			var weiter = cur.gegen()
+			if weiter != null and weiter.fnet < 0:
+				weiter.fnet = id
+				q.append(weiter)
+			for a in cur.anschluesse():
+				var o = world.building_at(a[1])
+				if o == null or o == cur:
 					continue
-				if o.type == "pipe":
-					if o.fnet < 0:
+				if Data.is_pipe(o.type):
+					if o.fnet < 0 and offen(o, a[1], a[0]):
 						o.fnet = id
 						q.append(o)
 				elif o.has_fluids():
-					var role: int = o.fluid_role(cur.pos)
+					var role: int = o.fluid_role(a[0])
 					var found := false
 					for m in net["members"]:
 						if m[0] == o:
@@ -55,7 +59,6 @@ func rebuild() -> void:
 							found = true
 					if not found:
 						net["members"].append([o, role])
-		net["cap"] = net["pipes"].size() * PIPE_CAP
 		var best := ""
 		for f in totals:
 			if best == "" or totals[f] > totals[best]:
@@ -64,6 +67,24 @@ func rebuild() -> void:
 		net["amount"] = minf(float(totals.get(best, 0.0)), net["cap"])
 		for m in net["members"]:
 			m[0].fnets.append(id)
+
+
+## Hat Rohrstück o an seiner Kachel t einen Anschluss zur Kachel nach?
+func offen(o, t: Vector2i, nach: Vector2i) -> bool:
+	if o.type == "pipe":
+		return true
+	for a in o.anschluesse():
+		if a[0] == t and a[1] == nach:
+			return true
+	return false
+
+
+## Schließt das Rohr auf Kachel t an die Kachel nach an? (Anzeige)
+func dicht(t: Vector2i, nach: Vector2i) -> bool:
+	var o = world.building_at(nach)
+	if o == null:
+		return false
+	return offen(o, nach, t) if Data.is_pipe(o.type) else o.has_fluids()
 
 
 func update(dt: float) -> void:

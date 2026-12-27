@@ -413,7 +413,7 @@ func _wert(q: Vector2i) -> float:
 	var w = main.world
 	var b = w.building_at(q)
 	if b != null:
-		return 0.7 if Data.is_belt(b.type) or b.type in ["pipe", "pole", "wall"] else 0.0
+		return 0.7 if Data.is_belt(b.type) or b.type in ["pipe", "pole", "medium_pole", "pipe_tunnel", "wall"] else 0.0
 	if not w.hz.feature_at(q).is_empty():
 		return 0.0
 	return 0.35 if main._minable_nature(q) else -1.0

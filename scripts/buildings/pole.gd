@@ -1,15 +1,32 @@
 extends "res://scripts/buildings/building.gd"
-## Strommast: verbindet Netze (Reichweite 7,5) und versorgt 5x5 Bereich.
+## Strommasten aller Größen: verbinden sich miteinander (Reichweite weit) und versorgen die Felder ringsum (um).
+## Reichweiten stehen in Data.POLES.
 
-const SUPPLY_RADIUS := 2
-const WIRE_REACH := 7.5
+var weit := 7.5
+var um := 2
+var blick := 0.0               # Ausleger stehen quer zu den Leitungen (nur Optik)
+
+
+func _init_building() -> void:
+	weit = Data.POLES[type]["weit"]
+	um = Data.POLES[type]["um"]
+
+
+func mitte() -> Vector2:
+	return Vector2(pos) + Vector2(size) * 0.5
+
+
+## versorgte Felder
+func bereich() -> Rect2i:
+	return Rect2i(pos, size).grow(um)
 
 
 func covers(b) -> bool:
-	for t in b.tiles():
-		if absi(t.x - pos.x) <= SUPPLY_RADIUS and absi(t.y - pos.y) <= SUPPLY_RADIUS:
-			return true
-	return false
+	return um >= 0 and bereich().intersects(Rect2i(b.pos, b.size))
+
+
+func versorgt() -> bool:
+	return network >= 0 and network < world.power.networks.size() and world.power.networks[network]["supply"] + world.power.networks[network]["bat"] > 0.0
 
 
 func _rect() -> Rect2:
@@ -36,6 +53,7 @@ func draw(c: CanvasItem) -> void:
 
 
 func info() -> String:
+	var s := "Reichweite %s Felder, versorgt %d × %d Felder\n" % [str(weit).replace(".", ",").trim_suffix(",0"), size.x + 2 * um, size.y + 2 * um]
 	if network < 0:
-		return "Nicht verbunden"
-	return world.power.network_text(network)
+		return s + "Nicht verbunden"
+	return s + world.power.network_text(network)

@@ -392,6 +392,8 @@ func stoerung() -> Array:
 			return ["setup", "Ebene %d hat hier ihren Ausgang, nicht den Eingang" % aus]
 		if not items.is_empty() and float(items[0]["p"]) >= lang - 0.001 and z.frei(int(raus_l[-1]) - 1) <= 0:
 			return ["full", "%s %s voll" % [_liste(raus_l), "ist" if raus_l.size() == 1 else "sind"]]
+		if not items.is_empty() and float(items[0]["p"]) >= lang - 0.001 and not z.passt(int(raus_l[-1]) - 1, items[0]["item"]):
+			return ["wrong", "%s nimmt %s nicht an" % [_liste(raus_l), Data.item_name(items[0]["item"])]]
 	else:
 		var v = world.building_at(pos + dir_vec())
 		if v == null:

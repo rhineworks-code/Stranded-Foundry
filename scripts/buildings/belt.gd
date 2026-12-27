@@ -215,7 +215,7 @@ func _give(over: float) -> void:
 			items.remove_at(0)
 	# Maschinen nehmen nichts direkt vom Band – dafür gibt es Greifarme
 	elif Data.is_splitter(nb.type):
-		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"])):
+		if nb.dir == dir and nb.put(items[0]["item"], int(items[0]["n"]), pos):
 			items.remove_at(0)
 	elif nb.type == "container":
 		if nb.anschluss(pos, 0) != 1:

@@ -331,6 +331,11 @@ func is_generator() -> bool:
 	return false
 
 
+## Stromspeicher (lädt und gibt ab)
+func ist_speicher() -> bool:
+	return false
+
+
 func wants_power() -> bool:
 	return false
 
@@ -429,6 +434,23 @@ func nimmt_einstellung(t: String, _d: Dictionary) -> bool:
 
 func einstellung_text(_d: Dictionary) -> String:
 	return Data.item_name(type)
+
+
+## Bedienelemente im Gebäudefenster, je Eintrag {"t": Text, "k": Schlüssel} und eine Art:
+## "wahl": [[Text, Wert], …] mit "w" = aktuell; "zahl": Wert mit "min", "max", "um", "einheit"; "teil": Gegenstand ("" = keiner) mit "aus" = Auswahl.
+## Eine Änderung kommt als einstellen({Schlüssel: Wert}) zurück.
+func regler() -> Array:
+	return []
+
+
+## Bedienelemente für eine Ebene (Containerstapel)
+func regler_ebene(_l: int) -> Array:
+	return regler()
+
+
+## Gegenstände, die als Schildchen am Gebäude schweben (Filter): [[Kennung, seitlicher Versatz in Kacheln, durchgestrichen], …]
+func marken() -> Array:
+	return []
 
 
 # ---------- Hilfsfunktionen ----------

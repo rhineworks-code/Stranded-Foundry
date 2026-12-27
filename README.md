@@ -257,6 +257,16 @@ Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebä
 100 bis 130 kW. Bei Regen frischt der Wind auf, bei Gewitter und Sandsturm sind bis zu 260 kW drin. Der Standort zählt: Anhöhen bringen mehr,
 Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
 
+### Stromnetz, Speicher und Kernkraft
+- **Masten:** Strommast (7,5 Felder Leitungsweite, versorgt 5×5), Stahlmast (11, 9×9), Umspannwerk (20, 9 Felder in jede Richtung), Überlandmast (32, für weite Strecken).
+  Zwischen zwei verschiedenen Masten zählt die kürzere Reichweite. Beim Setzen zeigt das Spiel, mit welchen Masten sich der neue verbindet.
+- **Reihenfolge der Quellen:** Sonne und Wind zuerst, dann alles mit Brennstoff, zuletzt die Speicher.
+- **Stromspeicher:** 20 MJ, lädt und liefert bis 400 kW. Der Ladestand steht oben bei der Stromanzeige.
+- **Stromschalter:** verbindet oder trennt zwei Netze, von Hand oder von selbst nach dem Ladestand (z. B. Notstrom erst unter 20 %).
+- **Flüssigkeitstank** (25 000 Einheiten) und **Tunnelrohre** (bis 10 Felder unterirdisch) gehören zum normalen Rohrnetz.
+- **Kernkraft** (Forschung Stufe 3): Angereichertes Uran → Brennstäbe → Kernreaktor + Wasser → Heißdampf → vier Dampfturbinen je Reaktor (36 MW).
+  Jeder laufende Nachbarreaktor bringt 50 % mehr. Der Reaktor drosselt sich selbst, wenn niemand Dampf abnimmt. Abgebrannte Stäbe bereitet die Zentrifuge auf (4 → 1 angereichertes Uran).
+
 ### Hypertube
 
 Glasröhren, durch die du mit gut 170 km/h reist (Forschung „Hypertube“): **Station** bauen, alle 16 Felder eine **Stütze**, am Ziel die zweite Station.
@@ -323,7 +333,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
 - Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen mit wählbarem Rezept
-- Stromnetz: Kohlegenerator, Grünmeiler, Solarmodule, Strommasten (Reichweite 7,5, Versorgung 5×5), Unterversorgung verlangsamt Maschinen
+- Stromnetz: Kohlegenerator, Grünmeiler, Dampf, Wind, Solarmodule, Kernreaktor, vier Mastgrößen, Speicher und Schalter, Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
 - Dichtes Unterholz in jeder Landschaft, daraus Grünhäcksel, Grünbriketts und Grünsprit für den Grünmeiler

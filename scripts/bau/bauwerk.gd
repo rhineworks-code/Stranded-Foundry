@@ -274,7 +274,7 @@ func check(p: Dictionary) -> String:
 			if z < floor_y + 0.9:
 				if rampen.has(t):
 					return "Hier ist eine Rampe"
-				if world.grid.has(t) and not (p.get("b", false) and (Data.is_flat_belt(world.grid[t].type) or world.grid[t].type == "pipe")):
+				if world.grid.has(t) and not (p.get("b", false) and (Data.is_flat_belt(world.grid[t].type) or world.grid[t].type in ["pipe", "pipe_tunnel"])):
 					return "Hier steht eine Maschine"
 				if not pad.has(t) and world.is_water(t) and not p.get("b", false):
 					return "Im Wasser geht das nur auf einer Bodenplatte"
@@ -574,7 +574,7 @@ func passage(e: Vector3i) -> int:
 			return 1
 		if Data.is_inserter(g.type) and (q[1] + Data.DIRS[g.dir] == q[2] or q[1] - Data.DIRS[g.dir] == q[2]):
 			return 1
-	if ba.type == "pipe" and (bb.type == "pipe" or bb.has_fluids()) or bb.type == "pipe" and ba.has_fluids():
+	if Data.is_pipe(ba.type) and world.fluids.dicht(a, b) and world.fluids.offen(ba, a, b) or Data.is_pipe(bb.type) and world.fluids.dicht(b, a) and world.fluids.offen(bb, b, a):
 		return 2
 	return 0
 

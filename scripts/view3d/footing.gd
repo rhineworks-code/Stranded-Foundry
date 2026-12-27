@@ -366,7 +366,7 @@ func luft_zu(b, x: float, z: float, lo: float, hi: float) -> bool:
 func gebaeude(b, x: float, z: float, y := 60.0) -> float:
 	var g := _gebaut(b)
 	if g["teile"].is_empty():
-		var h: float = world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe"] else 1.0)
+		var h: float = world.stand_y(b.pos, b.size) + (0.9 if b.type in ["wall", "pipe", "pipe_tunnel"] else 1.0)
 		return h if h <= y else -99.0
 	return _flaeche(g["teile"], x, z, y)
 

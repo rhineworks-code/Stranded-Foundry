@@ -6,6 +6,21 @@ var amount := 0.0
 var fnet := -1
 
 
+## so viel fasst dieses Stück
+func rohr_cap() -> float:
+	return 100.0
+
+
+## Übergänge: [[eigene Kachel, Nachbarkachel], …]
+func anschluesse() -> Array:
+	return [[pos, pos + Vector2i(1, 0)], [pos, pos + Vector2i(0, 1)], [pos, pos + Vector2i(-1, 0)], [pos, pos + Vector2i(0, -1)]]
+
+
+## Stück ohne Nachbarkachel verbunden (Gegenstück eines Tunnelrohrs)
+func gegen():
+	return null
+
+
 func info() -> String:
 	return world.fluids.pipe_text(self) + "\nTipp: Netze führen immer nur eine Flüssigkeit."
 
@@ -26,7 +41,7 @@ func save_state() -> Dictionary:
 	var n: Dictionary = world.fluids.net_of(self)
 	if n.is_empty():
 		return {"f": ftype, "a": amount}
-	return {"f": n["fluid"], "a": n["amount"] / maxf(1.0, n["pipes"].size())}
+	return {"f": n["fluid"], "a": n["amount"] * rohr_cap() / maxf(1.0, n["cap"])}
 
 
 func load_state(d: Dictionary) -> void:

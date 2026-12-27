@@ -325,6 +325,16 @@ static func _make(b: B, id: String) -> void:
 			for y in [0.02, 0.11, 0.2]:
 				b.put(_tor(0.084, 0.01), dk, METAL, Vector3(0, y, 0))
 			b.put(_cyl(0.035, 0.045, 0.035), st, METAL, Vector3(0, 0.225, 0))
+		"fuel_rod", "spent_rod":
+			# Bündel aus Brennstoffstäben zwischen zwei Haltern
+			var neu: bool = id == "fuel_rod"
+			for k in 7:
+				var a := k * TAU / 6.0
+				var q := Vector3.ZERO if k == 6 else Vector3(cos(a), 0, sin(a)) * 0.046
+				b.put(_cyl(0.017, 0.017, 0.27), Color(0.25, 1.0, 0.25) if neu else Color(0.30, 0.31, 0.25), GLOW if neu else MATT, q + Vector3(0, 0.165, 0))
+			for y in [0.03, 0.165, 0.30]:
+				b.put(_cyl(0.078, 0.078, 0.022 if y > 0.1 and y < 0.2 else 0.034), st if neu else Color(0.42, 0.38, 0.33), METAL, Vector3(0, y, 0))
+			b.put(_tor(0.034, 0.009), Color(0.95, 0.66, 0.12) if neu else Color(0.45, 0.30, 0.16), METAL, Vector3(0, 0.345, 0), Vector3(PI * 0.5, 0, 0))
 		"enriched_uranium":
 			b.put(_cyl(0.07, 0.07, 0.17), Color(0.2, 1.0, 0.25), GLOW, Vector3(0, 0.1, 0))
 			for y in [0.02, 0.19]:
@@ -446,9 +456,9 @@ static func _make(b: B, id: String) -> void:
 				var a := PI * t
 				dp.append([0.1 * sin(a) * pow(cos(t * PI * 0.5) if t > 0.5 else 0.7071, 0.9) * 1.45, 0.1 - cos(a) * 0.1 + pow(t, 3.0) * 0.1])
 			b.put(G.cached("i_drop", func(): return G.turned(dp, 36)), fc, GLOSS)
-		"steam":
+		"steam", "hot_steam":
 			for q in [[Vector3(-0.075, 0.07, 0), 0.065], [Vector3(0.075, 0.065, 0.01), 0.06], [Vector3(0.0, 0.08, 0.03), 0.075], [Vector3(-0.025, 0.145, -0.01), 0.075], [Vector3(0.055, 0.13, -0.01), 0.055]]:
-				b.put(G.cached("i_st%.3f" % q[1], func(): return G.blob(Vector3.ONE * float(q[1]), 8, 0.12, 0.8, 3)), Color(0.9, 0.93, 0.97), MATT, q[0])
+				b.put(G.cached("i_st%.3f" % q[1], func(): return G.blob(Vector3.ONE * float(q[1]), 8, 0.12, 0.8, 3)), Color(0.9, 0.93, 0.97) if id == "steam" else Color(1.0, 0.56, 0.34), MATT, q[0])
 		"red_science": _flask(b, Color(0.95, 0.08, 0.05))
 		"green_science": _flask(b, Color(0.1, 0.8, 0.15))
 		"blue_science": _flask(b, Color(0.08, 0.35, 1.0))

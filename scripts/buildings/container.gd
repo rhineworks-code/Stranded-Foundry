@@ -7,6 +7,8 @@ extends "res://scripts/buildings/building.gd"
 var lager: Array = [{}]          # je Ebene: Gegenstand -> Anzahl; Ebene 0 steht am Boden
 var summe: Array = [0]           # je Ebene: Gegenstände insgesamt
 var um: Array = [false]          # je Ebene: umgedreht, also Ausgang hinten und Eingang vorne
+var nur: Array = [""]            # je Ebene: nimmt nur diesen Gegenstand an ("" = alles)
+var bis: Array = [Data.CONT_CAP] # je Ebene: höchstens so viele Teile annehmen
 var rev := 0                     # ändert sich mit Zahl und Lage der Ebenen (für die Ansicht)
 
 
@@ -54,12 +56,17 @@ func umdrehen(l: int) -> void:
 
 # ---------- Ebenen ----------
 func frei(l: int) -> int:
-	return Data.CONT_CAP - int(summe[l]) if l >= 0 and l < lager.size() else 0
+	return maxi(0, int(bis[l]) - int(summe[l])) if l >= 0 and l < lager.size() else 0
+
+
+## Nimmt diese Ebene den Gegenstand überhaupt an?
+func passt(l: int, item: String) -> bool:
+	return l >= 0 and l < lager.size() and (nur[l] == "" or nur[l] == item)
 
 
 ## n gleiche Teile in eine Ebene legen; gibt zurück, wie viele hineinpassten
 func rein(l: int, item: String, n: int) -> int:
-	n = mini(n, frei(l))
+	n = mini(n, frei(l)) if passt(l, item) else 0
 	if n > 0:
 		lager[l][item] = int(lager[l].get(item, 0)) + n
 		summe[l] = int(summe[l]) + n
@@ -90,6 +97,8 @@ func haupt(l: int) -> String:
 func stapeln(d: int) -> void:
 	lager.append({})
 	summe.append(0)
+	nur.append("")
+	bis.append(Data.CONT_CAP)
 	um.append(posmod(d - dir, 4) == 2)
 	rev += 1
 
@@ -97,6 +106,8 @@ func stapeln(d: int) -> void:
 ## obersten Container abnehmen; gibt seinen Inhalt zurück
 func abnehmen() -> Dictionary:
 	summe.pop_back()
+	nur.pop_back()
+	bis.pop_back()
 	um.pop_back()
 	rev += 1
 	return lager.pop_back()
@@ -136,8 +147,8 @@ func tueren(d: int) -> Array:
 	return r
 
 
-func accepts(_item: String) -> bool:
-	return int(summe[0]) < Data.CONT_CAP
+func accepts(item: String) -> bool:
+	return frei(0) > 0 and passt(0, item)
 
 
 func insert(item: String) -> bool:
@@ -183,7 +194,7 @@ static func name_of(l: int) -> String:
 
 func info_at(l: int) -> String:
 	l = clampi(l, 0, lager.size() - 1)
-	var s := "%s von %d · Belegt: %d / %d" % [name_of(l), lager.size(), int(summe[l]), Data.CONT_CAP]
+	var s := "%s von %d · Belegt: %d / %d" % [name_of(l), lager.size(), int(summe[l]), int(bis[l])]
 	s += "\nEingang im %s, Ausgang im %s" % [HIMMEL[(aus_dir(l) + 2) % 4], HIMMEL[aus_dir(l)]]
 	if l == 0:
 		s += "\nFörderbänder docken direkt an, die beiden Öffnungen je Seite arbeiten unabhängig voneinander."
@@ -198,9 +209,60 @@ func info() -> String:
 	return info_at(0)
 
 
+func marken() -> Array:
+	var l := []
+	for k in lager.size():
+		if nur[k] != "":
+			l.append([nur[k], 0.0, false, k])
+	return l
+
+
+# ---------- Einstellungen (je Ebene) ----------
+func regler_ebene(l: int) -> Array:
+	if l >= lager.size():
+		return []
+	return [{"t": "%s: nur annehmen" % name_of(l), "k": "n", "teil": nur[l], "leer": "alles"},
+		{"t": "Höchstens füllen bis", "k": "b", "zahl": bis[l], "min": 50, "max": Data.CONT_CAP, "um": 50}]
+
+
+func einstellung_ebene(l: int) -> Dictionary:
+	return {"n": nur[l], "b": bis[l]} if l >= 0 and l < lager.size() and (nur[l] != "" or int(bis[l]) != Data.CONT_CAP) else {}
+
+
+func einstellung() -> Dictionary:
+	return einstellung_ebene(0)
+
+
+func ohne_einstellung() -> Dictionary:
+	return {"n": "", "b": Data.CONT_CAP}
+
+
+## d["l"]: gemeinte Ebene (ohne Angabe die unterste)
+func einstellen(d: Dictionary) -> Dictionary:
+	var l := clampi(int(d.get("l", 0)), 0, lager.size() - 1)
+	var i := str(d.get("n", nur[l]))
+	nur[l] = i if Data.items.has(i) else ""
+	bis[l] = clampi(int(d.get("b", bis[l])), 10, Data.CONT_CAP)
+	return {}
+
+
+func nimmt_einstellung(t: String, _d: Dictionary) -> bool:
+	return t in ["chest", "container"]
+
+
+func einstellung_text(d: Dictionary) -> String:
+	return ("nur " + Data.item_name(str(d["n"])) if str(d.get("n", "")) != "" else "alles") + ", bis %d" % int(d.get("b", Data.CONT_CAP))
+
+
 # ---------- Speichern ----------
 func save_state() -> Dictionary:
-	return {"lv": lager, "um": um.map(func(u): return 1 if u else 0)}
+	var d := {"lv": lager, "um": um.map(func(u): return 1 if u else 0)}
+	for l in lager.size():
+		if not einstellung_ebene(l).is_empty():
+			d["nur"] = nur.duplicate()
+			d["bis"] = bis.duplicate()
+			break
+	return d
 
 
 func load_state(d: Dictionary) -> void:
@@ -224,6 +286,13 @@ func load_state(d: Dictionary) -> void:
 		lager = [{}]
 		summe = [0]
 		um = [false]
+	nur = []
+	bis = []
+	for l in lager.size():
+		var n: Array = d.get("nur", [])
+		var b: Array = d.get("bis", [])
+		nur.append(str(n[l]) if l < n.size() and Data.items.has(str(n[l])) else "")
+		bis.append(clampi(int(b[l]), 10, Data.CONT_CAP) if l < b.size() else Data.CONT_CAP)
 	if form() != alt:
 		rev += 1
 		if world != null:

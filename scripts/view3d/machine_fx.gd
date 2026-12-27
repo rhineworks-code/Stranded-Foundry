@@ -27,6 +27,9 @@ const LAMPS := {
 	"bio_plant": [Vector3(0.86, 0.0, -1.36), 2.8, Vector3(0.1, 0, 0.3), WARM],
 	"pumpjack": [Vector3(1.32, 0.0, -1.32), 3.0, Vector3(0.0, 0, 0.0), WARM],
 	"centrifuge": [Vector3(-1.34, 0.0, 1.34), 3.0, Vector3(0.3, 0, 0.0), COOL],
+	"fluid_tank": [Vector3(1.36, 0.0, -1.36), 3.0, Vector3(0.3, 0, 0.0), WARM],
+	"steam_turbine": [Vector3(-1.84, 0.0, 0.84), 2.6, Vector3(0.0, 0, 0.0), WARM],
+	"nuclear_reactor": [Vector3(1.84, 0.0, 1.84), 3.6, Vector3(0.6, 0, 0.6), COOL],
 }
 # Funken: [Ort, Menge, Dauer s, Pause s]
 const SPARKS := {
@@ -72,7 +75,7 @@ static func attach(p: Dictionary, type: String) -> void:
 		fx["weld"] = l
 	if LAMPS.has(type):
 		_lamp(root, LAMPS[type], fx)
-	elif type == "pole":
+	elif type in ["pole", "medium_pole"]:
 		_pole_lamp(root, fx)
 	p["fx"] = fx
 

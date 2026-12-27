@@ -8,6 +8,7 @@ const PIL := preload("res://scripts/view3d/pilot.gd")
 const AUR := preload("res://scripts/view3d/aurora.gd")
 const BK := preload("res://scripts/view3d/bake.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
+const P5 := preload("res://scripts/view3d/pack5.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
@@ -40,7 +41,7 @@ static func vis_scale(type: String, b = null) -> Vector3:
 		return Vector3.ONE * (1.5 if b != null and b.size != Data.building_size(type, b.dir) else 1.0)
 	if type == "ship":
 		return Vector3.ONE * 1.75
-	if type in ["pole", "lightning_rod"]:
+	if type in ["pole", "medium_pole", "lightning_rod"]:
 		return Vector3(1.15, POLE_K, 1.15)
 	if type == "wall":
 		return Vector3(1.0, 1.35, 1.0)
@@ -82,6 +83,9 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 static func _build(type: String, b = null) -> Dictionary:
 	var root := Node3D.new()
 	var p := {"root": root}
+	if type in P5.TYPES:
+		P5.build(type, root, p)
+		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
 		P4.build(type, root, p, str(b.mode) if b != null and Data.is_tunnel(type) else "in", al, al)
@@ -365,6 +369,9 @@ static func update_rover(p: Dictionary, speed: float, dt: float, night: float, t
 
 
 static func update(p: Dictionary, b, dt: float, night: float) -> void:
+	if b.type in P5.TYPES:
+		P5.update(p, b, dt, night)
+		return
 	if p.has("head"):
 		p["head"].rotation.y = b.spin
 	if p.has("flap"):
@@ -493,8 +500,7 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			var arms: Array = p["arms"]
 			for k in 4:
 				var wd: int = (k + b.dir) % 4
-				var o = b.world.building_at(b.pos + Data.DIRS[wd])
-				arms[k].visible = o != null and (o.type == "pipe" or o.has_fluids())
+				arms[k].visible = b.world.fluids.dicht(b.pos, b.pos + Data.DIRS[wd])
 			var f: String = b.current_fluid()
 			var fm: StandardMaterial3D = p["fluid_mat"]
 			if f != "":

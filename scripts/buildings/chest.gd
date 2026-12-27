@@ -4,6 +4,8 @@ extends "res://scripts/buildings/building.gd"
 const CAPACITY := 800
 
 var store := {}
+var nur := ""                    # nimmt nur diesen Gegenstand an ("" = alles)
+var bis := CAPACITY              # höchstens so viele Teile annehmen
 
 
 func total() -> int:
@@ -13,8 +15,8 @@ func total() -> int:
 	return n
 
 
-func accepts(_item: String) -> bool:
-	return total() < CAPACITY
+func accepts(item: String) -> bool:
+	return (nur == "" or item == nur) and total() < bis
 
 
 func insert(item: String) -> bool:
@@ -58,12 +60,47 @@ func ui_slots() -> Array:
 	return r
 
 
+func regler() -> Array:
+	return [{"t": "Nur annehmen", "k": "n", "teil": nur, "leer": "alles"},
+		{"t": "Höchstens füllen bis", "k": "b", "zahl": bis, "min": 10, "max": CAPACITY, "um": 10}]
+
+
+func einstellung() -> Dictionary:
+	return {"n": nur, "b": bis} if nur != "" or bis != CAPACITY else {}
+
+
+func ohne_einstellung() -> Dictionary:
+	return {"n": "", "b": CAPACITY}
+
+
+func einstellen(d: Dictionary) -> Dictionary:
+	var i := str(d.get("n", nur))
+	nur = i if Data.items.has(i) else ""
+	bis = clampi(int(d.get("b", bis)), 10, CAPACITY)
+	return {}
+
+
+func nimmt_einstellung(t: String, _d: Dictionary) -> bool:
+	return t in ["chest", "container"]
+
+
+func einstellung_text(d: Dictionary) -> String:
+	return ("nur " + Data.item_name(str(d["n"])) if str(d.get("n", "")) != "" else "alles") + ", bis %d" % int(d.get("b", CAPACITY))
+
+
+func marken() -> Array:
+	return [[nur, 0.0, false]] if nur != "" else []
+
+
 func info() -> String:
 	return "Belegt: %d / %d\n%s" % [total(), CAPACITY, dict_text(store)]
 
 
 func save_state() -> Dictionary:
-	return {"store": store}
+	var d := {"store": store}
+	if not einstellung().is_empty():
+		d["e"] = einstellung()
+	return d
 
 
 func load_state(d: Dictionary) -> void:
@@ -71,3 +108,4 @@ func load_state(d: Dictionary) -> void:
 	var s: Dictionary = d.get("store", {})
 	for k in s:
 		store[str(k)] = int(s[k])
+	einstellen(d.get("e", ohne_einstellung()))
