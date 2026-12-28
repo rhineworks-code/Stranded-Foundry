@@ -1,0 +1,9 @@
+Gescannte Pflanzen, Felsen und Böden: Poly Haven (https://polyhaven.com), Lizenz CC0.
+
+Bäume:      Jacaranda Tree, Island Tree 02, Tree Small 02, Fir Sapling Medium
+Unterholz:  Fern 02, Anthurium Botany 01, Searsia Lucida, Periwinkle Plant, Shrub 02, Grass Medium 01, Grass Medium 02,
+            Weed Plant 02, Flower Ursinia, Dandelion 01
+Felsen:     Rock Moss Set 02
+Böden:      Forrest Ground 01, Leafy Grass, Forest Ground 04, Sandy Gravel 02, Ganges River Pebbles, Rock Boulder Dry
+
+Aufbereitet mit tools/echt (weniger Dreiecke, drei Entfernungsstufen, eigene Farben).

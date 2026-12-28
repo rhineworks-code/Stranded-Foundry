@@ -25,7 +25,7 @@ uniform float rain_wet = 0.0;           // Regen: dunkler, glänzender Boden mit
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
 const float WIN = 768.0;
-const float SCALE = 0.32;          // 1 / Kachelbreite der Texturen
+const float SCALE = 0.62;          // 1 / Kachelbreite der Texturen
 
 varying vec2 tp_v;
 varying vec3 wp;
@@ -166,7 +166,7 @@ void fragment() {
 			if (w_dry >= 0.99) { a = b; n = m; } else { over(a, n, b, m, w_dry); }
 		}
 		// großflächige Struktur der Wiese (Horste, Trittspuren) und Farbwechsel
-		float big = lin(textureLod(ground_a, vec3(uv * 0.13 + 0.3, 1.0), 2.0)).g;
+		float big = lin(textureLod(ground_a, vec3(uv * 0.067 + 0.3, 1.0), 2.0)).g;
 		a.rgb *= mix(1.0, clamp(big / 0.145, 0.5, 1.6), 0.38);
 		a.rgb *= mix(vec3(0.86, 0.96, 0.86), vec3(1.08, 1.10, 0.84), smoothstep(0.3, 0.7, mac2.b));
 		a.rgb *= mix(0.84, 1.16, mac.g) * vec3(0.80, 1.03, 0.80);          // sattes Tropengrün
@@ -182,7 +182,7 @@ void fragment() {
 		over(a, n, b, m, w_sand);
 	}
 	if (w_grav > 0.01) {
-		layer(4, uv * 0.85, dx * 0.85, dy * 0.85, k, b, m);
+		layer(4, uv * 0.80, dx * 0.80, dy * 0.80, k, b, m);
 		b.rgb *= mix(0.82, 1.12, mac2.r);
 		over(a, n, b, m, w_grav);
 	}
@@ -238,7 +238,7 @@ void fragment() {
 	float ot = 0.0;
 	if (w_ore > 0.01) {
 		o_host /= ore; o_vein /= ore; o_mrl /= ore; o_cu /= ore; o_oil /= ore;
-		layer(5, uv * 0.8, dx * 0.8, dy * 0.8, k, b, m);
+		layer(5, uv * 0.55, dx * 0.55, dy * 0.55, k, b, m);
 		float v = m.a;
 		m.a = 1.0;
 		// Flecken innerhalb des Feldes: mal mehr, mal weniger Ader; Verwitterung in der Fläche

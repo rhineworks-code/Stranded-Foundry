@@ -184,12 +184,12 @@ func setup(p_main) -> void:
 	await Lade.atem()
 	tree_meshes = []
 	for i in Flora.ZAHL:
-		tree_meshes.append(Flora.eins(i))
+		tree_meshes.append(Echt.stufen(i)[1] if Echt.hat(i) else Flora.eins(i))
 		Lade.teil(i / 40.0, 0.24, 0.38)
 		await Lade.atem()
 	cover_meshes = []
 	for i in 13:
-		cover_meshes.append(Nature.turf(i % 2, i > 1) if i < 4 else (Nature.herb(i - 4) if i < 9 else Nature.pebble(i - 9)))
+		cover_meshes.append(Echt.boden(i) if Echt.an else Nature.turf(i % 2, i > 1) if i < 4 else (Nature.herb(i - 4) if i < 9 else Nature.pebble(i - 9)))
 		await Lade.atem()
 	_setup_belts()
 	await Lade.atem()
@@ -578,6 +578,7 @@ func _build_vchunk(c: Vector2i) -> void:
 	for v in by_v:
 		var tiles: Array = by_v[v]
 		var mm := _mm(tree_meshes[v], tiles.size())
+		var echt: bool = Echt.hat(v)
 		var tfs := []
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
@@ -589,6 +590,9 @@ func _build_vchunk(c: Vector2i) -> void:
 				# Bäume: doppelte Höhe, die Krone wächst etwas weniger in die Breite
 				sw = s * TREE_W
 				s *= TREE_H
+				if echt:                 # gescannte Bäume sind schon im richtigen Maß
+					s = 0.78 + _h(t.x, t.y, 9) * 0.50
+					sw = s
 			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(sw, s * (0.9 + _h(t.x, t.y, 4) * 0.25), sw))
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 			pos.y = gy(pos.x, pos.z)
@@ -601,7 +605,18 @@ func _build_vchunk(c: Vector2i) -> void:
 			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
 			deco_inst[t] = [mm, i]
 			e["tiles"].append(t)
-		e["nodes"].append(_mmi(mm, 160.0, true))
+		if echt:
+			var st: Array = Echt.stufen(v)
+			var satz := [mm]
+			for k in [0, 2]:
+				var m2 := _mm(st[k], tiles.size())
+				m2.buffer = mm.buffer
+				satz.append(m2)
+			for i in tiles.size():
+				deco_inst[tiles[i]] = [satz, i, 1]
+			_stufen(e, [satz[1], satz[0], satz[2]], Echt.WEIT_BAUM, 160.0, true)
+		else:
+			e["nodes"].append(_mmi(mm, 160.0, true))
 		if v in Data.DECO_ROCKS:
 			foot.add_rocks(c, tree_meshes[v], tfs, false)
 	_unterholz(c, e)
@@ -657,6 +672,33 @@ func _build_vchunk(c: Vector2i) -> void:
 		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
 
 
+## Drei Stufen eines Satzes: nah, mittel, fern. Auf niedrigen Grafikstufen entfällt das feinste.
+func _stufen(e: Dictionary, mms: Array, weit: Array, ende: float, schatten: bool, box := AABB()) -> void:
+	var fein: bool = Settings.stufe() >= 1
+	var ab := 0.0
+	for k in 3:
+		if k == 0 and not fein:
+			continue
+		var bis: float = weit[k] if k < 2 else ende
+		var mi := _mmi(mms[k], bis, schatten and k == 2)
+		if ab > 0.0:
+			mi.visibility_range_begin = ab * Settings.view_dist
+			mi.set_meta("ab", ab)
+		if box.size != Vector3.ZERO:
+			mi.custom_aabb = box
+		e["nodes"].append(mi)
+		if k < 2 and schatten:              # nah wirft das mittlere, dahinter das ferne Modell den Schatten
+			var ms := _mmi(mms[2 if k == 1 or box.size != Vector3.ZERO else 1], bis, true)
+			ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			if ab > 0.0:
+				ms.visibility_range_begin = ab * Settings.view_dist
+				ms.set_meta("ab", ab)
+			if box.size != Vector3.ZERO:
+				ms.custom_aabb = box
+			e["nodes"].append(ms)
+		ab = bis
+
+
 ## Unterholz eines Chunks: je Art ein Satz nah und einer fern, auf jeder Kachel eine große und einige kleine Pflanzen
 const BUSCH_NAH := [14.0, 18.0, 23.0, 31.0]          # bis hierhin volle Modelle (nach Einstellung „Gras und Kleinpflanzen“)
 const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]
@@ -677,7 +719,7 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 	var zahl: int = BUSCH_ZAHL[st]
 	for v in by_v:
 		if not busch_meshes.has(v):
-			busch_meshes[v] = [Busch.eins(v, false), Busch.eins(v, true)]
+			busch_meshes[v] = Echt.stufen(v) if Echt.hat(v) else [Busch.eins(v, false), Busch.eins(v, true)]
 		var tiles: Array = by_v[v]
 		var pilz: bool = v == 33
 		var buf := PackedFloat32Array()
@@ -706,7 +748,13 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 				o += 16
 		var box := AABB(Vector3(c.x * CHUNK - 0.8, lo - 0.2, c.y * CHUNK - 0.8), Vector3(CHUNK + 1.6, hi - lo + 2.4, CHUNK + 1.6))
 		var satz := []
-		for fern in 2:
+		if Echt.hat(v):
+			for k in 3:
+				var mm := _mm(busch_meshes[v][k], tiles.size() * zahl)
+				mm.buffer = buf
+				satz.append(mm)
+			_stufen(e, satz, Echt.WEIT_BUSCH, BUSCH_FERN[st], Settings.shadows >= 2, box)
+		for fern in (0 if Echt.hat(v) else 2):
 			var mm := _mm(busch_meshes[v][fern], tiles.size() * zahl)
 			mm.buffer = buf
 			var mi := _mmi(mm, BUSCH_FERN[st] if fern == 1 else BUSCH_NAH[st], false)
@@ -796,6 +844,7 @@ func _free_vchunk(c: Vector2i) -> void:
 
 
 const BUSCH_SPLITTER := [Color(0.20, 0.34, 0.10), Color(0.60, 0.34, 0.14), Color(0.75, 0.86, 0.95), Color(0.20, 0.10, 0.08), Color(0.16, 0.40, 0.48)]
+const Echt := preload("res://scripts/view3d/echt.gd")
 const Busch := preload("res://scripts/view3d/busch.gd")
 const BIO_GRASS := [1.0, 0.34, 0.16, 0.0, 0.95]
 const PEB_TINT := [Color.WHITE, Color(1.45, 0.72, 0.45), Color(1.15, 1.3, 1.5), Color(0.38, 0.35, 0.36), Color(0.62, 0.72, 0.95)]
