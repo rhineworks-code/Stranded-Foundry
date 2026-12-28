@@ -333,7 +333,7 @@ func _look(p: Vector2, cam: Camera3D) -> float:
 		var d := d0.rotated(a)
 		for s in range(1, 60):
 			var t := Vector2i((p + d * float(s)).floor())
-			if world.is_rock(t):
+			if s > 2 and world.is_rock(t):       # dicht an der Wand steht man selbst auf einer Felskachel
 				break
 			if not world.is_cave(t):
 				n += 1.0
@@ -347,7 +347,7 @@ func update(dt: float, player: Vector2, cam: Camera3D, fp: bool) -> void:
 	if world.gen < 2:
 		cave_k = 0.0
 		return
-	var inside: bool = world.is_cave(Vector2i(player.floor()))
+	var inside: bool = world.in_hoehle(player)
 	# weicher Übergang: am Eingang noch hell, weiter drinnen dunkel
 	var deep := 0.0
 	if inside:

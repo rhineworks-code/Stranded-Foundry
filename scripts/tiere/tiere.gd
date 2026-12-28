@@ -754,7 +754,7 @@ func _graben(a: Dictionary, p: Dictionary, st: int, wo: Vector2, nd: float, dt: 
 	var g: String = a.get("grab", "")
 	if g == "":
 		a["grab_t"] = float(a.get("grab_t", rng.randf_range(70.0, 140.0))) - dt
-		if a["grab_t"] > 0.0 or nd > 7.0 or world.is_cave(Vector2i(wo.floor())):
+		if a["grab_t"] > 0.0 or nd > 7.0 or world.in_hoehle(wo):
 			return false
 		var z := wo + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(5.0, 8.5)
 		var t := Vector2i(z.floor())

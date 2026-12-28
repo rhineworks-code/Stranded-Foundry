@@ -2543,7 +2543,7 @@ func _refresh_building() -> void:
 		for k in Data.MODULE:
 			if main.world.inv_count(k) > 0:
 				ins.append(k)
-	var sig := ""
+	var sig := "-"                    # nie leer: "" heißt „auf jeden Fall neu aufbauen“
 	for k in ins:
 		sig += "%s:%d," % [k, main.world.inv_count(k)]
 	if sig != bw_sig:
@@ -3149,7 +3149,7 @@ func _refresh_inventory(force: bool) -> void:
 		_refresh_craft_rows()
 	# Warteschlange
 	var q: Array = main.craft_queue
-	var qsig := ""
+	var qsig := "-"
 	for e in q:
 		qsig += str(e["rid"]) + ","
 	if qsig != queue_sig:

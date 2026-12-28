@@ -2443,7 +2443,7 @@ func fp_hit(strahl: Array = []) -> Vector2:
 				return Vector2(p.x, p.z)
 		elif b != null and not Data.is_belt(b.type) and p.y < _bheight(b.type):
 			return Vector2(p.x, p.z)
-		if world.is_rock(tile) and p.y < 2.0:
+		if world.is_rock(tile) and p.y < 2.0 and foot.berg(p.x, p.z):
 			return Vector2(p.x, p.z)
 		if world.in_bounds(tile) and Data.deco_fest(world.deco_at(tile)):
 			var dv: int = world.deco_at(tile)

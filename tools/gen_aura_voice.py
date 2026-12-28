@@ -6,7 +6,7 @@ import sys, os
 import numpy as np, soundfile as sf, sherpa_onnx, pyworld as pw
 from scipy.signal import butter, sosfilt, fftconvolve
 
-# Name: (Text, Tempo). „Wüh-ste“, „Wulkahn“, „Labohr“, „Not-Schtrohm“ und „aahtembahr“ stehen so da, damit die Stimme sie
+# Name: (Text, Tempo). „Wüh-sste“ (mit einem s klingt es wie „Wüschte“), „Wulkahn“, „Labohr“, „Not-Schtrohm“ und „aahtembahr“ stehen so da, damit die Stimme sie
 # richtig ausspricht. Ob ein Satz stimmt, zeigt am besten eine Lauterkennung (allosaurus), normale Spracherkennung überhört das.
 # Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
 LINES = {
@@ -27,7 +27,7 @@ LINES = {
     "aura_ice": ("Eisregion erreicht. Außentemperatur: minus vierzig Grad.", 0.90),
     "aura_lava": ("Wulkahn-Gebiet. Vorsicht, der Boden ist hier flüssig.", 0.90),
     "aura_shroom": ("Unbekannte Biolumineszenz. Der ganze Wald leuchtet.", 0.87),
-    "aura_rust": ("Wüh-ste. Hoher Eisenanteil im Boden.", 0.90),
+    "aura_rust": ("Wüh-sste. Hoher Eisenanteil im Boden.", 0.90),
     # Ereignisse (scripts/aura_texte.gd). „Auroohra“ steht so da, damit das O lang klingt.
     "aura_g_sonar": ("Der Sonar-Roboter ist startklar. Er findet Kupfer, Kohle und Stein.", 0.90),
     "aura_g_bohrer": ("Von Hand dauert das zu lange. Ein Bohrer ins Erz, ein Ofen davor, dann läuft es von allein.", 0.90),

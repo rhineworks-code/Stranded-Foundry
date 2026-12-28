@@ -37,7 +37,7 @@ func on_new_world() -> void:
 	texte.main = main
 	texte.aura = self
 	texte.on_new_world()
-	_was_cave = main.world.is_cave(_tile())
+	_was_cave = main.world.in_hoehle(main.player_pos / T)
 	var w = main.world
 	step = 99 if Net.is_client() or w.gen < 2 else int(w.opts.get("aura", 99))
 	if step == 0:
@@ -124,7 +124,7 @@ func _process(delta: float) -> void:
 func _progress() -> void:
 	var w = main.world
 	texte.pruefen(0.4)
-	var cave: bool = w.is_cave(_tile())
+	var cave: bool = w.in_hoehle(main.player_pos / T)
 	if cave and not _was_cave and _t - _lamp_said > 600.0:
 		_lamp_said = _t
 		say("aura_cave", "Kein Tageslicht. Helmlampe aktiv.", 4.5)

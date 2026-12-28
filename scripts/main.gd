@@ -651,9 +651,10 @@ var _swimming := false
 var _fall_v := 0.0
 
 
-## Kachel, die niemand betreten kann: Lava, Fels, für den Rover auch steile Hänge
+## Kachel, die niemand betreten kann: Lava, für den Rover auch steile Hänge. Bergwände laufen quer durch die Kacheln,
+## dafür gibt es footing.berg()
 func _voll(t: Vector2i) -> bool:
-	return (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or world.is_rock(t) or (riding and world.slope_at(t) == 2)
+	return (world.is_water(t) and not (world.is_frozen(t) or (world.is_swim(t) and not riding))) or (riding and world.slope_at(t) == 2)
 
 
 ## Steht auf dieser Kachel etwas? (grob, für Rover und Partner; die Figur rechnet mit der Form: _im_weg)
@@ -677,11 +678,11 @@ func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
 	# Gebäude und Bäume versperren nur dort den Weg, wo man sie auch sieht
 	if not riding and view.foot.im_weg(p.x / T, p.y / T, half / T, foot_y):
 		return false
-	if riding and half >= PLAYER_HALF and not world.bau.edges.is_empty():
+	if riding and half >= PLAYER_HALF:
 		# der Rover ist breiter als die Figur: durch Tore ja, durch Türen nein
 		for i in 8:
 			var q: Vector2 = p / T + Vector2.from_angle(i * PI / 4.0) * 0.78
-			if world.bau.solid(q.x, q.y, foot_y):
+			if view.foot.berg(q.x, q.y) or (not world.bau.edges.is_empty() and world.bau.solid(q.x, q.y, foot_y)):
 				return false
 	return not view.foot.wall(p.x / T, p.y / T, foot_y, half / T)
 
@@ -707,6 +708,27 @@ func _step_to(p: Vector2, room: int) -> void:
 			_climb_to = maxf(_climb_to, h)
 		return
 	player_pos = p
+
+
+## An einer Fels- oder Höhlenwand entlanggleiten: die kleinste Drehung nehmen, mit der es weitergeht. Je schräger zur
+## Wand, desto langsamer; wer genau dagegen läuft, bleibt stehen
+var _wandseite := 1.0
+
+func _entlang(weg: Vector2) -> void:
+	for w: float in [0.0, 0.2, 0.4, 0.65, 0.9, 1.15, 1.4]:
+		for s: float in [_wandseite, -_wandseite]:
+			var q := player_pos + weg.rotated(w * s) * maxf(cos(w), 0.25)
+			if not _box_free(q):
+				continue
+			var h: float = _stand_h(q)
+			if h - foot_y > view.foot.WALL * 0.5:
+				if not riding and not luft:
+					_climb_to = maxf(_climb_to, h)
+				continue
+			player_pos = q
+			if w > 0.0:
+				_wandseite = s
+			return
 
 
 ## Vor einem Mast, einer Hausecke oder einem Türrahmen hängen geblieben: ein Stück zur Seite, wenn es daneben weitergeht
@@ -901,7 +923,10 @@ func walk(mv: Vector2, delta: float) -> void:
 		for i in teile:
 			_step_to(player_pos + Vector2(weg.x, 0), room)
 			_step_to(player_pos + Vector2(0, weg.y), room)
-		if moving and not riding and not luft and player_pos.distance_to(vorher) < vel.length() * delta * 0.35:
+		if moving and player_pos.distance_to(vorher) < vel.length() * delta * 0.6 and view.foot.am_berg(player_pos.x / T, player_pos.y / T):
+			player_pos = vorher
+			_entlang(vel * delta)
+		elif moving and not riding and not luft and player_pos.distance_to(vorher) < vel.length() * delta * 0.35:
 			_vorbei(vel.normalized(), vel.length() * delta)
 		if moving and not riding and not luft:
 			_climb_to = maxf(_climb_to, world.bau.ladder(player_pos.x / T, player_pos.y / T, foot_y, mv.normalized()))
@@ -1070,8 +1095,6 @@ func _luft_frei(p: Vector2, half: float) -> bool:
 	for o in [Vector2(-half, -half), Vector2(half, -half), Vector2(-half, half), Vector2(half, half)]:
 		var q: Vector2 = (p + o) / T
 		var t := Vector2i(q.floor())
-		if world.is_rock(t):
-			return false
 		if tief and not world.is_water(t) and _voll(t):
 			return false
 		for b in world.alle_an(t):
@@ -1091,7 +1114,7 @@ func _decke() -> float:
 	var d := INF
 	if not world.bau.list.is_empty():
 		d = world.bau.roof_over(t, foot_y)
-	if world.is_cave(t):
+	if world.in_hoehle(player_pos / T):
 		d = minf(d, world.height_at(player_pos / T) + 2.2)
 	return d - 0.98
 
@@ -1131,13 +1154,13 @@ func _abrutschen(delta: float) -> void:
 			var t := Vector2i(((p + o * PLAYER_HALF) / T).floor())
 			if _voll(t) and not world.is_water(t):
 				return false
-		return not view.foot.im_weg(p.x / T, p.y / T, PLAYER_HALF / T, world.height_at(p / T))
+		return not view.foot.berg(p.x / T, p.y / T) and not view.foot.im_weg(p.x / T, p.y / T, PLAYER_HALF / T, world.height_at(p / T))
 	if frei.call(player_pos):
 		return
 	for r in range(1, 9):
 		for k in 12:
 			var q := player_pos + Vector2.from_angle(k * TAU / 12.0) * r * 0.2 * T
-			if frei.call(q) and not world.is_rock(Vector2i((q / T).floor())):
+			if frei.call(q):
 				player_pos = player_pos.move_toward(q, 3.2 * T * delta)
 				return
 
@@ -1462,7 +1485,7 @@ func _step_sound() -> void:
 	var kind := "step_grass"
 	if world.bau.belegt(t) or (foot_y > world.height_at(player_pos / T) + 0.1 and not world.bau.list.is_empty()):
 		kind = "step_cave"             # Beton und Blech
-	elif world.is_cave(t):
+	elif world.in_hoehle(player_pos / T):
 		kind = "step_cave"
 	elif world.biome_at(t) == 2 and world.building_at(t) == null:
 		kind = "step_snow"
@@ -1500,7 +1523,7 @@ func _update_sound(delta: float) -> void:
 	var day: float = world.daylight()
 	Sfx.set_loop("loop_engine", 0.0)
 	var wk: float = world.hz.weather_k
-	var cave: bool = world.is_cave(Vector2i((player_pos / T).floor()))
+	var cave: bool = world.in_hoehle(player_pos / T)
 	_snd_cave = move_toward(_snd_cave, 1.0 if cave else 0.0, 0.2)
 	var outd := 1.0 - _snd_cave * 0.94
 	Sfx.set_loop("amb_cave", _snd_cave * 0.8)

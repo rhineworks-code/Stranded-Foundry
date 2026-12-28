@@ -7,6 +7,7 @@ const Aurora := preload("res://scripts/view3d/aurora.gd")
 const R := 0.22                  # Schulterbreite: Abstand zu Wänden (Kacheln)
 const GIVE := 0.12               # so viel darf der Boden am Rand der Figur höher sein (sanfte Hänge)
 const WALL := 0.34               # höher als das: Hindernis bzw. Kletterstelle
+const WAND := -0.5               # Höhlenfeld (mountains.sample), ab dem die Wand den Weg versperrt
 const T := 32.0
 
 var world = null
@@ -477,13 +478,22 @@ func wall(x: float, z: float, foot: float, r := R) -> bool:
 		for e in rocks:
 			if _down(e[1], e[0], e[5], px, pz) > foot + WALL:
 				return true
-		if _mountain(px, pz):
+		if berg(px, pz):
 			return true
 	return false
 
 
-## Bergwand: der Fels beginnt mitten in der Kachel, nicht erst an ihrem Rand
-func _mountain(x: float, z: float) -> bool:
+## Steht die Figur dicht vor einer Fels- oder Höhlenwand?
+func am_berg(x: float, z: float) -> bool:
+	for o in RING:
+		if berg(x + o.x * 0.5, z + o.y * 0.5):
+			return true
+	return false
+
+
+## Bergwand: der Fels beginnt mitten in der Kachel, nicht erst an ihrem Rand. In Höhlen steht die sichtbare Wand
+## etwas hinter dieser Grenze (mountains.VIS), so bleibt für Kopf und Schultern Luft
+func berg(x: float, z: float) -> bool:
 	if world.gen < 2:
 		return false
 	var c := Vector2i(floori(x / 8.0), floori(z / 8.0))
@@ -493,7 +503,7 @@ func _mountain(x: float, z: float) -> bool:
 	if _mt.is_empty():
 		return false
 	var s: Vector2 = world.mountains.sample(_mt, x, z)
-	return s.x > 0.012 and s.y < -0.35
+	return s.x > 0.012 and s.y < WAND
 
 
 ## Abstand zur nächsten Felsoberfläche in Blickrichtung (Kacheln), höchstens weit

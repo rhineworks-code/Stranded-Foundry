@@ -1488,7 +1488,7 @@ func chart_around(pos_tiles: Vector2, radius: float, instant := false) -> void:
 ## Chunks nacheinander aufdecken.
 func update_exploration(pos_tiles: Vector2, dt: float) -> void:
 	# In Höhlen deckt die Helmlampe Erz in der Nähe auf
-	if is_cave(Vector2i(pos_tiles.floor())):
+	if in_hoehle(pos_tiles):
 		_cave_t -= dt
 		if _cave_t <= 0.0:
 			_cave_t = 0.35
@@ -1559,6 +1559,18 @@ func is_rock(t: Vector2i) -> bool:
 ## begehbarer Höhlenboden unter einem Berg
 func is_cave(t: Vector2i) -> bool:
 	return relief[ixt(t)] == 2
+
+
+## Steht jemand an dieser Stelle in einer Höhle? Die Wände laufen mitten durch die Kacheln: Auch auf einer Kachel,
+## die sonst als Fels zählt, ist am Rand des Gangs noch Platz
+func in_hoehle(p: Vector2) -> bool:
+	var t := Vector2i(p.floor())
+	if is_cave(t):
+		return true
+	if not is_rock(t):
+		return false
+	var s: Vector2 = mountains.sample(mountains.around(Rect2(p, Vector2.ZERO).grow(1.5)), p.x, p.y)
+	return s.x > 0.0 and s.y > -mountains.VIS
 
 
 func is_water(t: Vector2i) -> bool:

@@ -5,7 +5,7 @@ extends Node3D
 
 const N := 2600                   # Tropfen je Schicht
 const KARTE := 96                 # Kantenlänge der Dachkarte (Kacheln)
-const SPRITZ := 420
+const SPRITZ := 1100
 
 var view = null
 var world = null
@@ -208,11 +208,12 @@ func _spritzer(dt: float, c: Vector3, feld: Array, licht: Color) -> void:
 	_smat.set_shader_parameter("licht", Vector3(licht.r, licht.g, licht.b))
 	var hoch: float = c.y - float(feld[2])
 	var klein := 1.0 if view.fp else 1.0 - smoothstep(26.0, 46.0, hoch)
-	_smat.set_shader_parameter("staerke", an * 0.62 * klein)
+	_smat.set_shader_parameter("staerke", an * 0.75 * klein)
+	_smat.set_shader_parameter("groesse", 1.0 if view.fp else lerpf(1.4, 2.6, smoothstep(8.0, 30.0, hoch)))
 	if klein <= 0.01:
 		return
 	_srest += dt * SPRITZ / 0.40 * an
-	var n := mini(int(_srest), 60)
+	var n := mini(int(_srest), 90)
 	_srest = minf(_srest - n, 2.0)
 	var r: Rect2 = feld[0]
 	var vor: Vector3 = -view.cam.global_transform.basis.z
@@ -220,7 +221,7 @@ func _spritzer(dt: float, c: Vector3, feld: Array, licht: Color) -> void:
 		var p: Vector2
 		if view.fp:
 			var w := atan2(vor.z, vor.x) + randf_range(-0.9, 0.9)
-			p = Vector2(c.x, c.z) + Vector2.from_angle(w) * (0.6 + 9.5 * pow(randf(), 0.7))
+			p = Vector2(c.x, c.z) + Vector2.from_angle(w) * (0.4 + 7.0 * pow(randf(), 0.85))
 		else:
 			p = r.position + Vector2(randf(), randf()) * r.size
 		var t := Vector2i(p.floor())
@@ -231,7 +232,7 @@ func _spritzer(dt: float, c: Vector3, feld: Array, licht: Color) -> void:
 		if b != null and not Data.is_flat_belt(b.type):
 			continue
 		_mm.set_instance_transform(_si, Transform3D(Basis(), Vector3(p.x, y, p.y)))
-		_mm.set_instance_custom_data(_si, Color(_zeit + randf() * dt, randf_range(0.7, 1.35), 0, 0))
+		_mm.set_instance_custom_data(_si, Color(_zeit + randf() * dt, randf_range(0.7, 1.35), 1.0 if world.is_water(t) else 0.0, 0))
 		_si = (_si + 1) % SPRITZ
 
 
