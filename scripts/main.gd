@@ -234,11 +234,7 @@ func on_action_result(a: String, p: Array, r: Dictionary) -> void:
 			ui.bw_dirty()
 		"loot":
 			if r.has("log"):
-				var got := []
-				for k in r.get("inv", {}):
-					got.append("%d × %s" % [int(r["inv"][k]), Data.item_name(k)])
-				Sfx.play("craft_done", 0.8)
-				ui.show_wreck_log(int(r["log_n"]), str(r["log"]), got, Data.TECHS[r["tech"]]["name"] if r.has("tech") else "")
+				ui.show_wreck_log(int(r["log_n"]), r.get("inv", {}), Data.TECHS[r["tech"]]["name"] if r.has("tech") else "")
 
 
 func _on_ping(from: String, pos: Vector2, col: Color) -> void:
@@ -1523,12 +1519,17 @@ func _update_sound(delta: float) -> void:
 	Sfx.set_loop("amb_shroom", bio.w * 0.6 * outd)
 	var lv := {}
 	var belts := 0.0
+	var netz_n := 0
+	var netz_an := 0
 	var r := Sfx.hear_range
 	for b in world.buildings:
 		var d: float = b.center_px().distance_to(view_center)
 		if d > r:
 			continue
 		var w := pow(1.0 - d / r, 2.0)
+		if b.power_kw > 0.0 and b.network >= 0:
+			netz_n += 1
+			netz_an += int(world.power.versorgung(b) > 0.3)
 		if Data.is_belt(b.type):
 			if not b.items.is_empty():
 				belts += w
@@ -1536,6 +1537,13 @@ func _update_sound(delta: float) -> void:
 		var ln: String = LOOP_OF.get(b.type, "")
 		if ln != "" and (b.working or b.type == "wind_turbine"):
 			lv[ln] = float(lv.get(ln, 0.0)) + w
+	_strom_laut(netz_n, netz_an)
+	var bd := 0.0
+	for h in world.zentralen:
+		for f in h.fluege:
+			var dd: float = ((h.ort(f)[0] as Vector2) * T).distance_to(view_center)
+			if dd < r:
+				bd += pow(1.0 - dd / r, 2.0) * 0.7
 	# Fahrzeuge: Drohnen surren, LKW brummen, Züge rauschen
 	var engine := 0.0
 	var tubel := 0.0
@@ -1546,9 +1554,10 @@ func _update_sound(delta: float) -> void:
 		if d < r:
 			var w := pow(1.0 - d / r, 2.0)
 			match f["art"]:
-				"drohne": lv["loop_wind_turbine"] = float(lv.get("loop_wind_turbine", 0.0)) + w * 1.1
+				"drohne": bd += w * 0.8
 				"lkw": engine += w * 0.7
 				"zug": tubel += w * 0.8 * clampf(float(f["v"]) / 8.0, 0.0, 1.0)
+	Sfx.set_loop("loop_drohne", minf(0.8, bd))
 	Sfx.set_loop("loop_engine", minf(0.8, engine))
 	if tube.is_empty():
 		Sfx.set_loop("loop_tube", minf(0.7, tubel))
@@ -1567,6 +1576,24 @@ func _update_sound(delta: float) -> void:
 		var d2: float = ship.center_px().distance_to(view_center)
 		fire = (1.0 - ship.progress_frac()) * clampf(1.0 - d2 / r, 0.0, 1.0) * 0.7
 	Sfx.set_loop("loop_fire", fire)
+
+
+var _netz_war := -1.0          # Anteil versorgter Maschinen in Hörweite beim letzten Mal
+var _netz_ort := Vector2.ZERO
+var _netz_n := 0
+
+
+## Fällt ringsum der Strom aus, laufen die Maschinen hörbar aus; kommt er wieder, laufen sie an
+func _strom_laut(n: int, an: int) -> void:
+	var k: float = float(an) / n if n > 0 else -1.0
+	if n > 0 and _netz_war >= 0.0 and _netz_ort.distance_to(view_center) < 5.0 * T and absi(n - _netz_n) <= 2:
+		if _netz_war > 0.6 and k < 0.25:
+			Sfx.play("strom_aus", 0.75, 0.0, 6.0)
+		elif _netz_war < 0.25 and k > 0.6:
+			Sfx.play("strom_an", 0.7, 0.0, 6.0)
+	_netz_war = k
+	_netz_n = n
+	_netz_ort = view_center
 
 
 ## Taste F halten: Gegenstände von Förderbändern rund um die Spielfigur aufheben
@@ -1839,6 +1866,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.toggle_fern()
 			KEY_F3:
 				ui.toggle_buch()
+			KEY_F6:
+				ui.toggle_logbuch()
 			KEY_F7:
 				ui.toggle_erfolge()
 			KEY_F8:
@@ -2161,7 +2190,7 @@ func _fire_weapon() -> void:
 	Net.request("schuss", [mun, treffer, rakete])
 	weapon_kick = 1.0
 	Eingabe.ruckeln(0.35, (0.55 if weapon == "pistol" else 0.35) + float(w.get("kraft", 0.0)) * 0.4, 0.07 + 0.08 * float(w.get("kraft", 0.0)))
-	Sfx.play({"laser_rifle": "laser", "rocket_launcher": "tube_in"}.get(weapon, "shot"), {"pistol": 0.55, "shotgun": 0.9, "rocket_launcher": 1.0}.get(weapon, 0.45), 0.12)
+	Sfx.play({"laser_rifle": "lasergewehr", "rocket_launcher": "rakete", "shotgun": "schrot"}.get(weapon, "shot"), {"pistol": 0.55, "shotgun": 0.9, "rocket_launcher": 1.0}.get(weapon, 0.45), 0.12)
 
 
 ## Erster Gegner entlang der Schusslinie (Kreaturen ~0,9 Felder, Nester ~1,7 Felder Radius)

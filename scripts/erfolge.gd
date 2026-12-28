@@ -127,4 +127,4 @@ func gib(e: Array) -> void:
 		f.store_string(JSON.stringify(hat))
 	if main.ui != null:
 		main.ui.erfolg_zeigen(e)
-	Sfx.play("goal_done", 0.9, 0.0, 0.5)
+	Sfx.play("erfolg", 0.9, 0.0, 0.5)

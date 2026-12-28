@@ -22,6 +22,7 @@ const TIPPS := [
 	"Maschinen stehen auch auf Decken und Dächern. Der Förderlift bringt Teile durch die Decke ins nächste Stockwerk.",
 	"Stehen Maschinen Wand an Wand, teilen sie sich den Strom. Ein Kabel mit [C] reicht für die ganze Reihe.",
 	"Die Lampe an jeder Maschine zeigt den Strom: grün genug, gelb etwa die Hälfte, rot aus oder kaum etwas.",
+	"In den Wrackteilen steckt das Logbuch der Besatzung: 14 Einträge, nachzulesen mit [F6].",
 	"In Wrackteilen der AURORA stecken Datenkerne. Jeder schaltet ein alternatives Rezept frei.",
 	"Ein Messfühler an der Kohlekiste und ein Signal am Generator: So läuft Strom nur, wenn er gebraucht wird.",
 	"Baudrohnen setzen Baupläne ganz allein um, wenn das Material in Kisten in der Nähe liegt.",

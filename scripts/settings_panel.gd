@@ -206,6 +206,7 @@ func _custom() -> void:
 func _build_game() -> void:
 	var v := _page
 	_check(v, "Intro bei neuem Spiel zeigen", Settings.show_intro, func(on): Settings.show_intro = on)
+	_check(v, "Erste Schritte: Führung zu Beginn eines Spiels", Settings.fuehrung, func(on): Settings.fuehrung = on)
 	_check(v, "Tag-/Nacht-Wechsel", Settings.day_night, func(on): Settings.day_night = on)
 	_check(v, "Kamera am Bildschirmrand verschieben", Settings.edge_scroll, func(on): Settings.edge_scroll = on)
 	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)

@@ -106,12 +106,15 @@ var mine_label: Label
 var ui_timer := 0.0
 
 
+var einstieg := preload("res://scripts/einstieg.gd").new()   # Erste Schritte
+var einstieg_karte
 var tier_hud                 # Namen und Zutrauen über den Tieren
 var strom_tafel: PanelContainer
 var kompass                  # Kompassband (kompass.gd)
 var plan_win                 # Baupläne [F2]
 var fern_win                 # Fernverkehr [F4]
 var erf_win                  # Erfolge [F7]
+var log_win                  # Logbuch [F6]
 var buch_win                 # Rezeptbuch [F3]
 var craft_such: LineEdit     # Suche im Handwerk
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
@@ -141,6 +144,10 @@ func _ready() -> void:
 	kompass.main = main
 	root.add_child(kompass)
 	_build_hud()
+	einstieg.main = main
+	einstieg_karte = preload("res://scripts/einstieg_karte.gd").new()
+	einstieg_karte.bauen(self, main, einstieg)
+	root.add_child(einstieg_karte)
 	_build_minimap()
 	_build_hotbar()
 	_build_hp_bar()
@@ -191,11 +198,17 @@ func _ready() -> void:
 	erf_win.main = main
 	erf_win.visible = false
 	_center(erf_win)
+	log_win = preload("res://scripts/logbuch_window.gd").new()
+	log_win.main = main
+	log_win.ui = self
+	log_win.visible = false
+	_center(log_win)
 	buch_win = preload("res://scripts/rezeptbuch.gd").new()
 	buch_win.main = main
 	buch_win.ui = self
 	buch_win.visible = false
 	_center(buch_win)
+	root.add_child(einstieg_karte.rahmen)
 	fern_win = preload("res://scripts/fern_window.gd").new()
 	fern_win.main = main
 	fern_win.ui = self
@@ -326,7 +339,7 @@ func pointer_needed() -> bool:
 		return true
 	if task_win != null and task_win.visible:
 		return true
-	if wreck_panel != null and wreck_panel.visible:
+	if log_win.visible:
 		return true
 	return false
 
@@ -584,6 +597,7 @@ func _build_minimap() -> void:
 func on_new_world() -> void:
 	main.diag.clear()
 	main.spot = {}
+	einstieg.on_new_world()
 	aura.on_new_world.call_deferred()
 	var w = main.world
 	mini_scale = 1
@@ -988,7 +1002,7 @@ func _draw_minimap_overlay() -> void:
 	for wp in hz.wrecks:
 		if w.is_charted(wp) and mr.has_point(_mini_pos(Vector2(wp * T))):
 			minimap_overlay.draw_rect(Rect2(_mini_pos(Vector2(wp * T)) - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.85, 0.2))
-	for g in aura.targets:
+	for g in aura.ziele():
 		var gp := _mini_pos(g["pos"] * T).clamp(Vector2(6, 6), minimap_rect.size - Vector2(6, 6))
 		minimap_overlay.draw_arc(gp, 5.0 + sin(Time.get_ticks_msec() * 0.006), 0, TAU, 18, Color(0.42, 0.93, 1.0), 1.8, true)
 	for fz in w.fern.fz:
@@ -1035,8 +1049,6 @@ var jet_bar: ProgressBar
 var _jet_leer := false
 var suit_slots: Array = []
 var suit_info: Label
-var wreck_panel: PanelContainer
-var wreck_label: Label
 
 
 func _build_hp_bar() -> void:
@@ -1092,28 +1104,17 @@ func jet_anzeige() -> void:
 		jet_bar.add_theme_stylebox_override("fill", UITheme.box(Color(1.0, 0.34, 0.20) if leer else Color(1.0, 0.70, 0.24), Color(0, 0, 0, 0), 0, 2, 0.0))
 
 
-## Fundstück aus einem Wrackteil anzeigen
-func show_wreck_log(n: int, text: String, got: Array, tech: String) -> void:
-	if wreck_panel == null:
-		var w := _window("Wrackteil der AURORA", true)
-		wreck_panel = w[0]
-		var v: VBoxContainer = w[1]
-		wreck_label = Label.new()
-		wreck_label.custom_minimum_size = Vector2(460, 0)
-		wreck_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-		v.add_child(wreck_label)
-		var b := Button.new()
-		b.text = "Weiter"
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 40)
-		b.pressed.connect(func(): wreck_panel.visible = false)
-		v.add_child(b)
-		_center(wreck_panel)
-	var t := "Logbuch-Fragment %d:\n„%s“\n\nGefunden: %s" % [n, text, ", ".join(got)]
-	if tech != "":
-		t += "\n\nBauplan entdeckt – Forschung abgeschlossen: " + tech
-	wreck_label.text = t
-	wreck_panel.visible = true
+## Fund aus einem Wrackteil: neuer Eintrag im Logbuch oder, wenn alle gefunden sind, nur eine Meldung
+func show_wreck_log(n: int, inv: Dictionary, tech: String) -> void:
+	if n <= log_win.Logbuch.EINTRAEGE.size():
+		log_win.fund(n, inv, tech)
+		Sfx.play("log", 0.8, 0.0)
+		return
+	var got := []
+	for k in inv:
+		got.append("%d × %s" % [int(inv[k]), Data.item_name(k)])
+	toast("Im Wrackteil: " + ", ".join(got) + ("  ·  Bauplan: " + tech if tech != "" else ""), Color(0.75, 1.0, 0.8))
+	Sfx.play("craft_done", 0.8)
 
 
 func _build_hotbar() -> void:
@@ -1617,6 +1618,14 @@ func toggle_buch(id := "") -> void:
 	Sfx.play("ui_open" if buch_win.visible else "ui_close")
 
 
+func toggle_logbuch() -> void:
+	if log_win.visible:
+		log_win.visible = false
+	else:
+		log_win.oeffnen()
+	Sfx.play("ui_open" if log_win.visible else "ui_close")
+
+
 func toggle_erfolge() -> void:
 	if erf_win.visible:
 		erf_win.visible = false
@@ -1667,7 +1676,8 @@ func _erfolg_naechster() -> void:
 	var br: float = root.size.x
 	p.position = Vector2((br - p.size.x) * 0.5, -90.0)
 	var tw := create_tween()
-	tw.tween_property(p, "position:y", 156.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# unter dem Kompassband und unter AURAs Funksprüchen
+	tw.tween_property(p, "position:y", 212.0 * clampf(root.size.y / 1080.0, 0.85, 1.6), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(4.2)
 	tw.tween_property(p, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func():
@@ -1951,9 +1961,9 @@ func close_windows() -> bool:
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
-	if wreck_panel != null and wreck_panel.visible:
+	if log_win.visible:
 		any = true
-		wreck_panel.visible = false
+		log_win.visible = false
 	inv_window.visible = false
 	stats_win.visible = false
 	problem_win.visible = false
@@ -2555,6 +2565,7 @@ func _refresh_building() -> void:
 						_refresh_building())
 			else:
 				b.pressed.connect(_insert_all.bind(k))
+			b.set_meta("id", k)
 			bw_insert.add_child(b)
 	bw_insert_title.visible = not ins.is_empty()
 	bw_take.visible = int(open_b.summe[bw_ebene]) > 0 if ist_c else not open_b.outputs().is_empty()
@@ -2609,17 +2620,18 @@ func _build_menu() -> void:
 		["Laden …", func(): menu_panel.visible = false; save_win.open(false, main.save_id)],
 		["Einstellungen", func(): menu_panel.visible = false; settings_panel.visible = true],
 		["Steuerung  [F1]", func(): main.toggle_menu(); show_help(true)],
+		["Logbuch  [F6]", func(): main.toggle_menu(); toggle_logbuch()],
 		["Erfolge  [F7]", func(): main.toggle_menu(); toggle_erfolge()],
 		["Fotomodus  [F8]", func(): main.toggle_menu(); main.foto.ein()],
 		["Speichern & Hauptmenü", func(): main.to_main_menu(true)],
 		["Spiel beenden", func(): get_tree().quit()],
 	]
 	if Net.is_client():
-		entries = [entries[0], entries[3], entries[4], entries[5], entries[6],
-			["Verbindung trennen", func(): main.to_main_menu(false)], entries[8]]
+		entries = [entries[0], entries[3], entries[4], entries[5], entries[6], entries[7],
+			["Verbindung trennen", func(): main.to_main_menu(false)], entries[9]]
 	elif Net.is_server():
-		entries = [entries[0], entries[1], entries[3], entries[4], entries[5], entries[6],
-			["Speichern & Server beenden", func(): main.to_main_menu(true)], entries[8]]
+		entries = [entries[0], entries[1], entries[3], entries[4], entries[5], entries[6], entries[7],
+			["Speichern & Server beenden", func(): main.to_main_menu(true)], entries[9]]
 	for e in entries:
 		var b := Button.new()
 		b.text = e[0]
@@ -2705,7 +2717,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [O]  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
    [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
    [Strg] + Z  Rückgängig   ·   [Strg] + Y  Wiederholen   ·   [Strg] + C  Fläche kopieren   ·   [Strg] + X  ausschneiden   ·   [Strg] + V  einfügen
-   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
+   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F6]  Logbuch   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
    [C]  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
@@ -2713,6 +2725,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
 
 const HILFE := """ERSTE SCHRITTE
+   Die Karte links führt dich durch den Anfang. Ausgeschaltet? Unter Einstellungen → Spiel lässt sie sich wieder einschalten.
    1. Lauf zum Eisenerz und baue es von Hand ab.
    2. Brenner-Bohrer auf Erz setzen, Steinofen davor, Holz oder Kohle einlegen.
    3. Kohle abbauen und mit Bändern + Greifarmen verteilen.
@@ -2849,7 +2862,7 @@ func _build_help() -> void:
 
 
 func _build_story() -> void:
-	var w := _window("Logbuch – Tag 1 auf dem Planeten", false)
+	var w := _window("Tag 1 auf dem Planeten", false)
 	story_panel = w[0]
 	story_panel.visible = false
 	var v: VBoxContainer = w[1]
@@ -3127,6 +3140,7 @@ func _refresh_inventory(force: bool) -> void:
 				b.tooltip_text += "\n" + Data.SUIT_MODULES[k] + "\nKlick: anlegen"
 			b.tooltip_text += "\nRechtsklick: im Rezeptbuch nachschlagen"
 			_nachschlagen(b, k)
+			b.set_meta("id", k)
 			inv_grid.add_child(b)
 			n += 1
 		while n < 35:

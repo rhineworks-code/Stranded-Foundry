@@ -47,6 +47,16 @@ freesound.org, einzelne Clips (über ESC-50, https://github.com/karolpiczak/ESC-
 - Vacuum cleaner – MrAuralization (http://www.freesound.org/people/MrAuralization/sounds/231551/) [CC0]
 - Idle and Rev - Engine.wav – wikusv (http://www.freesound.org/people/wikusv/sounds/232272/) [CC-BY]
 
+Kreaturen, Waffen, Baudrohnen, Startrampe, Strom, Kamera (speier_*, saeure_*, schwirrer_*, titan_*, schrot_*, lasergewehr_*, rakete_*, loop_drohne,
+drohne_*, rampe_*, sonde_*, kabel_*, strom_*, kamera, erfolg, log), zusätzlich zu den Aufnahmen oben:
+- tree frog.wav – reinsamba (http://www.freesound.org/people/reinsamba/sounds/15689/) [CC-BY]
+- unlocki door to mod rain.wav – cognito perceptu (http://www.freesound.org/people/cognito%20perceptu/sounds/17367/) [CC0]
+- Two bulls singing in the desert of Arizona – felix.blume (http://www.freesound.org/people/felix.blume/sounds/202111/) [CC0]
+- bull 1 (B).wav – confusion_music (http://www.freesound.org/people/confusion_music/sounds/103423/) [CC-BY]
+- Bumble bee long.wav – CGEffex (http://www.freesound.org/people/CGEffex/sounds/99955/) [CC-BY]
+- Fly_versus_Lamp.wav – 1pjladd2 (http://www.freesound.org/people/1pjladd2/sounds/143118/) [CC0]
+- Heavy Frogs – unfa (http://www.freesound.org/people/unfa/sounds/154793/) [CC-BY]
+
 Springen und Jetpack (jump_*, land_*, jet_start, loop_jet): aus den Aufnahmen oben neu geschnitten (tools/build_jetpack.py)
 
 Stimme der Bord-KI (aura_*): Sprachsynthese Supertonic 3 (Supertone Inc.), tools/gen_aura_voice.py

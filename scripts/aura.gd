@@ -20,6 +20,7 @@ var _was_cave := false
 var _last_weather := "clear"
 var _rain_said := false
 var _lamp_said := -999.0
+var texte := preload("res://scripts/aura_texte.gd").new()    # Funksprüche zu Ereignissen
 var _font: Font
 
 
@@ -33,6 +34,9 @@ func on_new_world() -> void:
 	targets = []
 	_queue = []
 	_msg = ""
+	texte.main = main
+	texte.aura = self
+	texte.on_new_world()
 	_was_cave = main.world.is_cave(_tile())
 	var w = main.world
 	step = 99 if Net.is_client() or w.gen < 2 else int(w.opts.get("aura", 99))
@@ -42,6 +46,11 @@ func on_new_world() -> void:
 		say("aura_marked", "Zwei Ziele markiert: ein Wrackteil und Eisenerz.", 5.5)
 	elif step == 2:
 		_target_mountain()
+
+
+## alle Ziele samt dem der Führung (Erste Schritte)
+func ziele() -> Array:
+	return targets + main.ui.einstieg.ziele()
 
 
 func _tile() -> Vector2i:
@@ -55,6 +64,11 @@ func _set_step(s: int) -> void:
 
 func say(voice: String, text: String, secs: float) -> void:
 	_queue.append([voice, text, secs])
+
+
+## wartende Sprüche, deren Aufnahme so anfängt, verwerfen
+func raus(anfang: String) -> void:
+	_queue = _queue.filter(func(q): return not str(q[0]).begins_with(anfang))
 
 
 func _targets0() -> void:
@@ -73,7 +87,7 @@ func _targets0() -> void:
 				if d < best:
 					best = d
 					bp = Vector2i(x, y)
-	if best < INF:
+	if best < INF and not Settings.fuehrung:          # sonst zeigt die Führung aufs Erz
 		targets.append({"id": "iron", "pos": Vector2(bp) + Vector2(0.5, 0.5), "name": "EISENERZ", "tip": "Leertaste halten zum Abbauen", "h": 0.4})
 
 
@@ -109,6 +123,7 @@ func _process(delta: float) -> void:
 
 func _progress() -> void:
 	var w = main.world
+	texte.pruefen(0.4)
 	var cave: bool = w.is_cave(_tile())
 	if cave and not _was_cave and _t - _lamp_said > 600.0:
 		_lamp_said = _t
@@ -146,10 +161,8 @@ func _progress() -> void:
 			Sfx.play("hud_beep", 0.6, 0.0)
 	if step == 0 and targets.is_empty():
 		_set_step(1)
-	if step <= 1 and int(w.produced.get("iron_plate", 0)) >= 10:
+	if step <= 1 and int(w.produced.get("iron_plate", 0)) >= 10 and not main.ui.einstieg.an() and _queue.is_empty() and _msg_t > _msg_len + 1.5:
 		_set_step(2)
-		_queue.clear()
-		_msg_t = 99.0
 		_target_mountain()
 		say("aura_mountain", "Gute Arbeit. Ich messe Hohlräume in einem Berg.\nDort könnten seltene Rohstoffe liegen.", 8.0)
 	elif step == 2 and targets.is_empty():
@@ -159,7 +172,7 @@ func _progress() -> void:
 # ---------------------------------------------------------------- Zeichnen
 func _draw() -> void:
 	var fs := clampf(size.y / 1080.0, 0.85, 1.6)
-	for g in targets:
+	for g in ziele():
 		_marker(g, fs)
 	if _msg != "" and _msg_t < _msg_len:
 		_panel(fs)

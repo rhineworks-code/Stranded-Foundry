@@ -24,6 +24,13 @@ Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/
 
 *(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
+## Einstieg
+Ein neues Spiel beginnt mit der Karte **„Erste Schritte“** in der linken Spalte. Sie führt in kleinen Schritten vom ersten Eisenerz bis zur ersten
+Montagemaschine, zeigt in der Welt, wo etwas hingehört, und rahmt in Leiste, Handwerk, Forschung und Gebäudefenstern ein, was gerade gebraucht wird.
+Fehlt Material, steht dabei, wie viel und woher es kommt. „Überspringen“ schaltet die Führung ab, unter Einstellungen → Spiel kommt sie wieder.
+
+Die Bord-KI AURA spricht zu allen wichtigen Ereignissen: erste Maschinen, Forschung, Reparatur, Start, Sonde, Raumstation, neue Gegner, Stromausfall.
+
 ## Bodenschätze & Sonar-Roboter
 Erze, Öl, Uran und Alien-Kristall liegen verborgen unter der Erde. Nur rund um die Absturzstelle hat der Bordscanner
 der AURORA schon gesucht. An Bord ist ein **Sonar-Roboter**: AURORA anklicken → „Umgebung erkunden“ (oder **J**).
@@ -165,6 +172,9 @@ Nach dem Start der AURORA kannst du weiterspielen. Die Orbitaltechnik bringt die
 
 ### Alternative Rezepte
 In jedem zweiten Wrackteil steckt ein **Datenkern**. Er schaltet im Forschungsfenster eines von zwölf alternativen Rezepten frei, etwa Schaltkreise mit Ziegeln oder Kunststoff aus Pflanzen.
+
+### Logbuch der Besatzung
+In den Wrackteilen stecken 14 Einträge der Besatzung. Sie erzählen, was vor dem Absturz geschah, und geben nebenbei Hinweise zum Planeten. **F6** öffnet das Logbuch zum Nachlesen.
 
 ### Erfolge und Fotomodus
 33 Erfolge (**F7**) gelten für alle Spielstände. Im Fotomodus (**F8**) steht die Zeit still, die Kamera fliegt frei; Blickwinkel, Tiefenschärfe, Neigung, Helligkeit und sechs Bildlooks lassen sich einstellen. Die Bilder landen im Bilder-Ordner unter „Stranded Foundry“.
@@ -365,7 +375,7 @@ Bei gestauten Bändern sagt der Hinweis unter der Maus, wo es am Ende klemmt.
 **^** öffnet die Spielkonsole (Gegenstände geben, Forschung, Einstellungen …) – alle Befehle in [KONSOLE.md](KONSOLE.md).
 
 WASD laufen · Leertaste tippen: springen, mit Jetpack in der Luft weiter halten: fliegen · Leertaste halten: nächstes Erz/Baum abbauen · Rechtsklick halten: Ziel unter der Maus abbauen/abreißen ·
-Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · C Stromkabel ziehen · F3 Rezeptbuch · F4 Fernverkehr · F7 Erfolge · F8 Fotomodus · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
+Tab Inventar & Handwerk · T Forschung · G Statistik · L Team & Aufgaben · B Rover ein-/aussteigen · J Sonar-Roboter losschicken · O Störungen · F6 Logbuch · Y Hallen & Gebäude · X Dächer öffnen/schließen · F2 Baupläne · C Stromkabel ziehen · F3 Rezeptbuch · F4 Fernverkehr · F7 Erfolge · F8 Fotomodus · Entf Fläche abreißen · Strg+Z/Y/C/X/V ·
 H Tier füttern/streicheln, sonst Partner-Fenster · Strg halten: schleichen · F1 Hilfe ·
 U Handwaffe ziehen/wechseln (Linksklick halten feuert) ·
 M große Karte mit Markern · Umschalt+M Minikarte · K Marker setzen/entfernen · N Ping · Q/E Karte drehen · V schräge Ansicht · F5/F9 Speichern/Laden
@@ -405,7 +415,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Endspiel: Startrampe, Forschungssonden, Raumstation MORGENROT, Forschung ohne Ende
 - Drohnenzentrale (bauen, reparieren, liefern), Signaltechnik (Messfühler, Logikbausteine, Leuchten), 33 Erfolge, Fotomodus
 - Stromnetz: Kohlegenerator, Grünmeiler, Dampf, Wind, Solarmodule, Kernreaktor, vier Mastgrößen, Speicher und Schalter, Unterversorgung verlangsamt Maschinen
-- Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 8 Ziele, Speichern/Laden (F5/F9)
+- Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 22 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
 - Dichtes Unterholz in jeder Landschaft, daraus Grünhäcksel, Grünbriketts und Grünsprit für den Grünmeiler
 - Minikarte und große Karte (M): verschieben, zoomen, Marker mit Name, Beschreibung, Symbol und Farbe; in der Welt als Lichtsäule mit Entfernung, wahlweise als verfolgtes Ziel
@@ -413,7 +423,8 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Bandteiler, Tunnelbänder, Radar, Statistik-Fenster (Produktion pro Minute, Strom)
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
-- Wrackteile der AURORA mit Logbuch-Fragmenten, Material und Bauplänen
+- Wrackteile der AURORA mit Logbuch der Besatzung (14 Einträge), Material und Bauplänen
+- Geführter Einstieg vom ersten Erz bis zur ersten Montagemaschine, Bord-KI mit 50 gesprochenen Funksprüchen
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; fünf Handwaffen von der Pistole bis zum Raketenwerfer, Raketentürme und Titanmunition

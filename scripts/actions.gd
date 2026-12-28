@@ -486,7 +486,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				for i in f["i"]:
 					hd.add_to(hd.rest, i, int(f["i"][i]))
 			if game != null and f["a"] in ["bau", "teil", "kabel"]:
-				Sfx.play_at("place", Vector2(float(f["z"][0]), float(f["z"][1])) * 32.0, 0.7, 0.12)
+				Sfx.play_at("drohne_baut", Vector2(float(f["z"][0]), float(f["z"][1])) * 32.0, 0.7, 0.12)
 			f["i"] = {}
 			return {}
 		"bring":

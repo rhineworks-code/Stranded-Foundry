@@ -111,6 +111,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		lm.emission_energy_multiplier = 4.0 if int(_t * 2.0) % 2 == 0 else 0.3
 	# Kreaturen
 	var seen := {}
+	_schwirr = 0.0
 	for cr in hz.creatures:
 		var id: int = int(cr["id"])
 		seen[id] = true
@@ -139,11 +140,16 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 		root.position = nv
 		root.rotation.y = lerp_angle(root.rotation.y, -float(cr["face"]), minf(1.0, dt * 10.0))
 		root.visible = Vector2(nv.x, nv.z).distance_to(center) < vr
+		_stimme(n, cr, pos, moving, dt)
 		HM.update_creature(n, moving, bool(cr.get("atk", false)) or (not moving and _near_target(cr)), _t + id)
 	for id in cr_nodes.keys():
 		if not seen.has(id):
+			# Mitspieler bekommen den Tod einer Kreatur nicht gemeldet, sie verschwindet einfach
+			if Net.is_client() and cr_nodes[id].has("px") and cr_nodes[id]["root"].visible:
+				_on_fx("creature_die", cr_nodes[id]["px"], cr_nodes[id]["art"])
 			cr_nodes[id]["root"].queue_free()
 			cr_nodes.erase(id)
+	Sfx.set_loop("loop_schwirrer", minf(1.0, _schwirr))
 	_update_bots(dt, center, vr)
 	_update_markers()
 	_update_fx(dt)
@@ -153,6 +159,44 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 	if view.main != null and "player_hp" in view.main:
 		low = clampf(0.6 - view.main.player_hp / 100.0, 0.0, 1.0) * 0.15
 	hurt_rect.color.a = maxf(hurt_a, low)
+
+
+var _schwirr := 0.0            # wie laut die Schwirrer in der Nähe sind
+
+
+## Laute der Kreaturen: Schwirrer brummen, Titanen stampfen und brüllen, die übrigen melden sich ab und zu
+func _stimme(n: Dictionary, cr: Dictionary, px: Vector2, geht: bool, dt: float) -> void:
+	var art: String = cr["kind"]
+	n["px"] = px
+	n["art"] = art
+	var weit: float = px.distance_to(Sfx.listener) / Sfx.hear_range
+	if weit > 1.0:
+		return
+	if art == "wasp":
+		_schwirr += (1.0 - weit) * (1.0 - weit) * 0.55
+	n["laut"] = float(n.get("laut", 0.4 if art == "titan" else randf_range(0.5, 6.0))) - dt
+	if n["laut"] <= 0.0:
+		match art:
+			"titan":
+				n["laut"] = randf_range(11.0, 18.0)
+				Sfx.play_at("titan_ruf", px, 1.0, 0.05)
+			"spitter":
+				n["laut"] = randf_range(4.0, 10.0)
+				Sfx.play_at("speier", px, 0.45, 0.12)
+			"wasp":
+				n["laut"] = 99.0
+			_:
+				n["laut"] = randf_range(5.0, 13.0)
+				Sfx.play_at("creature_hiss", px, 0.5 if art == "brute" else 0.35, 0.12)
+	if art == "titan" and geht:
+		n["tritt"] = float(n.get("tritt", 0.0)) - dt
+		if n["tritt"] <= 0.0:
+			n["tritt"] = 0.82
+			Sfx.play_at("titan_schritt", px, 0.95, 0.1)
+	var greift: bool = bool(cr.get("atk", false))
+	if greift and not n.get("griff", false) and art == "wasp":
+		Sfx.play_at("schwirrer_stich", px, 0.6, 0.12)
+	n["griff"] = greift
 
 
 # ---------------------------------------------------------------- Sonar-Roboter
@@ -552,7 +596,7 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 			_sonar(pos, float(extra))
 		"creature_die":
 			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(0.6, 0.9, 0.3), 14, 0.25, 3.0), "life": 0.8, "kind": "burst"})
-			Sfx.play_at("creature_die", pos, 0.8, 0.15)
+			Sfx.play_at({"spitter": "speier_stirbt", "wasp": "schwirrer_stirbt", "titan": "titan_stirbt"}.get(str(extra), "creature_die"), pos, 1.0 if str(extra) == "titan" else 0.8, 0.0 if str(extra) == "titan" else 0.15)
 		"lightning":
 			_bolt(p3, bool(extra))
 			Sfx.play_at("thunder", pos, 1.0, 0.1)
@@ -651,7 +695,7 @@ func saeure(a: Vector3, to_px: Vector2) -> void:
 	add_child(mi)
 	var t: float = maxf(0.1, Vector2(a.x, a.z).distance_to(to_px / T) / world.hz.SAEURE_V)
 	fx.append({"node": mi, "life": t, "max": t, "kind": "saeure", "from": a, "to": b, "px": to_px, "hub": 0.4 + t * 0.7})
-	Sfx.play_at("splash", Vector2(a.x, a.z) * T, 0.35, 0.2)
+	Sfx.play_at("speier_spuck", Vector2(a.x, a.z) * T, 0.75, 0.12)
 
 
 func _update_fx(dt: float) -> void:
@@ -681,7 +725,7 @@ func _update_fx(dt: float) -> void:
 						_on_fx("explosion", e["px"], 2)
 					else:
 						fx.append({"node": _burst((e["to"] as Vector3) + Vector3(0, 0.1, 0), Color(0.55, 1.0, 0.15), 16, 0.22, 2.6), "life": 0.8, "kind": "burst"})
-						Sfx.play_at("splash", e["px"], 0.5, 0.2)
+						Sfx.play_at("saeure", e["px"], 0.7, 0.12)
 			"meteor":
 				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
 				n.position = (e["from"] as Vector3).lerp(e["to"], f * f)

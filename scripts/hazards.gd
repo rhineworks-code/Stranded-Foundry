@@ -39,17 +39,7 @@ signal fx(kind: String, pos: Vector2, extra)
 
 const WEATHER_NAMES := {"clear": "Klar", "sandstorm": "Sandsturm", "storm": "Gewitter", "rain": "Regen", "meteors": "Meteoritenschauer"}
 
-const LOGS := [
-	"Logbuch AURORA, Bordzeit 03:12 – Schilde bei 14 %. Der Asteroidengürtel war nicht in den Karten. Wir gehen runter.",
-	"Ingenieur Mbeki: Haupttriebwerk 2 ist abgerissen. Ohne neue Triebwerke kommen wir hier nie wieder weg.",
-	"Notiz: Die Sonde hat Öl unter der Oberfläche gemessen – weiter draußen, wo es trockener wird.",
-	"Biologin Lindqvist: Die Nester reagieren auf Abgase. Je mehr wir verbrennen, desto unruhiger werden sie.",
-	"Funkspruch, verstümmelt: …Uran erst weit draußen… Zentrifuge… Energiezellen…",
-	"Navigation: Der Bordcomputer braucht Xeno-Kristalle als Speicher. Sie leuchten violett – unverkennbar.",
-	"Wetterstation: Gewitter hier sind heftig. Ohne Blitzableiter brennen uns die Anlagen durch.",
-	"Persönlich: Wenn das jemand findet – wir haben es versucht. Bring die AURORA nach Hause.",
-]
-
+const Logbuch := preload("res://scripts/logbuch.gd")
 const LOOT := [
 	{"iron_plate": 40, "copper_plate": 30},
 	{"circuit": 15, "iron_gear": 20},
@@ -254,7 +244,7 @@ func loot(p: Vector2i) -> Dictionary:
 			world._complete(tid)
 			out["tech"] = tid
 	var n: int = wrecks_opened.size()
-	out["log"] = LOGS[(n - 1) % LOGS.size()]
+	out["log"] = Logbuch.EINTRAEGE[n - 1][3] if n <= Logbuch.EINTRAEGE.size() else ""
 	out["log_n"] = n
 	return out
 

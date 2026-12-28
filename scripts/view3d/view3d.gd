@@ -1473,7 +1473,7 @@ func update(dt: float) -> void:
 						var dirv: Vector2 = Vector2.from_angle(b.aim)
 						if b.type == "missile_turret":
 							hv.rakete(b.center_px() + dirv * 30.0, b.target["pos"], 1.7 + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
-							Sfx.play_at("tube_in", b.center_px(), 0.8, 0.15)
+							Sfx.play_at("rakete", b.center_px(), 0.85, 0.12)
 							continue
 						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, (1.55 if Data.big else 1.05) + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
 						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)

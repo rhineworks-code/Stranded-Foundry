@@ -243,6 +243,73 @@ blatt = bp(pit(wnd, 1.25), 160, 1900)
 takt = 0.30 + 0.70 * np.clip(np.sin(2 * np.pi * 1.1 * np.arange(len(blatt)) / SR), 0, 1) ** 1.6
 loop("loop_wind_turbine", [(blatt * (takt[:, None] if blatt.ndim > 1 else takt), .9), (lp(dryer, 180), .25)], 10, .5)
 
+# ------------------------------------------------------------------ Kreaturen: jede Art mit eigener Stimme
+def ab(x, k): return x * np.exp(-np.arange(len(x)) / SR / k)       # ausklingen
+def auf(x, s): return x * np.clip(np.arange(len(x)) / SR / s, 0, 1) ** 1.5
+def kern(x, s):                                                    # lauteste Stelle
+    a = int(np.argmax(uniform_filter1d(x.astype(np.float64) ** 2, SR // 4))); return x[max(0, a - int(s * .4 * SR)):a + int(s * .6 * SR)]
+def gleit(x, k0, k1):                                              # Tonhöhe gleitet wie bei einem abgebremsten Band
+    n = len(x); k = np.linspace(k0, k1, int(n / (.5 * (k0 + k1)))); q = np.cumsum(k); q = q[q < n - 1]; return np.interp(q, np.arange(n), x)
+frosch = [E("1-15689-A"), E("4-154793-A"), E("1-17970-A")]
+zisch = F("gas leak", .5, 6)
+for i, (n, sp, fr) in enumerate(((1, 1, 0), (2, 2, 1), (1, 4, 2))):
+    kehle = lp(pit(kern(frosch[fr], .5), .55), 2600)
+    one(f"speier_{i}", room(comp(lay((env(kehle, .02, .3), .8, 0), (lp(pit(trim(F(f"pipe backup {n}")), .7), 1800), .7, .08), (lp(pit(trim(F(f"gulp {i + 2}")), .7), 2500), .4, .5)), 1.7), .45, .15), .55, .3)
+    one(f"speier_spuck_{i}", room(comp(lay((pit(trim(F(f"gas splash {sp}")), .72), 1, .05), (lp(pit(trim(F("ranch dressing 1" if i % 2 else "ranch dressing 2"))[:int(.5 * SR)], .8), 5200), .55, 0), (lp(pit(F(f"swoosh {i + 2}"), .85), 4200), .5, .06)), 1.8), .3, .1), .62, .2)
+    one(f"saeure_{i}", room(lay((lp(trim(F(f"liquid hit ground {1 + i % 2}"))[:int(.55 * SR)], 6000), .8, 0), (ab(hp(zisch[i * SR // 2:i * SR // 2 + int(1.5 * SR)], 1800), .5), .5, .04), (ab(hp(pit(F(f"bubbles {1 + i}")[:int(1.6 * SR)], 1.5), 500), .6), .5, .08)), .3, .1), .6, .5)
+for i in range(2):
+    one(f"speier_stirbt_{i}", room(comp(lay((gleit(kern(frosch[i], .8), .75, .28), .9, 0), (pit(trim(F(f"toilet plunger {2 + i}")), .6), .6, .15), (pit(F(f"punch flesh {i + 3}"), .7), .5, .25), (ab(hp(zisch[:int(1.4 * SR)], 1500), .45), .3, .35)), 1.8), .5, .15), .62, .4)
+brumm = lvl(E("2-99955-A"), .3); fliege = lvl(E("4-143118-A"), .3)
+loop("loop_schwirrer", [(lp(pit(brumm, .62), 4200), .9), (lp(pit(fliege, .8), 3600), .45), (lp(pit(brumm, .31), 500), .5)], 8, .5)
+for i in range(2):
+    one(f"schwirrer_stich_{i}", room(comp(lay((auf(pit(brumm[i * SR:i * SR + int(.4 * SR)], 1.05), .2), .9, 0), (F(f"stab {i + 1}") if f"stab {i + 1}" in IDX else F("stabs wet", .2, .3), .6, .26), (F(f"swoosh {i + 3}"), .35, .1)), 1.6), .25, .1), .5, .12)
+    one(f"schwirrer_stirbt_{i}", room(comp(lay((env(gleit(brumm[i * SR:i * SR + int(.5 * SR)], .75, .25), .01, .15), 1, 0), (bang(F(f"body fall {i + 3}"), .02, .5), .6, .85), (F(f"rocks handle {i + 6}")[:int(.5 * SR)], .3, .9)), 1.6), .4, .12), .55, .3)
+stier = [E("2-103423-A"), E("2-103427-A"), E("1-202111-A")]
+for i in range(3):
+    one(f"titan_schritt_{i}", room(comp(lay((lp(bang(pit(F(f"body fall with lots of bass {i + 1}"), .45), .03, .75), 260), 1, 0), (lp(bang(pit(F(f"rock {3 + i * 5}"), .45), .01, .6), 2200), .5, .02), (lp(pit(trim(F(f"rocks handle {4 + i * 3}"))[:int(.4 * SR)], .6), 3000), .35, .10), (lp(bang(pit(F("bag of mulch dropped 1" if "bag of mulch dropped 1" in IDX else "bag of mulch dropped"), .6), .02, .5), 1500), .5, .02)), 1.8), .6, .18), .75, .5)
+for i, (a, b) in enumerate(((0, .36), (1, .33), (2, .42))):
+    ruf = kern(stier[a], 1.3)
+    one(f"titan_ruf_{i}", room(comp(lay((lp(pit(ruf, b), 2400), 1, 0), (lp(pit(ruf, b * 1.5), 1800), .45, .05), (lp(pit(F(f"rusty oven {2 + i * 2}", .8, 1.2), .3), 900), .4, .1), (lp(ab(E("2-39945-A", 0, 3.0), 1.2), 200), .7, .05)), 2.0), 1.6, .4, 2600), .85, 1.2)
+one("titan_stirbt", room(comp(lay((gleit(kern(stier[1], 1.3), .42, .2), 1, 0), (lp(pit(F("rusty oven 5", .8, 1.6), .3), 900), .4, .3), (lp(pit(F("crashing through debris 2"), .4), 1800), .8, 3.0), (lp(bang(pit(F("body fall with lots of bass 2"), .32), .05, 1.6), 220), 1, 3.0), (lp(pit(F("rocks handle 9")[:int(1.2 * SR)], .5), 2600), .5, 3.2)), 2.0), 1.6, .4), .9, 1.6)
+
+# ------------------------------------------------------------------ Waffen und Geschütze
+for i, (n, c) in enumerate(((4, "1-23222-B"), (12, "2-39443-B"))):
+    one(f"schrot_{i}", room(comp(lay((hp(bang(E("1-115545-B" if i else "2-117615-A"), .004, .5), 70), 1, .004), (lp(bang(E(c), .004, .7), 1500), .8, .004), (lp(pit(F(f"gas canister dropped {2 + i}"), .6), 220), .9, 0), (F(f"gun movement {n}")[:int(.55 * SR)], .28, .34)), 2.6), .8, .22), .85, .45)
+for i, n in enumerate((1, 2)):
+    knall = bang(E("2-30322-B"), .003, .18); roehre = trim(F(f"tube tv turn on {n}"))
+    one(f"lasergewehr_{i}", room(comp(lay((knall, .8, 0), (ab(hp(pit(roehre[:int(.5 * SR)], 1.7), 200), .12), 1, .002), (bp(ab(E("5-182010-A", 1 + i, .45), .08), 700, 3000), .5, .004), (lp(pit(F(f"punch {n + 1}"), .8), 500), .5, 0)), 1.9), .45, .18), .55, .2)
+    jet = E("5-182010-A", i * 1.5, 1.3)
+    one(f"rakete_{i}", room(comp(lay((lp(bang(E("1-23222-B" if i else "2-39443-B"), .004, .5), 900), .6, 0), (ab(lp(jet, 3000, 4), .42), 1, .02), (lp(pit(F(f"swoosh {n + 1}"), .55), 3800), .7, .03), (F(f"metal latch {n + 2}"), .25, 0)), 2.0), .7, .2), .72, .5)
+
+# ------------------------------------------------------------------ Baudrohnen
+rotor = lvl(F("fan friction 4", .3, 6)); vent = lvl(E("5-182012-A", 0, 4.5))
+schlag = lambda x, f: x * (.62 + .38 * np.sin(2 * np.pi * f * np.arange(len(x)) / SR) ** 2)
+loop("loop_drohne", [(schlag(lp(bp(pit(vent, 1.35), 250, 3800), 3800, 4), 21), .8), (schlag(lp(pit(vent, .7), 1100), 27), .5), (bp(pit(rotor, 1.1), 500, 3000), .25)], 7, .42)
+for i, n in enumerate((3, 5)):
+    s = F("car sedan window rolled up 1", .8 + i * .2, .35)
+    one(f"drohne_baut_{i}", room(lay((env(pit(s, 1.6), .03, .1), .5, 0), (lp(F(f"metal latch {n}"), 6000), .7, .22), (F(f"small metal device contract {1 + i}"), .4, .1), (lp(pit(F(f"metal hit floor small {n - 2}"), .8), 3500), .35, .24)), .3, .1), .42, .15)
+
+# ------------------------------------------------------------------ Startrampe
+pieps = lp(pit(trim(F("beep 2")), .8), 5000)
+one("rampe_countdown", room(lay((pieps, .7, 0), (pieps, .7, .6), (pieps, .7, 1.2), (pit(trim(F("beep 1")), .8), .9, 1.8), (lp(pit(F("metal hatch 2"), .6), 2600), .7, 1.55), (auf(lp(zisch[:int(2.0 * SR)], 4500), 1.6), .3, .2)), .6, .2), .5, .3)
+one("sonde_landet", comp(room(lay((auf(lp(j[:int(2.6 * SR)], 1800, 4), 1.2) * np.clip((2.6 - np.arange(int(2.6 * SR)) / SR) / .25, 0, 1), .8, 0), (lp(pit(F("body fall with lots of bass 1"), .6), 300), .9, 2.45), (lp(pit(F("metal hatch 3"), .7), 3500), .7, 2.45), (ab(zisch[:int(2.4 * SR)], .8), .45, 2.6), (pit(F("metal hit floor medium 3", 0, .9), .6), .3, 2.5)), .9, .25), 1.8), .75, .9)
+
+# ------------------------------------------------------------------ Strom: Kabel stecken, Schalter, Netz an und aus
+netz = lp(F("ventilation hum", 1, 1.2), 1600)
+for i, n in enumerate((1, 2, 4)):
+    one(f"kabel_an_{i}", room(lay((lp(F(f"lever {[2, 4, 6][i]}"), 5200), .8, 0), (F(f"airpods case closed {n}"), .5, .10), (ab(hp(pit(trim(F(f"tube tv turn on {1 + i % 2}"))[:int(.45 * SR)], 1.3), 300), .1), .22, .12), (ab(netz, .22), .35, .12)), .25, .1), .5, .25)
+one("kabel_ab_0", lay((lp(pit(F("lever 5"), 1.1), 5000), .8, 0), (F("landline phone pick up 2"), .4, .05)), .45, .15)
+one("kabel_ab_1", lay((lp(pit(F("lever 3"), 1.0), 5000), .8, 0), (F("landline phone pick up 1"), .4, .03)), .45, .15)
+for i, n in enumerate((2, 3)): one(f"kabel_zieh_{i}", lay((lp(F(f"rope tighten {n}", .1, .5), 4000), .7, 0), (lp(F("measuring tape extend 1", .1, .4), 3000), .25, .05)), .32, .2)
+one("strom_an", room(lay((lp(pit(F("lever big 1"), .7), 3200), .8, 0), (auf(lp(pit(vent[:int(2.2 * SR)], .5), 900), .9) * np.clip((4.0 - np.arange(int(4.4 * SR)) / SR) / 2.6, 0, 1)[:len(pit(vent[:int(2.2 * SR)], .5))], .7, .12), (lp(pit(trim(F("tube tv turn on 1")), .6), 1600), .4, .15)), .8, .25), .55, .9)
+one("strom_aus", room(lay((lp(pit(F("lever big 2"), .6), 2600), .8, 0), (env(lp(gleit(lvl(E("5-182012-A", 0, 1.5)), .8, .14), 1400), .02, 1.2), .9, .08), (lp(pit(trim(F("tube tv turn off 1")), .5), 1800), .5, .02)), .9, .3), .6, 1.0)
+
+# ------------------------------------------------------------------ Kamera, Erfolg, Logbuch
+one("kamera", lay((F("switch blade 2"), .7, 0), (lp(F("mouse click double 2"), 8000), .8, .05), (F("small metal device contract 3"), .25, .08)), .5, .1)
+one("erfolg", room(lay((pit(bell(1, 3), .5), .7, 0), (pit(bell(1, 3), .667), .6, .11), (pit(bell(1, 6), .75), .6, .22), (pit(bell(1, 6), 1.0), .5, .36), (lp(pit(F("hit with melodic resonance 4"), .5), 900), .35, 0)), 1.4, .4), .6, 1.0)
+funk = bp(E("1-17367-A") if "1-17367-A" in LIC and LIC["1-17367-A"][3] in ("CC0", "CC-BY") else hiss[:3 * SR], 700, 3600)
+one("log", room(lay((F("old cell phone button press 1"), .6, 0), (env(ab(funk[:int(1.3 * SR)], .5), .02, .4), .4, .10), (lp(F("paper handled 1") if "paper handled 1" in IDX else F("paper picked up 1"), 5000)[:int(.8 * SR)], .5, .05), (pit(bell(1, 3), .42), .25, .25)), .5, .2), .5, .5)
+
 # ------------------------------------------------------------------ Umgebung (breit)
 w1 = chain([lvl(E(c), 2.5) for c in ("3-246513-A", "5-217186-C", "3-246513-B", "4-163609-A")], 1.5)
 w2 = chain([lvl(E(c), 2.5) for c in ("5-217186-B", "5-217186-A", "5-217186-B")], 1.8)

@@ -106,6 +106,8 @@ func tick(dt: float) -> void:
 				fracht = auftrag
 		"zaehlt":
 			if strom:
+				if t < ZAEHLT - 2.4 and t + dt >= ZAEHLT - 2.4:
+					Sfx.play_at("rampe_countdown", center_px(), 0.8, 0.0)
 				t += dt
 			if t >= ZAEHLT:
 				if fracht == 0 and sonden <= 0 or fracht == 1 and not fertig():
@@ -135,6 +137,8 @@ func tick(dt: float) -> void:
 				z = "landet"
 				t = 0.0
 		"landet":
+			if t < LANDET - 2.5 and t + dt >= LANDET - 2.5:
+				Sfx.play_at("sonde_landet", center_px(), 0.95, 0.0)
 			t += dt
 			if t >= LANDET:
 				if fracht == 0:

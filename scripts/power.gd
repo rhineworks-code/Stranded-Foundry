@@ -298,7 +298,7 @@ func update(dt: float) -> void:
 		net["bat"] = bat
 		net["bat_max"] = sp.size() * (sp[0].MAX_KJ if not sp.is_empty() else 0.0)
 		net["bat_kw"] = kw
-		if net["supply"] - kw > 0.0 and demand > 0.0:
+		if net["supply"] - kw > 0.0 and not net["consumers"].is_empty():
 			world.on_produced("power", 1)
 
 

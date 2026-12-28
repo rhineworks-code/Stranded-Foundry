@@ -85,7 +85,7 @@ func maus(knopf: int, runter: bool) -> bool:
 			if runter:
 				if haelt():
 					_von = Vector2i(-9999, -9999)
-					Sfx.play("ui_close", 0.5)
+					Sfx.play("kabel_ab", 0.5)
 				elif not _kab.is_empty():
 					_abnehmen(_kab[0])
 				else:
@@ -144,7 +144,7 @@ func _klick() -> void:
 			_nein("%s: alle %d Anschlüsse belegt" % [Data.item_name(_ziel.type), Kabel.anschluesse(_ziel.type)])
 			return
 		_von = _ziel.pos
-		Sfx.play("ui_click", 0.8)
+		Sfx.play("kabel_zieh", 0.9)
 		return
 	if a == null:
 		return
@@ -172,13 +172,13 @@ func _klick() -> void:
 
 func legen(p: Vector2i, q: Vector2i, n: int) -> void:
 	Net.request("kabel", [[[p.x, p.y, q.x, q.y]], n])
-	Sfx.play("place", 0.7, 0.12)
+	Sfx.play("kabel_an", 0.8, 0.08)
 
 
 func _abnehmen(k: Vector4i) -> void:
 	main.planer.neue_gruppe()
 	Net.request("kabel_weg", [[[k.x, k.y, k.z, k.w]]])
-	Sfx.play("remove", 0.7, 0.1)
+	Sfx.play("kabel_ab", 0.8, 0.1)
 	_kab = []
 
 

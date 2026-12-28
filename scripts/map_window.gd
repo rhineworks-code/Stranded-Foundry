@@ -808,7 +808,7 @@ func _draw_top() -> void:
 			top.draw_texture_rect(Gfx.icon(w.fern.ITEM[f["art"]]), Rect2(p - Vector2(7, 7), Vector2(14, 14)), false)
 			if zoom > 2.0 and f["z"] == "faehrt":
 				_label(top, p + Vector2(0, 22), f["name"], 11, Color(0.85, 0.95, 1.0))
-	for g in ui.aura.targets:
+	for g in ui.aura.ziele():
 		var p := w2s(g["pos"])
 		top.draw_arc(p, 11.0 + 1.5 * sin(_t * 5.0), 0, TAU, 28, Color(0.42, 0.93, 1.0), 2.0, true)
 		_label(top, p + Vector2(0, 27), g["name"], 12, Color(0.42, 0.93, 1.0))
