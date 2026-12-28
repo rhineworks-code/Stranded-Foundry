@@ -2,8 +2,9 @@
 
 # Stranded Foundry
 
-Ein Fabrik-Abenteuer auf einem fremden Planeten – ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.3+** (GDScript).
-Alle Grafiken liegen in `assets/` und werden vom Python-Skript `tools/generate_assets.py` erzeugt.
+Ein Fabrik-Abenteuer auf einem fremden Planeten – ein Fabrikbau-Spiel nach dem Vorbild von Factorio, umgesetzt in **Godot 4.8** (GDScript).
+Pflanzen, Felsen, Böden und viele Oberflächen sind echte Fotoscans von [Poly Haven](https://polyhaven.com) (CC0, Liste in `assets/echt/CREDITS.txt`),
+Gebäude, Gegenstände und Hallenteile entstehen beim Start als 3D-Modelle aus dem Quellcode.
 
 ## Spielen (Windows)
 **[⬇ Installer: StrandedFoundry-Setup.exe](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Setup.exe)** – installiert ohne Adminrechte
@@ -435,20 +436,32 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Mehrspieler: eigene und gemeinsame Kartenmarker, Ping, Rollen, gemeinsame Aufgabenliste
 
 ## Grafiken neu erzeugen
-```
-pip install cairocffi numpy pillow
-cd tools
-python generate_assets.py
-```
-Farben, Formen und Details stehen in `tools/gen_terrain.py` (Gelände, Erze, Bäume),
-`tools/gen_buildings.py` (Gebäude, Förderbänder) und `tools/gen_icons.py` (Icons).
-Das Gelände wird per Shader gezeichnet: `scripts/terrain.gdshader`.
+Nur nötig, wenn du an den Vorlagen selbst etwas ändern willst – fürs Spielen und Bauen liegt alles fertig in `assets/`.
+
+| Was | Womit |
+|---|---|
+| Pflanzen, Bäume, Felsen, Klippen | `tools/echt/lade.py` (Scans holen), `pflanzen.py` (verkleinern, Entfernungsstufen), `texturen.py`, danach `bake.gd` und `importe.py` |
+| Böden der fünf Landschaften | `tools/echt/boden.py`, danach `tools/bake_ground.gd` |
+| Beton, Blech, Mauerwerk, Lack | `tools/echt/flaechen.py`, `tools/echt/bauten.py` |
+| Berge | `tools/berge/`, danach `tools/bake_berge.gd` |
+| Tiere | `tools/tiere/alle.py`, danach `tools/tiere/packen.gd` |
+| Spielfigur, AURORA, Cockpit | `tools/pilot/`, `tools/aurora/`, `tools/cockpit/` |
+| Symbole | `tools/render_icons.gd` und `tools/render_bau.gd` (aus den Modellen im Spiel) |
+
+Gebäude stehen in `scripts/view3d/pack4.gd` bis `pack7.gd`, Gegenstände in `items3d.gd`, der Boden wird in `scripts/view3d/terrain3d.gdshader` gemischt.
+
+## Leistung: worauf neuer Code achten sollte
+- **Netze in Stufen:** Modelle, die über `bake.gd` laufen, bekommen gröbere Netze für die Ferne von selbst; Godot nimmt sie erst, wenn der Unterschied kleiner als ein Bildpunkt ist.
+- **Nur rechnen, was im Bild liegt:** `view3d.gd` prüft Blöcke von 8 × 8 Kacheln mit `im_bild()`. Was daneben liegt, wird nur jedes achte Mal nachgeführt.
+- **Viele gleiche Dinge** gehören in ein MultiMesh; den Puffer als `PackedFloat32Array` in einem Stück übergeben, nicht Teil für Teil.
+- **Alles, was beim ersten Auftauchen gebaut wird,** kommt in `_warmup()`, damit es hinter dem Ladebildschirm passiert.
+- **Leuchten mit Energie 0** unsichtbar schalten, sonst rechnet die Grafikkarte sie in jedem Bildpunkt mit.
 
 ## Projektstruktur
 ```
 project.godot, main.tscn
 scripts/data.gd        – Gegenstände, Rezepte, Gebäudewerte (Balancing hier)
-scripts/world.gd       – Karte, Simulation, Zeichnen, Speichern
+scripts/world.gd       – Karte, Simulation, Speichern
 scripts/power.gd       – Stromnetze
 scripts/fern/          – Fernverkehr: Züge, LKW, Drohnen (fern.gd), Gleisverlauf (gleis.gd), Wegsuche (sucher.gd)
 scripts/fluids.gd      – Rohrnetze (Flüssigkeiten)
@@ -462,7 +475,10 @@ scripts/bau/           – Hallenbau: Teileliste (teile.gd), Bestand und Regeln 
 scripts/view3d/bau_*   – 3D-Formen und Darstellung der Hallenteile
 scripts/view3d/footing.gd – sichtbarer Boden unter den Figuren: Standhöhe, Hindernisse, Klettern
 scripts/ui_theme.gd    – Look der Oberfläche
-scripts/gfx.gd         – lädt alle Grafiken
+scripts/gfx.gd         – lädt Symbole und Geländetexturen
+scripts/view3d/view3d.gd – 3D-Ansicht: Kamera, Umgebung, Bänder, Gebäude
+scripts/view3d/echt.gd – gescannte Pflanzen und Felsen: Arten, Farben, Entfernungsstufen
+scripts/view3d/bake.gd – fasst Modelle zusammen, vervielfältigt sie und rechnet gröbere Netze für die Ferne
 scripts/buildings/*.gd – ein Skript pro Gebäudetyp
 ```
 
