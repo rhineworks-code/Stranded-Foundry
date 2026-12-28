@@ -82,6 +82,8 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 		if type in Data.AUSLAUF:
 			var gr: Vector2i = b.size if b != null else Data.buildings[type]["size"]
 			P4.kerbe_an(gr.x * 0.5, vis_scale(type, b).x, 0.0 if gr.x % 2 == 1 else -0.5)
+		elif type == "recycler":
+			P4.kerbe_an(Data.building_size(type, 0).x * 0.5, vis_scale(type).x, 0.0, P5.EINLAUF, 15)
 		var neu := _build(type, b)
 		if type in Data.AUSLAUF:
 			P4.auslauf(neu["root"], neu, 0.22 if Data.is_assembler(type) and not type in ["chemical_plant", "centrifuge"] else P4.AUS_VOR)

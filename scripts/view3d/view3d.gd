@@ -10,6 +10,7 @@ const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
+const P5 := preload("res://scripts/view3d/pack5.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
@@ -1219,7 +1220,8 @@ func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int, fuss 
 
 
 ## Auslaufband einer Maschine an das Förderband davor anpassen: Am Hang liegt es tiefer als die Maschine, und es hat
-## dieselbe Stufe wie dieses Band. Container haben gegenüber noch einen Einlauf. b: das Gebäude (null in der Bauvorschau)
+## dieselbe Stufe wie dieses Band. Container haben gegenüber noch einen Einlauf, Verwerter an jeder Seite einen.
+## b: das Gebäude (null in der Bauvorschau)
 func _auslauf(p: Dictionary, type: String, c: Vector2, sz: Vector2i, dir: int, fuss := INF, b = null) -> void:
 	if p.has("auslauf"):
 		if type == "container" and b != null:
@@ -1227,6 +1229,9 @@ func _auslauf(p: Dictionary, type: String, c: Vector2, sz: Vector2i, dir: int, f
 		_anschluss(p["auslauf"], p["root"].position.y, Data.front(Vector2i((c - Vector2(sz) * 0.5).round()), sz, dir), dir, fuss, b, false)
 	if p.has("einlauf"):
 		_anschluss(p["einlauf"], p["root"].position.y, Data.front(Vector2i((c - Vector2(sz) * 0.5).round()), sz, (dir + 2) % 4), dir, fuss, b, true)
+	for k in p.get("einwurf", []).size():
+		var seite := posmod(dir - k, 4)
+		_anschluss(p["einwurf"][k], p["root"].position.y, Data.front(Vector2i((c - Vector2(sz) * 0.5).round()), sz, seite), (seite + 2) % 4, fuss, b, true)
 
 
 ## y: Höhe des Gebäudes, t: Kachel mit dem Förderband davor, dir: Laufrichtung
@@ -1262,9 +1267,10 @@ func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
 	var h := snappedf(sp.y - sp.x + 0.14, 0.05)
 	var mi := MeshInstance3D.new()
 	var laenge := sz if dir % 2 == 0 else Vector2(sz.y, sz.x)
-	if type in Data.AUSLAUF or (type == "container" and int(laenge.y) == 3):      # mit Aussparung für das Auslaufband
+	if type in Data.AUSLAUF or type == "recycler" or (type == "container" and int(laenge.y) == 3):      # mit Aussparungen für die Bänder
 		var kz := 0.0 if int(laenge.y) % 2 == 1 else -0.5
-		mi.mesh = MeshGen.cached("fund_%s_%d_%.2f" % ["c" if type == "container" else "a", int(laenge.x), h], func(): return MeshGen.platte(Vector3(laenge.x - 0.03, h, laenge.y - 0.03), 0.04, 0.03, (LAGER.BAND if type == "container" else P4.AUS_LANG) - 0.015, 0.505, kz, type == "container"))
+		var art: Array = {"container": [LAGER.BAND, 5], "recycler": [P5.EINLAUF, 15]}.get(type, [P4.AUS_LANG, 1])
+		mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [art[1], int(laenge.x), h], func(): return MeshGen.platte(Vector3(laenge.x - 0.03, h, laenge.y - 0.03), 0.04, 0.03, art[0] - 0.015, 0.505, kz, art[1]))
 		mi.rotation.y = -dir * PI * 0.5
 	else:
 		mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [int(sz.x), int(sz.y), h], func(): return MeshGen.rbox(Vector3(sz.x - 0.03, h, sz.y - 0.03), 0.035))
@@ -1946,7 +1952,7 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	p["marken_t"] -= 1
 	if p["marken_t"] <= 0:
 		p["marken_t"] = 12
-		if p.has("auslauf"):
+		if p.has("auslauf") or p.has("einwurf"):
 			_auslauf(p, b.type, b.center_px() / T, b.size, b.dir, b.fuss_y() if b.oben() else INF, b)
 		var mk: Array = b.marken()
 		if p.get("marken", []) != mk:

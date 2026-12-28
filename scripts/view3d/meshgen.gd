@@ -519,9 +519,9 @@ static func slab(size: Vector3, rp: float, re: float, top_in := 0.0) -> ArrayMes
 
 
 ## Platte mit runden Ecken (Radius rp), Fase re und einer Aussparung an der Seite +X: Tiefe kt, halbe Breite kb, Mitte bei kz.
-## beide: dieselbe Aussparung auch an der Seite −X.
+## seiten: welche Seiten eine Aussparung haben (1 = +X, 2 = +Z, 4 = −X, 8 = −Z), auf den drei hinteren sitzt sie mittig.
 ## Mitte im Ursprung wie bei slab(). Durch die Aussparung läuft das Auslaufband auf Höhe der Förderbänder.
-static func platte(size: Vector3, rp: float, re: float, kt: float, kb: float, kz := 0.0, beide := false) -> ArrayMesh:
+static func platte(size: Vector3, rp: float, re: float, kt: float, kb: float, kz := 0.0, seiten := 1) -> ArrayMesh:
 	var hx := size.x * 0.5
 	var hz := size.z * 0.5
 	var hy := size.y * 0.5
@@ -530,6 +530,8 @@ static func platte(size: Vector3, rp: float, re: float, kt: float, kb: float, kz
 		for i in 7:
 			um.append(c + Vector2.from_angle(a0 + PI * 0.5 * i / 6.0) * rp)
 	bogen.call(Vector2(-hx + rp, -hz + rp), PI)
+	if seiten & 8:
+		um.append_array(PackedVector2Array([Vector2(-kb, -hz), Vector2(-kb, -hz + kt), Vector2(kb, -hz + kt), Vector2(kb, -hz)]))
 	if kz - kb > -hz + rp:
 		bogen.call(Vector2(hx - rp, -hz + rp), -PI * 0.5)
 		um.append_array(PackedVector2Array([Vector2(hx, kz - kb), Vector2(hx - kt, kz - kb)]))
@@ -537,8 +539,10 @@ static func platte(size: Vector3, rp: float, re: float, kt: float, kb: float, kz
 		um.append(Vector2(hx - kt, -hz))     # Ausgang an der Ecke
 	um.append_array(PackedVector2Array([Vector2(hx - kt, kz + kb), Vector2(hx, kz + kb)]))
 	bogen.call(Vector2(hx - rp, hz - rp), 0.0)
+	if seiten & 2:
+		um.append_array(PackedVector2Array([Vector2(kb, hz), Vector2(kb, hz - kt), Vector2(-kb, hz - kt), Vector2(-kb, hz)]))
 	bogen.call(Vector2(-hx + rp, hz - rp), PI * 0.5)
-	if beide:
+	if seiten & 4:
 		um.append_array(PackedVector2Array([Vector2(-hx, kb), Vector2(-hx + kt, kb), Vector2(-hx + kt, -kb), Vector2(-hx, -kb)]))
 	var m := um.size()
 	var kn := []                             # Außennormale je Kante

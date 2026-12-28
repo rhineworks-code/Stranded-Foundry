@@ -139,7 +139,7 @@ static func _container(r: Node3D, p: Dictionary, y: float, e: int, schmal: bool)
 	if schmal:
 		P4.sl(r, g.x - 0.06, 0.13, g.y - 0.06, dunkel, o + Vector3(0, 0.075, 0), 0.03, 0.02)
 	else:
-		M.add(r, G.cached("cont_boden", func(): return G.platte(Vector3(g.x - 0.06, 0.13, g.y - 0.06), 0.03, 0.02, g.x * 0.5 - 0.03 - 2.0 + BAND, 0.505, 0.0, true)), dunkel, o + Vector3(0, 0.075, 0))
+		M.add(r, G.cached("cont_boden", func(): return G.platte(Vector3(g.x - 0.06, 0.13, g.y - 0.06), 0.03, 0.02, g.x * 0.5 - 0.03 - 2.0 + BAND, 0.505, 0.0, 5)), dunkel, o + Vector3(0, 0.075, 0))
 	P4.sl(r, g.x - 0.10, 0.05, g.y - 0.10, rahmen, o + Vector3(0, LH - 0.045, 0), 0.03, 0.02)
 	var rippen := 7 if schmal else 10
 	for k in rippen:

@@ -370,21 +370,34 @@ static func turbine(r: Node3D, p: Dictionary) -> void:
 
 
 ## Verwerter: von allen Seiten laufen Bänder in die Brechwalzen, vorne steht der Materialdrucker
+const EINLAUF := 0.5             # Länge der Bänder in den vier Einwürfen (Kacheln)
+
 static func recycler(r: Node3D, p: Dictionary) -> void:
 	P4.base(r, 2.94, 2.94, 0.14)
 	P4.sl(r, 2.26, 0.86, 2.26, P4.hull(), Vector3(0, 0.62, 0), 0.30, 0.06)
 	P4.sl(r, 2.32, 0.12, 2.32, P4.yel(), Vector3(0, 1.04, 0), 0.31, 0.04)
-	# Einwürfe an allen vier Seiten mit Gummilamellen
+	# Einwürfe an allen vier Seiten mit Gummilamellen und einem Stück Förderband, das an das Band davor anschließt
+	var kn: Dictionary = P4.kerbe
+	p["einwurf"] = []
 	for k in 4:
 		var q := Node3D.new()
 		q.rotation.y = k * PI * 0.5
 		r.add_child(q)
 		P4.sl(q, 0.44, 0.56, 1.06, P4.dk(), Vector3(1.20, 0.44, 0), 0.06, 0.03)
-		P4.off(M.rbox(q, Vector3(0.02, 0.36, 0.80), P4.black(), Vector3(1.415, 0.40, 0), 0.004))
+		P4.off(M.rbox(q, Vector3(0.02, 0.57, 0.80), P4.black(), Vector3(1.415, 0.295, 0), 0.004))
 		for i in 7:
 			M.rbox(q, Vector3(0.018, 0.30, 0.095), P4.hose(), Vector3(1.432, 0.42, -0.33 + i * 0.11), 0.004, Vector3(0, 0, 0.10))
 		P4.sl(q, 0.10, 0.06, 1.10, P4.yel(), Vector3(1.40, 0.72, 0), 0.02, 0.015)
-		M.rbox(q, Vector3(0.10, 0.07, 0.86), P4.steel(), Vector3(1.42, 0.17, 0), 0.02)
+		var o := Node3D.new()
+		o.position.x = kn["kante"] - EINLAUF / kn["k"]
+		o.rotation.y = PI
+		o.scale = Vector3.ONE / float(kn["k"])
+		q.add_child(o)
+		var mi := M.add(o, P4.auslauf_mesh(0, EINLAUF, true), null, Vector3(0, 0.004, 0), Vector3.ZERO, false)
+		mi.set_meta("nowear", true)
+		mi.set_meta("lang", EINLAUF)
+		M.rbox(mi, Vector3(EINLAUF - 0.02, 0.02, 0.98), P4.black(), Vector3(-EINLAUF * 0.5, 0.002, 0), 0.004)
+		p["einwurf"].append(mi)
 	# Trichter mit zwei Brechwalzen
 	var tr := Vector3(0, 1.08, 0)
 	M.add(r, G.cached("p5_vt", func(): return G.with_tangents(G.loft([

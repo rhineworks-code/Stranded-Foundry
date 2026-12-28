@@ -83,9 +83,10 @@ const AUS_LANG := 0.72           # Länge des ganzen Auslaufbands
 static var kerbe := {}
 
 
-## Maße für ein Modell setzen: lang = halbe Länge der Stellfläche in Kacheln, k = Maßstab des Modells, z = seitlicher Versatz (Kacheln)
-static func kerbe_an(lang: float, k: float, z := 0.0) -> void:
-	kerbe = {"x": (lang - AUS_LANG) / k, "b": 0.505 / k, "k": k, "kante": lang / k, "z": z / k}
+## Maße für ein Modell setzen: lang = halbe Länge der Stellfläche in Kacheln, k = Maßstab des Modells, z = seitlicher
+## Versatz (Kacheln), tief = Länge des Bands in der Platte, seiten wie in meshgen.gd, platte()
+static func kerbe_an(lang: float, k: float, z := 0.0, tief := AUS_LANG, seiten := 1) -> void:
+	kerbe = {"x": (lang - tief) / k, "b": 0.505 / k, "k": k, "kante": lang / k, "z": z / k, "seiten": seiten}
 
 
 ## Bodenplatte; läuft vorne ein Auslaufband hinaus, ist dort ausgespart. dreh: Drehung des Elternknotens
@@ -95,7 +96,8 @@ static func platte(p: Node3D, sx: float, h: float, sz: float, m: Material, y: fl
 	var kt: float = sx * 0.5 - float(kerbe["x"])
 	var kb: float = kerbe["b"]
 	var kz: float = kerbe["z"]
-	return M.add(p, G.cached("pl%.2f_%.3f_%.2f_%.2f_%.3f_%.3f_%.2f" % [sx, h, sz, rp, kt, kb, kz], func(): return G.platte(Vector3(sx, h, sz), rp, re, kt, kb, kz)), m, Vector3(0, y, 0), Vector3(0, -dreh, 0))
+	var se: int = kerbe["seiten"]
+	return M.add(p, G.cached("pl%.2f_%.3f_%.2f_%.2f_%.3f_%.3f_%.2f_%d" % [sx, h, sz, rp, kt, kb, kz, se], func(): return G.platte(Vector3(sx, h, sz), rp, re, kt, kb, kz, se)), m, Vector3(0, y, 0), Vector3(0, -dreh, 0))
 
 
 ## Bandstück für den Auslauf: reicht von -lang bis 0, die Pfeile laufen nahtlos im nächsten Band weiter (ein: im Band davor)
