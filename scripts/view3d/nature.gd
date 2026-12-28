@@ -404,7 +404,7 @@ static func ore_deposit(kind: int, variant: int, small := false) -> ArrayMesh:
 		p.y = rv.y * 0.36
 		var tilt := Basis(Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized(), rng.randf_range(0.0, 0.45))
 		# gescannte Bruchsteine, auf die gewünschte Größe gezogen
-		var form: Mesh = load("res://assets/echt/block%d_0.res" % (1 + (kind * 5 + variant * 3 + i * 17) % 7))
+		var form: Mesh = load("res://assets/echt/block%d_%d.res" % [1 + (kind * 5 + variant * 3 + i * 17) % 7, 1 if small else (0 if i == 0 else (1 if r > 0.09 else 2))])
 		rock.append_from(form, 0, Transform3D(tilt * Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(rv * 1.12), p))
 		if r > 0.09:
 			host.append([p, rv])

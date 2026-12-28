@@ -465,9 +465,9 @@ def kreis(q, obs, n, r, sc, sd=0, strecke=.25):
 BUSCH = {
     'farn': lambda: buschbau('farn', [('fern_02', '_b', .92, 0, (0, 0)), ('fern_02', '_c', .74, 2.1, (.10, .06))], (1, 6, 2, 0), (1, 3, 1, 0), (.55, 1, 1, 0)),
     'gross': lambda: buschbau('gross', [('anthurium_botany_01', '_01_a', .95, 0, (0, 0)), ('anthurium_botany_01', '_01_b', .95, 1.9, (.12, -.08)), ('anthurium_botany_01', '_01_c', .8, 4.2, (-.12, .1))], (1, 8, 4, 0), (1, 4, 2, 0), (.7, 2, 1, 0)),
-    'strauch': lambda: buschbau('strauch', [('searsia_lucida', '_d_', .72, 0, (0, 0)), ('searsia_lucida', '_e_', .74, 2.0, (.22, .16)), ('searsia_lucida', '_e_', .66, 4.1, (-.24, .10)), ('searsia_lucida', '_e_', .60, 5.2, (.02, -.22))], (.42, 1, 1, 60), (.12, 1, 1, 0), (.03, 1, 1, 0)),
-    'bluete': lambda: buschbau('bluete', kreis('periwinkle_plant', ['_01_', '_02_', '_03_', '_02_', '_04_', '_05_', '_01_'], 20, .40, 1.55, 3), (1, 1, 1, 20), (.55, 1, 1, 0), (.15, 1, 1, 0)),
-    'beere': lambda: buschbau('beere', [('shrub_02', '_a', .62, 0, (0, 0)), ('shrub_02', '_c', .62, 1.6, (.05, .1)), ('shrub_02', '_d', .66, 3.3, (-.1, 0)), ('shrub_02', '_b', .66, 4.9, (.08, -.1))], (1, 3, 1, 90), (.75, 1, 1, 0), (.28, 1, 1, 0)),
+    'strauch': lambda: buschbau('strauch', [('searsia_lucida', '_d_', .72, 0, (0, 0)), ('searsia_lucida', '_e_', .74, 2.0, (.22, .16)), ('searsia_lucida', '_e_', .66, 4.1, (-.24, .10)), ('searsia_lucida', '_e_', .60, 5.2, (.02, -.22))], (.42, 1, 1, 60), (.12, 1, 1, 0), (.017, 1, 1, 0)),
+    'bluete': lambda: buschbau('bluete', kreis('periwinkle_plant', ['_01_', '_02_', '_03_', '_02_', '_04_', '_05_', '_01_'], 20, .40, 1.55, 3), (1, 1, 1, 20), (.45, 1, 1, 0), (.075, 1, 1, 0)),
+    'beere': lambda: buschbau('beere', [('shrub_02', '_a', .62, 0, (0, 0)), ('shrub_02', '_c', .62, 1.6, (.05, .1)), ('shrub_02', '_d', .66, 3.3, (-.1, 0)), ('shrub_02', '_b', .66, 4.9, (.08, -.1))], (1, 3, 1, 90), (.75, 1, 1, 0), (.19, 1, 1, 0)),
     'halm': lambda: buschbau('halm', kreis('grass_medium_02', ['_e', '_d', '_e', '_c'], 9, .28, 1.45, 1), (.8, 4, 1, 0), (.40, 2, 1, 0), (.11, 1, 1, 0), schatten=.6),
 }
 
@@ -574,14 +574,15 @@ FELS = {'fels1': ('rock_moss_set_02', '_rock07', 1.40), 'fels2': ('rock_moss_set
 KLIPPE = {'klippe1': ('namaqualand_cliff_01', '', 2.3, (5200, 1400, 320), .06), 'klippe2': ('rock_moss_set_01', '_rock01', 1.25, (2400, 700, 180), .12), 'klippe3': ('namaqualand_boulder_04', '', 1.15, (2400, 700, 180), .10)}
 
 
-def block(name, q, ob, z=900):
+def block(name, q, ob):
     """Gesteinsbrocken für Erzvorkommen: auf halbe Ausdehnung 1 gebracht, Mitte im Ursprung (die Textur kommt vom Erz-Shader)"""
     x = quelle(q, ob)[0]
-    t = Teil(*einfach(*x[2:], z, .06)); lo, hi = t.P.min(0), t.P.max(0)
-    t.P = ((t.P - (lo + hi) / 2) / ((hi - lo) / 2)).astype('f4')
-    t.N = t.N * ((hi - lo) / 2); t.N = (t.N / np.linalg.norm(t.N, axis=1, keepdims=True)).astype('f4')
-    t.C[:] = 255
-    speichere(name, 0, [('fels', t)])
+    for i, z in enumerate((760, 230, 64)):
+        t = Teil(*einfach(*x[2:], z, .10)); lo, hi = t.P.min(0), t.P.max(0)
+        t.P = ((t.P - (lo + hi) / 2) / ((hi - lo) / 2)).astype('f4')
+        t.N = t.N * ((hi - lo) / 2); t.N = (t.N / np.linalg.norm(t.N, axis=1, keepdims=True)).astype('f4')
+        t.C[:] = 255
+        speichere(name, i, [('fels', t)])
 
 
 BLOCK = {f'block{i}': ('rock_moss_set_01', f'_rock0{i}') for i in range(1, 7)} | {'block7': ('boulder_01', '')}

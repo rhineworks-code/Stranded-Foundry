@@ -618,7 +618,7 @@ func _build_vchunk(c: Vector2i) -> void:
 				m2.buffer = mm.buffer
 				satz.append(m2)
 			for i in tiles.size():
-				deco_inst[tiles[i]] = [satz, i, 1]
+				deco_inst[tiles[i]] = [satz, i, 1, 0]
 			_stufen(e, [satz[1], satz[0], satz[2]], Echt.WEIT_BAUM, 160.0, true)
 		else:
 			e["nodes"].append(_mmi(mm, 160.0, true))
@@ -734,8 +734,8 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 		var o := 0
 		var lo := INF
 		var hi := -INF
-		for t: Vector2i in tiles:
-			for k in zahl:
+		for k in zahl:                 # erst alle großen Pflanzen, dann die kleinen: die Ferne kommt mit den ersten aus
+			for t: Vector2i in tiles:
 				var s := (0.78 + _h(t.x, t.y, 509) * 0.55) * (1.0 if k == 0 else 0.42 + _h(t.x, t.y, 520 + k) * 0.30)
 				if pilz:
 					s *= 1.9
@@ -757,10 +757,21 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 		var satz := []
 		if Echt.hat(v):
 			for k in 3:
-				var mm := _mm(busch_meshes[art][k], tiles.size() * zahl)
-				mm.buffer = buf
+				var az := tiles.size() * (zahl if k < 2 else mini(zahl, 2))
+				var mm := _mm(busch_meshes[art][k], az)
+				mm.buffer = buf if az == tiles.size() * zahl else buf.slice(0, az * 16)
 				satz.append(mm)
-			_stufen(e, satz, Echt.WEIT_BUSCH, BUSCH_FERN[st], Settings.shadows >= 2, box)
+			var sch: MultiMesh = null
+			if Settings.shadows >= 2:
+				sch = _mm(busch_meshes[art][2], tiles.size())
+				sch.buffer = buf if zahl == 1 else buf.slice(0, tiles.size() * 16)
+				satz.append(sch)
+			_stufen(e, satz, Echt.WEIT_BUSCH, BUSCH_FERN[st], false, box)
+			if sch != null:                # Schatten werfen nur die großen, mit dem einfachsten Modell
+				var ms := _mmi(sch, minf(BUSCH_FERN[st], 52.0), true)
+				ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				ms.custom_aabb = box
+				e["nodes"].append(ms)
 		for fern in (0 if Echt.hat(v) else 2):
 			var mm := _mm(busch_meshes[art][fern], tiles.size() * zahl)
 			mm.buffer = buf
@@ -778,7 +789,7 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 			satz.append(mm)
 			e["nodes"].append(mi)
 		for i in tiles.size():
-			deco_inst[tiles[i]] = [satz, i * zahl, zahl]
+			deco_inst[tiles[i]] = [satz, i, zahl, tiles.size()]
 			e["tiles"].append(tiles[i])
 
 
@@ -1127,10 +1138,11 @@ func _on_deco_removed(t: Vector2i) -> void:
 	if deco_inst.has(k):
 		var e: Array = deco_inst[k]
 		var weg := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y))
-		if e.size() == 3:          # Unterholz: mehrere Pflanzen je Kachel, nah und fern
+		if e.size() == 4:          # Unterholz: mehrere Pflanzen je Kachel, nah und fern
 			for mm: MultiMesh in e[0]:
 				for i in e[2]:
-					mm.set_instance_transform(e[1] + i, weg)
+					if e[1] + i * e[3] < mm.instance_count:
+						mm.set_instance_transform(e[1] + i * e[3], weg)
 		else:
 			e[0].set_instance_transform(e[1], weg)
 		deco_inst.erase(k)
