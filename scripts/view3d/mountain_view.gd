@@ -37,8 +37,8 @@ func setup(v, w) -> void:
 		m.shader = preload("res://scripts/view3d/mountain.gdshader")
 		m.set_shader_parameter("ground_a", load("res://assets/terrain/ground_a.res"))
 		m.set_shader_parameter("ground_n", load("res://assets/terrain/ground_n.res"))
-		m.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
-		m.set_shader_parameter("rock_n", M.tex("res://assets/tex3d/rock2_n.png"))
+		m.set_shader_parameter("rock_a", M.tex("res://assets/echt/wand_a.webp"))
+		m.set_shader_parameter("rock_n", M.tex("res://assets/echt/wand_n.webp"))
 		m.set_shader_parameter("macro", Gfx.terrain("macro"))
 		m.set_shader_parameter("kind", k)
 		mats[k] = m
@@ -65,7 +65,7 @@ func _horizont(p: Vector2, on: bool) -> void:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://scripts/view3d/fernberge.gdshader")
 		m.set_shader_parameter("macro", Gfx.terrain("macro"))
-		m.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
+		m.set_shader_parameter("rock_a", M.tex("res://assets/echt/wand_a.webp"))
 		m.set_shader_parameter("berge_n", load("res://assets/terrain/berge_normal.png"))
 		m.set_shader_parameter("berge_m", load("res://assets/terrain/berge_maske.png"))
 		ring = Node3D.new()
@@ -96,6 +96,8 @@ func on_new_world() -> void:
 	for k in mats:
 		mats[k].set_shader_parameter("lift", 2.0 if world.gen >= 4 else 1.0)
 		mats[k].set_shader_parameter("fog_tex", world.fog_tex)
+		mats[k].set_shader_parameter("bio_tex", world.bio_tex)
+		mats[k].set_shader_parameter("land", 1.0 if world.gen >= 3 else 0.0)
 
 
 func _exit_tree() -> void:

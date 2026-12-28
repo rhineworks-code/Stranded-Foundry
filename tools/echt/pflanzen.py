@@ -471,14 +471,14 @@ BUSCH = {
     'halm': lambda: buschbau('halm', kreis('grass_medium_02', ['_e', '_d', '_e', '_c'], 9, .28, 1.45, 1), (.8, 4, 1, 0), (.40, 2, 1, 0), (.11, 1, 1, 0), schatten=.6),
 }
 
-def fels(name, q, ob, breit):
+def fels(name, q, ob, breit, stufen=(2600, 700, 160), tief=.14):
     """Findling: Boden leicht versenkt, Verschattung nur nach Höhe"""
     d = quelle(q, ob)
     P = np.concatenate([x[2] for x in d]); lo, hi = P.min(0), P.max(0)
     s = breit / max(hi[0] - lo[0], hi[2] - lo[2])
-    for i, z in enumerate((2600, 700, 160)):
+    for i, z in enumerate(stufen):
         t = Teil(*einfach(*d[0][2:], z, .05))
-        t.P = (t.P - [(lo[0] + hi[0]) / 2, lo[1] + (hi[1] - lo[1]) * .14, (lo[2] + hi[2]) / 2]).astype('f4') * s
+        t.P = (t.P - [(lo[0] + hi[0]) / 2, lo[1] + (hi[1] - lo[1]) * tief, (lo[2] + hi[2]) / 2]).astype('f4') * s
         h = np.clip(t.P[:, 1] / (.35 * breit), 0, 1)
         t.C[:, :3] = (110 + 145 * h).astype('u1')[:, None]
         speichere(name, i, [('fels', t)])
@@ -570,9 +570,28 @@ KIES = {'kiesel1': ('rock_moss_set_02', '_rock07', .10), 'kiesel2': ('rock_moss_
 
 FELS = {'fels1': ('rock_moss_set_02', '_rock07', 1.40), 'fels2': ('rock_moss_set_02', '_rock09', 1.55), 'fels3': ('rock_moss_set_02', '_rock10', 1.25)}
 
+# Klippenfuß: ein Stück Felswand und zwei Blöcke
+KLIPPE = {'klippe1': ('namaqualand_cliff_01', '', 2.3, (5200, 1400, 320), .06), 'klippe2': ('rock_moss_set_01', '_rock01', 1.25, (2400, 700, 180), .12), 'klippe3': ('namaqualand_boulder_04', '', 1.15, (2400, 700, 180), .10)}
+
+
+def block(name, q, ob, z=900):
+    """Gesteinsbrocken für Erzvorkommen: auf halbe Ausdehnung 1 gebracht, Mitte im Ursprung (die Textur kommt vom Erz-Shader)"""
+    x = quelle(q, ob)[0]
+    t = Teil(*einfach(*x[2:], z, .06)); lo, hi = t.P.min(0), t.P.max(0)
+    t.P = ((t.P - (lo + hi) / 2) / ((hi - lo) / 2)).astype('f4')
+    t.N = t.N * ((hi - lo) / 2); t.N = (t.N / np.linalg.norm(t.N, axis=1, keepdims=True)).astype('f4')
+    t.C[:] = 255
+    speichere(name, 0, [('fels', t)])
+
+
+BLOCK = {f'block{i}': ('rock_moss_set_01', f'_rock0{i}') for i in range(1, 7)} | {'block7': ('boulder_01', '')}
+
+
 if __name__ == '__main__':
-    for n in sys.argv[1:] or [*BAUM, 'leucht', 'kohlebaum', 'koecher', 'koecher2', *BUSCH, *FELS, *RASEN, *KRAUT, *KIES]:
+    for n in sys.argv[1:] or [*BAUM, 'leucht', 'kohlebaum', 'koecher', 'koecher2', *BUSCH, *FELS, *KLIPPE, *BLOCK, *RASEN, *KRAUT, *KIES]:
         if n in FELS: fels(n, *FELS[n])
+        elif n in BLOCK: block(n, *BLOCK[n])
+        elif n in KLIPPE: fels(n, *KLIPPE[n])
         elif n in BAUM: baum(n)
         elif n == 'leucht': leuchtbaum()
         elif n == 'kohlebaum': kohlebaum()

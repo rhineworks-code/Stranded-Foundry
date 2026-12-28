@@ -70,6 +70,18 @@ def eis(n=1024):
     print('eis', os.path.getsize(f'{ZIEL}/eis.webp') // 1024, 'KB')
 
 
-MACH = {'pilzhut': pilzhut, 'pilzstiel': lambda: einfach('pilzstiel', 'bark_willow_02'), 'basalt': lambda: einfach('basalt', 'dark_rock_02', a=1.2), 'eis': eis}
+def wand(n=2048):
+    """große Felswand für Berge, Klippen und Höhlen: geschichteter Fels, fast grau (die Landschaft färbt), Mittelwert wie die frühere Textur"""
+    lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+    enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - .055)
+    c = lin(gleich(lade('cliff_side', 'Diffuse', n), .8, 170))
+    l = c @ np.array([.15, .50, .35], 'f4'); l = l / l.mean()
+    f = c / c.reshape(-1, 3).mean(0)                       # Farbabweichung vom Mittel, ohne den Orangestich
+    c = (l[..., None] * .62 + f * .38) ** .95 * np.array([.336, .379, .405])
+    x, y = mische(lade('cliff_side', 'nor_gl', n), lade('cliff_side', 'nor_gl', n), 1.0, 0)
+    schreibe('wand', enc(np.clip(c, 0, 1)), x, y, lade('cliff_side', 'Rough', n)[..., 0])
+
+
+MACH = {'wand': wand, 'pilzhut': pilzhut, 'pilzstiel': lambda: einfach('pilzstiel', 'bark_willow_02'), 'basalt': lambda: einfach('basalt', 'dark_rock_02', a=1.2), 'eis': eis}
 for z in (sys.argv[1:] or MACH):
     MACH[z]()

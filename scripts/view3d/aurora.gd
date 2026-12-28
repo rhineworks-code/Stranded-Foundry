@@ -268,7 +268,7 @@ static func ground_mat(teil: int) -> ShaderMaterial:
 	m.set_shader_parameter("ground_n", load("res://assets/terrain/ground_n.res"))
 	m.set_shader_parameter("macro", Gfx.terrain("macro"))
 	if teil != 1:
-		m.set_shader_parameter("rock_a", load("res://assets/tex3d/rock2.png"))
+		m.set_shader_parameter("rock_a", load("res://assets/echt/wand_a.webp"))
 		m.set_shader_parameter("berge_n", load("res://assets/terrain/berge_normal.png"))
 		m.set_shader_parameter("berge_m", load("res://assets/terrain/berge_maske.png"))
 		m.set_shader_parameter("mitte", load("res://assets/terrain/berge_mitte.res"))

@@ -467,9 +467,9 @@ static func stone(col := Color(0.8, 0.78, 0.75), scale := 1.2) -> StandardMateri
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
 		m.vertex_color_use_as_albedo = true
-		m.albedo_texture = tex("res://assets/tex3d/rock2.png")
+		m.albedo_texture = tex("res://assets/echt/wand_a.webp")
 		m.normal_enabled = true
-		m.normal_texture = tex("res://assets/tex3d/rock2_n.png")
+		m.normal_texture = tex("res://assets/echt/wand_n.webp")
 		m.normal_scale = 1.1
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3.ONE * scale

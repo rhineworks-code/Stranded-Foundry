@@ -38,7 +38,7 @@ const HAUT := {
 	"strauch": {"ton": Vector3(0.95, 1.12, 0.80), "ton2": Vector3(1.15, 1.05, 0.8), "druck": 0.24},
 	"bluete": {"druck": 0.24, "ton": Vector3(1.15, 1.2, 1.1), "gelb_weg": 0.88}, "beere": {"druck": 0.24, "ton": Vector3(1.0, 1.05, 0.9)},
 	"schilf": {"umfaerben": Vector3(0.52, 0.92, 0.36), "umfaerben_k": 0.72, "ton2": Vector3(1.25, 1.0, 0.75), "druck": 0.24, "stiff": 0.7, "flattern": 1.4},
-	"halm": {"ton": Vector3(1.05, 1.12, 0.85), "druck": 0.24, "stiff": 0.6, "flattern": 1.6},
+	"halm": {"ton": Vector3(0.82, 0.98, 0.66), "druck": 0.24, "stiff": 0.6, "flattern": 1.6},
 	"steppe": {"ton": Vector3(1.25, 0.88, 0.55), "ton2": Vector3(1.0, 0.75, 0.6), "druck": 0.24, "stiff": 0.6, "flattern": 1.4},
 	"dorn": {"ton": Vector3(1.25, 1.05, 0.85), "ton2": Vector3(1.1, 0.8, 0.7), "druck": 0.10, "stiff": 2.0, "flattern": 0.4},
 	"lila": {"druck": 0.10, "stiff": 2.0, "flattern": 0.3, "durch": 0.3}, "sukkulente": {"ton": Vector3(0.95, 1.0, 1.0), "druck": 0.05, "stiff": 6.0, "flattern": 0.0, "durch": 0.25},
@@ -153,7 +153,13 @@ static func _material(name: String, teil: String, stufe: int) -> Material:
 	else:
 		m.shader = Holz
 		m.set_shader_parameter("macro", Gfx.terrain("macro"))
-		if teil == "fels":
+		if name.begins_with("klippe"):
+			t = name
+			m.set_shader_parameter("fels", true)
+			m.set_shader_parameter("klippe", true)
+			m.set_shader_parameter("moos_k", 0.0)
+			m.set_shader_parameter("ton", {"klippe1": Vector3(1.75, 1.75, 1.75), "klippe2": Vector3(2.2, 2.2, 2.2), "klippe3": Vector3(1.7, 1.7, 1.7)}[name])
+		elif teil == "fels":
 			t = "fels"
 			m.set_shader_parameter("fels", true)
 			m.set_shader_parameter("moos_h", 0.35)

@@ -14,6 +14,7 @@ uniform float schnee = 0.0;
 uniform float kohle = 0.0;                // verkohltes Holz mit Glut in den Rissen
 uniform float night = 0.0;
 uniform bool fels = false;
+uniform bool klippe = false;               // Instanzfarbe = Gesteinston der Landschaft, a = Bewuchs: 0.5 Moos, 1 Schnee
 uniform float ton_zufall = 0.0;           // Helligkeit je Säule (COLOR.r) statt Vertexfarbe
 #include "res://scripts/view3d/fade.gdshaderinc"
 varying vec3 wpos;
@@ -49,7 +50,15 @@ void fragment() {
 		float s = schnee * smoothstep(0.25, 0.65, on.y + (fl - 0.5) * 0.7 + fein * 0.10);
 		c = mix(c * vec3(0.85, 0.93, 1.03), vec3(0.74, 0.81, 0.90), s);
 	}
-	if (fels) {
+	if (klippe) {
+		c = mix(c, dot(c, vec3(0.4)) * vc.rgb, 0.80) * mix(0.80, 1.15, fl);
+		float oben = smoothstep(0.45, 0.80, on.y + (fl - 0.5) * 0.8 + (fein - 0.5) * 0.25);
+		if (vc.a > 0.75) {
+			c = mix(c, vec3(0.72, 0.78, 0.86), oben);
+		} else if (vc.a > 0.25) {
+			c = mix(c, moos * (0.6 + fein * 1.6), oben * 0.80);
+		}
+	} else if (fels) {
 		c *= ton_zufall > 0.0 ? vec3(1.0 - ton_zufall * vc.r) * (0.55 + 0.9 * fl) : vc.rgb;
 	}
 	ALBEDO = OUT(c);

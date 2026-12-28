@@ -165,7 +165,7 @@ func setup(p_main) -> void:
 	terrain_mat.set_shader_parameter("ground_a", GroundA)
 	terrain_mat.set_shader_parameter("ground_n", GroundN)
 	terrain_mat.set_shader_parameter("water_n", Gfx.terrain("water_n"))
-	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
+	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/echt/wand_a.webp"))
 	terrain_mat.set_shader_parameter("macro", Gfx.terrain("macro"))
 	terrain.material_override = terrain_mat
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -791,7 +791,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 		return
 	if cliff_meshes.is_empty():
 		for v in 3:
-			cliff_meshes.append(Nature.cliff(v))
+			cliff_meshes.append(Echt.stufen("klippe%d" % (v + 1)) if Echt.an else [Nature.cliff(v)])
 	var lists := [[], [], []]
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -825,18 +825,24 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 				var s := (0.72 + _h(x, y, 413 + k) * 0.50) * (1.0 if k == 0 else 0.62)
 				var ang := atan2(up.x, up.y) + PI + (_h(x, y, 417 + k) - 0.5) * 0.9      # Vorderseite zeigt bergab
 				var b := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, -0.10 - _h(x, y, 421 + k) * 0.22)
-				var v := int(_h(x, y, 425 + k) * 3.0)
+				var v := (0 if _h(x, y, 425 + k) < 0.45 else (1 if _h(x, y, 425 + k) < 0.75 else 2)) if k == 0 else 1 + int(_h(x, y, 425 + k) * 2.0)
 				var cv := 0.82 + _h(x, y, 429 + k) * 0.34
-				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low + 0.42 * s, p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
+				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low + (-0.06 if Echt.an else 0.42 * s), p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
 	for v in 3:
 		if lists[v].is_empty():
 			continue
-		var mm := _mm(cliff_meshes[v], lists[v].size())
-		for i in lists[v].size():
-			mm.set_instance_transform(i, lists[v][i][0])
-			mm.set_instance_color(i, lists[v][i][1])
-		foot.add_rocks(c, cliff_meshes[v], lists[v].map(func(q): return q[0]), true)
-		e["nodes"].append(_mmi(mm, 150.0, true))
+		var satz := []
+		for netz in cliff_meshes[v]:
+			var mm := _mm(netz, lists[v].size())
+			for i in lists[v].size():
+				mm.set_instance_transform(i, lists[v][i][0])
+				mm.set_instance_color(i, lists[v][i][1])
+			satz.append(mm)
+		foot.add_rocks(c, cliff_meshes[v][mini(1, satz.size() - 1)], lists[v].map(func(q): return q[0]), true)
+		if satz.size() == 3:
+			_stufen(e, satz, Echt.WEIT_BAUM, 150.0, true, satz[0].get_aabb())
+		else:
+			e["nodes"].append(_mmi(satz[0], 150.0, true))
 
 
 func _free_vchunk(c: Vector2i) -> void:

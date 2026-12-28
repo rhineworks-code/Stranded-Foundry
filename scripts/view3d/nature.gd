@@ -229,8 +229,8 @@ static func cliff(variant: int) -> ArrayMesh:
 	var mesh := st.commit()
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://scripts/view3d/cliffrock.gdshader")
-	m.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
-	m.set_shader_parameter("rock_n", M.tex("res://assets/tex3d/rock2_n.png"))
+	m.set_shader_parameter("rock_a", M.tex("res://assets/echt/wand_a.webp"))
+	m.set_shader_parameter("rock_n", M.tex("res://assets/echt/wand_n.webp"))
 	m.set_shader_parameter("ground_a", load("res://assets/terrain/ground_a.res"))
 	m.set_shader_parameter("macro", Gfx.terrain("macro"))
 	mesh.surface_set_material(0, m)
@@ -254,10 +254,11 @@ static func ore_chunk() -> ArrayMesh:
 # ======================================================================
 # Erzvorkommen in 3D: Wirtsgestein + eingewachsene Erzbrocken/Kristalle
 # ======================================================================
+const Flora := preload("res://scripts/view3d/flora.gd")
 const OreRockShader := preload("res://scripts/view3d/orerock.gdshader")
 ## host/vein wie im Geländeshader (ore_look), damit Brocken und Boden dasselbe Gestein sind
 const ORE_STYLE := {
-	1: {"host": Vector3(0.68, 0.88, 1.20), "vein": Vector3(0.40, 0.52, 0.70), "metal": 0.25, "rough": 0.36, "rich": 0.95},
+	1: {"host": Vector3(0.70, 0.84, 1.06), "vein": Vector3(0.27, 0.34, 0.46), "metal": 0.40, "rough": 0.36, "rich": 0.95},
 	2: {"host": Vector3(1.90, 0.82, 0.40), "vein": Vector3(0.95, 0.34, 0.09), "metal": 0.2, "rough": 0.38, "rich": 0.95, "patina": Vector3(0.12, 0.40, 0.31)},
 	3: {"host": Vector3(0.15, 0.15, 0.16), "vein": Vector3(0.010, 0.010, 0.012), "metal": 0.0, "rough": 0.16, "rich": 0.8, "hrough": 0.32},
 	4: {"host": Vector3(2.20, 2.00, 1.64), "vein": Vector3(0.78, 0.72, 0.58), "metal": 0.0, "rough": 0.75, "rich": 0.45},
@@ -339,6 +340,25 @@ static func _ore_mat(c: Color, metal: float, rough: float, glow := 0.0) -> Stand
 	return m
 
 
+## Edelkristall: klar, mit Rissen und Schlieren im Inneren, leuchtet schwach von innen
+static func _kristall_mat(c: Color, glow: float) -> ShaderMaterial:
+	var l := c.srgb_to_linear()
+	var f := Vector3(l.r, l.g, l.b)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/view3d/eis.gdshader")
+	m.set_shader_parameter("risse", load("res://assets/echt/eis.webp"))
+	m.set_shader_parameter("macro", Gfx.terrain("macro"))
+	m.set_shader_parameter("tief", f * 0.07)
+	m.set_shader_parameter("flach", f * 0.42)
+	m.set_shader_parameter("streu", f * 0.35)
+	m.set_shader_parameter("leuchten", f * f * glow * 0.55)
+	m.set_shader_parameter("riss_k", 0.45)
+	m.set_shader_parameter("reif_k", 0.0)
+	m.set_shader_parameter("kachel", 4.5)
+	m.set_shader_parameter("night", 0.6)
+	return m
+
+
 ## small = sparsames Mesh für die vielen Nebenbrocken
 static func ore_rock_mat(kind: int) -> ShaderMaterial:
 	var sty: Dictionary = ORE_STYLE[kind]
@@ -383,7 +403,9 @@ static func ore_deposit(kind: int, variant: int, small := false) -> ArrayMesh:
 		var p: Vector3 = parts[i][1]
 		p.y = rv.y * 0.36
 		var tilt := Basis(Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized(), rng.randf_range(0.0, 0.45))
-		rock.append_from(G.boulder(rv, parts[i][2], parts[i][3], 0.05, 0.07, kind * 5 + variant * 3 + i * 17 + 1), 0, Transform3D(tilt * Basis(Vector3.UP, rng.randf() * TAU), p))
+		# gescannte Bruchsteine, auf die gewünschte Größe gezogen
+		var form: Mesh = load("res://assets/echt/block%d_0.res" % (1 + (kind * 5 + variant * 3 + i * 17) % 7))
+		rock.append_from(form, 0, Transform3D(tilt * Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(rv * 1.12), p))
 		if r > 0.09:
 			host.append([p, rv])
 	var mesh := rock.commit()
@@ -403,10 +425,17 @@ static func ore_deposit(kind: int, variant: int, small := false) -> ArrayMesh:
 			var yv := (dirv + Vector3.UP * (1.3 if slim else 0.4)).normalized()
 			var xv := yv.cross(Vector3(0.3, 0.1, 0.9).normalized()).normalized()
 			var sz := rng.randf_range(0.030, 0.055) * (1.0 if slim else 0.85)
-			st.append_from(G.crystal(sz, sz * rng.randf_range(3.4, 6.5) * (1.0 if slim else 0.6), i * 7 + kind + variant), 0, Transform3D(Basis(xv, yv, xv.cross(yv)), pos))
+			if kind == 8:
+				st.append_from(G.crystal(sz, sz * rng.randf_range(3.4, 6.5) * 0.6, i * 7 + kind + variant), 0, Transform3D(Basis(xv, yv, xv.cross(yv)), pos))
+			else:
+				# Kristallstufe: ein großer, daneben zwei kleine
+				for j in (1 if small else 3):
+					var kl := 1.0 if j == 0 else rng.randf_range(0.35, 0.6)
+					var weg := (xv * cos(j * 2.4 + i) + xv.cross(yv) * sin(j * 2.4 + i)) * sz * (0.0 if j == 0 else 1.1)
+					Flora._prism(st, rng, pos + weg, yv + weg * 9.0, sz * kl, sz * rng.randf_range(2.6, 5.0) * kl * (1.0 if slim else 0.6), rng.randf_range(0.9, 1.7), rng.randf() * 6.0, 0.10, rng.randf_range(0.80, 0.98))
 		st.commit(mesh)
 		var c: Array = sty["crystal"]
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _ore_mat(c[0], c[1], c[2], c[3]))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _ore_mat(c[0], c[1], c[2], c[3]) if kind == 8 else _kristall_mat(c[0], c[3]))
 	return with_lods(mesh)
 
 

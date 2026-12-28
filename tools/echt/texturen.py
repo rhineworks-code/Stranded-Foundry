@@ -33,6 +33,9 @@ L = {  # Name: (Quelle, Anfang der Dateinamen, Freistellung oder None, Größe)
     'dorn': ('wild_rooibos_bush', 'wild_rooibos_bush', '_Alpha', 1024),
     'sukkulente': ('cheiridopsis_succulent', 'cheiridopsis_succulent', '_Alpha', 1024),
     'lila': ('leipoldtia_schultzei', 'leipoldtia_schultzei', None, 1024),
+    'klippe1': ('namaqualand_cliff_01', 'namaqualand_cliff_01', None, 2048),
+    'klippe2': ('rock_moss_set_01', 'rock_moss_set_01', None, 2048),
+    'klippe3': ('namaqualand_boulder_04', 'namaqualand_boulder_04', None, 1024),
     'fels': ('rock_moss_set_02', 'rock_moss_set_02', None, 2048),
 }
 
