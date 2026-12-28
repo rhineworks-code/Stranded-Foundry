@@ -568,7 +568,7 @@ def kiesel(name, q, ob, breit):
 
 KIES = {'kiesel1': ('rock_moss_set_02', '_rock07', .10), 'kiesel2': ('rock_moss_set_02', '_rock12', .15), 'kiesel3': ('rock_moss_set_02', '_rock13', .13), 'kiesel4': ('rock_moss_set_02', '_rock10', .20)}
 
-FELS = {'fels1': ('rock_moss_set_02', '_rock07', 1.05), 'fels2': ('rock_moss_set_02', '_rock09', 1.15), 'fels3': ('rock_moss_set_02', '_rock10', .95)}
+FELS = {'fels1': ('rock_moss_set_02', '_rock07', 1.40), 'fels2': ('rock_moss_set_02', '_rock09', 1.55), 'fels3': ('rock_moss_set_02', '_rock10', 1.25)}
 
 if __name__ == '__main__':
     for n in sys.argv[1:] or [*BAUM, 'leucht', 'kohlebaum', 'koecher', 'koecher2', *BUSCH, *FELS, *RASEN, *KRAUT, *KIES]:

@@ -44,7 +44,7 @@ const HAUT := {
 	"lila": {"druck": 0.10, "stiff": 2.0, "flattern": 0.3, "durch": 0.3}, "sukkulente": {"ton": Vector3(0.95, 1.0, 1.0), "druck": 0.05, "stiff": 6.0, "flattern": 0.0, "durch": 0.25},
 	"reifgras": {"ton": Vector3(0.85, 1.0, 1.15), "schnee": 0.75, "druck": 0.20, "stiff": 0.9, "flattern": 0.7},
 	"reif": {"ton": Vector3(0.65, 0.80, 0.95), "schnee": 0.72, "druck": 0.05, "stiff": 2.0, "flattern": 0.2},
-	"glutzweig": {"kohle": 1.0, "ton": Vector3(0.9, 0.85, 0.85), "licht": 2.4, "licht_tag": 0.30, "licht_art": 3, "licht_f": Vector3(2.4, 0.42, 0.04), "druck": 0.05, "stiff": 2.4, "flattern": 0.3},
+	"glutzweig": {"kohle": 1.0, "ton": Vector3(0.9, 0.85, 0.85), "licht": 2.6, "licht_tag": 0.50, "licht_art": 3, "licht_f": Vector3(2.4, 0.42, 0.04), "druck": 0.05, "stiff": 2.4, "flattern": 0.3},
 	"farn_glut": {"kohle": 0.92, "ton": Vector3(1.35, 1.15, 1.1), "licht": 1.1, "licht_tag": 0.20, "licht_art": 3, "licht_f": Vector3(2.4, 0.42, 0.05), "druck": 0.24},
 	"farn_licht": {"umfaerben": Vector3(0.55, 1.35, 1.55), "umfaerben_k": 0.85, "ton": Vector3(1.3, 1.3, 1.3), "licht": 1.7, "licht_art": 0, "licht_f": Vector3(0.05, 0.90, 0.80), "druck": 0.24},
 	"ader": {"umfaerben": Vector3(1.55, 0.70, 1.75), "umfaerben_k": 0.85, "ton": Vector3(1.9, 1.9, 1.9), "licht": 0.9, "licht_art": 1, "licht_f": Vector3(0.85, 0.20, 0.95), "druck": 0.24, "flattern": 0.6},
