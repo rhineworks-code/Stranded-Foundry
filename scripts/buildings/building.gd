@@ -389,6 +389,26 @@ func contents() -> Dictionary:
 
 
 # ---------- Simulation / Anzeige ----------
+## Ein Simulationsschritt: Lähmung, Selbstreparatur, Signalsteuerung, Arbeit (tick) und Abnutzung
+func schritt(dt: float) -> void:
+	if stun > 0.0:
+		stun -= dt
+		working = false
+		return
+	if hit_t > 0.0:
+		hit_t -= dt
+	elif hp < full_hp and hp > 0.0:
+		hp = minf(full_hp, hp + dt * 2.0)
+	if sk != "" and not signal_pruefen():
+		working = false
+		if type == "power_switch":
+			call("schalte", false)
+		return
+	tick(dt)
+	if wear < 1.0:
+		wear += dt * (0.00037 if working else 0.0000555)
+
+
 func tick(_dt: float) -> void:
 	pass
 

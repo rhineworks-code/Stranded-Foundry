@@ -1894,6 +1894,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	b.setup(type, p, d, self, p_size)
 	buildings.append(b)
 	_bau_n += 1
+	if not Data.is_flat_belt(type):
+		haus_n += 1
 	if not geister.is_empty():
 		_geist_erledigt(Rect2i(b.pos, b.size))
 	if type.begins_with("hypertube"):
@@ -1910,7 +1912,10 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		sig.sender.append(b)
 	if type == "drone_hub":
 		zentralen.append(b)
-	order_dirty = true
+	if Data.is_belt(type) or order_dirty:
+		order_dirty = true
+	else:
+		tick_order = tick_order + [b]      # nach den Bändern in Baureihenfolge, siehe _order_buildings()
 	_eintragen(b)
 	for t in b.tiles():
 		if Data.deco_is_busch(deco_at(t)):
@@ -1957,6 +1962,7 @@ var kabel_g := {}                       # vorgemerkte Kabel
 var kabel_rev := 0
 const Kabel := preload("res://scripts/kabel.gd")
 var _bau_n := 0                         # zählt jede Änderung am Gebäudebestand
+var haus_n := 0                         # dasselbe ohne die flachen Förderbänder
 
 
 ## ändert sich, sobald irgendwo gebaut oder abgerissen wurde
@@ -1985,6 +1991,8 @@ func _geist_erledigt(r: Rect2i) -> void:
 
 func _unplace(b) -> void:
 	_bau_n += 1
+	if not Data.is_flat_belt(b.type):
+		haus_n += 1
 	power.weg(b)
 	_austragen(b, b.tiles())
 	buildings.erase(b)
@@ -2341,22 +2349,7 @@ func simulate(dt: float) -> void:
 		dem += n["demand"]
 	_stat_acc += Vector3(sup, dem, 1.0)
 	for b in tick_order:
-		if b.stun > 0.0:
-			b.stun -= dt
-			b.working = false
-			continue
-		if b.hit_t > 0.0:
-			b.hit_t -= dt
-		elif b.hp < b.full_hp and b.hp > 0.0:
-			b.hp = minf(b.full_hp, b.hp + dt * 2.0)
-		if b.sk != "" and not b.signal_pruefen():
-			b.working = false
-			if b.type == "power_switch":
-				b.schalte(false)
-			continue
-		b.tick(dt)
-		if b.wear < 1.0:
-			b.wear += dt * (0.00037 if b.working else 0.0000555)
+		b.schritt(dt)
 	sig.simulate(dt)
 	hz.simulate(dt, not Net.is_client())
 	fern.simulate(dt)
@@ -2470,6 +2463,7 @@ func clear_buildings() -> void:
 	geister_t = {}
 	geist_rev += 1
 	_bau_n += 1
+	haus_n += 1
 	research_queue = []
 	marken_n = 0
 	station = 0

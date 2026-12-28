@@ -127,7 +127,63 @@ static func has(key: String) -> bool:
 
 static func store(key: String, p: Dictionary) -> void:
 	bake(p)
+	grobe_stufen(p["root"])
 	_tpl[key] = p
+
+
+# ---------------------------------------------------------------- Gröbere Netze für die Ferne
+## Im Hintergrund werden zu jedem Netz gröbere Stufen gerechnet. Godot nimmt sie erst, wenn der Unterschied kleiner
+## als ein Bildpunkt ist: gleiches Bild, aber ein Bruchteil der Dreiecke (auch in den Schatten).
+const AB_DREIECKE := 200
+static var _aufgaben := {}              # Netz -> laufende Rechnung
+
+
+static func grobe_stufen(root: Node) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.mesh
+		if m == null or m.get_surface_count() != 1 or mi.skin != null:
+			continue
+		if m.has_meta("stufen"):             # hat seine Stufen schon (oder bekommt sie gerade)
+			if m is PrimitiveMesh:
+				mi.mesh = m.get_meta("stufen")
+			continue
+		var a: Array = m.surface_get_arrays(0)
+		if a[Mesh.ARRAY_INDEX] == null or a[Mesh.ARRAY_INDEX].size() < AB_DREIECKE * 3 or a[Mesh.ARRAY_CUSTOM0] != null or a[Mesh.ARRAY_BONES] != null:
+			continue
+		var z: ArrayMesh
+		if m is ArrayMesh:
+			if m.surface_get_primitive_type(0) != Mesh.PRIMITIVE_TRIANGLES or m.get_blend_shape_count() > 0 or RenderingServer.mesh_get_surface(m.get_rid(), 0).has("lods"):
+				continue
+			z = m
+		else:
+			z = ArrayMesh.new()
+			z.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			z.surface_set_material(0, m.surface_get_material(0))
+			mi.mesh = z
+			z.set_meta("stufen", true)
+		m.set_meta("stufen", true if m is ArrayMesh else z)
+		_aufgaben[z] = WorkerThreadPool.add_task(_rechnen.bind(z, a), false, "Netzstufen")
+
+
+static func _rechnen(m: ArrayMesh, a: Array) -> void:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+	im.generate_lods(60.0, 60.0, [])
+	var st := {}
+	for i in im.get_surface_lod_count(0):
+		st[im.get_surface_lod_size(0, i)] = im.get_surface_lod_indices(0, i)
+	_eintragen.bind(m, a, st).call_deferred()
+
+
+static func _eintragen(m: ArrayMesh, a: Array, st: Dictionary) -> void:
+	WorkerThreadPool.wait_for_task_completion(_aufgaben[m])
+	_aufgaben.erase(m)
+	if st.is_empty():
+		return
+	var mat := m.surface_get_material(0)
+	m.clear_surfaces()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], st)
+	m.surface_set_material(0, mat)
 
 
 ## Kopie der Vorlage: Knoten werden übertragen, in p genannte Materialien sind je Kopie eigen

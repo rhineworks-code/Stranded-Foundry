@@ -171,8 +171,13 @@ func contents() -> Dictionary:
 
 
 func tick(dt: float) -> void:
-	if not items.is_empty():
+	var n := items.size()
+	if n == 0:
+		return
+	if n != _rest_n:
 		_pass_on(_advance(speed * dt))
+	elif float(items[0]["p"]) >= 1.0:
+		_pass_on(0.0)              # Stau: nur das vorderste Teil will weiter
 
 
 ## Band, an das dieses abgibt (für die Reihenfolge der Simulation)

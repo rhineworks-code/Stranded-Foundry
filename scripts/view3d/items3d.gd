@@ -67,10 +67,56 @@ static func mesh(id: String) -> ArrayMesh:
 	if not _meshes.has(id):
 		var b := B.new()
 		_make(b, id)
-		var m := b.mesh()
+		var m := _mit_stufen(b.mesh())
 		m.surface_set_material(0, mat(id))
 		_meshes[id] = m
 	return _meshes[id]
+
+
+## Netz mit gröberen Stufen, die Godot in der Ferne selbst wählt (Unterschied unter einem Bildpunkt)
+static func _mit_stufen(m: ArrayMesh) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(0))
+	im.generate_lods(60.0, 60.0, [])
+	return im.get_mesh()
+
+
+## Dieselben Stufen als einzelne Netze: [[Netz, Abweichung in Kacheln], …], feinste zuerst.
+## Für Haufen gleicher Teile (MultiMesh), bei denen Godot nur eine Stufe für alle zusammen wählen könnte
+static func stufen(id: String) -> Array:
+	var m := mesh(id)
+	var r := [[m, 0.0]]
+	var im := ImporterMesh.new()
+	var a := m.surface_get_arrays(0)
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+	im.generate_lods(60.0, 60.0, [])
+	for i in mini(4, im.get_surface_lod_count(0)):
+		var ix := im.get_surface_lod_indices(0, i)
+		if ix.size() < 90:
+			break
+		var g := _nur_benutzt(a, ix)
+		g.surface_set_material(0, m.surface_get_material(0))
+		r.append([g, im.get_surface_lod_size(0, i)])
+	return r
+
+
+## Netz aus einer Auswahl der Dreiecke, ohne die übrigen Ecken
+static func _nur_benutzt(a: Array, ix: PackedInt32Array) -> ArrayMesh:
+	var platz := {}
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var c := PackedColorArray()
+	var neu := PackedInt32Array()
+	for i in ix:
+		if not platz.has(i):
+			platz[i] = v.size()
+			v.append(a[Mesh.ARRAY_VERTEX][i])
+			n.append(a[Mesh.ARRAY_NORMAL][i])
+			uv.append(a[Mesh.ARRAY_TEX_UV][i])
+			c.append(a[Mesh.ARRAY_COLOR][i])
+		neu.append(platz[i])
+	return G._commit(v, n, uv, c, neu)
 
 
 static func _rbox(x: float, y: float, z: float, r := 0.012) -> Mesh:
