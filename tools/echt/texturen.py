@@ -27,6 +27,12 @@ L = {  # Name: (Quelle, Anfang der Dateinamen, Freistellung oder None, Größe)
     'kraut1': ('weed_plant_02', 'weed_plant_02', '_Alpha', 512),
     'kraut2': ('flower_ursinia', 'flower_ursinia', '_Alpha', 512),
     'kraut3': ('dandelion_01', 'dandelion_01', '_Alpha', 512),
+    'koecher_blatt': ('quiver_tree_01', 'quiver_tree_01_leaf', None, 1024),
+    'koecher_stamm': ('quiver_tree_01', 'quiver_tree_01_trunk', None, 1024),
+    'koecher2': ('quiver_tree_02', 'quiver_tree_02', None, 2048),
+    'dorn': ('wild_rooibos_bush', 'wild_rooibos_bush', '_Alpha', 1024),
+    'sukkulente': ('cheiridopsis_succulent', 'cheiridopsis_succulent', '_Alpha', 1024),
+    'lila': ('leipoldtia_schultzei', 'leipoldtia_schultzei', None, 1024),
     'fels': ('rock_moss_set_02', 'rock_moss_set_02', None, 2048),
 }
 

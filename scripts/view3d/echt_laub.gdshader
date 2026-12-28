@@ -14,11 +14,20 @@ uniform float gelb_weg = 0.0;              // welke, gelbe Blätter des Scans be
 uniform float durch = 0.55;                // wie stark Sonne durchs Blatt scheint
 uniform float stiff = 1.0;
 uniform float flattern = 1.0;
+uniform float schnee = 0.0;                // Reif und Schnee auf der Oberseite
+uniform float kohle = 0.0;                 // verkohlt (Vulkan)
+uniform vec3 licht_f = vec3(0.05, 0.95, 0.75);
+uniform float licht = 0.0;                 // Eigenleuchten
+uniform float licht_tag = 0.22;            // davon bei Tageslicht zu sehen
+uniform int licht_art = 0;                 // 0 Blattspitzen, 1 Adern, 2 Perlen auf Ranken, 3 Glut an den Rändern
+uniform float night = 0.0;
 uniform float schwelle = 0.45;
 uniform float druck = 0.0;                 // Unterholz weicht der Figur aus
 #include "res://scripts/view3d/fade.gdshaderinc"
 varying vec3 wpos;
 varying vec4 vc;
+varying vec2 w2;
+varying float hoch;
 
 void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -38,6 +47,8 @@ void vertex() {
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vc = COLOR;
+	w2 = UV2;
+	hoch = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 }
 
 void fragment() {
@@ -47,9 +58,15 @@ void fragment() {
 	float gelb = smoothstep(0.80, 1.05, c.r / max(c.g, 0.001)) * smoothstep(0.25, 0.45, (c.g - c.b) / max(c.g, 0.001)) * gelb_weg;
 	c = mix(c, c.g * vec3(0.34, 0.66, 0.13), gelb);
 	c = mix(c, dot(c, vec3(0.35, 0.55, 0.10)) * umfaerben, umfaerben_k);
+	float lum = dot(c, vec3(0.35, 0.55, 0.10));
+	c = mix(c, lum * vec3(0.42, 0.36, 0.34), kohle);
 	c *= mix(vec3(1.0), ton2, vc.g) * ton * (0.86 + 0.28 * vc.b);
 	vec3 n = texture(normal_t, UV).rgb;
 	float ao = vc.r;
+	if (schnee > 0.0) {
+		float s = schnee * smoothstep(-0.25, 0.45, hoch + (vc.g - 0.5) * 0.9 + (lum - 0.08) * 2.0);
+		c = mix(c * vec3(0.80, 0.92, 1.05), vec3(0.60, 0.67, 0.76) * (0.62 + lum * 2.2) * (0.80 + 0.35 * vc.g), s);
+	}
 	ALBEDO = OUT(c * mix(0.75, 1.12, ao));
 	// Die Normale zeigt aus der Krone heraus und gilt für beide Blattseiten (die Rückseite kippt nur leicht)
 	vec2 nm = (n.rg * 2.0 - 1.0) * 0.8;
@@ -60,4 +77,21 @@ void fragment() {
 	AO = mix(0.50, 1.0, ao);
 	AO_LIGHT_AFFECT = 0.35;
 	BACKLIGHT = c * vec3(1.25, 1.30, 0.55) * durch * ao;
+	if (licht > 0.0) {
+		float puls = 0.72 + 0.28 * sin(TIME * 0.9 + vc.b * 40.0 + w2.y * 6.0);
+		float k;
+		if (licht_art == 0) {
+			k = pow(w2.x, 4.0) * smoothstep(0.02, 0.16, lum) + 0.03;
+		} else if (licht_art == 1) {
+			k = smoothstep(0.07, 0.17, lum);
+		} else if (licht_art == 2) {
+			// Perlen: laufen langsam die Ranke hinab, unten dichter
+			float weg = (1.0 - vc.a) * 26.0 - TIME * 0.35 + w2.y * 50.0;
+			float z = fract(sin(floor(weg) * 12.9898 + floor(w2.y * 977.0)) * 43758.5453);
+			k = smoothstep(0.42, 0.05, abs(fract(weg) - 0.5)) * step(0.74 - 0.34 * (1.0 - vc.a), z) * smoothstep(0.03, 0.12, lum) * 2.0 + 0.03;
+		} else {
+			k = (0.10 + 0.90 * pow(w2.x, 3.0)) * smoothstep(0.55, 0.95, fract(w2.y * 7.31 + vc.g * 3.1)) * smoothstep(0.01, 0.07, lum);
+		}
+		EMISSION = OUT(licht_f * k * licht * puls * mix(licht_tag, 1.0, night));
+	}
 }

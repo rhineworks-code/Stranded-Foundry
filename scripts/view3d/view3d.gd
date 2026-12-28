@@ -184,7 +184,7 @@ func setup(p_main) -> void:
 	await Lade.atem()
 	tree_meshes = []
 	for i in Flora.ZAHL:
-		tree_meshes.append(Echt.stufen(i)[1] if Echt.hat(i) else Flora.eins(i))
+		tree_meshes.append(Echt.stufen(Echt.ART[i][0])[1] if Echt.hat(i) else Flora.eins(i))
 		Lade.teil(i / 40.0, 0.24, 0.38)
 		await Lade.atem()
 	cover_meshes = []
@@ -560,7 +560,10 @@ const TREE_W := 1.45
 ## Stamm eines Baums: x, z = Fußpunkt, y = Halbmesser
 func baum_stamm(t: Vector2i, v: int) -> Vector3:
 	var s := (0.8 + _h(t.x, t.y, 9) * 0.55) * (TREE_W if v in TREES else 1.0)
-	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, float(foot.STAMM.get(v, 0.2)) * s), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
+	var r := float(foot.STAMM.get(v, 0.2)) * s
+	if Echt.hat(v):
+		r = float(Echt.STAMM.get(Echt.art(v, _h(t.x, t.y, 12)), 0.2)) * (0.78 + _h(t.x, t.y, 9) * 0.50)
+	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, r), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 
 
 func _build_vchunk(c: Vector2i) -> void:
@@ -572,13 +575,16 @@ func _build_vchunk(c: Vector2i) -> void:
 		var v: int = world.deco_at(t)
 		if v == world.NO_DECO or v >= Data.BUSCH:
 			continue
-		if not by_v.has(v):
-			by_v[v] = []
-		by_v[v].append(t)
-	for v in by_v:
-		var tiles: Array = by_v[v]
-		var mm := _mm(tree_meshes[v], tiles.size())
+		var art = Echt.art(v, _h(t.x, t.y, 12), world.biome_at(t)) if Echt.hat(v) else v
+		if not by_v.has(art):
+			by_v[art] = [v, []]
+		by_v[art][1].append(t)
+	for art in by_v:
+		var v: int = by_v[art][0]
+		var tiles: Array = by_v[art][1]
 		var echt: bool = Echt.hat(v)
+		var st: Array = Echt.stufen(art) if echt else []
+		var mm := _mm(st[1] if echt else tree_meshes[v], tiles.size())
 		var tfs := []
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
@@ -606,7 +612,6 @@ func _build_vchunk(c: Vector2i) -> void:
 			deco_inst[t] = [mm, i]
 			e["tiles"].append(t)
 		if echt:
-			var st: Array = Echt.stufen(v)
 			var satz := [mm]
 			for k in [0, 2]:
 				var m2 := _mm(st[k], tiles.size())
@@ -618,7 +623,7 @@ func _build_vchunk(c: Vector2i) -> void:
 		else:
 			e["nodes"].append(_mmi(mm, 160.0, true))
 		if v in Data.DECO_ROCKS:
-			foot.add_rocks(c, tree_meshes[v], tfs, false)
+			foot.add_rocks(c, mm.mesh, tfs, false)
 	_unterholz(c, e)
 	_cliff_rocks(c, e)
 	# Erzvorkommen
@@ -710,17 +715,19 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 	for t in world.deco_chunks.get(c, []):
 		var v: int = world.deco_at(t)
 		if Data.deco_is_busch(v):
-			if not by_v.has(v):
-				by_v[v] = []
-			by_v[v].append(t)
+			var art = Echt.art(v, _h(t.x, t.y, 12)) if Echt.hat(v) else v
+			if not by_v.has(art):
+				by_v[art] = [v, []]
+			by_v[art][1].append(t)
 	if by_v.is_empty():
 		return
 	var st: int = clampi(Settings.vegetation, 0, 3)
 	var zahl: int = BUSCH_ZAHL[st]
-	for v in by_v:
-		if not busch_meshes.has(v):
-			busch_meshes[v] = Echt.stufen(v) if Echt.hat(v) else [Busch.eins(v, false), Busch.eins(v, true)]
-		var tiles: Array = by_v[v]
+	for art in by_v:
+		var v: int = by_v[art][0]
+		if not busch_meshes.has(art):
+			busch_meshes[art] = Echt.stufen(art) if Echt.hat(v) else [Busch.eins(v, false), Busch.eins(v, true)]
+		var tiles: Array = by_v[art][1]
 		var pilz: bool = v == 33
 		var buf := PackedFloat32Array()
 		buf.resize(tiles.size() * zahl * 16)
@@ -750,12 +757,12 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 		var satz := []
 		if Echt.hat(v):
 			for k in 3:
-				var mm := _mm(busch_meshes[v][k], tiles.size() * zahl)
+				var mm := _mm(busch_meshes[art][k], tiles.size() * zahl)
 				mm.buffer = buf
 				satz.append(mm)
 			_stufen(e, satz, Echt.WEIT_BUSCH, BUSCH_FERN[st], Settings.shadows >= 2, box)
 		for fern in (0 if Echt.hat(v) else 2):
-			var mm := _mm(busch_meshes[v][fern], tiles.size() * zahl)
+			var mm := _mm(busch_meshes[art][fern], tiles.size() * zahl)
 			mm.buffer = buf
 			var mi := _mmi(mm, BUSCH_FERN[st] if fern == 1 else BUSCH_NAH[st], false)
 			mi.custom_aabb = box

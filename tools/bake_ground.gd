@@ -1,7 +1,7 @@
 extends SceneTree
 ## Bodenschichten (tools/gen_ground2.py) zu zwei komprimierten Texture2DArrays mit Mipmaps packen:
 ## godot --headless --path . -s tools/bake_ground.gd -- <ordner mit pngs>
-const LAYERS := ["gras", "trocken", "erde", "sand", "geroell", "erz"]
+const LAYERS := ["gras", "trocken", "erde", "sand", "geroell", "erz", "wueste", "eis", "schlacke", "pilzmoos"]
 
 func _init() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]

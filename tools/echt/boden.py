@@ -8,7 +8,9 @@ N = 2048
 # Name: (Scan, Zielfarbe linear, wie stark einzelne Kanäle angeglichen werden, Kontrast)
 S = {'gras': ('forrest_ground_01', (.110, .122, .042), .85, 1.0), 'trocken': ('leafy_grass', (.215, .172, .080), .8, 1.0),
      'erde': ('forest_ground_04', (.118, .080, .048), .7, 1.05), 'sand': ('sandy_gravel_02', (.405, .295, .170), .9, 1.0),
-     'geroell': ('ganges_river_pebbles', (.185, .162, .135), .5, 1.0), 'erz': ('rock_boulder_dry', (.176, .159, .139), .6, 1.15)}
+     'geroell': ('ganges_river_pebbles', (.185, .162, .135), .5, 1.0), 'erz': ('rock_boulder_dry', (.176, .159, .139), .6, 1.15),
+     'wueste': ('red_mud_stones', (.400, .165, .072), .8, 1.1), 'eis': ('snow_02', (.600, .670, .760), .6, .85),
+     'schlacke': ('rock_ground', (.052, .046, .045), .5, 1.25), 'pilzmoos': ('concrete_moss', (.052, .088, .100), .9, 1.35)}
 lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - .055)
 lade = lambda t, k: cv2.resize(cv2.imread(glob.glob(f'{VEG}/tex/{t}/{k}.*')[0], cv2.IMREAD_COLOR), (N, N), interpolation=cv2.INTER_AREA).astype('f4') / 255

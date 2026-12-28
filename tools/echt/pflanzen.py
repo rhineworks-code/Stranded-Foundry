@@ -273,8 +273,8 @@ def speichere(name, stufe, fl):
 BAUM = {
     'schirm': ('jacaranda_tree', '_LOD0', 'leaves', ['branches', 'trunk'], 7.4, [(.46, 1, 15000, .5), (.12, 1, 3200, 1.4), (.045, 1, 700, 3.0)]),
     'weide': ('tree_small_02', '_LOD0', 'leaves', ['branches', 'trunk'], 6.0, [(.85, 1, 8000, .10), (.21, 1, 2200, .3), (.075, 1, 500, .8)]),
-    'tanne': ('fir_sapling_medium', '_a_', 'twigs', ['branches', 'dead'], 7.6, [(.42, 1, 5000, .1), (.12, 1, 1600, .5), (.036, 1, 260, 1.2)]),
-    'tanne2': ('fir_sapling_medium', '_c_', 'twigs', ['branches', 'dead'], 5.4, [(.40, 1, 3600, .1), (.12, 1, 1200, .5), (.026, 1, 240, 1.2)]),
+    'tanne': ('fir_sapling_medium', '_a_', 'twigs', ['branches', 'dead'], 7.6, [(.42, 1, 5000, .1), (.13, 1, 1600, .5), (.062, 1, 320, 1.2)]),
+    'tanne2': ('fir_sapling_medium', '_c_', 'twigs', ['branches', 'dead'], 5.4, [(.42, 1, 3600, .1), (.14, 1, 1200, .5), (.070, 1, 280, 1.2)]),
     'oliv': ('island_tree_02', '_LOD0', 'leaves', ['island_tree_02_branches', 'island_tree_02'], 5.2, [(.95, 1, 14000, .06), (.24, 1, 3600, .15), (.075, 1, 800, .4)]),
 }
 
@@ -307,6 +307,113 @@ def baum(name):
         for _, h in H:
             h.C[:, 0] = T.C[o:o + len(h.P), 0]; o += len(h.P)
         speichere(name, i, [('laub', L)] + [(m, h) for m, h in H])
+
+
+def leuchtbaum():
+    """Hängebaum: Holz des Jacaranda, lichte Krone und lange Ranken aus Farnwedeln"""
+    d = lies('jacaranda_tree')
+    laub = [x for x in d if 'leaves' in x[1]]; holz = [x for x in d if 'leaves' not in x[1]]
+    a = np.concatenate([x[2] for x in d]); fuss = np.concatenate([x[2] for x in holz]); fuss = fuss[fuss[:, 1] < a[:, 1].min() + .3]
+    c = np.array([fuss[:, 0].mean(), 0, fuss[:, 2].mean()]); s = 6.6 / a[:, 1].max()
+    bl = blaetter(*laub[0][2:], np.concatenate([x[2] for x in holz]))
+    # Aufhängepunkte: Enden der Zweige, gleichmäßig über die Krone, unten und außen bevorzugt
+    p = (np.array([_ort(b, np.array([[b[1][0] if b[6] else b[0][0], 0.0]]))[0] for b in bl]) - c) * s
+    ra = np.hypot(p[:, 0], p[:, 2])
+    p = p[(ra > .9) & (p[:, 1] > 2.6)]
+    z = np.random.default_rng(21)
+    w = [b for b in blaetter(*[x for x in lies('fern_02') if '_b' in x[0]][0][2:], None)]
+    w = max(w, key=lambda b: b[1][0] - b[0][0])                     # längster Wedel des Farns
+    q0, q1, zu, um = w[0], w[1], w[3], w[6]
+    for stufe, (n, br, teile, ant, zh, mind) in enumerate(((520, .115, 3, .10, 13000, .5), (260, .17, 2, .045, 2600, 1.4), (105, .30, 1, .016, 600, 3.0))):
+        wahl = []
+        for i in z.permutation(len(p)):
+            if all(np.hypot(*(p[i] - x)[[0, 2]]) > .75 / np.sqrt(n / 100) * .62 for x in wahl[-400:]):
+                wahl.append(p[i])
+            if len(wahl) >= n:
+                break
+        P, N, U, F, C, W = [], [], [], [], [], []
+        o = 0
+        for x in wahl:
+            L = min(z.uniform(1.0, 3.6) * (.75 + .12 * np.hypot(x[0], x[2])), x[1] - z.uniform(.5, 1.3))
+            if L < .5:
+                continue
+            y = 0.0
+            ph = z.random(); a0 = z.uniform(0, 6.28); k = 0
+            aus = np.array([x[0], 0, x[2]]) / (np.hypot(x[0], x[2]) + 1e-6)
+            while y < L:
+                l = min(1.25 * z.uniform(.85, 1.1), L - y + .25)
+                an = a0 + k * 2.1; sd = np.array([np.cos(an), 0, np.sin(an)])
+                t = np.linspace(0, 1, teile + 1)
+                for j, u in enumerate(t):
+                    yy = y + l * u
+                    mitte = x + np.array([0, -yy, 0]) + aus * .10 * np.sin(min(1, yy / 1.2) * 1.57) + sd[[2, 1, 0]] * .03 * np.sin(yy * 3 + ph * 6)
+                    lu = 1 - u if um else u
+                    for e in (0, 1):
+                        P.append(mitte + sd * br * (e - .5) * (1 - .25 * yy / L)); N.append(aus * .8 + [0, .6, 0])
+                        U.append(zu(np.array([[q0[0] + (q1[0] - q0[0]) * lu, q0[1] + (q1[1] - q0[1]) * e]]))[0]); W.append([min(1, yy / 2.2), ph])
+                        C.append([int(255 * np.clip(.62 + .38 * yy / L, 0, 1)), int(ph * 255), 255, int(255 * np.clip(1 - yy / L, 0, 1))])
+                    if j:
+                        g = o + j * 2; F += [[g - 2, g - 1, g + 1], [g - 2, g + 1, g]]
+                o = len(P); y += l * .82; k += 1
+        N = np.array(N); N /= np.linalg.norm(N, axis=1, keepdims=True)
+        R = Teil(np.array(P), N, np.array(U), np.array(F), np.array(C, 'u1'), np.array(W, 'f4'))
+        K = streifen(bl, 1, ant, 1.0, 1, (1.4, 2.0, 3.2)[stufe]).lage(s, 0, -c * s)
+        verschatten(K, None, .4)
+        H = [(x[1], h.lage(s, 0, -c * s)) for x, h in zip(holz, holz_teil([x[2:] for x in holz], zh, mind, .02 if stufe == 0 else .06, stufe == 0)) if h is not None]
+        for _, h in H:
+            h.C[:, 0] = np.clip(255 * (.55 + .45 * np.hypot(h.P[:, 0], h.P[:, 2]) / 3), 0, 255).astype('u1')
+        speichere('leucht', stufe, [('ranke', R), ('laub', K)] + H)
+
+
+def kohlebaum():
+    """verbrannter Baum: Stamm und nur die Äste, die wirklich zusammenhängen (ohne Laub fielen lose Zweige auf)"""
+    from scipy.spatial import cKDTree
+    q, ob, lm, hm, hoch, _ = BAUM['oliv']
+    d = [x for x in lies(q) if ob in x[0] and lm not in x[1]]
+    a = np.concatenate([x[2] for x in d]); s = hoch * .94 / a[:, 1].max()
+    f = a[a[:, 1] < a[:, 1].min() + .3]; c = np.array([f[:, 0].mean(), 0, f[:, 2].mean()])
+    P, I, FL, o = [], [], [], 0
+    for _, _, p, N, U, F in d:
+        k, i = inseln(p, F); vi = np.full(len(p), -1); vi[F.ravel()] = np.repeat(i, 3)
+        fl = np.bincount(i, np.linalg.norm(np.cross(p[F[:, 1]] - p[F[:, 0]], p[F[:, 2]] - p[F[:, 0]]), axis=1), k)
+        P.append(p[vi >= 0]); I.append(vi[vi >= 0] + o); FL.append(fl); o += k
+    P = np.concatenate(P); I = np.concatenate(I); FL = np.concatenate(FL)
+    e = cKDTree(P).query_pairs(.035, output_type='ndarray'); e = np.unique(np.sort(I[e], 1), axis=0); e = e[e[:, 0] != e[:, 1]]
+    nb = [[] for _ in FL]
+    for x, y in e: nb[x].append(y); nb[y].append(x)
+    eltern = {int(FL.argmax()): -1}; reihe = [int(FL.argmax())]
+    for x in reihe:
+        for y in nb[x]:
+            if y not in eltern: eltern[y] = x; reihe.append(y)
+    print('kohlebaum: Äste', len(FL), 'hängen am Stamm', len(eltern))
+    for i, (zahl, ziel) in enumerate(((90, 9000), (34, 2200), (14, 600))):
+        nimm = set()
+        for x in sorted(eltern, key=lambda x: -FL[x]):
+            if len(nimm) >= zahl: break
+            while x != -1 and x not in nimm: nimm.add(x); x = eltern[x]
+        fl, o = [], 0
+        ges = sum(FL[x] for x in nimm)
+        for _, m, p, N, U, F in d:
+            k, j = inseln(p, F); w = np.isin(j + o, list(nimm)); an = FL[o:o + k][np.isin(np.arange(k) + o, list(nimm))]; o += k
+            if not w.any(): continue
+            t = Teil(*einfach(p, N, U, F[w], max(60, int(ziel * (.45 * an.sum() / ges + .55 * len(an) / len(nimm)))), .02 if i == 0 else .05)).lage(s, 0, -c * s)
+            t.C[:, 0] = 255
+            fl.append((m, t))
+        speichere('kohlebaum', i, fl)
+
+
+def massiv(name, q, hoch, stufen, mats=None):
+    """dicke Blätter und Stämme als Geometrie; je Material eine Fläche"""
+    d = lies(q)
+    a = np.concatenate([x[2] for x in d]); s = hoch / a[:, 1].max()
+    f = a[a[:, 1] < a[:, 1].min() + .08 * a[:, 1].max()]; c = np.array([f[:, 0].mean(), a[:, 1].min(), f[:, 2].mean()])
+    for i, st in enumerate(stufen):
+        fl = []
+        for (n, m, P, N, U, F), z in zip(d, st):
+            t = Teil(*einfach((P - c) * s, N, U, F, z, .02 if i == 0 else .08))
+            t.C[:, 0] = np.clip(255 * (.6 + .4 * np.clip(t.P[:, 1] / hoch * 1.5, 0, 1)), 0, 255).astype('u1')
+            fl.append((m, t))
+        speichere(name, i, fl)
 
 
 # ---------------------------------------------------------------- Unterholz
@@ -342,7 +449,9 @@ def buschbau(name, liste, *stufen, schatten=.35, mat='laub'):
                     bl = blaetter(P, N, U, b, P[F[stiel[i]]].reshape(-1, 3) if stiel.any() else None)
                     alles.append(streifen(bl, teile, ant, .8, quer).lage(sc, rot, (weg[0], -.01, weg[1])))
                 if stiel.any() and rest > 0:
-                    alles.append(Teil(*einfach(P, N, U, F[stiel[i]], rest, .05)).lage(sc, rot, (weg[0], -.01, weg[1])))
+                    h = holz_teil([(P, N, U, F[stiel[i]])], rest, 0, .05)[0]
+                    if h is not None:
+                        alles.append(h.lage(sc, rot, (weg[0], -.01, weg[1])))
         T = Teil.kette(alles)
         verschatten(T, None, schatten if stufe == 0 else .5, .7, .45)
         speichere(name, stufe, [(mat, T)])
@@ -380,19 +489,24 @@ def fels(name, q, ob, breit):
 HORST = [(410, 1520, 973, 1793), (1210, 1546, 1690, 1751), (58, 1783, 410, 2000), (486, 1815, 1024, 2010), (1178, 1764, 1619, 2034)]
 
 
-def horste(n, breit, streu, neig, sd, seg=1):
+def horste(n, breit, streu, neig, sd, seg=1, je=3):
+    """je = so viele gekreuzte Karten bilden einen Horst und verschwinden gemeinsam; die Halme fallen nach außen"""
     z = np.random.default_rng(sd)
     P, N, U, F, C, W = [], [], [], [], [], []
-    ord_ = z.permutation(n)
+    m = n // je; n = m * je
+    ord_ = z.permutation(m)
+    gr = z.uniform(.62, 1.25, m); dreh = z.uniform(0, 6.283, m); ruf = z.random(m)
     for i in range(n):
+        g_, e_ = divmod(i, je)
         x0, y0, x1, y1 = HORST[z.integers(5)]
-        b = breit * z.uniform(.75, 1.25) * (x1 - x0) / 480
+        b = breit * gr[g_] * z.uniform(.85, 1.15) * (x1 - x0) / 480
         h = b * (y1 - y0) / (x1 - x0) * z.uniform(.9, 1.25)
         # gleichmäßig über die Kachel verteilt (R2-Folge)
-        p = np.array([(.5 + (i + 1) * .7548777) % 1 - .5, 0, (.5 + (i + 1) * .5698403) % 1 - .5]) * streu
-        a = z.uniform(0, 6.283)
+        p = np.array([(.5 + (g_ + 1) * .7548777) % 1 - .5, 0, (.5 + (g_ + 1) * .5698403) % 1 - .5]) * streu
+        a = dreh[g_] + e_ * 6.283 / je + z.uniform(-.35, .35)
         s = np.array([np.cos(a), 0, np.sin(a)]); q = np.array([-s[2], 0, s[0]])
-        k = z.uniform(-neig, neig)
+        p = p + q * b * z.uniform(.04, .22) + s * b * z.uniform(-.12, .12)
+        k = z.uniform(.15, 1.0) * neig
         sp = z.integers(2)
         o = len(P) * (2 * seg + 2)
         pp, uu = [], []
@@ -407,13 +521,13 @@ def horste(n, breit, streu, neig, sd, seg=1):
         for j in range(seg):
             g = o + j * 2
             f += [[g, g + 1, g + 3], [g, g + 3, g + 2]]
-        F.append(f); C.append(np.full((2 * seg + 2, 4), 255, 'u1')); W.append([[(ord_[i] + .5) / n, z.random()]] * (2 * seg + 2))
+        F.append(f); C.append(np.full((2 * seg + 2, 4), 255, 'u1')); W.append([[(ord_[g_] + .5) / m, np.clip(ruf[g_] + z.uniform(-.15, .15), 0, 1)]] * (2 * seg + 2))
     return Teil(*[np.concatenate(x) for x in (P, N, U)], np.concatenate(F), np.concatenate(C), np.concatenate(W))
 
 
 def rasen(name, sd):
     z = np.random.default_rng(sd)
-    alles = [horste(120, .225, 1.25, .45, sd, 1)]
+    alles = [horste(120, .215, 1.25, .75, sd, 1, 3)]
     ob = ['_mid_b_', '_small_a_', '_small_b_', '_mid_c_', '_tall_c_']
     for i in range(5):
         n, m, P, N, U, F = quelle('grass_medium_01', ob[i])[0]
@@ -425,7 +539,7 @@ def rasen(name, sd):
     T = Teil.kette(alles)
     T.C[:] = 255
     speichere(name, 0, [('gras', T)])
-    speichere(name, 1, [('gras', horste(26, .40, 1.2, .35, sd + 50, 1))])
+    speichere(name, 1, [('gras', horste(26, .40, 1.2, .5, sd + 50, 1, 2))])
 
 
 def kraut(name, q, ob, sc, teile=2):
@@ -439,6 +553,9 @@ def kraut(name, q, ob, sc, teile=2):
 
 RASEN = {'rasen1': 11, 'rasen2': 12}
 KRAUT = {'kraut1': ('weed_plant_02', '_a_', .95), 'kraut2': ('flower_ursinia', '_c_', 1.15), 'kraut3': ('dandelion_01', '_c_', 1.3), 'kraut4': ('grass_medium_01', '_tall_a_', 1.1), 'kraut5': ('weed_plant_02', '_b_', 1.1)}
+BUSCH['dorn'] = lambda: buschbau('dorn', [('wild_rooibos_bush', '_e', .92, 0, (0, 0)), ('wild_rooibos_bush', '_d', .9, 2.0, (.2, .12)), ('wild_rooibos_bush', '_a', .9, 4.0, (-.22, .1))], (.55, 1, 1, 260), (.17, 1, 1, 60), (.045, 1, 1, 24))
+BUSCH['sukkulente'] = lambda: buschbau('sukkulente', [('cheiridopsis_succulent', '_g_', 1.9, 0, (0, 0)), ('cheiridopsis_succulent', '_c_', 1.8, 2.2, (.42, .2)), ('cheiridopsis_succulent', '_b_', 1.6, 4.4, (-.36, .28))], (1, 2, 1, 1700), (1, 2, 2, 1000), (1, 1, 1, 260))
+BUSCH['lila'] = lambda: buschbau('lila', [('leipoldtia_schultzei', '_Large', 1.15, 0, (0, 0)), ('leipoldtia_schultzei', '_Medium', 1.1, 2.4, (.3, .25))], (.55, 1, 1, 1500), (.2, 1, 1, 350), (.05, 1, 1, 60))
 BUSCH['schilf'] = lambda: buschbau('schilf', kreis('grass_medium_02', ['_e', '_e', '_c'], 8, .22, (1.15, 2.9, 1.15), 7), (.55, 4, 1, 0), (.28, 2, 1, 0), (.08, 1, 1, 0), schatten=.6)
 
 def kiesel(name, q, ob, breit):
@@ -454,9 +571,13 @@ KIES = {'kiesel1': ('rock_moss_set_02', '_rock07', .10), 'kiesel2': ('rock_moss_
 FELS = {'fels1': ('rock_moss_set_02', '_rock07', 1.05), 'fels2': ('rock_moss_set_02', '_rock09', 1.15), 'fels3': ('rock_moss_set_02', '_rock10', .95)}
 
 if __name__ == '__main__':
-    for n in sys.argv[1:] or [*BAUM, *BUSCH, *FELS, *RASEN, *KRAUT, *KIES]:
+    for n in sys.argv[1:] or [*BAUM, 'leucht', 'kohlebaum', 'koecher', 'koecher2', *BUSCH, *FELS, *RASEN, *KRAUT, *KIES]:
         if n in FELS: fels(n, *FELS[n])
         elif n in BAUM: baum(n)
+        elif n == 'leucht': leuchtbaum()
+        elif n == 'kohlebaum': kohlebaum()
+        elif n == 'koecher': massiv(n, 'quiver_tree_01', 4.8, ((2600, 9000), (800, 2400), (220, 620)))
+        elif n == 'koecher2': massiv(n, 'quiver_tree_02', 2.9, ((10000,), (2600,), (650,)))
         elif n in KIES: kiesel(n, *KIES[n])
         elif n in RASEN: rasen(n, RASEN[n])
         elif n in KRAUT: kraut(n, *KRAUT[n])

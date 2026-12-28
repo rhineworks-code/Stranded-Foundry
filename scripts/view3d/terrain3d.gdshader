@@ -191,29 +191,45 @@ void fragment() {
 	float glow = 0.0;
 	vec3 emit = vec3(0.0);
 	float lum = dot(a.rgb, vec3(0.30, 0.55, 0.15));
+	float grund = (1.0 - w_sand) * (1.0 - w_grav);      // Sand und Geröll bleiben und werden nur umgefärbt
 	if (bio.x > 0.01) {
 		// Rostwüste: eisenrote Dünen, dunkle Kruste in den Senken
 		vec3 rc = mix(vec3(2.60, 0.92, 0.36), vec3(2.05, 1.05, 0.62), smoothstep(0.35, 0.65, mac2.r)) * (lum * 0.95 + 0.012);
 		rc = mix(rc, rc * vec3(0.50, 0.42, 0.44), smoothstep(0.56, 0.74, mac.b * 0.6 + macf.g * 0.4) * 0.75);
 		float rip = sin(dot(tp + (mac2.rg - 0.5) * 7.0, vec2(1.9, 0.75)) * 2.1) * 0.5 + 0.5;
+		// weiche Dünen und feste, steinige Erde wechseln sich ab
+		layer(6, uv * 0.9, dx * 0.9, dy * 0.9, k, b, m);
+		float duene = smoothstep(0.42, 0.58, mac.g * 0.55 + mac2.b * 0.45);
+		vec3 rn = b.rgb * mix(vec3(1.18, 0.98, 0.86), vec3(0.88, 0.96, 1.05), smoothstep(0.35, 0.65, mac2.r)) * mix(1.0, 0.62, smoothstep(0.56, 0.74, mac.b * 0.6 + macf.g * 0.4));
+		rn = mix(rn, mix(rn, dot(rn, vec3(0.4)) * vec3(2.05, 0.92, 0.44), 0.7) * (0.90 + 0.20 * rip), duene);
+		m.rg = mix(m.rg, vec2(0.5) + (m.rg - 0.5) * 0.35 + vec2(1.9, 0.75) * 0.045 * cos(dot(tp + (mac2.rg - 0.5) * 7.0, vec2(1.9, 0.75)) * 2.1), duene);
 		rc *= mix(1.0, 0.86 + 0.22 * rip, w_sand);
+		rc = mix(rc, rn, grund);
+		n = mix(n, m, bio.x * grund);
+		a.a = mix(a.a, b.a, bio.x * grund);
 		a.rgb = mix(a.rgb, rc, bio.x);
 	}
 	if (bio.y > 0.01) {
 		// Eis: verwehter Schnee, an Kuppen blankes Eis, dunkler Fels schaut heraus
 		float drift = smoothstep(0.30, 0.52, mac2.g * 0.45 + macf.r * 0.25 + mac.r * 0.3 + (0.5 - a.a) * 0.22 + 0.10);
-		vec3 snow = mix(vec3(0.60, 0.70, 0.84), vec3(0.84, 0.88, 0.93), smoothstep(0.3, 0.75, macf.b + (mac2.b - 0.5) * 0.5));
+		layer(7, uv * 0.7, dx * 0.7, dy * 0.7, k, b, m);
+		vec3 snow = b.rgb * mix(vec3(0.95, 1.02, 1.10), vec3(1.22, 1.18, 1.12), smoothstep(0.3, 0.75, macf.b + (mac2.b - 0.5) * 0.5));
 		vec3 ice = mix(vec3(0.14, 0.34, 0.46), vec3(0.36, 0.60, 0.70), a.a) ;
 		float blank = smoothstep(0.60, 0.72, mac.g * 0.6 + macf.g * 0.4);
 		vec3 ic = mix(vec3(lum) * vec3(0.75, 0.88, 1.05) + 0.02, mix(snow, ice, blank * 0.8), drift);
 		a.rgb = mix(a.rgb, ic, bio.y);
 		n.b = mix(n.b, mix(0.62, 0.16, blank * drift), bio.y);
-		n.rg = mix(n.rg, mix(n.rg, vec2(0.5) + (macf.rg - 0.5) * 0.35, 0.88 * drift), bio.y);
+		n.rg = mix(n.rg, mix(n.rg, m.rg + (macf.rg - 0.5) * 0.22, 0.92 * drift), bio.y);
+		n.a = mix(n.a, 1.0, bio.y * drift * 0.8);
 	}
 	if (bio.z > 0.01) {
 		// Vulkan: schwarze Schlacke, in den Rissen glüht es
 		vec3 vc = vec3(lum) * mix(vec3(0.34, 0.31, 0.31), vec3(0.56, 0.47, 0.43), smoothstep(0.4, 0.7, mac2.r));
-		vc = mix(vc, vec3(0.20, 0.17, 0.15), smoothstep(0.62, 0.78, mac.r) * 0.6);
+		layer(8, uv, dx, dy, k, b, m);
+		vc = mix(vc, b.rgb * mix(vec3(1.20, 1.22, 1.32), vec3(1.85, 1.62, 1.55), smoothstep(0.4, 0.7, mac2.r)), grund);
+		n = mix(n, m, bio.z * grund);
+		a.a = mix(a.a, b.a, bio.z * grund);
+		vc = mix(vc, vec3(0.20, 0.17, 0.15) * (0.5 + b.a), smoothstep(0.62, 0.78, mac.r) * 0.45);
 		a.rgb = mix(a.rgb, vc, bio.z);
 		n.b = mix(n.b, 0.72, bio.z * 0.5);
 		vec2 cw = tp + (mac2.rg - 0.5) * 5.0;
@@ -228,6 +244,10 @@ void fragment() {
 	if (bio.w > 0.01) {
 		// Pilzwald: dunkles, violett-türkises Moos mit leuchtenden Adern
 		vec3 sc = mix(vec3(0.42, 0.78, 0.98), vec3(1.10, 0.52, 1.35), smoothstep(0.35, 0.65, mac2.r + (macf.g - 0.5) * 0.4)) * (lum * 0.62 + 0.008);
+		layer(9, uv * 0.9, dx * 0.9, dy * 0.9, k, b, m);
+		sc = mix(sc, b.rgb * mix(vec3(0.72, 0.95, 1.05), vec3(1.75, 0.62, 1.65), smoothstep(0.35, 0.65, mac2.r + (macf.g - 0.5) * 0.4)), grund * 0.9);
+		n = mix(n, m, bio.w * grund * 0.9);
+		a.a = mix(a.a, b.a, bio.w * grund);
 		a.rgb = mix(a.rgb, sc, bio.w);
 		float net = smoothstep(0.022, 0.0, abs(texture(macro, (tp + (macf.rg - 0.5) * 2.0) / 8.0).b - 0.5)) * smoothstep(0.52, 0.66, mac2.g);
 		float dots = smoothstep(0.80, 0.93, texture(macro, tp / 1.7).r) * smoothstep(0.45, 0.62, mac.b);

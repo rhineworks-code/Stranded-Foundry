@@ -40,7 +40,7 @@ void fragment() {
 	if (t.a < 0.40) discard;
 	vec3 c = HINTED(t.rgb);
 	float l = dot(c, vec3(0.35, 0.55, 0.10));
-	c = mix(c * vec3(1.02, 1.25, 0.95), l * vec3(1.75, 1.42, 0.62), smoothstep(0.30, 1.0, dry) * 0.85) * 1.55;
+	c = mix(c * vec3(1.08, 1.17, 0.90), l * vec3(1.75, 1.42, 0.62), smoothstep(0.30, 1.0, dry) * 0.85) * 1.55;
 	c = mix(c, l * vec3(4.2, 1.7, 0.75), bio.x);
 	c = mix(c, l * vec3(3.2, 4.0, 4.6), bio.y);
 	c = mix(c, l * vec3(1.1, 1.9, 2.4), bio.w);
