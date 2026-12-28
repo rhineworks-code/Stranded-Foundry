@@ -606,20 +606,21 @@ func _build_vchunk(c: Vector2i) -> void:
 			tfs.append(Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
 			var rc := Color(cv, cv, cv * 0.95)
-			if world.gen >= 3 and v in [4, 5]:
+			if world.gen >= 3 and not echt and v in [4, 5]:
 				rc *= PEB_TINT[world.biome_at(t)]
 			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
 			deco_inst[t] = [mm, i]
 			e["tiles"].append(t)
 		if echt:
 			var satz := [mm]
-			for k in [0, 2]:
-				var m2 := _mm(st[k], tiles.size())
-				m2.buffer = mm.buffer
-				satz.append(m2)
+			for k in st.size():
+				if k != 1:
+					var m2 := _mm(st[k], tiles.size())
+					m2.buffer = mm.buffer
+					satz.append(m2)
 			for i in tiles.size():
 				deco_inst[tiles[i]] = [satz, i, 1, 0]
-			_stufen(e, [satz[1], satz[0], satz[2]], Echt.WEIT_BAUM, 160.0, true)
+			_stufen(e, [satz[1], satz[0]] + satz.slice(2), Echt.WEIT_BAUM, 160.0, true)
 		else:
 			e["nodes"].append(_mmi(mm, 160.0, true))
 		if v in Data.DECO_ROCKS:
@@ -677,23 +678,24 @@ func _build_vchunk(c: Vector2i) -> void:
 		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
 
 
-## Drei Stufen eines Satzes: nah, mittel, fern. Auf niedrigen Grafikstufen entfällt das feinste.
+## Drei oder vier Stufen eines Satzes: nah, mittel, fern, sehr fern. Auf niedrigen Grafikstufen entfällt das feinste.
 func _stufen(e: Dictionary, mms: Array, weit: Array, ende: float, schatten: bool, box := AABB()) -> void:
 	var fein: bool = Settings.stufe() >= 1
 	var ab := 0.0
-	for k in 3:
+	var letzte := mms.size() - 1
+	for k in letzte + 1:
 		if k == 0 and not fein:
 			continue
-		var bis: float = weit[k] if k < 2 else ende
-		var mi := _mmi(mms[k], bis, schatten and k == 2)
+		var bis: float = weit[k] if k < letzte else ende
+		var mi := _mmi(mms[k], bis, schatten and k == letzte)
 		if ab > 0.0:
 			mi.visibility_range_begin = ab * Settings.view_dist
 			mi.set_meta("ab", ab)
 		if box.size != Vector3.ZERO:
 			mi.custom_aabb = box
 		e["nodes"].append(mi)
-		if k < 2 and schatten:              # nah wirft das mittlere, dahinter das ferne Modell den Schatten
-			var ms := _mmi(mms[2 if k == 1 or box.size != Vector3.ZERO else 1], bis, true)
+		if k < letzte and schatten:         # Schatten wirft immer eine gröbere Stufe
+			var ms := _mmi(mms[letzte if box.size != Vector3.ZERO else k + 1], bis, true)
 			ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			if ab > 0.0:
 				ms.visibility_range_begin = ab * Settings.view_dist

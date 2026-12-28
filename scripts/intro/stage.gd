@@ -5,8 +5,7 @@ extends Node3D
 const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
-const Busch := preload("res://scripts/view3d/busch.gd")
-const Flora := preload("res://scripts/view3d/flora.gd")
+const Echt := preload("res://scripts/view3d/echt.gd")
 const Aurora := preload("res://scripts/view3d/aurora.gd")
 
 const PLANET_R := 900.0
@@ -715,7 +714,7 @@ func _build_site() -> void:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(9, 34)
 		var mi := MeshInstance3D.new()
-		mi.mesh = Nature.rock(i % 2)
+		mi.mesh = Echt.stufen("fels%d" % (1 + i % 3))[0]
 		mi.position = Vector3(cos(a) * d, -0.05, sin(a) * d)
 		mi.rotation.y = rng.randf() * TAU
 		mi.scale = Vector3.ONE * s
@@ -742,18 +741,18 @@ func _build_site() -> void:
 		var s := rng.randf_range(0.70, 1.28)
 		var art := wn.get_noise_2d(p.x * 0.7 + 300.0, p.z * 0.7) + rng.randfn() * 0.16      # je Hain überwiegt eine Art
 		var k: int = 1 if art > 0.06 else (0 if art > -0.22 else (2 if rng.randf() < 0.5 else 3))
-		var key := Vector2i(k, -1 if d < 46.0 else int(a / TAU * 8.0) + (8 if d > 90.0 else 0))
+		if k == 3 and fmod(absf(p.x * 7.13 + p.z * 3.7), 1.0) < 0.12:
+			k = 4                                       # hier und da ein Leuchtbaum
+		var key := Vector2i(k, -1 if d < 28.0 else int(a / TAU * 8.0) + (8 if d > 62.0 else 0))
 		if not spots.has(key):
 			spots[key] = []
 		spots[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), p))
-	var trees := [Flora.umbrella(0), Flora.tower(), Flora.broad(true, 431), Flora.weeper()]
+	var trees := ["schirm", "tanne", "oliv", "weide", "leucht"]
 	for key in spots:
 		var tc := []
 		for q in spots[key]:
 			tc.append(Color(1.0, 1.0, rng.randf()))
-		var mi := _mm(trees[key.x], spots[key], key.y < 8, tc)
-		if key.y >= 0:
-			mi.lod_bias = 0.6
+		_mm(Echt.stufen(trees[key.x])[1 if key.y < 0 else (2 if key.y < 8 else 3)], spots[key], key.y < 8, tc)
 	# Kräuter und Büsche zwischen Wiese und Wald
 	for kind in 3:
 		var tf := []
@@ -766,7 +765,7 @@ func _build_site() -> void:
 			p.y = land_h(p.x, p.z)
 			var s := rng.randf_range(0.8, 1.7)
 			tf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
-		_mm(Nature.herb(kind), tf, false)
+		_mm(Echt.boden(4 + kind), tf, false)
 	_unterholz()
 	# Wiese: am Wrack verbrannt, nach außen immer dichter
 	var fn := FastNoiseLite.new()
@@ -794,7 +793,7 @@ func _build_site() -> void:
 				cols.append(Color(rng.randf_range(0.15, 0.6), rng.randf_range(0.85, 1.1), rng.randf_range(0.9, 1.35), dens))
 		if tf.is_empty():
 			continue
-		var mi := _mm(Nature.turf(v % 2, far), tf, false, cols)
+		var mi := _mm(Echt.boden(v), tf, false, cols)
 		if not far:
 			mi.multimesh.mesh.surface_get_material(0).set_shader_parameter("far_fade", 60.0)
 		else:
@@ -847,7 +846,7 @@ func _unterholz() -> void:
 			# in jedem Fleck überwiegt eine Art
 			var art := fleck.get_noise_2d(p.x * 0.8 + 500.0, p.z * 0.8) + wuerfel.randfn() * 0.13
 			var k := 17 if art < -0.20 else 22 if art < -0.04 else 19 if art < 0.07 else 18 if art < 0.17 else 20 if art < 0.30 else 21
-			var fern := 1 if d > 27.0 or low else 0
+			var fern := 1 if d > 20.0 or low else 0
 			var key := Vector2i(k, fern)
 			if not saetze.has(key):
 				saetze[key] = [[], []]
@@ -858,7 +857,7 @@ func _unterholz() -> void:
 				saetze[key][0].append(Transform3D(Basis(Vector3.UP, wuerfel.randf() * TAU).scaled(Vector3(s, s * wuerfel.randf_range(0.88, 1.18), s)), q))
 				saetze[key][1].append(Color(1.0, 1.0, wuerfel.randf()))
 	for key: Vector2i in saetze:
-		_mm(Busch.eins(key.x, key.y == 1), saetze[key][0], key.y == 0, saetze[key][1])
+		_mm(Echt.stufen(Echt.ART[key.x][0])[1 + key.y], saetze[key][0], key.y == 0, saetze[key][1])
 
 
 ## Brandherd: Flammenkern, züngelnde Flammen, dichter Rauch und flackerndes Licht

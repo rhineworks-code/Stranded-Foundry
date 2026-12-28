@@ -18,8 +18,8 @@ const ANTEIL := {2: 0.90, 3: 0.62, 7: 0.60, 9: 0.60, 25: 0.68}
 const NETZ := {"frost": "tanne", "frost2": "tanne2", "steppe": "halm", "reifgras": "halm", "reif": "strauch", "glutzweig": "dorn",
 	"farn_glut": "farn", "farn_licht": "farn", "ader": "gross"}
 const STAMM := {"schirm": 0.30, "oliv": 0.40, "weide": 0.18, "leucht": 0.28, "tanne": 0.13, "tanne2": 0.12, "frost": 0.13, "frost2": 0.12, "koecher": 0.24, "koecher2": 0.24, "kohlebaum": 0.40}
-## Reichweite der Stufen in Kacheln: [Ende nah, Ende mittel]; dahinter die Ferne
-const WEIT_BAUM := [15.0, 44.0]
+## Reichweite der Stufen in Kacheln: [Ende nah, Ende mittel, …]; dahinter die letzte Stufe (Bäume haben vier, alles andere drei)
+const WEIT_BAUM := [15.0, 44.0, 95.0]
 const WEIT_BUSCH := [8.0, 24.0]
 
 ## manche Scans sind sehr dunkel aufgenommen
@@ -76,8 +76,11 @@ static func art(v: int, h: float, bio := 0) -> String:
 static func stufen(name: String) -> Array:
 	if not _netz.has(name):
 		var l := []
-		for i in 3:
-			var m: ArrayMesh = load("%s%s_%d.res" % [DIR, NETZ.get(name, name.get_slice("@", 0)), i])
+		for i in 4:
+			var pfad := "%s%s_%d.res" % [DIR, NETZ.get(name, name.get_slice("@", 0)), i]
+			if i == 3 and not ResourceLoader.exists(pfad):
+				break
+			var m: ArrayMesh = load(pfad)
 			if NETZ.has(name) or "@" in name:
 				var neu := ArrayMesh.new()
 				for s in m.get_surface_count():

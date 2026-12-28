@@ -271,11 +271,11 @@ def speichere(name, stufe, fl):
 # ---------------------------------------------------------------- Bäume
 # Quelle, Objekt, Laub-Material, Holz-Materialien, Höhe im Spiel, [(Anteil Blätter, Teile je Blatt, Dreiecke Holz, kleinster Zweig in m)]
 BAUM = {
-    'schirm': ('jacaranda_tree', '_LOD0', 'leaves', ['branches', 'trunk'], 7.4, [(.46, 1, 15000, .5), (.12, 1, 3200, 1.4), (.045, 1, 700, 3.0)]),
-    'weide': ('tree_small_02', '_LOD0', 'leaves', ['branches', 'trunk'], 6.0, [(.85, 1, 8000, .10), (.21, 1, 2200, .3), (.075, 1, 500, .8)]),
-    'tanne': ('fir_sapling_medium', '_a_', 'twigs', ['branches', 'dead'], 7.6, [(.42, 1, 5000, .1), (.13, 1, 1600, .5), (.062, 1, 320, 1.2)]),
-    'tanne2': ('fir_sapling_medium', '_c_', 'twigs', ['branches', 'dead'], 5.4, [(.42, 1, 3600, .1), (.14, 1, 1200, .5), (.070, 1, 280, 1.2)]),
-    'oliv': ('island_tree_02', '_LOD0', 'leaves', ['island_tree_02_branches', 'island_tree_02'], 5.2, [(.95, 1, 14000, .06), (.24, 1, 3600, .15), (.075, 1, 800, .4)]),
+    'schirm': ('jacaranda_tree', '_LOD0', 'leaves', ['branches', 'trunk'], 7.4, [(.46, 1, 15000, .5), (.12, 1, 3200, 1.4), (.045, 1, 700, 3.0), (.0115, 1, 130, 5.0)]),
+    'weide': ('tree_small_02', '_LOD0', 'leaves', ['branches', 'trunk'], 6.0, [(.85, 1, 8000, .10), (.21, 1, 2200, .3), (.075, 1, 500, .8), (.018, 1, 120, 1.6)]),
+    'tanne': ('fir_sapling_medium', '_a_', 'twigs', ['branches', 'dead'], 7.6, [(.42, 1, 5000, .1), (.13, 1, 1600, .5), (.062, 1, 320, 1.2), (.0145, 1, 90, 2.4)]),
+    'tanne2': ('fir_sapling_medium', '_c_', 'twigs', ['branches', 'dead'], 5.4, [(.42, 1, 3600, .1), (.14, 1, 1200, .5), (.070, 1, 280, 1.2), (.017, 1, 80, 2.4)]),
+    'oliv': ('island_tree_02', '_LOD0', 'leaves', ['island_tree_02_branches', 'island_tree_02'], 5.2, [(.95, 1, 14000, .06), (.24, 1, 3600, .15), (.075, 1, 800, .4), (.018, 1, 170, .8)]),
 }
 
 
@@ -296,7 +296,7 @@ def baum(name):
     bl = [b for b, f in zip(bl, fl) if f > np.median(fl) * .12]
     print(name, 'Blätter', len(bl), 'Faktor', round(s, 2))
     for i, (ant, teile, zh, mind) in enumerate(stufen):
-        L = streifen(bl, teile, ant, 1.0, 1, (1.35, 1.8, 3.6)[i])
+        L = streifen(bl, teile, ant, 1.0, 1, (1.35, 1.8, 3.6, 7.0)[i])
         L = L.lage(s, 0, -c * s)
         H = [(x[1], h.lage(s, 0, -c * s)) for x, h in zip(holz, holz_teil([x[2:] for x in holz], zh, mind, .02 if i == 0 else .06, i == 0)) if h is not None]
         verschatten(L, None, .35 if i == 0 else .5)
@@ -324,7 +324,7 @@ def leuchtbaum():
     w = [b for b in blaetter(*[x for x in lies('fern_02') if '_b' in x[0]][0][2:], None)]
     w = max(w, key=lambda b: b[1][0] - b[0][0])                     # längster Wedel des Farns
     q0, q1, zu, um = w[0], w[1], w[3], w[6]
-    for stufe, (n, br, teile, ant, zh, mind) in enumerate(((520, .115, 3, .10, 13000, .5), (260, .17, 2, .045, 2600, 1.4), (105, .30, 1, .016, 600, 3.0))):
+    for stufe, (n, br, teile, ant, zh, mind) in enumerate(((520, .115, 3, .10, 13000, .5), (260, .17, 2, .045, 2600, 1.4), (105, .30, 1, .016, 600, 3.0), (44, .52, 1, .005, 130, 5.0))):
         wahl = []
         for i in z.permutation(len(p)):
             if all(np.hypot(*(p[i] - x)[[0, 2]]) > .75 / np.sqrt(n / 100) * .62 for x in wahl[-400:]):
@@ -357,7 +357,7 @@ def leuchtbaum():
                 o = len(P); y += l * .82; k += 1
         N = np.array(N); N /= np.linalg.norm(N, axis=1, keepdims=True)
         R = Teil(np.array(P), N, np.array(U), np.array(F), np.array(C, 'u1'), np.array(W, 'f4'))
-        K = streifen(bl, 1, ant, 1.0, 1, (1.4, 2.0, 3.2)[stufe]).lage(s, 0, -c * s)
+        K = streifen(bl, 1, ant, 1.0, 1, (1.4, 2.0, 3.2, 6.0)[stufe]).lage(s, 0, -c * s)
         verschatten(K, None, .4)
         H = [(x[1], h.lage(s, 0, -c * s)) for x, h in zip(holz, holz_teil([x[2:] for x in holz], zh, mind, .02 if stufe == 0 else .06, stufe == 0)) if h is not None]
         for _, h in H:
@@ -386,7 +386,7 @@ def kohlebaum():
         for y in nb[x]:
             if y not in eltern: eltern[y] = x; reihe.append(y)
     print('kohlebaum: Äste', len(FL), 'hängen am Stamm', len(eltern))
-    for i, (zahl, ziel) in enumerate(((90, 9000), (34, 2200), (14, 600))):
+    for i, (zahl, ziel) in enumerate(((90, 9000), (34, 2200), (14, 600), (9, 170))):
         nimm = set()
         for x in sorted(eltern, key=lambda x: -FL[x]):
             if len(nimm) >= zahl: break
@@ -611,8 +611,8 @@ if __name__ == '__main__':
         elif n in BAUM: baum(n)
         elif n == 'leucht': leuchtbaum()
         elif n == 'kohlebaum': kohlebaum()
-        elif n == 'koecher': massiv(n, 'quiver_tree_01', 4.8, ((2600, 9000), (800, 2400), (220, 620)))
-        elif n == 'koecher2': massiv(n, 'quiver_tree_02', 2.9, ((10000,), (2600,), (650,)))
+        elif n == 'koecher': massiv(n, 'quiver_tree_01', 4.8, ((2600, 9000), (800, 2400), (220, 620), (90, 230)))
+        elif n == 'koecher2': massiv(n, 'quiver_tree_02', 2.9, ((10000,), (2600,), (650,), (240,)))
         elif n in KIES: kiesel(n, *KIES[n])
         elif n in RASEN: rasen(n, RASEN[n])
         elif n in KRAUT: kraut(n, *KRAUT[n])
