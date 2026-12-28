@@ -59,7 +59,7 @@ var drv = null                 # Baudrohnen
 var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
-var deco_inst := {}            # Kachel -> [MultiMesh, Index]
+var deco_inst := {}            # Kachel -> [MultiMeshes, Index, Zahl, Abstand]
 var ore_inst := {}             # Kachel -> [[MultiMesh, Index], ...]
 var vchunks := {}              # Chunk -> {"nodes", "tiles"} (Bäume, Felsen, Erz)
 var cchunks := {}              # Chunk -> [Nodes] (Bodenbewuchs)
@@ -584,7 +584,8 @@ func _build_vchunk(c: Vector2i) -> void:
 		var tiles: Array = by_v[art][1]
 		var echt: bool = Echt.hat(v)
 		var st: Array = Echt.stufen(art) if echt else []
-		var mm := _mm(st[1] if echt else tree_meshes[v], tiles.size())
+		var buf := PackedFloat32Array()        # je Pflanze 12 Werte Lage und 4 Werte Farbe
+		buf.resize(tiles.size() * 16)
 		var tfs := []
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
@@ -602,29 +603,35 @@ func _build_vchunk(c: Vector2i) -> void:
 			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(sw, s * (0.9 + _h(t.x, t.y, 4) * 0.25), sw))
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 			pos.y = gy(pos.x, pos.z)
-			mm.set_instance_transform(i, Transform3D(basis, pos))
 			tfs.append(Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
 			var rc := Color(cv, cv, cv * 0.95)
 			if world.gen >= 3 and not echt and v in [4, 5]:
 				rc *= PEB_TINT[world.biome_at(t)]
-			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
-			deco_inst[t] = [mm, i]
+			if not v in Data.DECO_ROCKS:
+				rc = Color(1.0, 1.0, _h(t.x, t.y, 5))
+			var o := i * 16
+			for a in 3:                        # zeilenweise, wie MultiMesh den Puffer erwartet
+				buf[o + a * 4] = basis.x[a]
+				buf[o + a * 4 + 1] = basis.y[a]
+				buf[o + a * 4 + 2] = basis.z[a]
+				buf[o + a * 4 + 3] = pos[a]
+				buf[o + 12 + a] = rc[a]
+			buf[o + 15] = 1.0
 			e["tiles"].append(t)
+		var satz := []
+		for netz in (st if echt else [tree_meshes[v]]):
+			var mm := _mm(netz, tiles.size())
+			mm.buffer = buf
+			satz.append(mm)
+		for i in tiles.size():
+			deco_inst[tiles[i]] = [satz, i, 1, 0]
 		if echt:
-			var satz := [mm]
-			for k in st.size():
-				if k != 1:
-					var m2 := _mm(st[k], tiles.size())
-					m2.buffer = mm.buffer
-					satz.append(m2)
-			for i in tiles.size():
-				deco_inst[tiles[i]] = [satz, i, 1, 0]
-			_stufen(e, [satz[1], satz[0]] + satz.slice(2), Echt.WEIT_BAUM, 160.0, true)
+			_stufen(e, satz, Echt.WEIT_BAUM, 160.0, true)
 		else:
-			e["nodes"].append(_mmi(mm, 160.0, true))
+			e["nodes"].append(_mmi(satz[0], 160.0, true))
 		if v in Data.DECO_ROCKS:
-			foot.add_rocks(c, mm.mesh, tfs, false)
+			foot.add_rocks(c, st[1] if echt else tree_meshes[v], tfs, false)
 	_unterholz(c, e)
 	_cliff_rocks(c, e)
 	# Erzvorkommen
@@ -1140,13 +1147,10 @@ func _on_deco_removed(t: Vector2i) -> void:
 	if deco_inst.has(k):
 		var e: Array = deco_inst[k]
 		var weg := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y))
-		if e.size() == 4:          # Unterholz: mehrere Pflanzen je Kachel, nah und fern
-			for mm: MultiMesh in e[0]:
-				for i in e[2]:
-					if e[1] + i * e[3] < mm.instance_count:
-						mm.set_instance_transform(e[1] + i * e[3], weg)
-		else:
-			e[0].set_instance_transform(e[1], weg)
+		for mm: MultiMesh in e[0]:             # alle Stufen, beim Unterholz mehrere Pflanzen je Kachel
+			for i in e[2]:
+				if e[1] + i * e[3] < mm.instance_count:
+					mm.set_instance_transform(e[1] + i * e[3], weg)
 		deco_inst.erase(k)
 	foot.remove_rock(t)
 
