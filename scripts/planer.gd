@@ -634,11 +634,11 @@ func _entfernt(b, ganz: bool) -> void:
 		return
 	if b.type == "container":
 		for l in range(b.ebenen()) if ganz else [b.ebenen() - 1]:
-			_dazu(["weg", b.type, b.pos.x, b.pos.y, b.aus_dir(l), b.einstellung_ebene(l)])
+			_dazu(["weg", b.type, b.pos_heute().x, b.pos_heute().y, b.aus_dir(l), b.einstellung_ebene(l)])
 		return
 	for k in main.world.kabel_an.get(b.pos, []):
 		_dazu(["kabel_weg", _kl(k)])
-	_dazu(["weg", b.type, b.pos.x, b.pos.y, b.dir, b.alles_einstellung()])
+	_dazu(["weg", b.type, b.pos_heute().x, b.pos_heute().y, b.dir, b.alles_einstellung()])
 
 
 var _stil_b = null

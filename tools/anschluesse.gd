@@ -73,7 +73,7 @@ func messen(t: String, b, p: Dictionary, lampe: Array) -> void:
 	for j in range(1, nz - 1):
 		for i in range(1, nx - 1):
 			var y := fest[j * nx + i]
-			if y < 0.12 or y > 3.4 or bew[j * nx + i] >= 0.0:
+			if y < 0.12 or y > 3.6 or bew[j * nx + i] >= 0.0:
 				continue
 			var lo := INF
 			var hi := -INF
@@ -107,8 +107,8 @@ func messen(t: String, b, p: Dictionary, lampe: Array) -> void:
 					var i := clampi(int(x / ST), 1, nx - 2)
 					var j := clampi(int(z / ST), 1, nz - 2)
 					var y := fest[j * nx + i]
-					if y < 0.08 or bew[j * nx + i] >= 0.0:
-						continue
+					if y < 0.08 or bew[j * nx + i] >= 0.0 or (q == 0 and p.has("auslauf") and d < 0.34 and absf(a - sz * 0.5) < 0.6):
+						continue                  # auf dem Auslaufband sitzt keine Buchse
 					var lo := INF
 					var hi := -INF
 					for e in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]:

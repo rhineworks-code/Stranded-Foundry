@@ -85,13 +85,17 @@ static func laserbohrer(r: Node3D, p: Dictionary) -> void:
 # ---------------------------------------------------------------- Startrampe
 static func rampe(r: Node3D, p: Dictionary) -> void:
 	var beton := M.concrete()
-	P4.sl(r, 4.94, 0.16, 4.94, beton, Vector3(0, 0.08, 0), 0.25, 0.04)
-	P4.sl(r, 4.60, 0.10, 4.60, M.paint(Color(0.16, 0.17, 0.19), 0.8), Vector3(0, 0.19, 0), 0.2, 0.03)
+	P4.platte(r, 4.94, 0.16, 4.94, beton, 0.08, 0.25, 0.04)
+	P4.platte(r, 4.60, 0.10, 4.60, M.paint(Color(0.16, 0.17, 0.19), 0.8), 0.19, 0.2, 0.03)
 	for k in 4:
 		var q := Node3D.new()
 		q.rotation.y = k * PI * 0.5
 		r.add_child(q)
-		P4.sl(q, 0.16, 0.012, 3.4, SF.hazard(), Vector3(2.14, 0.246, 0), 0.02, 0.004)
+		if k > 0:
+			P4.sl(q, 0.16, 0.012, 3.4, SF.hazard(), Vector3(2.14, 0.246, 0), 0.02, 0.004)
+		else:                                   # vorne unterbrochen: dort läuft das Band hinaus
+			for z in [-1.09, 1.09]:
+				P4.sl(q, 0.16, 0.012, 1.2, SF.hazard(), Vector3(2.14, 0.246, z), 0.02, 0.004)
 		for z in [-1.9, 1.9]:
 			P4.off(P4.cy(q, 0.05, 0.06, 0.05, M.emissive(Color(1.0, 0.75, 0.35), 2.2), Vector3(2.16, 0.26, z)))
 	# Starttisch mit Flammschacht
@@ -150,10 +154,9 @@ static func rampe(r: Node3D, p: Dictionary) -> void:
 		M.tube(r, [Vector3(1.72, 0.42, z), Vector3(1.72, 0.32, z * 0.55), Vector3(1.05, 0.34, z * 0.35)], 0.05, P4.copper(), 0.2)
 		P4.gauge(r, Vector3(2.16, 0.60, z * 0.72), 0.0, 0.07)
 	# Leitstand vorne, dort kommt die Kapselfracht heraus
-	P4.sl(r, 0.62, 0.62, 1.30, P4.light_hull(), Vector3(2.08, 0.54, 0), 0.10, 0.05)
-	P4.off(P4.sl(r, 0.02, 0.16, 0.92, M.emissive(CYAN, 1.4), Vector3(2.395, 0.68, 0), 0.02, 0.006))
-	P4.sl(r, 0.12, 0.26, 0.56, P4.black(), Vector3(2.36, 0.36, 0), 0.03, 0.02)
-	P4.sl(r, 0.66, 0.05, 1.34, P4.yel(), Vector3(2.08, 0.87, 0), 0.10, 0.015)
+	P4.sl(r, 0.52, 0.62, 1.30, P4.light_hull(), Vector3(1.96, 0.54, 0), 0.10, 0.05)
+	P4.off(P4.sl(r, 0.02, 0.16, 0.92, M.emissive(CYAN, 1.4), Vector3(2.222, 0.68, 0), 0.02, 0.006))
+	P4.sl(r, 0.56, 0.05, 1.34, P4.yel(), Vector3(1.96, 0.87, 0), 0.10, 0.015)
 	var an := Node3D.new()
 	an.position = Vector3(2.02, 0.92, 0.38)
 	r.add_child(an)

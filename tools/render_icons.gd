@@ -15,6 +15,7 @@ func _init() -> void:
 	var out: String = a[0]
 	DirAccess.make_dir_recursive_absolute(out)
 	var data = get_root().get_node("Data")
+	data.set_scale(4)                   # heutige Gebäudemaße
 	var ids: Array = Array(a[1].split(",")) if a.size() > 1 else data.items.keys()
 	var vp := SubViewport.new()
 	vp.size = Vector2i(SIZE, SIZE)

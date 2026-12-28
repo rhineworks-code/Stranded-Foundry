@@ -9,6 +9,7 @@ const S3 := preload("res://scripts/view3d/strom3d.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
+const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
@@ -1217,8 +1218,42 @@ func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int, fuss 
 	root.transform = Transform3D(b, Vector3(c.x, y, c.y))
 
 
+## Auslaufband einer Maschine an das Förderband davor anpassen: Am Hang liegt es tiefer als die Maschine, und es hat
+## dieselbe Stufe wie dieses Band. Container haben gegenüber noch einen Einlauf. b: das Gebäude (null in der Bauvorschau)
+func _auslauf(p: Dictionary, type: String, c: Vector2, sz: Vector2i, dir: int, fuss := INF, b = null) -> void:
+	if p.has("auslauf"):
+		if type == "container" and b != null:
+			dir = b.aus_dir(0)
+		_anschluss(p["auslauf"], p["root"].position.y, Data.front(Vector2i((c - Vector2(sz) * 0.5).round()), sz, dir), dir, fuss, b, false)
+	if p.has("einlauf"):
+		_anschluss(p["einlauf"], p["root"].position.y, Data.front(Vector2i((c - Vector2(sz) * 0.5).round()), sz, (dir + 2) % 4), dir, fuss, b, true)
+
+
+## y: Höhe des Gebäudes, t: Kachel mit dem Förderband davor, dir: Laufrichtung
+func _anschluss(mi: MeshInstance3D, y: float, t: Vector2i, dir: int, fuss: float, b, ein: bool) -> void:
+	var m := Vector2(t) + Vector2(0.5, 0.5)
+	var d := Vector2(Data.DIRS[dir]) * 0.5
+	var sd := Vector2(-d.y, d.x)
+	var dy := fuss - y
+	var quer := 0.0
+	if fuss == INF:
+		dy = gy(m.x, m.y) + (gy(m.x + d.x, m.y + d.y) - gy(m.x - d.x, m.y - d.y)) * (0.5 if ein else -0.5) - y
+		quer = gy(m.x + sd.x, m.y + sd.y) - gy(m.x - sd.x, m.y - sd.y)
+	if dy > 0.3 or dy < -2.0:          # Rampe, Klippe oder Dach davor: kein Band kann dort anschließen
+		dy = 0.0
+		quer = 0.0
+	var band = null
+	if b != null:
+		band = world.building_at(b.pos + t - b.kachel())
+		band = band if band != null and Data.is_belt(band.type) else null
+	var lang: float = mi.get_meta("lang", P4.AUS_LANG)
+	P4.auslauf_lage(mi, dy, quer, Data.tier(band.type) if band != null else 0, lang, ein)
+	if band != null and not ein:
+		band.zulauf = -dy / lang
+
+
 ## Betonsockel bis hinunter zum tiefsten Punkt (null, wenn der Boden eben ist)
-func _fundament(type: String, c: Vector2, sz: Vector2) -> Node3D:
+func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
 	if world.gen < 3 or type in ["ship", "pole", "medium_pole", "lightning_rod"] or _tilts(type):
 		return null
 	var sp := _ground_span(c, sz)
@@ -1226,7 +1261,13 @@ func _fundament(type: String, c: Vector2, sz: Vector2) -> Node3D:
 		return null
 	var h := snappedf(sp.y - sp.x + 0.14, 0.05)
 	var mi := MeshInstance3D.new()
-	mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [int(sz.x), int(sz.y), h], func(): return MeshGen.rbox(Vector3(sz.x - 0.03, h, sz.y - 0.03), 0.035))
+	var laenge := sz if dir % 2 == 0 else Vector2(sz.y, sz.x)
+	if type in Data.AUSLAUF or (type == "container" and int(laenge.y) == 3):      # mit Aussparung für das Auslaufband
+		var kz := 0.0 if int(laenge.y) % 2 == 1 else -0.5
+		mi.mesh = MeshGen.cached("fund_%s_%d_%.2f" % ["c" if type == "container" else "a", int(laenge.x), h], func(): return MeshGen.platte(Vector3(laenge.x - 0.03, h, laenge.y - 0.03), 0.04, 0.03, (LAGER.BAND if type == "container" else P4.AUS_LANG) - 0.015, 0.505, kz, type == "container"))
+		mi.rotation.y = -dir * PI * 0.5
+	else:
+		mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [int(sz.x), int(sz.y), h], func(): return MeshGen.rbox(Vector3(sz.x - 0.03, h, sz.y - 0.03), 0.035))
 	mi.material_override = M.concrete()
 	mi.position = Vector3(c.x, sp.y + 0.012 - h * 0.5, c.y)
 	add_child(mi)
@@ -1553,7 +1594,16 @@ func _teile_auf_baendern(center: Vector2, radius: float) -> void:
 					var wi := w[j + 12] - kurve * (lauf - 1.0) * PI * 0.5
 					c = cos(wi)
 					s = sin(wi)
-				var y := 0.12 + w[j + 7] + w[j + 8] * u + w[j + 9] * v + w[j + 10] * u * v
+				var y := 0.12
+				if it.size() > 4:
+					# kommt gerade aus einer Maschine: Weg über deren Auslaufband (building.gd, auslauf_weg)
+					var von: Vector3 = it["v"]
+					var rest := 1.0 - (lauf - von.z) * 2.0
+					if rest > 0.0:
+						u -= von.x * rest
+						v -= von.y * rest
+						y += maxf(maxf(-u, u - 1.0), maxf(-v, v - 1.0)) * b.zulauf if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0 else 0.0
+				y += w[j + 7] + w[j + 8] * clampf(u, 0.0, 1.0) + w[j + 9] * clampf(v, 0.0, 1.0) + w[j + 10] * u * v
 				var stapel: int = it["n"]
 				if (n + stapel) * 12 > p.size():
 					h.puffer = p
@@ -1605,6 +1655,9 @@ func _teile_einzeln(b, center: Vector2, r2: float) -> void:
 			continue
 		var id: String = it["item"]
 		var p: Vector2 = b.item_pos(float(it["p"])) / T
+		if it.has("v"):
+			var weg: Vector3 = it["v"]
+			p -= Vector2(weg.x, weg.y) * maxf(0.0, 1.0 - (float(it["p"]) - weg.z) * 2.0)
 		var w: float = -b.dir * PI * 0.5
 		if b.curve != 0:
 			w += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
@@ -1893,6 +1946,8 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	p["marken_t"] -= 1
 	if p["marken_t"] <= 0:
 		p["marken_t"] = 12
+		if p.has("auslauf"):
+			_auslauf(p, b.type, b.center_px() / T, b.size, b.dir, b.fuss_y() if b.oben() else INF, b)
 		var mk: Array = b.marken()
 		if p.get("marken", []) != mk:
 			p["marken"] = mk
@@ -1962,7 +2017,8 @@ func _knoten(b) -> void:
 	p["base"] = root.position
 	p["b"] = b
 	add_child(root)
-	p["fund"] = _fundament(b.type, c, Vector2(b.size)) if not b.oben() else null
+	p["fund"] = _fundament(b.type, c, Vector2(b.size), b.dir) if not b.oben() else null
+	_auslauf(p, b.type, c, b.size, b.dir, b.fuss_y() if b.oben() else INF, b)
 	if b.type != "ship":
 		MFX.attach(p, b.type)
 	if "rev" in b:
@@ -2928,5 +2984,6 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool, form := "", hoch := 0.
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
 	_stand(p["root"], art, c, r.size / T, dir, ov_y)
+	_auslauf(p, art, c, Vector2i(r.size / T), dir, ov_y if hoch == 0.0 else p["root"].position.y)
 	p["root"].position.y += 0.01 + hoch
 	p["root"].visible = true

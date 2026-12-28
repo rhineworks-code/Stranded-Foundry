@@ -206,7 +206,7 @@ func _erzfeld(rt: int) -> Array:
 				if n == 0:
 					continue
 				# lieber dort, wo der Ofen vor den Auswurf passt
-				n += 50 * int(w.can_place("furnace", Vector2i(x + s.x, y + (s.y - 1) / 2), 0) == "")
+				n += 50 * int(w.can_place("furnace", Vector2i(x + s.x, y + (s.y - Data.building_size("furnace", 0).y) / 2), 0) == "")
 				if n < bn:
 					continue
 				var d := Vector2(Vector2i(x, y) - um).length_squared()
@@ -298,7 +298,7 @@ func _platten(rt: int, name_: String, platte: String, ziel: int) -> void:
 				ofen = f
 	if ofen == null and _n("furnace") == 0:
 		_herstellen("furnace", false)
-	var vorn := Vector2(b.front_tile()) + Vector2(0.5, 0.5)
+	var vorn := Vector2(b.front_tile() + b.dir_vec() * ((Data.building_size("furnace", 0).x - 1) / 2)) + Vector2(0.5, 0.5)
 	_dazu("Ofen vor den Bohrer stellen", _nimm("furnace") + " und setz ihn auf das markierte Feld. Der Bohrer wirft das Erz vorne aus, direkt in den Ofen.", ofen != null, _z(vorn, "OFEN", "hier aufstellen", 0.6), "leiste:furnace")
 	if ofen == null:
 		_dazu("%d %splatten schmelzen" % [ziel, name_], "", false)

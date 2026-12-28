@@ -1,6 +1,7 @@
 extends "res://scripts/buildings/building.gd"
 ## Lagercontainer: bis zu Data.CONT_MAX stehen übereinander auf derselben Fläche und bilden zusammen ein Gebäude.
-## Jeder Container (Ebene) hat sein eigenes Lager, an der einen Stirnseite zwei Eingänge und gegenüber zwei Ausgänge.
+## Jeder Container (Ebene) hat sein eigenes Lager, an der einen Stirnseite den Eingang und gegenüber den Ausgang, beide
+## in der Mitte. Container aus alten Spielständen sind schmaler (3 × 2) und haben an jeder Stirnseite zwei Öffnungen.
 ## Bänder am Boden docken an die unterste Ebene an, Vertikalbänder an alle Ebenen. Vorne (dir) ist der Ausgang der
 ## untersten Ebene; jede weitere kann gleich herum oder um 180° gedreht auf dem Stapel stehen.
 
@@ -21,9 +22,14 @@ func hoehe() -> float:
 	return lager.size() * Data.CONT_H
 
 
-## Kennung der Bauform für die Ansicht: je Ebene 0 oder 1 (umgedreht)
+## frühere, schmale Bauart mit zwei Öffnungen je Stirnseite?
+func schmal() -> bool:
+	return mini(size.x, size.y) == 2
+
+
+## Kennung der Bauform für die Ansicht: je Ebene 0 oder 1 (umgedreht), davor ein s bei der schmalen Bauart
 func form() -> String:
-	var s := ""
+	var s := "s" if schmal() else ""
 	for u in um:
 		s += "1" if u else "0"
 	return s
@@ -42,6 +48,8 @@ func anschluss(p: Vector2i, l: int) -> int:
 	var r := Rect2i(pos, size)
 	var d: Vector2i = Data.DIRS[aus_dir(l)]
 	if r.has_point(p) or not (r.has_point(p - d) or r.has_point(p + d)):
+		return 0
+	if not schmal() and (p.y != pos.y + size.y / 2 if d.x != 0 else p.x != pos.x + size.x / 2):
 		return 0
 	return 2 if r.has_point(p - d) else 1
 
@@ -132,7 +140,7 @@ func tick(dt: float) -> void:
 			elif Data.is_vertical(nb.type) or (nb.dir + 2) % 4 == a:
 				continue               # Vertikalbänder holen selbst, ein entgegenkommendes Band liefert
 			var n: int = mini(Data.STACK if nb.heap else 1, int(lager[0][item]))
-			if nb.hand_over({"item": item, "n": n}, 0.0 if nb.dir == a else 0.5, nb.speed * dt):
+			if nb.hand_over({"item": item, "n": n}, 0.0 if nb.dir == a else 0.5, nb.speed * dt, a):
 				raus(0, item, n)
 				working = true
 		elif Data.is_splitter(nb.type) and nb.dir == a and nb.put(item, 1):
@@ -140,8 +148,10 @@ func tick(dt: float) -> void:
 			working = true
 
 
-## die beiden Kacheln vor der Stirnseite in Richtung d
+## Kacheln vor den Öffnungen der Stirnseite in Richtung d
 func tueren(d: int) -> Array:
+	if not schmal():
+		return [Data.front(pos, size, d)]
 	var r := []
 	var v: Vector2i = Data.DIRS[d]
 	for t in tiles():
@@ -200,7 +210,7 @@ func info_at(l: int) -> String:
 	var s := "%s von %d · Belegt: %d / %d" % [name_of(l), lager.size(), int(summe[l]), int(bis[l])]
 	s += "\nEingang im %s, Ausgang im %s" % [HIMMEL[(aus_dir(l) + 2) % 4], HIMMEL[aus_dir(l)]]
 	if l == 0:
-		s += "\nFörderbänder docken direkt an, die beiden Öffnungen je Seite arbeiten unabhängig voneinander."
+		s += "\nFörderbänder docken in der Mitte der Stirnseite an." if not schmal() else "\nFrühere Bauart mit zwei Öffnungen je Seite. Neu aufgestellt hat er einen Eingang und einen Ausgang in der Mitte."
 	else:
 		s += "\nVertikalbänder docken an diese Ebene an."
 	if lager.size() < Data.CONT_MAX:
@@ -265,6 +275,8 @@ func save_state() -> Dictionary:
 			d["nur"] = nur.duplicate()
 			d["bis"] = bis.duplicate()
 			break
+	if size != Data.building_size(type, dir):
+		d["sz"] = [size.x, size.y]
 	return d
 
 

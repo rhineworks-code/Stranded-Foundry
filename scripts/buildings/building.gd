@@ -252,11 +252,21 @@ func dir_vec() -> Vector2i:
 
 ## Ausgabefeld vor der Maschine (passend zur gedrehten 3D-Rutsche)
 func front_tile() -> Vector2i:
-	match dir:
-		0: return Vector2i(pos.x + size.x, pos.y + (size.y - 1) / 2)
-		1: return Vector2i(pos.x + size.x / 2, pos.y + size.y)
-		2: return Vector2i(pos.x - 1, pos.y + size.y / 2)
-		_: return Vector2i(pos.x + (size.x - 1) / 2, pos.y - 1)
+	return Data.front(pos, size, dir)
+
+
+## Platz, an dem dasselbe Gebäude in heutiger Größe stünde (Bauplan, Rückgängig)
+func pos_heute() -> Vector2i:
+	return pos if size == Data.building_size(type, dir) else pos + Data.versatz(type, dir, size)
+
+
+## Frisch ausgegebenes Teil: Die Ansicht lässt es aus der Maschine heraus aufs Band laufen (view3d.gd). d = Seite der
+## Maschine, q = Stelle auf dem Band, an der es liegt
+const WEG_AUS := 0.42            # so weit hinter der Kachelkante wird es sichtbar
+
+static func auslauf_weg(d: int, band_dir: int, q: float) -> Vector3:
+	var w: Vector2 = Vector2(Data.DIRS[d]) * (WEG_AUS + (0.0 if band_dir == d else 0.5))
+	return Vector3(w.x, w.y, q)
 
 
 ## Ausgang: ein Teil direkt auf das Förderband vor der Maschine legen
@@ -273,11 +283,13 @@ func push_to_belt(item: String, dt: float, interval := 0.2) -> bool:
 	if ((t.dir + 2) % 4 == dir and t.type != "belt_lift") or not t.nimmt_von(front_tile() - dir_vec()):
 		return false          # Band läuft in die Maschine hinein
 	var entry := 0.0 if t.dir == dir else 0.5
-	if not t.try_put(item, entry):
+	if t.can_insert_at(entry):
+		t.insert_at(item, entry, 1, auslauf_weg(dir, t.dir, entry))
+	elif not t.try_put(item, entry):
 		var q: float = t.find_slot(entry) if t.dir != dir else -1.0
 		if q < 0.0:
 			return false
-		t.insert_at(item, q)
+		t.insert_at(item, q, 1, auslauf_weg(dir, t.dir, q))
 	_out_cd = interval
 	return true
 

@@ -62,8 +62,8 @@ static func bolts(p: Node3D, r: float, n: int, pos: Vector3, rot := Vector3.ZERO
 
 ## Fundamentplatte mit runden Ecken, Riffelblech-Deck, Warnecken und Ankerschrauben
 static func base(p: Node3D, sx: float, sz: float, h := 0.14) -> void:
-	sl(p, sx, h, sz, dk(), Vector3(0, h * 0.5, 0), 0.16, 0.035)
-	sl(p, sx - 0.16, 0.03, sz - 0.16, M.deck(), Vector3(0, h + 0.004, 0), 0.12, 0.01)
+	platte(p, sx, h, sz, dk(), h * 0.5, 0.16, 0.035)
+	platte(p, sx - 0.16, 0.03, sz - 0.16, M.deck(), h + 0.004, 0.12, 0.01)
 	for x in [-1, 1]:
 		for z in [-1, 1]:
 			var c := Vector3(x * (sx * 0.5 - 0.13), h + 0.022, z * (sz * 0.5 - 0.13))
@@ -71,6 +71,92 @@ static func base(p: Node3D, sx: float, sz: float, h := 0.14) -> void:
 			cy(p, 0.022, 0.026, 0.035, steel(), c + Vector3(0, 0.015, 0))
 	for z in [-1, 1]:
 		sl(p, minf(0.8, sx * 0.3), 0.008, 0.055, SF.hazard(), Vector3(0, h + 0.022, z * (sz * 0.5 - 0.115)), 0.02, 0.003)
+
+
+# ------------------------------------------------------------------ Ausgang zum Förderband
+## Alle Maschinen mit Bandausgang haben vorne (+X) dasselbe Auslaufband: gleiche Höhe, Breite und Laufrichtung wie ein
+## Förderband. Es kommt aus einer Haube und endet genau an der Kachelkante, dort schließt das nächste Band an.
+const AUS_VOR := 0.30            # so viel Band ist vor der Haube zu sehen (Kacheln)
+const AUS_LANG := 0.72           # Länge des ganzen Auslaufbands
+
+## Aussparung für das Auslaufband in den Bodenplatten des Modells, das gerade gebaut wird (Modellmaß); leer = keine
+static var kerbe := {}
+
+
+## Maße für ein Modell setzen: lang = halbe Länge der Stellfläche in Kacheln, k = Maßstab des Modells, z = seitlicher Versatz (Kacheln)
+static func kerbe_an(lang: float, k: float, z := 0.0) -> void:
+	kerbe = {"x": (lang - AUS_LANG) / k, "b": 0.505 / k, "k": k, "kante": lang / k, "z": z / k}
+
+
+## Bodenplatte; läuft vorne ein Auslaufband hinaus, ist dort ausgespart. dreh: Drehung des Elternknotens
+static func platte(p: Node3D, sx: float, h: float, sz: float, m: Material, y: float, rp: float, re: float, dreh := 0.0) -> MeshInstance3D:
+	if kerbe.is_empty() or sx * 0.5 <= float(kerbe["x"]):
+		return M.slab(p, Vector3(sx, h, sz), m, Vector3(0, y, 0), rp, re)
+	var kt: float = sx * 0.5 - float(kerbe["x"])
+	var kb: float = kerbe["b"]
+	var kz: float = kerbe["z"]
+	return M.add(p, G.cached("pl%.2f_%.3f_%.2f_%.2f_%.3f_%.3f_%.2f" % [sx, h, sz, rp, kt, kb, kz], func(): return G.platte(Vector3(sx, h, sz), rp, re, kt, kb, kz)), m, Vector3(0, y, 0), Vector3(0, -dreh, 0))
+
+
+## Bandstück für den Auslauf: reicht von -lang bis 0, die Pfeile laufen nahtlos im nächsten Band weiter (ein: im Band davor)
+static func auslauf_mesh(tier: int, lang := AUS_LANG, ein := false) -> ArrayMesh:
+	return G.cached("auslauf%d_%.2f_%d" % [tier, lang, int(ein)], func():
+		var alt := belt_mesh(tier, false)
+		var m := ArrayMesh.new()
+		for i in alt.get_surface_count():
+			var a := alt.surface_get_arrays(i)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+			for j in v.size():
+				v[j].x = (v[j].x - 0.5) * lang
+				uv[j].x = v[j].x + (lang if ein else 1.0)
+			a[Mesh.ARRAY_VERTEX] = v
+			a[Mesh.ARRAY_TEX_UV] = uv
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			m.surface_set_material(i, alt.surface_get_material(i))
+		return m)
+
+
+## Auslaufband mit Haube anbauen (nach kerbe_an). vor: sichtbares Bandstück vor der Haube
+static func auslauf(r: Node3D, p: Dictionary, vor := AUS_VOR) -> void:
+	var o := Node3D.new()
+	o.position = Vector3(kerbe["kante"], 0, kerbe["z"])
+	o.scale = Vector3.ONE / float(kerbe["k"])
+	r.add_child(o)
+	var mi := MeshInstance3D.new()
+	mi.mesh = auslauf_mesh(0)
+	mi.position.y = 0.004
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("nowear", true)
+	o.add_child(mi)
+	p["auslauf"] = mi
+	var t := AUS_LANG - vor - 0.06          # Tiefe der Haube
+	var m := -vor - t * 0.5
+	# Wanne unter dem Band, Rückwand und Innenseiten schwarz
+	M.rbox(mi, Vector3(AUS_LANG - 0.02, 0.02, 0.98), black(), Vector3(-AUS_LANG * 0.5 - 0.005, 0.002, 0), 0.004)
+	M.rbox(o, Vector3(0.03, 0.52, 1.0), black(), Vector3(-AUS_LANG + 0.05, 0.27, 0), 0.006)
+	for s in [-1, 1]:
+		M.rbox(o, Vector3(t - 0.02, 0.50, 0.02), black(), Vector3(m, 0.26, s * 0.497), 0.004)
+		sl(o, t, 0.56, 0.12, hull(), Vector3(m, 0.28, s * 0.565), 0.05, 0.03)
+	M.rbox(o, Vector3(t - 0.02, 0.02, 0.98), black(), Vector3(m, 0.515, 0), 0.004)
+	sl(o, t + 0.05, 0.13, 1.28, light_hull(), Vector3(m + 0.015, 0.585, 0), 0.07, 0.04)
+	# Gummilamellen, unten frei für die Teile
+	for k in 8:
+		M.rbox(o, Vector3(0.012, 0.20, 0.116), M.rubber(Color(0.05, 0.052, 0.058)), Vector3(-vor - 0.07 - 0.012 * (k % 2), 0.415, (k - 3.5) * 0.121), 0.004)
+	# Leuchtrahmen und Pfeile auf dem Dach
+	var licht := M.emissive(ORANGE, 2.0)
+	off(M.tube(o, [Vector3(-vor + 0.006, 0.17, -0.515), Vector3(-vor + 0.006, 0.515, -0.515), Vector3(-vor + 0.006, 0.515, 0.515), Vector3(-vor + 0.006, 0.17, 0.515)], 0.012, licht, 0.05))
+	for k in 2:
+		off(M.tube(o, [Vector3(m - 0.10 + k * 0.12, 0.655, -0.13), Vector3(m - 0.02 + k * 0.12, 0.655, 0), Vector3(m - 0.10 + k * 0.12, 0.655, 0.13)], 0.014, licht, 0.02))
+
+
+## Auslaufband auf das anschließende Band ausrichten. dy: dessen Höhe an der Kachelkante über dem Boden der Maschine,
+## quer: Gefälle quer zur Laufrichtung, tier: Stufe des Bands, ein: Einlauf eines Containers, dort liegt die Kante hinten
+static func auslauf_lage(mi: MeshInstance3D, dy: float, quer: float, tier := 0, lang := AUS_LANG, ein := false) -> void:
+	var netz := auslauf_mesh(tier, lang, ein)
+	if mi.mesh != netz:
+		mi.mesh = netz
+	mi.transform = Transform3D(Basis(Vector3(1, dy / lang * (-1.0 if ein else 1.0), 0), Vector3.UP, Vector3(0, quer, 1)), Vector3(mi.position.x, 0.004 + (0.0 if ein else dy), 0))
 
 
 ## Lüftungsgitter: versenktes Feld mit schrägen Lamellen (Normale +Z des Knotens)
@@ -127,22 +213,6 @@ static func icon(p: Node3D, y: float, d: Dictionary, px := 0.006) -> void:
 	d["icon"] = i
 
 
-## Ausgabe an der Vorderseite (+X): runder Tunnel mit Rutsche
-static func outlet(p: Node3D, size: int, edge: float, h := 0.32) -> void:
-	var z := float((size - 1) / 2) + 0.5 - size * 0.5
-	if Data.big:
-		z = 0.0                 # große Gebäude haben ungerade Kantenlängen: Ausgabe genau in der Mitte
-	var o := Node3D.new()
-	o.position = Vector3(edge, 0, z)
-	p.add_child(o)
-	sl(o, 0.34, h + 0.14, 0.62, hull(), Vector3(0, (h + 0.14) * 0.5, 0), 0.08, 0.05)
-	sl(o, 0.05, h - 0.02, 0.44, black(), Vector3(0.16, h * 0.5 + 0.03, 0), 0.02, 0.01)
-	off(M.tube(o, [Vector3(0.185, 0.08, -0.235), Vector3(0.185, h + 0.05, -0.235), Vector3(0.185, h + 0.05, 0.235), Vector3(0.185, 0.08, 0.235)], 0.011, M.emissive(CYAN, 1.8), 0.05))
-	M.rbox(o, Vector3(0.34, 0.025, 0.42), steel(), Vector3(0.32, 0.1, 0), 0.008, Vector3(0, 0, -0.3))
-	for s in [-1, 1]:
-		M.tube(o, [Vector3(0.16, 0.2, s * 0.22), Vector3(0.5, 0.095, s * 0.22)], 0.022, yel())
-
-
 static func flange(p: Node3D, pos: Vector3, along_x: bool, col := Color(0.6, 0.62, 0.65)) -> void:
 	var rot := Z90 if along_x else X90
 	var d := Vector3(signf(pos.x), 0, 0) if along_x else Vector3(0, 0, signf(pos.z))
@@ -177,9 +247,9 @@ static func chest(r: Node3D, _p: Dictionary) -> void:
 
 
 static func burner_drill(r: Node3D, p: Dictionary) -> void:
-	sl(r, 1.86, 0.1, 1.86, dk(), Vector3(0, 0.05, 0), 0.22, 0.04)
+	platte(r, 1.90, 0.1, 1.90, dk(), 0.05, 0.20, 0.04)
 	# Bohrkranz am Boden mit Aushub
-	var c := Vector3(0.12, 0, -0.12)
+	var c := Vector3(-0.02, 0, 0.0)
 	M.turned(r, "bd_ring", [[0.0, 0.0], [0.62, 0.0], [0.6, 0.1], [0.52, 0.17], [0.44, 0.17], [0.4, 0.1], [0.0, 0.08]], hull(), c + Vector3(0, 0.06, 0))
 	bolts(r, 0.52, 12, c + Vector3(0, 0.23, 0))
 	M.add(r, G.cached("bd_dirt", func(): return G.blob(Vector3(0.4, 0.13, 0.4), 9, 0.35, 1.2, 4, 0.15)), M.stone(Color(0.5, 0.38, 0.27), 2.0), c + Vector3(0, 0.14, 0))
@@ -203,7 +273,7 @@ static func burner_drill(r: Node3D, p: Dictionary) -> void:
 	cy(spin, 0.13, 0.11, 0.16, dk(), Vector3(0, 1.3, 0))
 	p["spin"] = spin
 	# Brennkammer mit Ofentür und Schornstein
-	var b := Vector3(-0.58, 0.1, 0.56)
+	var b := Vector3(-0.62, 0.1, 0.64)
 	sl(r, 0.62, 0.5, 0.56, M.paint(Color(0.23, 0.22, 0.21), 0.7), b + Vector3(0, 0.25, 0), 0.14, 0.06)
 	var fire := fire_mat()
 	M.ring(r, 0.13, 0.03, brass(), b + Vector3(0.0, 0.25, 0.285), X90)
@@ -211,7 +281,7 @@ static func burner_drill(r: Node3D, p: Dictionary) -> void:
 	for k in 3:
 		cy(r, 0.012, 0.012, 0.24, dk(), b + Vector3(-0.06 + k * 0.06, 0.25, 0.3))
 	M.turned(r, "bd_ch", [[0.0, 0.0], [0.13, 0.0], [0.1, 0.06], [0.07, 0.12], [0.065, 0.72], [0.09, 0.76], [0.09, 0.84], [0.055, 0.84], [0.05, 0.7], [0.0, 0.7]], M.paint(Color(0.16, 0.15, 0.15), 0.6), b + Vector3(-0.12, 0.48, -0.06))
-	M.tube(r, [b + Vector3(0.2, 0.38, -0.05), b + Vector3(0.5, 0.38, -0.05), Vector3(0.02, 0.9, 0.16), c + Vector3(-0.02, 1.92, 0.3)], 0.032, hose(), 0.14)
+	M.tube(r, [b + Vector3(0.2, 0.38, -0.05), b + Vector3(0.5, 0.38, -0.05), c + Vector3(-0.10, 0.9, 0.36), c + Vector3(-0.02, 1.92, 0.3)], 0.032, hose(), 0.14)
 	p["glow_mat"] = fire
 	p["smoke"] = M.particles(r, b + Vector3(-0.12, 1.4, -0.06), "smoke")
 	p["light"] = M.light(r, b + Vector3(0.1, 0.4, 0.5), ORANGE, 3.0)
@@ -219,7 +289,6 @@ static func burner_drill(r: Node3D, p: Dictionary) -> void:
 	M.turned(r, "bd_hop", [[0.0, 0.0], [0.09, 0.0], [0.09, 0.1], [0.22, 0.32], [0.235, 0.34], [0.215, 0.345], [0.08, 0.16], [0.0, 0.16]], hull(), Vector3(-0.66, 0.1, -0.6))
 	for k in 6:
 		M.add(r, G.cached("bd_coal%d" % (k % 3), func(): return G.blob(Vector3(0.06, 0.05, 0.055), 4, 0.4, 1.1, 60 + k % 3, 0.5)), M.paint(Color(0.05, 0.05, 0.055), 0.45), Vector3(-0.66 + cos(k * 1.05) * 0.1, 0.4, -0.6 + sin(k * 1.05) * 0.1))
-	outlet(r, 2, 0.82, 0.32)
 
 
 static func electric_drill(r: Node3D, p: Dictionary) -> void:
@@ -258,7 +327,6 @@ static func electric_drill(r: Node3D, p: Dictionary) -> void:
 	M.tube(r, [Vector3(0.75, 0.68, -1.18), Vector3(0.75, 1.1, -1.18), Vector3(0.45, 2.05, -0.35)], 0.04, hose(), 0.3)
 	M.tube(r, [Vector3(0.6, 0.68, -1.18), Vector3(0.6, 1.0, -1.18), Vector3(0.3, 2.0, -0.4)], 0.028, copper(), 0.3)
 	lampe(r, Vector3(0.0, 2.4, 0.3), p)
-	outlet(r, 3, 1.36, 0.38)
 
 
 static func assembler(r: Node3D, p: Dictionary) -> void:
@@ -267,8 +335,8 @@ static func assembler(r: Node3D, p: Dictionary) -> void:
 	sl(r, 2.53, 0.07, 2.53, dk(), Vector3(0, 0.98, 0), 0.51, 0.02)
 	off(sl(r, 2.54, 0.022, 2.54, M.emissive(CYAN, 1.8), Vector3(0, 0.98, 0), 0.515, 0.006))
 	sl(r, 2.1, 0.34, 2.1, hull(), Vector3(0, 1.24, 0), 0.45, 0.1, Vector3.ZERO, 0.05)
-	# Tore an allen vier Seiten
-	for k in 4:
+	# Tore an drei Seiten, vorne kommt das Auslaufband heraus
+	for k in range(1, 4):
 		var s := Node3D.new()
 		s.rotation.y = k * PI * 0.5
 		r.add_child(s)
@@ -1295,7 +1363,7 @@ static func rover(r: Node3D, p: Dictionary) -> void:
 ## Steinofen: runder Kuppelofen aus Bruchstein mit Eisenbändern, Feuerbogen und Schornstein
 static func furnace(r: Node3D, p: Dictionary) -> void:
 	var st := M.masonry()
-	sl(r, 1.88, 0.12, 1.88, M.concrete(), Vector3(0, 0.06, 0), 0.24, 0.045)
+	platte(r, 1.92, 0.12, 1.92, M.concrete(), 0.06, 0.22, 0.045)
 	var c := Vector3(-0.08, 0.1, -0.06)
 	M.add(r, G.cached("fu_b", func(): return G.with_tangents(G.turned([[0.8, 0.0], [0.83, 0.05], [0.83, 0.28], [0.82, 0.5], [0.78, 0.8], [0.69, 1.08], [0.54, 1.32], [0.36, 1.47], [0.25, 1.53]], 64))), M.masonry_uv(Vector2(3, 1.15)), c)
 	for q in [[0.2, 0.835], [0.72, 0.8], [1.18, 0.635]]:
@@ -1321,7 +1389,6 @@ static func furnace(r: Node3D, p: Dictionary) -> void:
 	p["fire"] = M.particles(r, c + Vector3(0, 2.32, 0), "fire")
 	p["smoke"] = M.particles(r, c + Vector3(0, 2.42, 0), "smoke")
 	p["light"] = M.light(r, c + Vector3(0, 0.45, 1.3), ORANGE, 4.0)
-	outlet(r, 2, 0.8, 0.3)
 
 
 ## Elektroofen Stufe 1: Induktionsofen – glühender Tiegel hinter Kupferspulen
@@ -1353,7 +1420,6 @@ static func electric_furnace(r: Node3D, p: Dictionary) -> void:
 	lampe(r, c + Vector3(0.44, 1.24, -0.32), p)
 	p["glow_mat"] = g
 	p["light"] = M.light(r, c + Vector3(0.3, 0.6, 0.9), ORANGE, 3.6)
-	outlet(r, 2, 0.8, 0.3)
 
 
 ## Elektroofen Stufe 2: Lichtbogenofen – drei Graphitelektroden tauchen in die offene Schmelze
@@ -1410,7 +1476,6 @@ static func electric_furnace_2(r: Node3D, p: Dictionary) -> void:
 	p["glow_mat"] = g
 	p["arc_mat"] = arc
 	p["light"] = M.light(r, c + Vector3(0.0, 1.05, 0.0), ice, 4.6)
-	outlet(r, 2, 0.8, 0.3)
 
 
 static func lab(r: Node3D, p: Dictionary) -> void:
@@ -1595,9 +1660,10 @@ static func chem_plant(r: Node3D, p: Dictionary) -> void:
 	M.tube(r, [Vector3(-0.68, 1.95, -0.35), Vector3(-0.68, 2.25, -0.35), Vector3(0.38, 2.25, -0.35), Vector3(0.38, 2.25, -0.75), Vector3(0.38, 2.2, -0.75)], 0.055, vm, 0.16)
 	M.tube(r, [Vector3(0.95, 1.6, 0.25), Vector3(0.95, 1.95, 0.25), Vector3(0.95, 1.95, -0.75), Vector3(0.6, 1.95, -0.75)], 0.05, M.paint(Color(0.08, 0.3, 0.68), 0.35), 0.18)
 	M.tube(r, [c + Vector3(0.38, 0.5, 0), Vector3(0.5, 0.65, 0.78), Vector3(0.5, 0.45, 0.4), Vector3(0.7, 0.45, 0.3)], 0.045, copper(), 0.12)
+	M.tube(r, [Vector3(-1.25, 0.32, -1.42), Vector3(-1.25, 0.32, 1.42)], 0.08, steel())
+	M.tube(r, [Vector3(1.28, 0.32, -1.42), Vector3(1.28, 0.32, -0.56), Vector3(1.28, 0.54, -0.42), Vector3(1.28, 0.54, 0.42), Vector3(1.28, 0.32, 0.56), Vector3(1.28, 0.32, 1.42)], 0.08, steel(), 0.1)
 	for x in [-1.25, 1.28]:
-		M.tube(r, [Vector3(x, 0.32, -1.42), Vector3(x, 0.32, 1.42)], 0.08, steel())
-		for z in [-1.32, -0.45, 0.45, 1.32]:
+		for z in [-1.32, -0.62, 0.62, 1.32]:
 			cy(r, 0.125, 0.125, 0.045, dk(), Vector3(x, 0.32, z), X90)
 	var gm := M.emissive_unique(PURPLE, 1.6)
 	M.ring(r, 0.1, 0.02, brass(), c + Vector3(0.0, 0.52, 0.425), X90)
@@ -1710,8 +1776,6 @@ static func shredder(r: Node3D, p: Dictionary) -> void:
 		M.ring(r, q[1], 0.018, black(), q[0], Z90)
 	console(r, Vector3(-0.74, 0.12, 0.74), 0.0, 0.72)
 	lampe(r, Vector3(0.52, 1.09, 0.56), p)
-	streu(r, "sha", Vector3(0.98, 0.12, 0.0 if Data.big else -0.5), Vector3(0.12, 0.05, 0.14), 26, 0.032, [Color(0.24, 0.44, 0.10), Color(0.42, 0.52, 0.18)], 40)
-	outlet(r, 2, 0.8, 0.3)
 
 
 ## Brikettpresse: Säulenpresse, deren Stempel in eine Form fährt
@@ -1755,7 +1819,6 @@ static func bale_press(r: Node3D, p: Dictionary) -> void:
 	lampe(r, c + Vector3(0.46, 2.08, 0.46), p)
 	p["glow_mat"] = g
 	p["light"] = M.light(r, c + Vector3(0.0, 0.8, 0.9), ORANGE, 2.6)
-	outlet(r, 2, 0.8, 0.3)
 
 
 ## Gärkessel: großer runder Bottich mit Sichtglas, in dem es brodelt, daneben Kupferkolonne und Wasseranschluss

@@ -23,6 +23,7 @@ docker compose logs -f    # Chat, Beitritte, Speicherungen
 ```bash
 docker compose pull && docker compose up -d
 ```
+Grafik und Ton stecken in einer eigenen Schicht des Images. Solange sich daran nichts ändert, lädt der Server nur wenige MB.
 Der Spielstand in `./server-data` bleibt erhalten. Die laufende Version steht im Log („Spielversion: …“),
 auf der Statusseite und in der Serverliste im Spiel. Automatisch geht es z. B. mit Watchtower
 (`containrrr/watchtower`), das neue Images selbst holt.

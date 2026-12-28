@@ -63,16 +63,6 @@ static func attach(p: Dictionary, type: String) -> void:
 		for q in STEAM[type]:
 			list.append(_steam(root, q))
 		fx["steam"] = list
-	if Data.is_furnace(type):
-		# frisch gegossener, glühender Barren auf der Rutsche
-		var g := StandardMaterial3D.new()
-		g.albedo_color = Color(0.20, 0.07, 0.03)
-		g.emission_enabled = true
-		g.emission = Color(1.0, 0.30, 0.05)
-		g.roughness = 0.5
-		var b := M.rbox(root, Vector3(0.26, 0.10, 0.16), g, Vector3(1.02, 0.17, 0.0 if Data.big else -0.5), 0.02, Vector3(0, 0, -0.3))
-		fx["ingot"] = b
-		fx["ingot_m"] = g
 	if type in ["assembler", "assembler_2"]:
 		var l := M.light(root, Vector3(0, 1.8, 0.55), Color(0.62, 0.82, 1.0), 3.2)
 		fx["weld"] = l
@@ -275,10 +265,6 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 		var k: int = int(b.anim * 0.45 + b.pos.x * 0.37) % (fx["steam"].size() * 2)
 		for i in fx["steam"].size():
 			fx["steam"][i].emitting = b.working and near and k == i * 2 and fposmod(b.anim * 0.45 + b.pos.x * 0.37, 1.0) < 0.45
-	if fx.has("ingot"):
-		var h: float = b.heat
-		fx["ingot"].visible = h > 0.25
-		fx["ingot_m"].emission_energy_multiplier = h * (2.2 + 0.4 * sin(Time.get_ticks_msec() * 0.006 + b.pos.x))
 
 
 ## Staub und Abnutzung: ändert sich langsam, ab und zu nachsehen genügt

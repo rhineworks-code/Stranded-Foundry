@@ -667,7 +667,7 @@ func _update_refresh() -> void:
 	upd_box.visible = s in [Updater.AVAILABLE, Updater.DOWNLOADING, Updater.INSTALLING, Updater.READY, Updater.ERROR]
 	upd_label.text = Updater.status_text
 	upd_bar.visible = s == Updater.DOWNLOADING or s == Updater.INSTALLING
-	upd_bar.value = Updater.progress if s == Updater.DOWNLOADING else 1.0
+	upd_bar.value = Updater.progress
 	upd_btn.visible = s in [Updater.AVAILABLE, Updater.READY, Updater.ERROR]
 	match s:
 		Updater.AVAILABLE:

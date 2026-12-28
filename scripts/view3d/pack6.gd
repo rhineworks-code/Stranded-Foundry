@@ -75,12 +75,18 @@ static func pylon(r: Node3D, p: Dictionary) -> void:
 	P4.off(M.sphere(k, 0.022, M.emissive(Color(0.3, 1.0, 0.4), 2.2), Vector3(0.07, 1.47, 0.285)))
 
 
+## Bodenplatte in der Größe der Stellfläche, damit Förderbänder ohne Lücke heranreichen
+static func _platte(r: Node3D, felder: Vector2i, h: float) -> void:
+	var g := Vector2(Data.BIG[felder.x], Data.BIG[felder.y]) / 1.5 if Data.big else Vector2(felder)
+	F.plate(r, g.x - 0.05, g.y - 0.05, h)
+
+
 ## Güterbahnhof: unten Lager und Bandanschlüsse, oben Bahnsteig mit Portalkran über beiden Gleisen
 static func bahnhof(r: Node3D, p: Dictionary) -> void:
 	var k := 1.5 if Data.big else 1.0
 	var h := Gleis.hoehe() / k
 	var sp := Gleis.SPUR / k
-	F.plate(r, 3.94, 2.94, 0.14)
+	_platte(r, Vector2i(4, 3), 0.14)
 	# Lagerhalle im Erdgeschoss
 	P4.sl(r, 3.1, h - 1.05, 2.1, P4.hull(), Vector3(0, 0.14 + (h - 1.05) * 0.5, 0), 0.16, 0.05)
 	for s in [-1, 1]:
@@ -284,7 +290,7 @@ static func lkw(r: Node3D, p: Dictionary) -> void:
 
 ## LKW-Station: Laderampe unter einem Dach, Lager dahinter
 static func lkw_station(r: Node3D, p: Dictionary) -> void:
-	F.plate(r, 2.94, 2.94, 0.12)
+	_platte(r, Vector2i(3, 3), 0.12)
 	P4.sl(r, 1.62, 1.34, 2.66, P4.hull(), Vector3(-0.56, 0.78, 0), 0.12, 0.05)
 	for s in [-1, 1]:
 		LAGER.blech(r, 1.30, 0.70, M.paint(Color(0.86, 0.46, 0.04), 0.42), Vector3(-0.56, 0.70, s * 1.335), 0.0 if s > 0 else PI)
@@ -328,7 +334,7 @@ static func lkw_station(r: Node3D, p: Dictionary) -> void:
 
 # ---------------------------------------------------------------- Drohnen
 static func hafen(r: Node3D, p: Dictionary) -> void:
-	F.plate(r, 2.94, 2.94, 0.12)
+	_platte(r, Vector2i(3, 3), 0.12)
 	M.turned(r, "p6_hafen", [[0.0, 0.0], [1.36, 0.0], [1.40, 0.04], [1.40, 0.34], [1.30, 0.44], [1.22, 0.50], [0.0, 0.50]], P4.hull(), Vector3(0, 0.12, 0))
 	P4.cy(r, 1.20, 1.20, 0.02, M.paint(Color(0.10, 0.115, 0.13), 0.55), Vector3(0, 0.625, 0))
 	for q in [1.12, 0.62]:

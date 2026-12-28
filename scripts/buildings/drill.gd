@@ -18,8 +18,8 @@ func _init_building() -> void:
 	var def: Dictionary = Data.buildings[type]
 	speed = def["speed"]
 	fuel_kw = def.get("fuel_kw", 0.0)
-	# alte große Bohrer (abweichende Größe) behalten ihren früheren Bereich
-	var ring: int = Data.drill_ring(type) if size == Data.building_size(type, dir) else (1 if electric else 0)
+	# Bohrer aus alten Spielständen (abweichende Größe) behalten ihren früheren Bereich
+	var ring: int = Data.drill_ring(type) if size == Data.building_size(type, dir) else 1
 	_set_area(Rect2i(pos, size).grow(ring))
 
 

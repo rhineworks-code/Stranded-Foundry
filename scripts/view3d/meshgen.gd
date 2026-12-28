@@ -518,6 +518,78 @@ static func slab(size: Vector3, rp: float, re: float, top_in := 0.0) -> ArrayMes
 	return _commit(v, n, uv, col, ix)
 
 
+## Platte mit runden Ecken (Radius rp), Fase re und einer Aussparung an der Seite +X: Tiefe kt, halbe Breite kb, Mitte bei kz.
+## beide: dieselbe Aussparung auch an der Seite −X.
+## Mitte im Ursprung wie bei slab(). Durch die Aussparung läuft das Auslaufband auf Höhe der Förderbänder.
+static func platte(size: Vector3, rp: float, re: float, kt: float, kb: float, kz := 0.0, beide := false) -> ArrayMesh:
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var hy := size.y * 0.5
+	var um := PackedVector2Array()          # Umriss, in der Ansicht von oben rechtsherum (x nach rechts, z nach unten)
+	var bogen := func(c: Vector2, a0: float):
+		for i in 7:
+			um.append(c + Vector2.from_angle(a0 + PI * 0.5 * i / 6.0) * rp)
+	bogen.call(Vector2(-hx + rp, -hz + rp), PI)
+	if kz - kb > -hz + rp:
+		bogen.call(Vector2(hx - rp, -hz + rp), -PI * 0.5)
+		um.append_array(PackedVector2Array([Vector2(hx, kz - kb), Vector2(hx - kt, kz - kb)]))
+	else:
+		um.append(Vector2(hx - kt, -hz))     # Ausgang an der Ecke
+	um.append_array(PackedVector2Array([Vector2(hx - kt, kz + kb), Vector2(hx, kz + kb)]))
+	bogen.call(Vector2(hx - rp, hz - rp), 0.0)
+	bogen.call(Vector2(-hx + rp, hz - rp), PI * 0.5)
+	if beide:
+		um.append_array(PackedVector2Array([Vector2(-hx, kb), Vector2(-hx + kt, kb), Vector2(-hx + kt, -kb), Vector2(-hx, -kb)]))
+	var m := um.size()
+	var kn := []                             # Außennormale je Kante
+	for i in m:
+		var d := (um[(i + 1) % m] - um[i]).normalized()
+		kn.append(Vector2(d.y, -d.x))
+	var innen := PackedVector2Array()        # um die Fase eingerückt
+	for i in m:
+		var a: Vector2 = kn[(i + m - 1) % m]
+		var b: Vector2 = kn[i]
+		var h := (a + b).normalized()
+		innen.append(um[i] - h * re / maxf(h.dot(b), 0.4))
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var col := PackedColorArray()
+	var ix := PackedInt32Array()
+	var per := 2.0 * (size.x + size.z)
+	for i in m:
+		var j := (i + 1) % m
+		var na: Vector2 = kn[i]
+		var nb: Vector2 = kn[i]
+		if kn[(i + m - 1) % m].dot(kn[i]) > 0.8:
+			na = (kn[(i + m - 1) % m] + kn[i]).normalized()
+		if kn[j].dot(kn[i]) > 0.8:
+			nb = (kn[j] + kn[i]).normalized()
+		for q in [[um[i], um[j], um[i], um[j], -hy, hy - re, 0.0], [um[i], um[j], innen[i], innen[j], hy - re, hy, 1.0]]:
+			var o := v.size()
+			for e in [[q[0], q[4], na], [q[1], q[4], nb], [q[3], q[5], nb], [q[2], q[5], na]]:
+				v.append(Vector3(e[0].x, e[1], e[0].y))
+				n.append(Vector3(e[2].x, q[6], e[2].y).normalized())
+				uv.append(Vector2((e[0].x + e[0].y) / per, -e[1] / size.y + 0.5))
+				col.append(Color.WHITE if q[6] > 0.5 else FACE * (0.82 if e[1] < 0.0 else 1.0))
+			ix.append_array([o, o + 2, o + 1, o, o + 3, o + 2])
+	var o2 := v.size()
+	for p in innen:
+		v.append(Vector3(p.x, hy, p.y))
+		n.append(Vector3.UP)
+		uv.append(Vector2(0.5 + p.x / size.x, 0.5 + p.y / size.z))
+		col.append(FACE)
+	for i in Geometry2D.triangulate_polygon(innen):
+		ix.append(i + o2)
+	# Drehsinn aus der Normalen ableiten
+	for i in range(0, ix.size(), 3):
+		if (v[ix[i + 1]] - v[ix[i]]).cross(v[ix[i + 2]] - v[ix[i]]).dot(n[ix[i]]) > 0.0:
+			var x := ix[i + 1]
+			ix[i + 1] = ix[i + 2]
+			ix[i + 2] = x
+	return _commit(v, n, uv, col, ix)
+
+
 ## Förderschnecke um Y (0..h); r0 unten, r1 oben
 static func auger(r_in: float, r0: float, r1: float, h: float, turns: float, th := 0.025) -> ArrayMesh:
 	var st := int(turns * 22 * maxf(detail, 0.6))

@@ -13,8 +13,9 @@ nach `%LOCALAPPDATA%\Programs\Stranded Foundry`, mit Startmenü- und Desktop-Ver
 Ohne Installation: [StrandedFoundry-Windows.zip](https://github.com/rhineworks-code/stranded-foundry/releases/download/latest/StrandedFoundry-Windows.zip)
 entpacken und `StrandedFoundry.exe` starten.
 
-**Automatische Updates:** Im Hauptmenü prüft das Spiel, ob es eine neue Version gibt, lädt sie im Hintergrund
-(Prüfsumme wird kontrolliert) und spielt sie beim nächsten Start bzw. über „Neu starten und aktualisieren“ ein.
+**Automatische Updates:** Im Hauptmenü prüft das Spiel, ob es eine neue Version gibt, lädt im Hintergrund nur die geänderten
+Teile (meist wenige MB) und spielt sie beim nächsten Start bzw. über „Neu starten und aktualisieren“ ein. Unterbrochene Downloads
+gehen beim nächsten Mal weiter. Die Prüfsumme der fertigen Datei wird kontrolliert; stimmt sie nicht, lädt das Spiel das ganze Paket.
 Spielstände und Einstellungen bleiben erhalten. Abschaltbar unter Einstellungen → Spiel.
 
 Meldet Windows „Der Computer wurde durch Windows geschützt“ (SmartScreen): **Weitere Informationen → Trotzdem ausführen**.
@@ -228,11 +229,12 @@ Zentrifuge, Häcksler, Brikettpresse und Gärkessel. Je nach Gebäude gibt es 1 
 
 ### Lagercontainer und Vertikalbänder
 
-Mit der Forschung „Containerlager“ baust du **Lagercontainer** (3×2 Felder, 4800 Teile). Bis zu fünf lassen sich übereinander stapeln: einfach einen
+Mit der Forschung „Containerlager“ baust du **Lagercontainer** (4×3 Felder, 4800 Teile). Bis zu fünf lassen sich übereinander stapeln: einfach einen
 weiteren Container auf den stehenden setzen. Jeder Container ist eine Ebene mit eigenem Lager, eigener Farbe und einer Tafel, die Inhalt und Füllstand zeigt.
 
-- Jede Ebene hat an der einen Stirnseite zwei **Eingänge** (blau) und an der anderen zwei **Ausgänge** (orange). Bänder docken am Boden direkt an:
-  Am Eingang laufen sie hinein, am Ausgang legt der Container von selbst auf die Bänder davor. Greifarme erreichen die unterste Ebene von allen Seiten.
+- Jede Ebene hat in der Mitte der einen Stirnseite einen **Eingang** (blau) und gegenüber einen **Ausgang** (orange). Bänder docken am Boden direkt an:
+  Am Eingang läuft das Band hinein, am Ausgang legt der Container von selbst auf das Band davor. Greifarme erreichen die unterste Ebene von allen Seiten.
+- Container aus älteren Spielständen bleiben schmaler (3×2) und behalten ihre zwei Öffnungen je Seite, damit alle Bänder passen.
 - Beim Stapeln dreht sich jeder weitere Container von selbst um: Sein Eingang liegt dann über dem Ausgang darunter. Mit R stehen alle gleich herum,
   im Fenster lässt sich jede Ebene auch später umdrehen.
 - **Vertikalbänder** gehören direkt vor eine Öffnung und richten sich von selbst aus. Sie heben Teile aus dem Ausgang einer Ebene in den Eingang der Ebene
@@ -413,7 +415,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Zufällig erzeugte, endlose Welt mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
 - Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
-- Brenner-Bohrer (2×2), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
+- Brenner-Bohrer (3×3, 5×5 Abbaubereich), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen in drei Stufen mit wählbarem Rezept, alternative Rezepte aus Datenkernen
 - Endspiel: Startrampe, Forschungssonden, Raumstation MORGENROT, Forschung ohne Ende
 - Drohnenzentrale (bauen, reparieren, liefern), Signaltechnik (Messfühler, Logikbausteine, Leuchten), 33 Erfolge, Fotomodus

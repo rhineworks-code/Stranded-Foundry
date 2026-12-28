@@ -3,6 +3,7 @@ extends RefCounted
 ##
 ## Aufbau: {"n": Name, "w": Breite, "h": Tiefe, "b": [[Art, x, y, Richtung, Einstellungen, Höhe auf Decken?], …],
 ##          "k": [[i, j], …] Stromkabel zwischen den Gebäuden i und j aus "b",
+##          "m": true, wenn die Orte zu den heutigen Gebäudemaßen passen (Data.FRUEHER),
 ##          "t": [[Hallenteil, Werkstoff, Farbe, x, y, Höhe über dem Boden, Drehung, Text, Kennzeichen], …]}
 ## Alle Orte zählen ab der oberen linken Ecke des Ausschnitts.
 
@@ -15,7 +16,7 @@ const NICHT := ["ship", "rover"]           # lassen sich nicht in einen Plan auf
 
 
 static func neu(name_ := "") -> Dictionary:
-	return {"n": name_, "w": 1, "h": 1, "b": [], "t": [], "k": []}
+	return {"n": name_, "w": 1, "h": 1, "b": [], "t": [], "k": [], "m": true}
 
 
 static func leer(p: Dictionary) -> bool:
@@ -67,8 +68,9 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 	var lo := Vector2i(1 << 29, 1 << 29)
 	var hi := -lo
 	for b in gs:
-		lo = lo.min(b.kachel())
-		hi = hi.max(b.kachel() + b.size)
+		var bk: Vector2i = b.kachel() + b.pos_heute() - b.pos
+		lo = lo.min(bk)
+		hi = hi.max(bk + Data.building_size(b.type, b.dir))
 	for q in ts:
 		var o := Vector2i(int(q["x"]), int(q["y"]))
 		var s := Bauwerk.size_of(q["k"], int(q["r"]))
@@ -87,7 +89,7 @@ static func aus(world, gs: Array, ts: Array) -> Dictionary:
 	var nr := {}                                  # Gebäudeplatz -> Nummer in "b"
 	for b in gs:
 		nr[b.pos] = p["b"].size()
-		var u: Vector2i = b.kachel() - lo
+		var u: Vector2i = b.kachel() + b.pos_heute() - b.pos - lo
 		var hoch := []
 		if b.oben() and b.fuss_y() - fuss > 0.05:
 			hoch = [snappedf(b.fuss_y() - fuss, 0.001)]
@@ -142,7 +144,7 @@ static func hoehe(world, r: Rect2i, stufe := 0.0) -> float:
 
 ## Um 90° im Uhrzeigersinn gedreht
 static func drehe(p: Dictionary) -> Dictionary:
-	var q := {"n": p["n"], "w": p["h"], "h": p["w"], "b": [], "t": [], "k": p.get("k", [])}
+	var q := {"n": p["n"], "w": p["h"], "h": p["w"], "b": [], "t": [], "k": p.get("k", []), "m": true}
 	var H: int = p["h"]
 	for e in p["b"]:
 		var s := Data.building_size(e[0], int(e[3]))
@@ -220,6 +222,8 @@ static func pruefe(d: Variant) -> Dictionary:
 		p["t"].append([str(e[0]), str(e[1]), int(e[2]), clampi(int(e[3]), 0, 400), clampi(int(e[4]), 0, 400), clampf(float(e[5]), -20.0, 80.0), posmod(int(e[6]), 4), str(e[7]).left(60), int(e[8])])
 	if leer(p):
 		return {}
+	if not d.get("m", false):
+		_alte_masse(p)
 	var hi := Vector2i.ONE
 	for e in p["b"]:
 		hi = hi.max(Vector2i(e[1], e[2]) + Data.building_size(e[0], e[3]))
@@ -228,6 +232,22 @@ static func pruefe(d: Variant) -> Dictionary:
 	p["w"] = hi.x
 	p["h"] = hi.y
 	return p
+
+
+## Baupläne mit früheren Gebäudemaßen: so verschieben, dass jede Ausgabe auf derselben Kachel bleibt
+static func _alte_masse(p: Dictionary) -> void:
+	var lo := Vector2i.ZERO
+	for e in p["b"]:
+		var v: Vector2i = Data.versatz(e[0], e[3])
+		e[1] += v.x
+		e[2] += v.y
+		lo = lo.min(Vector2i(e[1], e[2]))
+	for e in p["b"]:
+		e[1] -= lo.x
+		e[2] -= lo.y
+	for e in p["t"]:
+		e[3] -= lo.x
+		e[4] -= lo.y
 
 
 ## Baupläne aus der Zeit, als sich Masten von selbst verbanden: die Kabel nachtragen

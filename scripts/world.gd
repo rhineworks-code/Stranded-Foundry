@@ -2433,6 +2433,7 @@ func to_dict() -> Dictionary:
 	return {
 		"version": 4,
 		"small_drills": true,
+		"mittig": true,
 		"seed": seed_value,
 		"opts": opts,
 		"time": time,
@@ -2685,6 +2686,10 @@ func from_dict(d: Dictionary) -> bool:
 	_recalc_bonuses()
 	if Data.big and not d.has("small_drills"):
 		_shrink_drills(d.get("buildings", []))
+	elif not d.has("mittig"):
+		_alte_masse(d.get("buildings", []), "burner_drill")
+	if not d.has("mittig"):
+		_alte_masse(d.get("buildings", []), "container")
 	for bd in d.get("buildings", []):
 		var type := str(bd["type"])
 		if not SCRIPTS.has(type):
@@ -2714,7 +2719,8 @@ func from_dict(d: Dictionary) -> bool:
 				remove_deco(q)
 	hz.from_dict_post(d.get("hazards", {}))
 	for e in d.get("geister", []):
-		geist_dazu(str(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]), e[4])
+		var gp := Vector2i(int(e[1]), int(e[2]))
+		geist_dazu(str(e[0]), gp if d.has("mittig") else gp + Data.versatz(str(e[0]), posmod(int(e[3]), 4)), int(e[3]), e[4])
 	for e in d.get("geister_t", []):
 		geister_t[geist_schl(e)] = e
 	if d.has("kabel"):
@@ -2742,6 +2748,18 @@ func from_dict(d: Dictionary) -> bool:
 	return true
 
 
+## Gebäude aus Spielständen mit früheren Maßen (Data.FRUEHER) behalten ihre Größe, damit alle Bänder dran bleiben
+func _alte_masse(list: Array, type: String) -> void:
+	for bd in list:
+		if str(bd["type"]) != type:
+			continue
+		var g := Data.frueher(type, int(bd["dir"]))
+		var s: Dictionary = bd.get("s", {})
+		if g != Data.building_size(type, int(bd["dir"])) and not s.has("sz"):
+			s["sz"] = [g.x, g.y]
+			bd["s"] = s
+
+
 ## Spielstände mit den früheren großen Bohrern: verkleinern, ohne dass eine Fabrik stehen bleibt.
 ## Der kleine Bohrer rückt an die alte Ausgabekante, Ausgabefeld und Abbaubereich bleiben gleich.
 ## Würde er dabei den Strommast oder einen zuliefernden Greifarm verlieren, behält er seine alte Größe.
@@ -2757,7 +2775,7 @@ func _shrink_drills(list: Array) -> void:
 		elif Data.is_inserter(t):
 			feeds[p + dr] = true
 		elif Data.is_drill(t):
-			feeds[_front(p, Data.old_drill_size(t), int(bd["dir"]))] = true
+			feeds[Data.front(p, Data.old_drill_size(t), int(bd["dir"]))] = true
 	for bd in list:
 		var t := str(bd["type"])
 		if not Data.is_drill(t):
@@ -2766,7 +2784,7 @@ func _shrink_drills(list: Array) -> void:
 		var old := Rect2i(Vector2i(int(bd["x"]), int(bd["y"])), Data.old_drill_size(t))
 		var sz: Vector2i = Data.building_size(t, dir)
 		# so verschieben, dass das Ausgabefeld dasselbe bleibt
-		var neu := Rect2i(old.position + _front(old.position, old.size, dir) - _front(old.position, sz, dir), sz)
+		var neu := Rect2i(old.position + Data.front(old.position, old.size, dir) - Data.front(old.position, sz, dir), sz)
 		var keep := false
 		for f in feeds:
 			keep = keep or (old.has_point(f) and not neu.has_point(f))
@@ -2787,12 +2805,3 @@ func _shrink_drills(list: Array) -> void:
 		bd["s"]["area"] = [ar.position.x, ar.position.y, ar.size.x, ar.size.y]
 		bd["x"] = neu.position.x
 		bd["y"] = neu.position.y
-
-
-## Ausgabefeld einer Maschine (wie building.gd front_tile)
-static func _front(p: Vector2i, s: Vector2i, dir: int) -> Vector2i:
-	match dir:
-		0: return Vector2i(p.x + s.x, p.y + (s.y - 1) / 2)
-		1: return Vector2i(p.x + s.x / 2, p.y + s.y)
-		2: return Vector2i(p.x - 1, p.y + s.y / 2)
-		_: return Vector2i(p.x + (s.x - 1) / 2, p.y - 1)

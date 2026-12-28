@@ -3007,8 +3007,7 @@ func _ghost(hb) -> void:
 	if selected == "container":
 		# Felder vor den Öffnungen: blau = Eingang, gelb = Ausgang
 		for q in 2:
-			for k in [-0.5, 0.5]:
-				var o: Vector2 = ctr + (d * (2.0 if q == 1 else -2.0) + d.orthogonal() * k) * T
+			for o in (sta.tueren(gd if q == 1 else (gd + 2) % 4).map(func(t): return (Vector2(world.unten(t)) + Vector2(0.5, 0.5)) * T) if sta != null else [ctr + d * (maxf(s.x, s.y) * 0.5 + 0.5) * (1.0 if q == 1 else -1.0) * T]):
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
 	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
@@ -3061,8 +3060,8 @@ func _ghost(hb) -> void:
 		view.ov_frame(Rect2(ctr + rd - Vector2(13, 13), Vector2(26, 26)), Color(1.0, 0.8, 0.25, 0.9), 0.05)
 	if selected == "teleport_belt":
 		view.ov_ring(ctr, (Data.TELEPORT_R + world.bonus("teleport")) * T, Color(0.3, 1.0, 1.0, 0.55))
-	if Data.is_drill(selected) or Data.is_furnace(selected) or Data.is_assembler(selected) or selected in ["launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]:
-		var ft := _drill_front(u, s)
+	if selected in Data.AUSLAUF:
+		var ft := Data.front(u, s, rot)
 		view.ov_frame(Rect2(Vector2(ft * T), Vector2(T, T)), Color(1, 0.8, 0.25, 0.9), 0.05)
 	if selected in ["boiler", "oil_refinery", "chemical_plant", "fermenter", "nuclear_reactor"]:
 		# Flüssigkeits-Ausgang: ganze Vorderseite
@@ -3077,11 +3076,3 @@ func _ghost(hb) -> void:
 	if selected == "offshore_pump":
 		var wt: Vector2i = p + Data.DIRS[rot]
 		view.ov_frame(Rect2(Vector2(wt * T), Vector2(T, T)), Color(0.3, 0.6, 1.0, 0.9), 0.05)
-
-
-func _drill_front(p: Vector2i, s: Vector2i) -> Vector2i:
-	match rot:
-		0: return Vector2i(p.x + s.x, p.y + (s.y - 1) / 2)
-		1: return Vector2i(p.x + s.x / 2, p.y + s.y)
-		2: return Vector2i(p.x - 1, p.y + s.y / 2)
-		_: return Vector2i(p.x + (s.x - 1) / 2, p.y - 1)

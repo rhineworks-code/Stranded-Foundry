@@ -72,7 +72,7 @@ static func bringt(world, t: Vector2i, nach: Vector2i) -> bool:
 		return b.anschluss(nach, 0) == 2
 	if b.type in ["rail_station", "truck_station", "drone_port"]:
 		return not b.beladen
-	return (Data.is_drill(b.type) or Data.is_furnace(b.type) or Data.is_assembler(b.type) or b.type in ["launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]) and b.front_tile() == nach
+	return b.type in Data.AUSLAUF and b.front_tile() == nach
 
 
 ## Seite, von der auf Kachel t etwas ankommt (-1 = keine)

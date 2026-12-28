@@ -1,7 +1,8 @@
 # Baut bei jedem Push auf main:
 #   1. das Spiel für Windows (StrandedFoundry-Setup.exe, StrandedFoundry-Windows.zip, version.json) -> Release "latest"
-#      version.json nutzt das Spiel für die Selbst-Aktualisierung (scripts/updater.gd)
-#   2. das Server-Image -> ghcr.io/<owner>/stranded-foundry-server:latest
+#      version.json nutzt das Spiel für die Selbst-Aktualisierung (scripts/updater.gd). Dazu <Build>.liste und
+#      <Build>.daten: daraus lädt es nur die geänderten Teile (.github/scripts/update_paket.py)
+#   2. das Server-Image -> ghcr.io/<owner>/stranded-foundry-server:latest, Grafik und Ton in einer eigenen Schicht
 # Bei einem Tag v* (z. B. v0.5) zusätzlich ein eigenes Release mit dieser Versionsnummer.
 name: Build
 
@@ -67,6 +68,15 @@ jobs:
           unzip -q -j t.tpz templates/windows_release_x86_64.exe templates/version.txt -d "$T"
           rm t.tpz
 
+      # Unveränderte Grafiken und Töne aus dem letzten Build übernehmen: Godot packt einige bei jedem Import etwas anders,
+      # sie würden sonst bei jedem Update neu geladen. Außerdem ist der Build so deutlich schneller.
+      - name: Importierte Dateien aus dem letzten Build
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: import-${{ env.GODOT_VERSION }}-${{ hashFiles('assets/**', 'project.godot') }}
+          restore-keys: import-${{ env.GODOT_VERSION }}-
+
       - name: Version eintragen
         run: python3 .github/scripts/set_version.py "${{ needs.version.outputs.label }}"
 
@@ -87,7 +97,7 @@ jobs:
 
           Starten: StrandedFoundry.exe doppelklicken (keine Installation nötig).
           Oder den Installer StrandedFoundry-Setup.exe nutzen (Startmenü, Desktop-Verknüpfung).
-          Neue Versionen lädt das Spiel im Hauptmenü automatisch herunter.
+          Neue Versionen lädt das Spiel im Hauptmenü automatisch herunter, und zwar nur die geänderten Teile.
           Windows-SmartScreen meldet evtl. "Unbekannter Herausgeber" -> "Weitere Informationen" -> "Trotzdem ausführen".
 
           Mehrspieler: Hauptmenü -> Mehrspieler -> Server-Adresse eintragen -> Beitreten.
@@ -104,6 +114,9 @@ jobs:
           makensis -V2 -DVERSION="${{ needs.version.outputs.name }}" -DSRC="$PWD/builds/windows" -DOUT="$PWD/$GAME_SETUP" installer/setup.nsi
           test -s "$GAME_SETUP"
 
+      - name: Paket für kleine Updates
+        run: python3 .github/scripts/update_paket.py builds/windows/StrandedFoundry.exe . "${{ needs.version.outputs.name }}"
+
       - name: version.json für die Selbst-Aktualisierung
         env:
           LABEL: ${{ needs.version.outputs.label }}
@@ -112,12 +125,15 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os
           z = os.environ["GAME_ZIP"]
+          ort = "https://github.com/%s/releases/download/latest/" % os.environ["GITHUB_REPOSITORY"]
           json.dump({
               "build": os.environ["NAME"],
               "label": os.environ["LABEL"],
-              "url": "https://github.com/%s/releases/download/latest/%s" % (os.environ["GITHUB_REPOSITORY"], z),
+              "url": ort + z,
               "size": os.path.getsize(z),
               "sha256": hashlib.sha256(open(z, "rb").read()).hexdigest(),
+              "liste": ort + os.environ["NAME"] + ".liste",
+              "daten": ort + os.environ["NAME"] + ".daten",
           }, open("version.json", "w"), ensure_ascii=False, indent=1)
           PY
           cat version.json
@@ -133,6 +149,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.version.outputs.name }}
         run: |
           set -e
           git tag -f latest && git push -f origin latest
@@ -144,11 +161,13 @@ jobs:
           https://github.com/${{ github.repository }}/releases/download/latest/$GAME_ZIP"
           if gh release view latest >/dev/null 2>&1; then
             # erst die Pakete, zuletzt version.json – so zeigt die Versionsinfo nie auf ein fehlendes Paket
-            gh release upload latest "$GAME_ZIP" "$GAME_SETUP" --clobber
+            gh release upload latest "$GAME_ZIP" "$GAME_SETUP" "$NAME.daten" "$NAME.liste" --clobber
             gh release upload latest version.json --clobber
+            # Update-Pakete: das neue und das davor bleiben, falls gerade jemand lädt
+            gh release view latest --json assets -q '.assets | sort_by(.createdAt) | .[].name' | grep -E '\.(daten|liste)$' | head -n -4 | while read -r A; do gh release delete-asset latest "$A" -y; done
             gh release edit latest --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           else
-            gh release create latest "$GAME_ZIP" "$GAME_SETUP" version.json --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
+            gh release create latest "$GAME_ZIP" "$GAME_SETUP" "$NAME.daten" "$NAME.liste" version.json --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           fi
 
       - name: Release für Tag
@@ -162,9 +181,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Version eintragen
-        run: python3 .github/scripts/set_version.py "${{ needs.version.outputs.label }}"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -181,13 +197,17 @@ jobs:
           T="$I:${GITHUB_SHA::7}"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then T="$T,$I:$GITHUB_REF_NAME"; else T="$T,$I:latest"; fi
           echo "tags=$T" >> "$GITHUB_OUTPUT"
+          echo "cache=$I:cache" >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ steps.img.outputs.tags }}
-          build-args: GODOT_VERSION=${{ env.GODOT_VERSION }}
+          build-args: |
+            GODOT_VERSION=${{ env.GODOT_VERSION }}
+            VERSION=${{ needs.version.outputs.label }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Zwischenspeicher neben dem Image: So bleibt die große Schicht dieselbe, und Server laden sie nur einmal
+          cache-from: type=registry,ref=${{ steps.img.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.img.outputs.cache }},mode=max

@@ -611,7 +611,7 @@ var buildings := {
 	"fast_vertical_belt": {"size": Vector2i(1, 1), "hp": 180.0},
 	"express_vertical_belt": {"size": Vector2i(1, 1), "hp": 220.0},
 	"hyper_vertical_belt": {"size": Vector2i(1, 1), "hp": 260.0},
-	"container": {"size": Vector2i(3, 2), "hp": 600.0},
+	"container": {"size": Vector2i(4, 3), "hp": 600.0},
 	"hypertube": {"size": Vector2i(2, 2), "power": 250.0},
 	"hypertube_pylon": {"size": Vector2i(1, 1)},
 	"teleport_belt": {"size": Vector2i(1, 1), "power": 120.0},
@@ -962,8 +962,9 @@ func deco_is_tree(v: int) -> bool:
 	return v < BUSCH and not (v in DECO_ROCKS)
 
 
-# Ab Weltgenerator 3 sind Gebäude rund 50 % und die AURORA 75 % größer. Alte Welten behalten ihre Maße.
-# Bohrer bleiben klein: Sie stehen dicht an dicht auf dem Erz und nehmen sonst zu viel Platz weg.
+# Ab Weltgenerator 3 sind Gebäude rund 50 bis 75 % und die AURORA 75 % größer. Alte Welten behalten ihre Maße.
+# Bohrer bleiben klein: Sie stehen dicht an dicht auf dem Erz und nehmen sonst zu viel Platz weg. Alle Maße sind ungerade,
+# damit Bänder genau mittig an den Ausgang passen.
 const BIG := {2: 3, 3: 5, 4: 7, 5: 7}
 const SHIP_BIG := Vector2i(11, 7)
 var big := false
@@ -982,6 +983,8 @@ func set_scale(gen: int) -> void:
 				s = SHIP_BIG
 			elif not is_splitter(id) and not is_drill(id) and not id in ["rover", "container"] and s != Vector2i.ONE:
 				s = Vector2i(BIG[s.x], BIG[s.y])
+			elif id == "burner_drill":
+				s = Vector2i(3, 3)
 		buildings[id]["size"] = s
 
 
@@ -997,6 +1000,31 @@ func drill_ring(id: String) -> int:
 	if id == "electric_drill":
 		return 2 if big else 1
 	return 1 if big else 0
+
+
+## Maße vor der Umstellung auf mittige Anschlüsse; Gebäude aus alten Spielständen behalten sie
+const FRUEHER := {"burner_drill": Vector2i(2, 2), "container": Vector2i(3, 2)}
+
+
+func frueher(id: String, dir: int) -> Vector2i:
+	if not FRUEHER.has(id):
+		return building_size(id, dir)
+	var s: Vector2i = FRUEHER[id]
+	return s if dir % 2 == 0 else Vector2i(s.y, s.x)
+
+
+## Kachel vor der Mitte der Vorderseite
+static func front(p: Vector2i, s: Vector2i, dir: int) -> Vector2i:
+	match dir:
+		0: return Vector2i(p.x + s.x, p.y + (s.y - 1) / 2)
+		1: return Vector2i(p.x + s.x / 2, p.y + s.y)
+		2: return Vector2i(p.x - 1, p.y + s.y / 2)
+		_: return Vector2i(p.x + (s.x - 1) / 2, p.y - 1)
+
+
+## So weit rückt ein Gebäude mit früheren Maßen, wenn es in heutiger Größe an dieselbe Ausgabekachel gestellt wird
+func versatz(id: String, dir: int, alt := Vector2i.ZERO) -> Vector2i:
+	return front(Vector2i.ZERO, alt if alt != Vector2i.ZERO else frueher(id, dir), dir) - front(Vector2i.ZERO, building_size(id, dir), dir)
 
 
 func orig_size(id: String) -> Vector2i:
@@ -1100,6 +1128,11 @@ func is_vertical(t: String) -> bool:
 
 func is_inserter(t: String) -> bool:
 	return t in INSERTERS
+
+
+## Maschinen, die ihre Teile vorne selbst auf ein Förderband legen (building.gd, push_to_belt)
+const AUSLAUF := ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3",
+	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]
 
 
 func is_drill(t: String) -> bool:

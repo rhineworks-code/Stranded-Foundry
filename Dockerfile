@@ -15,16 +15,24 @@ RUN apt-get update \
 
 RUN useradd -m -u 1000 factory && mkdir -p /data /game && chown factory:factory /data /game
 WORKDIR /game
-COPY --chown=factory:factory . /game
 USER factory
-# Ressourcen einmalig importieren (Texturen, Sounds). Godot bricht den ersten Import manchmal
-# vorzeitig ab, daher bis zu dreimal versuchen und prüfen, ob alles da ist.
+# Schicht 1, groß und selten geändert: Grafik und Ton samt Import (Texturen, Sounds). Solange sich hier nichts ändert,
+# lädt "docker compose pull" nur die kleinen Schichten darunter. Godot bricht den ersten Import manchmal vorzeitig ab,
+# daher bis zu dreimal versuchen und prüfen, ob alles da ist. Meldungen über fehlende Skripte sind hier normal.
+COPY --chown=factory:factory project.godot /game/
+COPY --chown=factory:factory assets /game/assets
 RUN for i in 1 2 3; do \
       godot --headless --path /game --import 2>&1 | grep -vE "^\[ *[0-9]+% \]" | tail -n 20; \
       n=$(ls /game/.godot/imported 2>/dev/null | wc -l); echo "Importiert: $n Dateien"; \
       [ "$n" -ge 300 ] && break; \
     done; \
     test "$(ls /game/.godot/imported | wc -l)" -ge 300
+# Schicht 2, klein und bei jeder Version neu: das Programm und die Versionsnummer
+COPY --chown=factory:factory *.tscn /game/
+COPY --chown=factory:factory scripts /game/scripts
+ARG VERSION=""
+RUN godot --headless --path /game --import 2>&1 | grep -E "SCRIPT ERROR|Parse Error" ; \
+    if [ -n "$VERSION" ]; then printf '[application]\n\nconfig/version="%s"\n' "$VERSION" > /game/override.cfg; fi
 USER root
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 

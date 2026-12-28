@@ -5,9 +5,9 @@ extends RefCounted
 const M := preload("res://scripts/view3d/mat.gd")
 const G := preload("res://scripts/view3d/meshgen.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
-const LX := 2.70          # Außenmaße eines Containers; die Bänder in den Öffnungen reichen bis zum Rand der Kachel
-const LZ := 1.90
-const LH := 1.40
+const LH := 1.40          # Höhe eines Containers
+const MASS := Vector2(3.80, 2.50)          # Länge und Breite (Stellfläche 4 × 3); die Bänder in den Öffnungen reichen bis zum Rand der Kachel
+const MASS_SCHMAL := Vector2(2.70, 1.90)   # frühere Bauart (3 × 2)
 
 
 # ================================================================== Lagercontainer
@@ -42,45 +42,71 @@ static func blech(p: Node3D, l: float, h: float, m: Material, pos: Vector3, ry :
 	M.add(p, G.cached("cont_bl_%.2f_%.2f_%.3f" % [l, h, t], func(): return _blech(l, h, t, teil)), m, pos, Vector3(0, ry, 0))
 
 
-## Zwei Portale in einer Stirnseite: Band, Gehäuse, Lamellen, Leuchtrahmen, Schild. s = +1 vorne (Ausgang), -1 hinten (Eingang)
 const EIN_F := Color(0.25, 0.85, 1.0)      # Eingang: hellblau, Ausgang: orange
 const AUS_F := Color(1.0, 0.55, 0.10)
 
-static func _tor(r: Node3D, o: Vector3, s: float, lack: Material, rahmen: Material) -> void:
-	var hx := LX * 0.5
-	var hz := LZ * 0.5
+
+const BAND := 0.62        # Länge der Bänder in den Öffnungen, gemessen von der Kachelkante
+
+
+## Portale in einer Stirnseite: Band, Gehäuse, Lamellen, Leuchtrahmen, Schild. s = +1 vorne (Ausgang), -1 hinten (Eingang).
+## Eines in der Mitte, so breit wie ein Förderband; an der schmalen Bauart zwei kleinere nebeneinander
+static func _tor(r: Node3D, p: Dictionary, o: Vector3, s: float, lack: Material, rahmen: Material, g: Vector2, schmal: bool) -> void:
+	var hx := g.x * 0.5
+	var hz := g.y * 0.5
 	var dunkel := P4.dk()
 	var schwarz := P4.black()
 	var licht := M.emissive(AUS_F if s > 0.0 else EIN_F, 2.2)
 	var x0 := s * (hx - 0.055)              # Ebene der Stirnwand
-	# Schwelle, Mittelholm, Außenholme und Sturz; oben schließt das Blech ab
-	M.rbox(r, Vector3(0.20, 0.07, LZ - 0.24), dunkel, o + Vector3(s * (hx + 0.045), 0.055, 0), 0.016)
-	for z in [-1, 0, 1]:
-		M.rbox(r, Vector3(0.14, 0.10, 0.07 if z != 0 else 0.13), rahmen, o + Vector3(s * (hx + 0.06), 0.115, z * (hz - 0.10)), 0.018)
-	M.rbox(r, Vector3(0.13, 0.80, 0.13), rahmen, o + Vector3(x0, 0.50, 0), 0.03)
-	M.rbox(r, Vector3(0.14, 0.11, LZ - 0.24), rahmen, o + Vector3(x0, 0.925, 0), 0.03)
-	M.rbox(r, Vector3(0.05, LH - 1.09, LZ - 0.28), lack, o + Vector3(s * (hx - 0.075), 0.98 + (LH - 1.09) * 0.5, 0), 0.012)
-	for z in [-1.0, 1.0]:
-		var q := o + Vector3(0, 0, z * 0.443)
+	var hb := 0.365 if schmal else 0.51     # halbe Breite einer Öffnung
+	# Schwelle, Holme und Sturz; oben schließt das Blech ab
+	if schmal:
+		M.rbox(r, Vector3(0.20, 0.07, g.y - 0.24), dunkel, o + Vector3(s * (hx + 0.045), 0.055, 0), 0.016)
+		for z in [-1, 0, 1]:
+			M.rbox(r, Vector3(0.14, 0.10, 0.07 if z != 0 else 0.13), rahmen, o + Vector3(s * (hx + 0.06), 0.115, z * (hz - 0.10)), 0.018)
+		M.rbox(r, Vector3(0.13, 0.80, 0.13), rahmen, o + Vector3(x0, 0.50, 0), 0.03)
+	else:
+		for z in [-1, 1]:
+			var b := hz - 0.19 - hb             # Wandfeld neben der Öffnung
+			M.rbox(r, Vector3(0.17, 0.82, 0.12), rahmen, o + Vector3(s * (hx - 0.045), 0.50, z * (hb + 0.06)), 0.03)
+			M.rbox(r, Vector3(0.05, 0.78, b + 0.06), lack, o + Vector3(s * (hx - 0.095), 0.50, z * (hb + 0.10 + b * 0.5)), 0.012)
+			blech(r, b - 0.02, 0.76, lack, o + Vector3(s * (hx - 0.075), 0.12, z * (hb + 0.12 + b * 0.5)), PI * 0.5 * s, 0.045, 0.21)
+			P4.sl(r, 0.15, 0.10, 0.12, P4.yel(), o + Vector3(s * (hx + 0.005), 0.085, z * (hb + 0.06)), 0.03, 0.02)
+	M.rbox(r, Vector3(0.14, 0.11, g.y - 0.24), rahmen, o + Vector3(x0, 0.925, 0), 0.03)
+	M.rbox(r, Vector3(0.05, LH - 1.09, g.y - 0.28), lack, o + Vector3(s * (hx - 0.075), 0.98 + (LH - 1.09) * 0.5, 0), 0.012)
+	for z in [-0.443, 0.443] if schmal else [0.0]:
+		var q := o + Vector3(0, 0, z)
 		# Schacht: Seiten, Decke, Rückwand, darin das Band
 		for zz in [-1, 1]:
-			M.rbox(r, Vector3(0.46, 0.80, 0.02), schwarz, q + Vector3(s * (hx - 0.30), 0.49, zz * 0.365), 0.004)
-		M.rbox(r, Vector3(0.46, 0.02, 0.74), schwarz, q + Vector3(s * (hx - 0.30), 0.875, 0), 0.004)
-		M.rbox(r, Vector3(0.02, 0.80, 0.74), schwarz, q + Vector3(s * (hx - 0.53), 0.49, 0), 0.004)
-		P4.belt_piece(r, o + Vector3(s * (1.5 - 0.29), 0.0, z * 0.462), 0.58, 0)
-		(r.get_child(-1) as Node3D).scale.z = 0.74
+			M.rbox(r, Vector3(0.46, 0.80, 0.02), schwarz, q + Vector3(s * (hx - 0.30), 0.49, zz * hb), 0.004)
+		M.rbox(r, Vector3(0.46, 0.02, hb * 2.0 + 0.01), schwarz, q + Vector3(s * (hx - 0.30), 0.875, 0), 0.004)
+		M.rbox(r, Vector3(0.02, 0.80, hb * 2.0 + 0.01), schwarz, q + Vector3(s * (hx - 0.53), 0.49, 0), 0.004)
+		if schmal:
+			P4.belt_piece(r, o + Vector3(s * (1.5 - 0.29), 0.0, z * 1.043), 0.58, 0)
+			(r.get_child(-1) as Node3D).scale.z = 0.74
+		else:
+			# Band bis an die Kachelkante: am Ausgang endet dort die Kachel, am Eingang beginnt sie dort
+			var mi := M.add(r, P4.auslauf_mesh(0, BAND, s < 0.0), null, o + Vector3(2.0 if s > 0.0 else BAND - 2.0, 0.004, 0), Vector3.ZERO, false)
+			mi.set_meta("nowear", true)
+			mi.set_meta("lang", BAND)
+			M.rbox(mi, Vector3(BAND - 0.02, 0.02, 0.98), schwarz, Vector3(-BAND * 0.5, 0.002, 0), 0.004)
+			if o.y == 0.0:                     # am Boden richtet view3d.gd es am Hang auf das Förderband davor aus
+				p["auslauf" if s > 0.0 else "einlauf"] = mi
 		# Gummilamellen hinter der Öffnung, unten frei für die Teile
-		for k in 6:
-			M.rbox(r, Vector3(0.012, 0.34, 0.112), M.rubber(Color(0.05, 0.052, 0.058)), q + Vector3(s * (hx - 0.20 - 0.010 * (k % 2)), 0.70, (k - 2.5) * 0.118), 0.004)
+		var n := 6 if schmal else 8
+		for k in n:
+			M.rbox(r, Vector3(0.012, 0.34, hb * 2.0 / n - 0.008), M.rubber(Color(0.05, 0.052, 0.058)), q + Vector3(s * (hx - 0.20 - 0.010 * (k % 2)), 0.70, (k - (n - 1) * 0.5) * (hb * 2.0 - 0.02) / n), 0.004)
 		# Leuchtrahmen: oben und an beiden Seiten
-		P4.off(M.rbox(r, Vector3(0.012, 0.020, 0.60), licht, q + Vector3(s * (hx + 0.016), 0.885, 0), 0.005))
+		var v := 0.0 if schmal else 0.034
+		P4.off(M.rbox(r, Vector3(0.012, 0.020, hb * 2.0 - 0.13), licht, q + Vector3(s * (hx + 0.016), 0.885, 0), 0.005))
 		for zz in [-1, 1]:
-			P4.off(M.rbox(r, Vector3(0.012, 0.46, 0.016), licht, q + Vector3(s * (hx + 0.013), 0.62, zz * 0.386), 0.005))
-	# Pfeile auf dem Mittelholm in Laufrichtung: am Ausgang nach unten heraus, am Eingang nach oben hinein
-	for k in 3:
-		var y := 0.34 + k * 0.17
-		var d := -0.045 * s
-		P4.off(M.tube(r, [o + Vector3(s * (hx + 0.014), y - d, -0.050), o + Vector3(s * (hx + 0.014), y + d, 0), o + Vector3(s * (hx + 0.014), y - d, 0.050)], 0.011, licht, 0.02))
+			P4.off(M.rbox(r, Vector3(0.012, 0.46, 0.016), licht, q + Vector3(s * (hx + 0.013 + v), 0.62, zz * (hb + 0.021 + v)), 0.005))
+	# Pfeile in Laufrichtung: am Ausgang nach unten heraus, am Eingang nach oben hinein
+	for z in [0.0] if schmal else [-hb - 0.12 - (hz - 0.19 - hb) * 0.5, hb + 0.12 + (hz - 0.19 - hb) * 0.5]:
+		for k in 3:
+			var y := 0.34 + k * 0.17
+			var d := -0.045 * s
+			P4.off(M.tube(r, [o + Vector3(s * (hx + 0.014), y - d, z - 0.050), o + Vector3(s * (hx + 0.014), y + d, z), o + Vector3(s * (hx + 0.014), y - d, z + 0.050)], 0.011, licht, 0.02))
 	# Schild über den Toren und Arbeitsleuchte
 	M.rbox(r, Vector3(0.03, 0.20, 0.78), schwarz, o + Vector3(s * (hx - 0.036), 1.125, 0), 0.02)
 	for z in [-1, 1]:
@@ -100,19 +126,24 @@ static func _tor(r: Node3D, o: Vector3, s: float, lack: Material, rahmen: Materi
 
 
 ## ein Container auf Höhe y; e = Ebene (0 = Boden). Eingang hinten (-X), Ausgang vorne (+X)
-static func _container(r: Node3D, p: Dictionary, y: float, e: int) -> void:
+static func _container(r: Node3D, p: Dictionary, y: float, e: int, schmal: bool) -> void:
+	var g := MASS_SCHMAL if schmal else MASS
 	var c: Color = Data.CONT_COL[e % Data.CONT_COL.size()]
 	var lack := M.paint(c, 0.42)
 	var dunkel := P4.dk()
 	var rahmen := M.paint(c.lerp(Color(0.05, 0.05, 0.06), 0.35), 0.4)
 	var o := Vector3(0, y, 0)
-	var hx := LX * 0.5
-	var hz := LZ * 0.5
+	var hx := g.x * 0.5
+	var hz := g.y * 0.5
 	# Bodenrahmen, Dachrahmen und Dach
-	P4.sl(r, LX - 0.06, 0.13, LZ - 0.06, dunkel, o + Vector3(0, 0.075, 0), 0.03, 0.02)
-	P4.sl(r, LX - 0.10, 0.05, LZ - 0.10, rahmen, o + Vector3(0, LH - 0.045, 0), 0.03, 0.02)
-	for k in 7:
-		M.rbox(r, Vector3(0.10, 0.03, LZ - 0.28), rahmen, o + Vector3(-1.14 + k * 0.38, LH - 0.018, 0), 0.012)
+	if schmal:
+		P4.sl(r, g.x - 0.06, 0.13, g.y - 0.06, dunkel, o + Vector3(0, 0.075, 0), 0.03, 0.02)
+	else:
+		M.add(r, G.cached("cont_boden", func(): return G.platte(Vector3(g.x - 0.06, 0.13, g.y - 0.06), 0.03, 0.02, g.x * 0.5 - 0.03 - 2.0 + BAND, 0.505, 0.0, true)), dunkel, o + Vector3(0, 0.075, 0))
+	P4.sl(r, g.x - 0.10, 0.05, g.y - 0.10, rahmen, o + Vector3(0, LH - 0.045, 0), 0.03, 0.02)
+	var rippen := 7 if schmal else 10
+	for k in rippen:
+		M.rbox(r, Vector3(0.10, 0.03, g.y - 0.28), rahmen, o + Vector3((k - (rippen - 1) * 0.5) * 0.38, LH - 0.018, 0), 0.012)
 	# Pfeil auf dem Dach vom Eingang zum Ausgang
 	var weiss := M.paint(Color(0.86, 0.86, 0.83), 0.5)
 	for k in 3:
@@ -120,10 +151,10 @@ static func _container(r: Node3D, p: Dictionary, y: float, e: int) -> void:
 		for z in [-1, 1]:
 			M.rbox(r, Vector3(0.40, 0.012, 0.10), weiss, o + Vector3(x, LH + 0.002, z * 0.125), 0.005, Vector3(0, z * 0.75, 0))
 	for z in [-1, 1]:
-		M.rbox(r, Vector3(LX - 0.22, 0.11, 0.10), rahmen, o + Vector3(0, LH - 0.075, z * (hz - 0.055)), 0.022)
-		M.rbox(r, Vector3(LX - 0.22, 0.10, 0.08), rahmen, o + Vector3(0, 0.075, z * (hz - 0.045)), 0.02)
+		M.rbox(r, Vector3(g.x - 0.22, 0.11, 0.10), rahmen, o + Vector3(0, LH - 0.075, z * (hz - 0.055)), 0.022)
+		M.rbox(r, Vector3(g.x - 0.22, 0.10, 0.08), rahmen, o + Vector3(0, 0.075, z * (hz - 0.045)), 0.02)
 	for x in [-1, 1]:
-		M.rbox(r, Vector3(0.10, 0.11, LZ - 0.22), rahmen, o + Vector3(x * (hx - 0.055), LH - 0.075, 0), 0.022)
+		M.rbox(r, Vector3(0.10, 0.11, g.y - 0.22), rahmen, o + Vector3(x * (hx - 0.055), LH - 0.075, 0), 0.022)
 	# Ecksäulen mit Eckbeschlägen (an ihnen wird gestapelt)
 	for x in [-1, 1]:
 		for z in [-1, 1]:
@@ -140,13 +171,13 @@ static func _container(r: Node3D, p: Dictionary, y: float, e: int) -> void:
 	var y0 := 0.13
 	var h := LH - 0.12 - y0
 	for z in [-1, 1]:
-		blech(r, LX - 0.26, h, lack, o + Vector3(0, y0, z * (hz - 0.085)), 0.0 if z > 0 else PI)
+		blech(r, g.x - 0.26, h, lack, o + Vector3(0, y0, z * (hz - 0.085)), 0.0 if z > 0 else PI)
 		M.rbox(r, Vector3(1.05, 0.15, 0.03), dunkel, o + Vector3(0.62, 0.27, z * (hz - 0.022)), 0.02)
 		for k in 5:
 			var x := 0.24 + k * 0.19
 			P4.off(M.tube(r, [o + Vector3(x - 0.035, 0.225, z * (hz - 0.004)), o + Vector3(x + 0.035, 0.27, z * (hz - 0.004)), o + Vector3(x - 0.035, 0.315, z * (hz - 0.004))], 0.010, M.emissive(EIN_F.lerp(AUS_F, k / 4.0), 1.8), 0.02))
-	_tor(r, o, 1.0, lack, rahmen)
-	_tor(r, o, -1.0, lack, rahmen)
+	_tor(r, p, o, 1.0, lack, rahmen, g, schmal)
+	_tor(r, p, o, -1.0, lack, rahmen, g, schmal)
 	# Anzeige auf beiden Längsseiten: was liegt drin, wie voll ist es
 	var ym := 0.80
 	var bilder := []
@@ -196,12 +227,14 @@ static func _container(r: Node3D, p: Dictionary, y: float, e: int) -> void:
 static func container(r: Node3D, p: Dictionary, form: String) -> void:
 	p["bild"] = []
 	p["saeule"] = []
+	var schmal := form.begins_with("s")
+	form = form.trim_prefix("s")
 	for e in maxi(1, form.length()):
 		var n := Node3D.new()
 		if form.substr(e, 1) == "1":
 			n.rotation.y = PI
 		r.add_child(n)
-		_container(n, p, e * Data.CONT_H, e)
+		_container(n, p, e * Data.CONT_H, e, schmal)
 
 
 ## Anzeigetafeln nachführen (alle halbe Sekunde)
@@ -297,7 +330,7 @@ static func _balg(r: Node3D, y: float) -> void:
 	var g := M.rubber(Color(0.17, 0.145, 0.125))
 	for k in 5:
 		var x := 0.462 + k * 0.040
-		var b := 0.395 - 0.018 * (k % 2)
+		var b := 0.395 + 0.022 * k - 0.018 * (k % 2)          # weitet sich auf die Breite der Öffnung
 		var h := 0.375 - 0.018 * (k % 2)
 		for z in [-1, 1]:
 			M.rbox(r, Vector3(0.040, h * 2.0, 0.045), g, Vector3(x, y + 0.43, z * b), 0.012)

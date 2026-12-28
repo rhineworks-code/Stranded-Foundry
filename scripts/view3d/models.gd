@@ -34,8 +34,10 @@ static func vis_scale(type: String, b = null) -> Vector3:
 	if not Data.big:
 		return Vector3.ONE
 	if Data.is_drill(type):
-		# Bohrer sind auch in großen Welten klein; nur alte Bohrer aus früheren Spielständen haben noch ihre alte Größe
-		return Vector3.ONE * (1.5 if b != null and b.size != Data.building_size(type, b.dir) else 1.0)
+		# Bohrer aus früheren Spielständen haben noch ihre alte Größe
+		return Vector3.ONE * (float(b.size.x if b != null else Data.buildings[type]["size"].x) / Data.orig_size(type).x)
+	if type == "chest":
+		return Vector3(1.08, 1.04, 1.18)         # füllt die Kachel, damit Bänder ohne Lücke heranreichen
 	if type == "ship":
 		return Vector3.ONE * 1.75
 	if type in ["pole", "medium_pole", "lightning_rod"]:
@@ -44,7 +46,10 @@ static func vis_scale(type: String, b = null) -> Vector3:
 		return Vector3(1.0, 1.35, 1.0)
 	if Data.orig_size(type) == Vector2i.ONE or Data.is_splitter(type):
 		return Vector3.ONE
-	return Vector3.ONE * (1.4 if type in ["oil_refinery", "launch_pad"] else 1.5)
+	var og: Vector2i = Data.orig_size(type)
+	if og.x == og.y:                         # genau so groß wie die Stellfläche: kein Spalt zu Bändern und Rohren
+		return Vector3.ONE * (float(Data.BIG[og.x]) / og.x if not type in ["truck_station", "drone_port"] else 1.5)
+	return Vector3.ONE * 1.5
 
 
 ## form: Bauform für Containerstapel und Vertikalbänder ohne Gebäude (Vorschau beim Bauen)
@@ -56,7 +61,7 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 			var v := {"root": Node3D.new()}
 			if type == "container":
 				LAGER.container(v["root"], v, f)
-				v["status"] = M.at(v["root"], maxi(1, f.length()) * Data.CONT_H + 0.25)
+				v["status"] = M.at(v["root"], maxi(1, f.trim_prefix("s").length()) * Data.CONT_H + 0.25)
 			elif type == "pipe_riser":
 				P5.pipe_riser(v["root"], v, maxf(float(f), 1.0))
 				v["status"] = M.at(v["root"], maxf(float(f), 1.0) + 1.1)
@@ -71,10 +76,16 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 		sp["root"].scale = vis_scale(type)
 		return sp
 	var key := ("B_" if Data.big else "") + type + (str(b.mode) if Data.is_tunnel(type) and b != null else "")
-	if Data.is_drill(type) and vis_scale(type, b).x > 1.2:
-		key += "_alt"
+	if Data.is_drill(type) and b != null:
+		key += "_%d" % b.size.x
 	if not BK.has(key):
+		if type in Data.AUSLAUF:
+			var gr: Vector2i = b.size if b != null else Data.buildings[type]["size"]
+			P4.kerbe_an(gr.x * 0.5, vis_scale(type, b).x, 0.0 if gr.x % 2 == 1 else -0.5)
 		var neu := _build(type, b)
+		if type in Data.AUSLAUF:
+			P4.auslauf(neu["root"], neu, 0.22 if Data.is_assembler(type) and not type in ["chemical_plant", "centrifuge"] else P4.AUS_VOR)
+		P4.kerbe = {}
 		if S3.hat(type) and not OHNE_LAMPE:
 			S3.dran(neu, type, vis_scale(type, b), not type in S3.OHNE)
 		BK.store(key, neu)

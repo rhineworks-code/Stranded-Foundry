@@ -3,9 +3,10 @@ extends Node
 ##
 ## Ablauf:
 ##   1. Im Hauptmenü wird version.json aus dem GitHub-Release „latest“ geladen.
-##   2. Ist dort eine andere Version eingetragen, lädt das Spiel das ZIP im Hintergrund,
-##      prüft die SHA-256-Prüfsumme und entpackt die neue exe als „StrandedFoundry.new.exe“
-##      neben die laufende exe.
+##   2. Ist dort eine andere Version eingetragen, vergleicht das Spiel deren Teileliste mit der eigenen exe und lädt im
+##      Hintergrund nur die Teile, die ihm fehlen (.github/scripts/update_paket.py). Daraus und aus der eigenen exe baut es
+##      die neue exe als „StrandedFoundry.new.exe“ neben der laufenden zusammen und prüft ihre SHA-256-Prüfsumme.
+##      Geht das nicht, lädt es das vollständige ZIP.
 ##   3. „Neu starten“ (oder der nächste Spielstart) startet die neue exe mit
 ##      --sf-update-finish <alte exe>. Diese wartet, bis das alte Spiel beendet ist,
 ##      kopiert sich über die alte exe, startet sie und beendet sich.
@@ -30,6 +31,19 @@ var exe_path := ""               # laufende exe (für Tests überschreibbar)
 var force_enabled := false       # Tests: auch außerhalb von Windows aktiv
 var _dl: HTTPRequest
 var _thread: Thread
+
+# kleines Update
+const BLOCK := 1 << 20           # Blockgröße für die Engine, wie in update_paket.py
+const LUECKE := 256 * 1024       # so nah beieinander liegende Teile kommen in einem Stück
+const STUECK := 16 << 20         # größtes Stück je Anfrage
+const ZUGLEICH := 4
+const VERSUCHE := 5
+var _plan := {}                  # siehe _planen()
+var _offen: Array = []           # noch zu ladende Stücke: [von, bis, Versuche]
+var _laufend := {}               # HTTPRequest -> Stück
+var _geladen := 0                # fertige Stücke in Bytes
+var _bau := 0.0                  # Fortschritt beim Zusammenbauen (aus dem Hintergrund-Thread)
+var _abbruch := false
 
 
 func _ready() -> void:
@@ -93,17 +107,289 @@ func _on_manifest(result: int, code: int, _headers: PackedStringArray, body: Pac
 	remote = d
 	if str(d["label"]) == current():
 		_set_state(UP_TO_DATE, "Aktuelle Version")
+		for o in DirAccess.get_directories_at(DIR):
+			_ordner_weg(DIR + "/" + o)
 		return
 	_set_state(AVAILABLE, "Neue Version verfügbar: %s" % _short(str(d["label"])))
 	if Settings.auto_update:
 		download()
 
 
-# ---------------------------------------------------------------- Herunterladen
+# ---------------------------------------------------------------- Kleines Update: nur fehlende Teile
 func download() -> void:
 	if remote.is_empty() or busy():
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)
+	progress = 0.0
+	if str(remote.get("liste", "")) == "" or str(remote.get("daten", "")) == "":
+		_voll_laden()
+		return
+	_set_state(DOWNLOADING, "Vergleiche mit der neuen Version …")
+	var h := HTTPRequest.new()
+	h.timeout = 60.0
+	add_child(h)
+	h.request_completed.connect(func(result: int, code: int, _k: PackedStringArray, body: PackedByteArray):
+		h.queue_free()
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			_im_hintergrund(_planen.bind(body, exe_path, int(remote.get("size", 0))), _geplant)
+		else:
+			_voll_laden())
+	if h.request(str(remote["liste"])) != OK:
+		h.queue_free()
+		_voll_laden()
+
+
+## Arbeit im Hintergrund-Thread; fertig bekommt danach im Hauptthread das Ergebnis
+func _im_hintergrund(arbeit: Callable, fertig: Callable) -> void:
+	_thread = Thread.new()
+	_thread.start(func():
+		var r = arbeit.call()
+		(func():
+			_thread.wait_to_finish()
+			_thread = null
+			if not _abbruch:
+				fertig.call(r)).call_deferred())
+
+
+## Teile der eigenen exe: md5 -> [Ort, Länge]. Die Engine in Blöcken, das angehängte Spielpaket Datei für Datei
+static func eigene_teile(pfad: String) -> Dictionary:
+	var f := FileAccess.open(pfad, FileAccess.READ)
+	if f == null or f.get_length() < 100:
+		return {}
+	var ende := f.get_length()
+	f.seek(ende - 12)
+	var start := ende - 12 - f.get_64()
+	if f.get_32() != 0x43504447 or start < 0:
+		return {}
+	f.seek(start)
+	if f.get_32() != 0x43504447 or f.get_32() < 3:
+		return {}
+	f.seek(start + 20)
+	if f.get_32() & 1:                       # verschlüsseltes Verzeichnis
+		return {}
+	var basis := start + f.get_64()
+	f.seek(start + f.get_64())
+	var out := {}
+	for i in f.get_32():
+		f.seek(f.get_position() + 4 + _u32(f))
+		var ort := basis + f.get_64()
+		var lang := f.get_64()
+		out[f.get_buffer(16).hex_encode()] = [ort, lang]
+		f.seek(f.get_position() + 4)
+	var o := 0
+	while o < start:
+		f.seek(o)
+		var n := mini(BLOCK, start - o)
+		var c := HashingContext.new()
+		c.start(HashingContext.HASH_MD5)
+		c.update(f.get_buffer(n))
+		out[c.finish().hex_encode()] = [o, n]
+		o += n
+	return out
+
+
+## 32-Bit-Zahl lesen, ohne die Stelle in der Datei zu verändern
+static func _u32(f: FileAccess) -> int:
+	var p := f.get_position()
+	var v := f.get_32()
+	f.seek(p)
+	return v
+
+
+## Was fehlt? Ergebnis: {"teile", "lokal", "stuecke": [[von, bis], …], "summe"} oder {} für „lieber alles laden“
+func _planen(liste: PackedByteArray, pfad: String, voll: int) -> Dictionary:
+	var d = JSON.parse_string(liste.decompress_dynamic(64 << 20, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8())
+	if not d is Dictionary or int(d.get("v", 0)) != 1 or not d.get("teile") is Array:
+		return {}
+	var lokal := eigene_teile(pfad)
+	if lokal.is_empty():
+		return {}
+	var fehlt := {}
+	for t: Array in d["teile"]:
+		var md5: String = t[0]
+		if md5 != "" and (not lokal.has(md5) or lokal[md5][1] != int(t[1])):
+			lokal.erase(md5)
+			fehlt[int(t[2])] = int(t[2]) + int(t[3])
+	var orte := fehlt.keys()
+	orte.sort()
+	var stuecke := []
+	for von: int in orte:
+		if not stuecke.is_empty() and von - stuecke[-1][1] <= LUECKE:
+			stuecke[-1][1] = maxi(stuecke[-1][1], fehlt[von])
+		else:
+			stuecke.append([von, fehlt[von]])
+	var klein := []
+	var summe := 0
+	for q: Array in stuecke:
+		summe += q[1] - q[0]
+		var a: int = q[0]
+		while a < q[1]:
+			klein.append([a, mini(a + STUECK, q[1])])
+			a += STUECK
+	if voll > 0 and summe > voll * 0.8:
+		return {}
+	return {"teile": d["teile"], "lokal": lokal, "stuecke": klein, "summe": summe, "sha": str(d.get("exe_sha256", "")), "ordner": DIR + "/teile-" + str(d.get("exe_sha256", "")).left(16)}
+
+
+func _geplant(plan: Dictionary) -> void:
+	if plan.is_empty():
+		_voll_laden()
+		return
+	_plan = plan
+	# angefangene Downloads anderer Versionen wegräumen, die dieser Version weiterverwenden
+	for o in DirAccess.get_directories_at(DIR):
+		if DIR + "/" + o != plan["ordner"]:
+			_ordner_weg(DIR + "/" + o)
+	DirAccess.make_dir_recursive_absolute(plan["ordner"])
+	_offen = []
+	_geladen = 0
+	for q: Array in plan["stuecke"]:
+		if _laenge(_stueck_datei(q)) == q[1] - q[0]:
+			_geladen += q[1] - q[0]
+		else:
+			_offen.append([q[0], q[1], 0])
+	_set_state(DOWNLOADING, "Lade Update …")
+	_weiter()
+
+
+func _stueck_datei(q: Array) -> String:
+	return "%s/%d-%d" % [_plan["ordner"], q[0], q[1]]
+
+
+static func _laenge(pfad: String) -> int:
+	var f := FileAccess.open(pfad, FileAccess.READ)
+	return f.get_length() if f != null else -1
+
+
+static func _ordner_weg(pfad: String) -> void:
+	for d in DirAccess.get_files_at(pfad):
+		DirAccess.remove_absolute(pfad + "/" + d)
+	DirAccess.remove_absolute(pfad)
+
+
+## nächste Stücke anfordern; sind alle da, wird die neue exe gebaut
+func _weiter() -> void:
+	while _laufend.size() < ZUGLEICH and not _offen.is_empty():
+		var q: Array = _offen.pop_front()
+		var h := HTTPRequest.new()
+		h.use_threads = true
+		h.accept_gzip = false
+		h.body_size_limit = q[1] - q[0]
+		h.download_file = _stueck_datei(q) + ".tmp"
+		add_child(h)
+		_laufend[h] = q
+		h.request_completed.connect(_stueck_da.bind(h))
+		if h.request(str(remote["daten"]), ["Range: bytes=%d-%d" % [q[0], q[1] - 1]]) != OK:
+			_stueck_da.call_deferred(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), h)
+	if _laufend.is_empty() and _offen.is_empty():
+		_set_state(INSTALLING, "Baue Update zusammen …")
+		_bau = 0.0
+		_im_hintergrund(_bauen.bind(_plan, exe_path, new_exe_path()), _gebaut)
+
+
+func _stueck_da(result: int, code: int, _k: PackedStringArray, _b: PackedByteArray, h: HTTPRequest) -> void:
+	if not _laufend.has(h):
+		return
+	var q: Array = _laufend[h]
+	_laufend.erase(h)
+	h.queue_free()
+	if state != DOWNLOADING:
+		return
+	var ziel := _stueck_datei(q)
+	if result == HTTPRequest.RESULT_SUCCESS and code == 206 and _laenge(ziel + ".tmp") == q[1] - q[0] and DirAccess.rename_absolute(ziel + ".tmp", ziel) == OK:
+		_geladen += q[1] - q[0]
+	else:
+		q[2] += 1
+		if q[2] >= VERSUCHE:
+			for l: HTTPRequest in _laufend:
+				l.cancel_request()
+				l.queue_free()
+			_laufend = {}
+			_set_state(ERROR, "Download fehlgeschlagen (Fehler %d/%d) – geht beim nächsten Mal hier weiter" % [result, code])
+			return
+		await get_tree().create_timer(0.5 * q[2]).timeout
+		if state != DOWNLOADING:
+			return
+		_offen.push_front(q)
+	_weiter()
+
+
+## Neue exe aus eigenen und geladenen Teilen schreiben (Hintergrund-Thread). "" oder eine Fehlermeldung
+func _bauen(plan: Dictionary, alt: String, ziel: String) -> String:
+	var quelle := FileAccess.open(alt, FileAccess.READ)
+	var out := FileAccess.open(ziel, FileAccess.WRITE)
+	if quelle == null or out == null:
+		return "Spielordner ist schreibgeschützt – bitte den Installer neu herunterladen"
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	var stuecke: Array = plan["stuecke"]
+	var teile: Array = plan["teile"]
+	var offen := {}
+	for i in teile.size():
+		if _abbruch:
+			return "abgebrochen"
+		_bau = float(i) / teile.size()
+		var t: Array = teile[i]
+		var n := int(t[1])
+		var hier = plan["lokal"].get(t[0])
+		if t[0] == "" or hier != null:
+			if hier != null:
+				quelle.seek(hier[0])
+			while n > 0:
+				var b := PackedByteArray()
+				if hier != null:
+					b = quelle.get_buffer(mini(n, 4 << 20))
+				else:
+					b.resize(mini(n, 4 << 20))
+				if b.is_empty():
+					return "Eigene Spieldatei nicht lesbar"
+				ctx.update(b)
+				out.store_buffer(b)
+				n -= b.size()
+			continue
+		# geladenes Teil, kann über zwei Stücke gehen
+		var von := int(t[2])
+		var bis := von + int(t[3])
+		var roh := PackedByteArray()
+		for q: Array in stuecke:
+			if q[1] <= von or q[0] >= bis:
+				continue
+			if not offen.has(q[0]):
+				offen[q[0]] = FileAccess.open("%s/%d-%d" % [plan["ordner"], q[0], q[1]], FileAccess.READ)
+			var f: FileAccess = offen[q[0]]
+			if f == null:
+				return "Geladene Teile nicht lesbar"
+			f.seek(maxi(von, q[0]) - q[0])
+			roh.append_array(f.get_buffer(mini(bis, q[1]) - maxi(von, q[0])))
+		if int(t[3]) != n:
+			roh = roh.decompress(n, FileAccess.COMPRESSION_DEFLATE)
+		if roh.size() != n:
+			return "Geladene Teile beschädigt"
+		ctx.update(roh)
+		out.store_buffer(roh)
+	var voll := out.get_error() != OK
+	out.close()
+	if voll:
+		return "Zu wenig Speicherplatz für das Update"
+	return "" if ctx.finish().hex_encode() == plan["sha"] else "Prüfsumme stimmt nicht"
+
+
+func _gebaut(err: String) -> void:
+	_ordner_weg(_plan["ordner"])
+	_plan = {}
+	if err.begins_with("Geladene") or err.begins_with("Prüfsumme") or err.begins_with("Eigene"):
+		push_warning("Kleines Update: %s, lade alles" % err)
+		DirAccess.remove_absolute(new_exe_path())
+		state = AVAILABLE
+		_voll_laden()
+		return
+	if err != "":
+		DirAccess.remove_absolute(new_exe_path())
+	_install_done(err)
+
+
+# ---------------------------------------------------------------- Vollständiges Paket
+func _voll_laden() -> void:
 	var zip := DIR + "/package.zip"
 	if FileAccess.file_exists(zip):
 		DirAccess.remove_absolute(zip)
@@ -122,17 +408,38 @@ func download() -> void:
 	_set_state(DOWNLOADING, "Lade %s …" % _short(str(remote["label"])))
 
 
+static func _mb(n: int) -> String:
+	return ("%.1f" % (n / 1048576.0)).replace(".", ",") if n < 10 << 20 else "%d" % roundi(n / 1048576.0)
+
+
 func _process(_dt: float) -> void:
-	if state == DOWNLOADING and _dl != null:
-		var total := int(remote.get("size", 0))
+	if state == INSTALLING and _bau > 0.0:
+		if absf(_bau - progress) > 0.02:
+			progress = _bau
+			status_text = "Baue Update zusammen … %d %%" % int(_bau * 100.0)
+			changed.emit()
+		return
+	if state != DOWNLOADING:
+		return
+	var got := 0
+	var total := 0
+	if _dl != null:
+		total = int(remote.get("size", 0))
 		if total <= 0:
 			total = _dl.get_body_size()
-		var got := _dl.get_downloaded_bytes()
-		var p := clampf(float(got) / float(maxi(1, total)), 0.0, 1.0)
-		if absf(p - progress) > 0.004:
-			progress = p
-			status_text = "Lade %s … %d %%  (%.0f / %.0f MB)" % [_short(str(remote["label"])), int(p * 100.0), got / 1048576.0, total / 1048576.0]
-			changed.emit()
+		got = _dl.get_downloaded_bytes()
+	elif not _plan.is_empty():
+		total = _plan["summe"]
+		got = _geladen
+		for h: HTTPRequest in _laufend:
+			got += h.get_downloaded_bytes()
+	else:
+		return
+	var p := clampf(float(got) / float(maxi(1, total)), 0.0, 1.0)
+	if absf(p - progress) > 0.004:
+		progress = p
+		status_text = "Lade Update %s … %d %%  (%s von %s MB)" % [_short(str(remote["label"])), int(p * 100.0), _mb(got), _mb(total)]
+		changed.emit()
 
 
 func _on_download(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
@@ -141,17 +448,12 @@ func _on_download(result: int, code: int, _headers: PackedStringArray, _body: Pa
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_set_state(ERROR, "Download fehlgeschlagen (Fehler %d/%d) – nächster Versuch beim nächsten Start" % [result, code])
 		return
+	_bau = 0.0
 	_set_state(INSTALLING, "Prüfe und entpacke Update …")
-	_thread = Thread.new()
-	_thread.start(_install_thread.bind(DIR + "/package.zip", str(remote.get("sha256", "")), new_exe_path()))
+	_im_hintergrund(_install.bind(DIR + "/package.zip", str(remote.get("sha256", "")), new_exe_path()), _install_done)
 
 
 ## Läuft im Hintergrund-Thread: Prüfsumme, exe entpacken. Gibt "" oder eine Fehlermeldung zurück.
-func _install_thread(zip: String, sha: String, target: String) -> void:
-	var err := _install(zip, sha, target)
-	call_deferred("_install_done", err)
-
-
 func _install(zip: String, sha: String, target: String) -> String:
 	if sha != "":
 		var ctx := HashingContext.new()
@@ -189,9 +491,6 @@ func _install(zip: String, sha: String, target: String) -> String:
 
 
 func _install_done(err: String) -> void:
-	if _thread != null:
-		_thread.wait_to_finish()
-		_thread = null
 	if err != "":
 		_set_state(ERROR, err)
 		return
@@ -282,5 +581,6 @@ func _short(label: String) -> String:
 
 
 func _exit_tree() -> void:
+	_abbruch = true
 	if _thread != null and _thread.is_started():
 		_thread.wait_to_finish()

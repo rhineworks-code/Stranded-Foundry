@@ -111,8 +111,9 @@ static func glass_pipe(p: Node3D, a: Vector3, b: Vector3, r: float, c := CYAN) -
 
 
 static func plate(p: Node3D, sx: float, sz: float, h := 0.16, _teeth := true) -> void:
-	M.slab(p, Vector3(sx, h, sz), dk(), Vector3(0, h * 0.5, 0), 0.18, 0.035)
-	M.slab(p, Vector3(sx - 0.16, 0.03, sz - 0.16), M.deck(), Vector3(0, h + 0.004, 0), 0.13, 0.01)
+	var P4 = load("res://scripts/view3d/pack4.gd")
+	P4.platte(p, sx, h, sz, dk(), h * 0.5, 0.18, 0.035, p.rotation.y)
+	P4.platte(p, sx - 0.16, 0.03, sz - 0.16, M.deck(), h + 0.004, 0.13, 0.01, p.rotation.y)
 	for x in [-1, 1]:
 		for z in [-1, 1]:
 			var c := Vector3(x * (sx * 0.5 - 0.14), h + 0.022, z * (sz * 0.5 - 0.14))
@@ -299,17 +300,11 @@ static func laser_rig(r: Node3D, p: Dictionary) -> void:
 		cy(r, 0.035, 0.05, 0.2, M.paint(Color(0.15, 0.15, 0.16)), tr + Vector3(-0.15 + k * 0.15, 0.7, 0), Vector3.ZERO, 8)
 	M.box(r, Vector3(0.02, 0.1, 0.1), M.paint(YEL), tr + Vector3(0.31, 0.5, -0.2))
 	holo(r, tr + Vector3(-0.25, 1.15, -0.2), PI * 0.25, 0.4, 0.25)
-	# Ausgang: Tor + Förderband mit glühendem Erz (links vorne, +Z)
-	gate(r, Vector3(0.0, 0.18, 1.12), PI * 0.5, 0.45, 0.5)
-	conveyor(r, Vector3(0.0, 0.28, 0.95), Vector3(0.0, 0.28, 1.46), 0.42, Color(1.0, 0.6, 0.25))
 	# Konsole + Holo vorne rechts, kleine Box mit Holo-Würfel vorne
 	cb(r, Vector3(0.5, 0.4, 0.35), dk(), Vector3(0.95, 0.38, 0.75), 0.05)
 	SF.display(r, Vector3(0.95, 0.55, 0.94), 0.0, 0.32, 0.18, -0.4)
 	holo(r, Vector3(0.95, 0.95, 0.6), PI * 0.25, 0.36, 0.22)
-	cb(r, Vector3(0.3, 0.26, 0.3), dk(), Vector3(0.55, 0.31, 1.0), 0.04)
-	M.box(r, Vector3(0.14, 0.14, 0.14), glass(CYAN, 0.5), Vector3(0.55, 0.53, 1.0))
 	# Kabel am Boden
-	pipe(r, [Vector3(0.4, 0.22, 1.05), Vector3(0.7, 0.22, 1.05), Vector3(0.7, 0.22, 0.75)], 0.025, M.metal(Color(0.6, 0.45, 0.2)), false)
 	pipe(r, [Vector3(1.0, 0.22, -0.4), Vector3(1.0, 0.22, 0.4)], 0.025, M.metal(Color(0.6, 0.45, 0.2)), false)
 	var lamp := M.emissive_unique(Color(0.3, 1.0, 0.4), 3.0)
 	M.box(r, Vector3(0.08, 0.08, 0.08), lamp, Vector3(-0.35, 2.25, -1.05))
@@ -355,22 +350,18 @@ static func quantum_assembler(r: Node3D, p: Dictionary) -> void:
 	SF.robot_arm(r, Vector3(0.75, 0.5, -0.95), PI * 1.3, 0.7)
 	cb(r, Vector3(0.6, 0.32, 0.5), dk(), Vector3(0.75, 0.34, -0.95), 0.04)
 	# Holo-Sockel vorne und rechts
-	for hp in [Vector3(0.1, 0.18, 0.95), Vector3(0.85, 0.18, 0.62)]:
+	for hp in [Vector3(0.1, 0.18, 0.95), Vector3(0.80, 0.18, 0.78)]:
 		cb(r, Vector3(0.6, 0.35, 0.6), dk(), hp + Vector3(0, 0.17, 0), 0.06)
 		M.box(r, Vector3(0.42, 0.03, 0.42), glow(CYAN, 2.0), hp + Vector3(0, 0.36, 0))
 		M.box(r, Vector3(0.4, 0.45, 0.4), SF.holo(CYAN, 0.12), hp + Vector3(0, 0.6, 0))
 	# Kühlspulen + Rohre
-	coil(r, Vector3(1.15, 0.55, -0.45), 5)
-	coil(r, Vector3(1.35, 0.55, -0.2), 5)
-	cb(r, Vector3(0.55, 0.38, 0.6), dk(), Vector3(1.22, 0.37, -0.32), 0.05)
+	coil(r, Vector3(1.15, 0.55, -0.86), 5)
+	coil(r, Vector3(1.35, 0.55, -0.61), 5)
+	cb(r, Vector3(0.44, 0.38, 0.6), dk(), Vector3(1.24, 0.37, -0.74), 0.05)
 	glass_pipe(r, Vector3(0.4, 0.38, 0.55), Vector3(0.85, 0.38, 0.55), 0.12)
 	glass_pipe(r, Vector3(-0.35, 0.38, 1.05), Vector3(-0.1, 0.38, 1.05), 0.1)
 	pipe(r, [Vector3(-0.6, 0.85, -0.3), Vector3(-0.6, 0.85, 0.05), Vector3(-0.85, 0.85, 0.05)], 0.07, SF.coolant())
 	pipe(r, [Vector3(0.3, 0.2, 0.2), Vector3(0.3, 0.45, 0.2), Vector3(0.55, 0.45, 0.2)], 0.06, SF.coolant())
-	# Förderbänder rein/raus mit Toren
-	for e in [[Vector3(-0.6, 0.26, 1.0), Vector3(-0.6, 0.26, 1.46), PI * 0.5], [Vector3(0.55, 0.26, 1.0), Vector3(0.55, 0.26, 1.46), PI * 0.5], [Vector3(1.0, 0.26, 0.0), Vector3(1.46, 0.26, 0.0), 0.0]]:
-		conveyor(r, e[0], e[1], 0.38)
-		gate(r, e[0] + Vector3(0, -0.08, 0), e[2], 0.38, 0.42)
 	SF.display(r, Vector3(0.1, 0.4, 1.47), 0.0, 0.22, 0.14)
 	SF.display(r, Vector3(1.47, 0.42, 0.95), PI * 0.5, 0.2, 0.14)
 	var icon := Sprite3D.new()

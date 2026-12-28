@@ -4,12 +4,13 @@ extends "res://scripts/buildings/building.gd"
 ## und auf dem Hyperspeed-Band rücken dicht folgende Teile von selbst zusammen.
 
 
-var items: Array = []    # [{ "item": String, "p": float, "n": int, "k": int }] vorderster zuerst; k = zuletzt bewegt
+var items: Array = []    # [{ "item": String, "p": float, "n": int, "k": int }] vorderster zuerst; k = zuletzt bewegt; v: siehe building.gd, auslauf_weg()
 var curve := 0           # 0 gerade, 1 Eingang rechts, -1 Eingang links
 var speed := 2.0         # Kacheln pro Sekunde
 var gap := 0.25          # Mindestabstand zweier Teile
 var cap := 4             # Plätze je Kachel
 var heap := false        # stapelt gleiche Teile von selbst
+var zulauf := 0.0        # nur Optik: Steigung des Auslaufbands einer Maschine davor (view3d.gd)
 var _rest_n := -1        # Zahl der Teile, wenn alles steht (-1: in Bewegung)
 
 
@@ -76,14 +77,17 @@ func can_insert_at(p: float) -> bool:
 	return true
 
 
-func insert_at(item: String, p: float, n := 1) -> void:
+func insert_at(item: String, p: float, n := 1, weg := Vector3.ZERO) -> void:
 	var idx := items.size()
 	for i in items.size():
 		if items[i]["p"] < p:
 			idx = i
 			break
 	_rest_n = -1
-	items.insert(idx, {"item": item, "p": p, "n": n, "k": world.tick_no})
+	var it := {"item": item, "p": p, "n": n, "k": world.tick_no}
+	if weg != Vector3.ZERO:
+		it["v"] = weg
+	items.insert(idx, it)
 
 
 ## Stapel, auf den n weitere gleiche Teile in der Nähe von p noch passen (-1: keiner)
@@ -110,12 +114,16 @@ func try_put(item: String, p: float, n := 1, merge := false) -> bool:
 
 ## Übergabe vom vorigen Band: over = Strecke, die das Teil in diesem Schritt schon zu weit ist.
 ## So laufen Teile über Bandgrenzen hinweg gleichmäßig schnell.
-func hand_over(it: Dictionary, entry: float, over: float) -> bool:
+## aus: Seite des Gebäudes, aus dem das Teil kommt (-1: von einem anderen Band)
+func hand_over(it: Dictionary, entry: float, over: float, aus := -1) -> bool:
 	var q := entry
 	if entry == 0.0 and over > 0.0:
 		q = over
 		if not items.is_empty():
 			q = clampf(float(items[-1]["p"]) - gap, 0.0, over)
+	if aus >= 0 and can_insert_at(q):
+		insert_at(it["item"], q, int(it["n"]), auslauf_weg(aus, dir, q))
+		return true
 	return try_put(it["item"], q, int(it["n"])) or (q > entry and try_put(it["item"], entry, int(it["n"])))
 
 
