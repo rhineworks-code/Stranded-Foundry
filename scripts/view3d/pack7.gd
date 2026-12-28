@@ -4,11 +4,9 @@ extends RefCounted
 
 const M := preload("res://scripts/view3d/mat.gd")
 const S3 := preload("res://scripts/view3d/strom3d.gd")
-const G := preload("res://scripts/view3d/meshgen.gd")
 const SF := preload("res://scripts/view3d/scifi.gd")
 const F := preload("res://scripts/view3d/f2100.gd")
 const P4 := preload("res://scripts/view3d/pack4.gd")
-const BK := preload("res://scripts/view3d/bake.gd")
 const CYAN := P4.CYAN
 const ORANGE := P4.ORANGE
 const X90 := P4.X90

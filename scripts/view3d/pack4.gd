@@ -105,7 +105,7 @@ static func console(p: Node3D, pos: Vector3, rot_y: float, s := 1.0) -> void:
 	p.add_child(v)
 	sl(v, 0.42, 0.36, 0.3, light_hull(), Vector3(0, 0.18, 0), 0.07, 0.03, Vector3.ZERO, 0.02)
 	sl(v, 0.38, 0.05, 0.3, dk(), Vector3(0, 0.4, 0.02), 0.05, 0.02, Vector3(0.6, 0, 0))
-	var scr := off(M.rbox(v, Vector3(0.3, 0.012, 0.2), SF.screen(), Vector3(0, 0.427, 0.036), 0.004, Vector3(0.6, 0, 0)))
+	off(M.rbox(v, Vector3(0.3, 0.012, 0.2), SF.screen(), Vector3(0, 0.427, 0.036), 0.004, Vector3(0.6, 0, 0)))
 	vent(v, Vector3(0, 0.15, 0.148), 0, 0.22, 0.12, 4)
 	for i in 3:
 		off(cy(v, 0.012, 0.012, 0.012, M.emissive([GREEN, ORANGE, CYAN][i], 2.0), Vector3(-0.05 + i * 0.05, 0.27, 0.145), X90))

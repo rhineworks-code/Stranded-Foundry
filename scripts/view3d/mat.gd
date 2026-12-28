@@ -61,22 +61,6 @@ static func realistic(col: Color) -> Color:
 	return Color(c.r * 0.92, c.g * 0.92, c.b * 0.92, col.a)
 
 
-## Warnstreifen, eingefärbt (Gelb bzw. Rot für schnelle Bänder)
-static func hazard_tint(t: Color) -> StandardMaterial3D:
-	var key := "hz_" + t.to_html()
-	if not _cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex("res://assets/tex3d/hazard.png")
-		m.albedo_color = Color(0.8 * t.r, 0.75 * t.g, 0.7 * t.b)
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3(1.8, 1.8, 1.8)
-		m.roughness = 0.55
-		m.metallic = 0.25
-		_cache[key] = m
-	return _cache[key]
-
-
 static func concrete() -> StandardMaterial3D:
 	if not _cache.has("concrete"):
 		var m := StandardMaterial3D.new()
@@ -103,20 +87,6 @@ static func paint(col: Color, rough := 0.6) -> StandardMaterial3D:
 			m.clearcoat_enabled = true
 			m.clearcoat = 0.35
 			m.clearcoat_roughness = 0.25
-		_cache[key] = m
-	return _cache[key]
-
-
-static func textured(path: String, col := Color.WHITE, scale := 1.0, rough := 0.9) -> StandardMaterial3D:
-	var key := "tx_%s_%s_%f" % [path, col.to_html(), scale]
-	if not _cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex(path)
-		m.albedo_color = col
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = false
-		m.uv1_scale = Vector3(scale, scale, scale)
-		m.roughness = rough
 		_cache[key] = m
 	return _cache[key]
 
@@ -158,20 +128,6 @@ static func glass(col: Color, alpha := 0.45) -> StandardMaterial3D:
 		m.metallic = 0.3
 		m.roughness = 0.05
 		m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		_cache[key] = m
-	return _cache[key]
-
-
-static func sprite_top(path_tex: Texture2D) -> StandardMaterial3D:
-	var key := "top_%d" % path_tex.get_instance_id()
-	if not _cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = path_tex
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = 0.4
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		m.metallic = 0.35
-		m.roughness = 0.55
 		_cache[key] = m
 	return _cache[key]
 
@@ -276,20 +232,6 @@ static func sphere(parent: Node3D, r: float, mat: Material, pos := Vector3.ZERO,
 		return m), mat, pos)
 	mi.scale = scale
 	return mi
-
-
-static func capsule(parent: Node3D, r: float, h: float, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
-	var m := CapsuleMesh.new()
-	m.radius = r
-	m.height = h
-	m.radial_segments = 12
-	m.rings = 4
-	return add(parent, m, mat, pos, rot)
-
-
-## Deckplatte (früher Sprite): Riffelblech
-static func top(parent: Node3D, _t: Texture2D, size: Vector2, y: float, pos := Vector2.ZERO) -> MeshInstance3D:
-	return box(parent, Vector3(size.x * 0.9, 0.02, size.y * 0.9), metal(Color(0.42, 0.43, 0.45), 0.7, 0.35), Vector3(pos.x, y, pos.y))
 
 
 static func masonry() -> StandardMaterial3D:

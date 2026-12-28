@@ -759,12 +759,6 @@ func item_name(id: String) -> String:
 	return id
 
 
-func item_color(id: String) -> Color:
-	if items.has(id):
-		return items[id]["color"]
-	return Color.MAGENTA
-
-
 ## Wer darf einen Rohstoff abbauen? who = "hand", "burner", "electric"
 func res_minable(rt: int, who: String) -> bool:
 	if rt == 0 or rt == RES_OIL:
@@ -1146,10 +1140,3 @@ func repair_need(item: String) -> int:
 		if r[0] == item:
 			return r[1]
 	return 0
-
-
-func assembler_recipes() -> Array:
-	var r := []
-	for k in CRAFT_ORDER:
-		r.append(k)
-	return r

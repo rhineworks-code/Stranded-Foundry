@@ -1,7 +1,6 @@
 extends "res://scripts/buildings/building.gd"
 ## Kohlegenerator: verbrennt Kohle/Holz und liefert bis zu 900 kW.
 
-const SPRITE_SIZE := Vector2(64, 96)
 
 var supply_kw := 900.0
 var last_kj := 0.0
@@ -58,41 +57,6 @@ func tick(dt: float) -> void:
 	spin += dt * (0.3 + load_f * 1.7) * (1.0 if working else 0.0)
 	anim += dt
 
-
-func _rot() -> float:
-	return dir * PI * 0.5
-
-
-func _local(p: Vector2) -> Vector2:
-	# Punkt im Sprite (Weltmaß, relativ zur Mitte) -> Weltposition
-	return center_px() + p.rotated(_rot())
-
-
-func draw_shadow(c: CanvasItem) -> void:
-	sprite(c, Gfx.b["generator"], center_px() + SHADOW, SPRITE_SIZE, _rot(), SHADOW_COL)
-
-
-func draw(c: CanvasItem) -> void:
-	sprite(c, Gfx.b["generator"], center_px(), SPRITE_SIZE, _rot())
-	sprite(c, Gfx.b["generator_wheel"], _local(Vector2(17, 20)), Vector2(26, 26), spin * 6.0)
-	if not has_fuel():
-		draw_status_icon(c, "fuel")
-
-
-func draw_glow(c: CanvasItem, night: float) -> void:
-	if not working:
-		return
-	var f: float = 0.8 + 0.2 * sin(world.time * 12.0 + pos.x)
-	sprite(c, Gfx.b["generator_glow"], center_px(), SPRITE_SIZE, _rot(), Color(1, 1, 1, f * (0.6 + 0.4 * night)))
-	if night > 0.05:
-		var p := _local(Vector2(-11.5, 35))
-		c.draw_texture_rect(Gfx.glow, Rect2(p - Vector2(50, 50), Vector2(100, 100)), false, Color(1.0, 0.45, 0.12, 0.4 * night * f))
-
-
-func draw_fx(c: CanvasItem) -> void:
-	if working:
-		draw_smoke(c, _local(Vector2(18, -34)), 1.0, pos.x * 0.29)
-		draw_smoke(c, _local(Vector2(18, -34)), 0.7, pos.x * 0.29 + 0.5)
 
 func ui_slots() -> Array:
 	return [["Brennstoff", fuel_item, fuel]]

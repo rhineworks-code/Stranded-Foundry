@@ -11,8 +11,6 @@ const G := preload("res://scripts/view3d/meshgen.gd")
 const JET := preload("res://scripts/view3d/jetpack3d.gd")
 
 const EYE := Vector3(0.0, 1.70, 0.10)      # Auge im Modellraum (Blick +Z)
-const V_WALK := 1.35                       # natürliche Geschwindigkeiten der Aufnahmen (m/s)
-const V_RUN := 4.4
 const STEPS_MAX := 2.05                    # höchstens so viele Doppelschritte je Sekunde
 
 static var _mats := {}

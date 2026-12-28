@@ -167,33 +167,6 @@ func tick(dt: float) -> void:
 			world.on_produced(Data.produkt(recipe), n)
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b["assembler"], true)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b["assembler"])
-	var ctr := center_px()
-	sprite(c, Gfx.b["assembler_arm"], ctr, Vector2(64, 64), anim * 1.6)
-	if recipe != "":
-		c.draw_circle(ctr, 10.5, Color(0.08, 0.08, 0.09, 0.9))
-		c.draw_arc(ctr, 10.5, 0, TAU, 24, Color(0.75, 0.6, 0.25), 1.5)
-		draw_item_icon(c, recipe, ctr, 15.0)
-	if progress > 0.0:
-		var r := Rect2(rect_px().position + Vector2(14, 86), Vector2(68, 4))
-		c.draw_rect(r, Color(0, 0, 0, 0.7))
-		c.draw_rect(Rect2(r.position, Vector2(r.size.x * progress, r.size.y)), Color(0.95, 0.75, 0.2))
-	draw_power_warning(c)
-
-
-func draw_glow(c: CanvasItem, night: float) -> void:
-	var p := rect_px().position + Vector2(84, 12)
-	var col := Color(0.3, 1.0, 0.4) if working else (Color(1.0, 0.7, 0.2) if recipe != "" else Color(0.6, 0.6, 0.6))
-	c.draw_circle(p, 2.2, col)
-	c.draw_texture_rect(Gfx.glow, Rect2(p - Vector2(10, 10), Vector2(20, 20)), false, Color(col, 0.5 + night * 0.4))
-	if working and night > 0.05:
-		c.draw_texture_rect(Gfx.glow, Rect2(center_px() - Vector2(50, 50), Vector2(100, 100)), false, Color(0.6, 0.8, 1.0, 0.18 * night))
-
 func ui_slots() -> Array:
 	var r := []
 	if recipe == "":

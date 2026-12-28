@@ -20,14 +20,6 @@ func consume_supply(kj: float) -> void:
 	working = kj > 0.0
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b["solar_panel"], true)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b["solar_panel"])
-
-
 func info() -> String:
 	var s := "Leistung: %d kW\n" % int(available_supply())
 	if network < 0:

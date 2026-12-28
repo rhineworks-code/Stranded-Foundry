@@ -9,7 +9,6 @@ const S3 := preload("res://scripts/view3d/strom3d.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
-const P5 := preload("res://scripts/view3d/pack5.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
@@ -189,7 +188,7 @@ func setup(p_main) -> void:
 		await Lade.atem()
 	cover_meshes = []
 	for i in 13:
-		cover_meshes.append(Echt.boden(i) if Echt.an else Nature.turf(i % 2, i > 1) if i < 4 else (Nature.herb(i - 4) if i < 9 else Nature.pebble(i - 9)))
+		cover_meshes.append(Echt.boden(i))
 		await Lade.atem()
 	_setup_belts()
 	await Lade.atem()
@@ -542,11 +541,6 @@ func _mmi(mm: MultiMesh, vis: float, shadows: bool) -> MultiMeshInstance3D:
 	return mi
 
 
-const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Color(0.1, 0.1, 0.11), 4: Color(0.7, 0.64, 0.54),
-	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9),
-	8: Color(0.80, 0.78, 0.90), 9: Color(0.45, 0.85, 1.0), 10: Color(0.92, 0.78, 0.12), 11: Color(0.10, 0.85, 0.62)}
-
-
 ## Farbe der Bruchstücke rund um die Vorkommen (rostig, kupfrig, schwarz ...)
 const ORE_PEB := {1: Color(0.60, 0.74, 0.95), 2: Color(1.15, 0.52, 0.24), 3: Color(0.10, 0.10, 0.11), 4: Color(1.25, 1.14, 0.92),
 	5: Color(0.10, 0.09, 0.09), 6: Color(0.48, 0.90, 0.30), 7: Color(0.70, 0.44, 1.05),
@@ -606,8 +600,6 @@ func _build_vchunk(c: Vector2i) -> void:
 			tfs.append(Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
 			var rc := Color(cv, cv, cv * 0.95)
-			if world.gen >= 3 and not echt and v in [4, 5]:
-				rc *= PEB_TINT[world.biome_at(t)]
 			if not v in Data.DECO_ROCKS:
 				rc = Color(1.0, 1.0, _h(t.x, t.y, 5))
 			var o := i * 16
@@ -714,8 +706,7 @@ func _stufen(e: Dictionary, mms: Array, weit: Array, ende: float, schatten: bool
 
 
 ## Unterholz eines Chunks: je Art ein Satz nah und einer fern, auf jeder Kachel eine große und einige kleine Pflanzen
-const BUSCH_NAH := [14.0, 18.0, 23.0, 31.0]          # bis hierhin volle Modelle (nach Einstellung „Gras und Kleinpflanzen“)
-const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]
+const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]        # Reichweite nach Einstellung „Gras und Kleinpflanzen“
 const BUSCH_ZAHL := [1, 1, 2, 3]
 var busch_meshes := {}
 
@@ -735,7 +726,7 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 	for art in by_v:
 		var v: int = by_v[art][0]
 		if not busch_meshes.has(art):
-			busch_meshes[art] = Echt.stufen(art) if Echt.hat(v) else [Busch.eins(v, false), Busch.eins(v, true)]
+			busch_meshes[art] = Echt.stufen(art) if Echt.hat(v) else [Flora.shroom_small()]
 		var tiles: Array = by_v[art][1]
 		var pilz: bool = v == 33
 		var buf := PackedFloat32Array()
@@ -781,20 +772,11 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 				ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				ms.custom_aabb = box
 				e["nodes"].append(ms)
-		for fern in (0 if Echt.hat(v) else 2):
-			var mm := _mm(busch_meshes[art][fern], tiles.size() * zahl)
+		else:                              # Büschel kleiner Leuchtpilze
+			var mm := _mm(busch_meshes[art][0], tiles.size() * zahl)
 			mm.buffer = buf
-			var mi := _mmi(mm, BUSCH_FERN[st] if fern == 1 else BUSCH_NAH[st], false)
+			var mi := _mmi(mm, BUSCH_FERN[st], false)
 			mi.custom_aabb = box
-			if fern == 1:
-				mi.visibility_range_begin = BUSCH_NAH[st] * Settings.view_dist
-				mi.set_meta("ab", BUSCH_NAH[st])
-				if Settings.shadows >= 2 and not pilz:
-					# Schatten wirft nur das einfache Modell
-					var ms := _mmi(mm, BUSCH_NAH[st], true)
-					ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-					ms.custom_aabb = box
-					e["nodes"].append(ms)
 			satz.append(mm)
 			e["nodes"].append(mi)
 		for i in tiles.size():
@@ -811,7 +793,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 		return
 	if cliff_meshes.is_empty():
 		for v in 3:
-			cliff_meshes.append(Echt.stufen("klippe%d" % (v + 1)) if Echt.an else [Nature.cliff(v)])
+			cliff_meshes.append(Echt.stufen("klippe%d" % (v + 1)))
 	var lists := [[], [], []]
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -847,7 +829,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 				var b := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, -0.10 - _h(x, y, 421 + k) * 0.22)
 				var v := (0 if _h(x, y, 425 + k) < 0.45 else (1 if _h(x, y, 425 + k) < 0.75 else 2)) if k == 0 else 1 + int(_h(x, y, 425 + k) * 2.0)
 				var cv := 0.82 + _h(x, y, 429 + k) * 0.34
-				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low + (-0.06 if Echt.an else 0.42 * s), p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
+				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low - 0.06, p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
 	for v in 3:
 		if lists[v].is_empty():
 			continue
@@ -858,11 +840,8 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 				mm.set_instance_transform(i, lists[v][i][0])
 				mm.set_instance_color(i, lists[v][i][1])
 			satz.append(mm)
-		foot.add_rocks(c, cliff_meshes[v][mini(1, satz.size() - 1)], lists[v].map(func(q): return q[0]), true)
-		if satz.size() == 3:
-			_stufen(e, satz, Echt.WEIT_BAUM, 150.0, true, satz[0].get_aabb())
-		else:
-			e["nodes"].append(_mmi(satz[0], 150.0, true))
+		foot.add_rocks(c, cliff_meshes[v][1], lists[v].map(func(q): return q[0]), true)
+		_stufen(e, satz, Echt.WEIT_BAUM, 150.0, true, satz[0].get_aabb())
 
 
 func _free_vchunk(c: Vector2i) -> void:
@@ -878,7 +857,6 @@ func _free_vchunk(c: Vector2i) -> void:
 
 const BUSCH_SPLITTER := [Color(0.20, 0.34, 0.10), Color(0.60, 0.34, 0.14), Color(0.75, 0.86, 0.95), Color(0.20, 0.10, 0.08), Color(0.16, 0.40, 0.48)]
 const Echt := preload("res://scripts/view3d/echt.gd")
-const Busch := preload("res://scripts/view3d/busch.gd")
 const BIO_GRASS := [1.0, 0.34, 0.16, 0.0, 0.95]
 const PEB_TINT := [Color.WHITE, Color(1.45, 0.72, 0.45), Color(1.15, 1.3, 1.5), Color(0.38, 0.35, 0.36), Color(0.62, 0.72, 0.95)]
 const HERB0 := 4

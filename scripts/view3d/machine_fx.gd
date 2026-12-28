@@ -5,7 +5,6 @@ extends RefCounted
 const M := preload("res://scripts/view3d/mat.gd")
 const WearShader := preload("res://scripts/view3d/wear.gdshader")
 const ConeShader := preload("res://scripts/view3d/cone.gdshader")
-const WEAR_TIME := 2700.0            # Betriebssekunden bis zur vollen Patina
 const WARM := Vector3(1.0, 0.78, 0.48)
 const COOL := Vector3(0.70, 0.86, 1.0)
 

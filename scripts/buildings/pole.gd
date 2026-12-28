@@ -39,19 +39,6 @@ func anchors() -> Array:
 	return [o + Vector2(6, 7.5), o + Vector2(26, 7.5)]
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	# Schatten: Mast schräg nach rechts unten geworfen
-	var base := Vector2(pos * T) + Vector2(16, 26)
-	var tr := Transform2D(Vector2(1, 0), Vector2(-0.9, -0.45), base)
-	c.draw_set_transform_matrix(tr)
-	c.draw_texture_rect(Gfx.b["pole"], Rect2(-16, -58, 32, 64), false, SHADOW_COL)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func draw(c: CanvasItem) -> void:
-	c.draw_texture_rect(Gfx.b["pole"], _rect(), false)
-
-
 func info() -> String:
 	var s := "Kabel bis %d Felder · %d von %d Anschlüssen belegt\n" % [int(weit), world.Kabel.belegt(world, pos), world.Kabel.anschluesse(type)]
 	if um >= 0:

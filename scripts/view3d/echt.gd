@@ -56,13 +56,12 @@ const TEX := {"schilf": "halm", "steppe": "halm", "reifgras": "halm", "reif": "s
 ## Felsblöcke nehmen das Gestein ihrer Landschaft an: Ton, Moos, Schnee
 const FELS_BIO := [[Vector3(1.9, 1.95, 2.1), 0.8, 0.0], [Vector3(3.1, 1.55, 1.00), 0.0, 0.0], [Vector3(1.9, 2.15, 2.5), 0.0, 0.95], [Vector3(0.62, 0.56, 0.56), 0.0, 0.0], [Vector3(1.25, 1.35, 1.65), 0.9, 0.0]]
 
-static var an := true                  # false = frühere gemalte Pflanzen (nur zum Vergleichen)
 static var _netz := {}
 static var _mat := {}
 
 
 static func hat(v: int) -> bool:
-	return an and ART.has(v)
+	return ART.has(v)
 
 
 ## Name der Art auf einer Kachel; h = Zufallswert 0..1

@@ -75,33 +75,6 @@ func tick(dt: float) -> void:
 			world.research_unit_done()
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b["lab"], true)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b["lab"])
-	var ctr := center_px()
-	var a := 0.55 + (0.45 if working else 0.0)
-	sprite(c, Gfx.b["lab_core"], ctr, Vector2(56, 56), anim * 2.2, Color(1, 1, 1, a))
-	# Füllstände der Pakete
-	var r := rect_px()
-	for i in Data.PACKS.size():
-		var n: int = packs.get(Data.PACKS[i], 0)
-		if n > 0:
-			var p := r.position + Vector2(38 + i * 15, 86)
-			c.draw_rect(Rect2(p, Vector2(10, 3)), Color(0, 0, 0, 0.6))
-			c.draw_rect(Rect2(p, Vector2(10.0 * n / PACK_MAX, 3)), Data.item_color(Data.PACKS[i]).lightened(0.2))
-	draw_power_warning(c)
-
-
-func draw_glow(c: CanvasItem, night: float) -> void:
-	if not working:
-		return
-	var f: float = 0.7 + 0.3 * sin(anim * 4.0)
-	c.draw_texture_rect(Gfx.glow, Rect2(center_px() - Vector2(34, 34), Vector2(68, 68)), false, Color(0.3, 0.7, 1.0, (0.35 + 0.4 * night) * f))
-
-
 func ui_slots() -> Array:
 	var r := []
 	for p in Data.PACKS:

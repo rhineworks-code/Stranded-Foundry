@@ -11,7 +11,6 @@ var world
 var knoten := {}             # Tiernummer -> Modell (siehe modell.gd) mit Zusatzdaten
 var _t := 0.0
 var _fx := []
-var _flieger: Mesh = null
 
 
 func setup(p_view, p_world) -> void:

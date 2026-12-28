@@ -9,8 +9,6 @@ extends RefCounted
 ## g = Größe in Kacheln (Breite, Tiefe) bzw. bei Kanten (Länge, 0); h = Höhe in Kacheln
 
 const STOCK := 2.0                  # Stockwerkshöhe in Kacheln
-const DICK := 0.24                  # Wanddicke
-const DECKE := 0.24                 # Dicke einer Decke
 const DACH := 0.16                  # Dicke eines Dachs
 
 const KAT := ["Fertighallen", "Böden", "Wände", "Fenster", "Türen & Tore", "Dächer", "Rampen & Treppen", "Stege & Geländer", "Säulen & Träger", "Licht & Zubehör"]

@@ -24,11 +24,6 @@ static func port(b) -> float:
 	return 0.62 * b.size.x * 0.5
 
 
-static func mouth(world, b) -> Vector3:
-	var c: Vector2 = b.center() + Vector2(b.dir_vec()) * b.size.x * 0.46
-	return Vector3(c.x, ground(world, b) + port(b), c.y)
-
-
 ## [Punkt, Richtung] je Stützstelle; Stationen liefern Öffnung und Rückseite
 static func curve(world, nodes: Array) -> Curve3D:
 	var pts := []            # [Punkt, Richtung]

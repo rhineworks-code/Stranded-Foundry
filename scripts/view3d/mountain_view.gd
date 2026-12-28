@@ -3,7 +3,6 @@ extends Node3D
 ## Blick von oben: Steht die Figur in einer Höhle, wird der Berg auf Wandhöhe aufgeschnitten;
 ## verdeckt ein Berg die Figur, wird er flach geschnitten, ohne die Höhlen zu verraten.
 
-const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const CHUNK := 16
 const CUT_CAVE := 1.75

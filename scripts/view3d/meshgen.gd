@@ -227,63 +227,6 @@ static func rounded_box(size: Vector3, r: float, ex := 5.0, segs := 32) -> Array
 	return tube_y(prof, segs, true, true)
 
 
-## Kugelsegment um die +X-Achse: Polarwinkel th0..th1 (0 = vorn)
-static func sphere_x(radius: float, th0: float, th1: float, rings := 16, segs := 36, scale := Vector3.ONE) -> ArrayMesh:
-	var rg := []
-	for i in rings + 1:
-		var th := lerpf(th0, th1, float(i) / rings)
-		var rr := sin(th) * radius
-		rg.append([Vector3(cos(th) * radius * scale.x, 0, 0), Vector3(0, rr * scale.y, 0), Vector3(0, 0, rr * scale.z), 2.0])
-	return loft(rg, segs, th0 > 0.01, th1 < PI - 0.01, 1.0)
-
-
-## Röhre entlang einer Punktfolge (Schläuche, Kabel)
-static func tube_path(points: Array, radius: float, segs := 10, radii := []) -> ArrayMesh:
-	var rings := []
-	var n := points.size()
-	var prev_u := Vector3.ZERO
-	for i in n:
-		var p: Vector3 = points[i]
-		var t: Vector3 = ((points[mini(i + 1, n - 1)] as Vector3) - (points[maxi(i - 1, 0)] as Vector3)).normalized()
-		var u := t.cross(Vector3.UP)
-		if u.length() < 0.1:
-			u = t.cross(Vector3.RIGHT)
-		u = u.normalized()
-		if prev_u != Vector3.ZERO and u.dot(prev_u) < 0.0:
-			u = -u
-		prev_u = u
-		var v := t.cross(u).normalized()
-		var rr: float = radius * (float(radii[i]) if i < radii.size() else 1.0)
-		rings.append([p, u * rr, v * rr, 2.0])
-	return loft(rings, segs, true, true, 4.0)
-
-
-## Glatte Bézier-Punkte für tube_path
-static func bezier(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n := 12) -> Array:
-	var out := []
-	for i in n + 1:
-		var t := float(i) / n
-		var it := 1.0 - t
-		out.append(a * it * it * it + b * 3.0 * it * it * t + c * 3.0 * it * t * t + d * t * t * t)
-	return out
-
-
-## Flügel/Leitwerk: Profil (Tropfenform) entlang Z extrudiert, mit Zuspitzung
-## root/tip: [x_vorne, x_hinten, dicke, y, z]
-static func wing(root: Array, tip: Array, steps := 6, segs := 24) -> ArrayMesh:
-	var rings := []
-	for i in steps + 1:
-		var t := float(i) / steps
-		var xf: float = lerpf(root[0], tip[0], t)
-		var xb: float = lerpf(root[1], tip[1], t)
-		var th: float = lerpf(root[2], tip[2], t)
-		var y: float = lerpf(root[3], tip[3], t)
-		var z: float = lerpf(root[4], tip[4], t)
-		var c := Vector3((xf + xb) * 0.5, y, z)
-		rings.append([c, Vector3((xf - xb) * 0.5, 0, 0), Vector3(0, th * 0.5, 0), 2.0])
-	return loft(rings, segs, true, true, 1.0)
-
-
 # ======================================================================
 # Grundkörper 2.0: überall echte Rundungen statt scharfer Kanten.
 # Vertexfarbe = leichte Kantenabnutzung (Flächen 0.88, Kanten 1.0).

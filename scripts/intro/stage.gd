@@ -4,7 +4,6 @@ extends Node3D
 
 const G := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
-const Nature := preload("res://scripts/view3d/nature.gd")
 const Echt := preload("res://scripts/view3d/echt.gd")
 const Aurora := preload("res://scripts/view3d/aurora.gd")
 
@@ -38,11 +37,9 @@ var wake: CPUParticles3D
 var rocks: Array = []            # {mm, pos[], rot[], ax[], spd[], scl[]}
 var strikers: Array = []
 var blasts: Array = []
-var trails: Array = []
 var dust: CPUParticles3D
 var site_parts := {}
 var ground_mat: ShaderMaterial
-var site_cam_t := 0.0
 var fire_lights: Array = []
 var wreck: Node3D
 var crash = null                 # crash.gd: Erwachen, Ausstieg, Scan

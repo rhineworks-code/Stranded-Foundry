@@ -41,18 +41,6 @@ func contents() -> Dictionary:
 	return store.duplicate()
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b["chest"], true)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b["chest"])
-	var fill := float(total()) / CAPACITY
-	if fill > 0.0:
-		var r := rect_px()
-		c.draw_rect(Rect2(r.position + Vector2(5, 27), Vector2(22, 2.5)), Color(0, 0, 0, 0.6))
-		c.draw_rect(Rect2(r.position + Vector2(5, 27), Vector2(22 * fill, 2.5)), Color(0.4, 0.8, 1.0))
-
 func ui_slots() -> Array:
 	var r := []
 	for k in store:
