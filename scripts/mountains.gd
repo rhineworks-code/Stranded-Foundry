@@ -4,8 +4,6 @@ extends RefCounted
 ## (Spannbaum über alle Kammern) und hat mindestens zwei Eingänge.
 
 const REGION := 208              # höchstens ein Berg je Region
-const CELL_ROCK := 1
-const CELL_CAVE := 2
 const CEIL_H := 3.5              # größte Deckenhöhe
 
 var world = null

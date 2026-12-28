@@ -13,8 +13,6 @@ var aus := false                   # Fotomodus: nichts einblenden
 var _m: Control
 var _r := Rect2()                  # sanft nachgeführter Rahmen
 var _t := 0.0
-var _hin := 0.0                    # Einblendung der Knopfhilfen
-var _zeilen := []
 
 
 func _ready() -> void:

@@ -44,7 +44,6 @@ var minimap_timer := 0.0
 var inv_window: PanelContainer
 var inv_grid: GridContainer
 var inv_sig := ""
-var craft_slots := {}
 var craft_list: VBoxContainer
 var craft_tab_btns: Array = []
 var craft_cat := 0
@@ -94,7 +93,6 @@ var bw_sonar_sig := ""
 var research_win
 var res_label: Label
 var res_bar: ProgressBar
-var craft_locks := {}
 var recipe_locks := {}
 var reach_cool := 0.0
 var mine_bar: ColorRect

@@ -14,7 +14,6 @@ var _item := "circuit"
 var _verlauf: Array = []
 var _menge := 60.0                 # je Minute
 var _knoepfe := {}
-var _netto: Dictionary = {}
 
 
 func _ready() -> void:

@@ -25,7 +25,7 @@ uniform float rain_wet = 0.0;           // Regen: dunkler, glänzender Boden mit
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
 const float WIN = 768.0;
-const float SCALE = 0.32;          // 1 / Kachelbreite der Texturen
+const float SCALE = 0.62;          // 1 / Kachelbreite der Texturen
 
 varying vec2 tp_v;
 varying vec3 wp;
@@ -75,7 +75,7 @@ float over(inout vec4 a, inout vec4 n, vec4 b, vec4 m, float w) {
 
 // Gesteinston, Aderfarbe, (Metall, Rauheit, Leuchten) je Erzart
 void ore_look(float k, out vec3 host, out vec3 vein, out vec3 mrl) {
-	host = vec3(0.66, 0.84, 1.12); vein = vec3(0.36, 0.47, 0.64); mrl = vec3(0.15, 0.42, 0.0);                    // Eisen: stahlblaues Gestein
+	host = vec3(0.70, 0.82, 1.02); vein = vec3(0.24, 0.31, 0.42); mrl = vec3(0.35, 0.40, 0.0);                    // Eisen: stahlblaues Gestein
 	if (k > 1.5) { host = vec3(1.75, 0.80, 0.40); vein = vec3(0.86, 0.31, 0.08); mrl = vec3(0.12, 0.45, 0.0); }    // Kupfer: kräftig orange
 	if (k > 2.5) { host = vec3(0.17, 0.17, 0.18); vein = vec3(0.010, 0.010, 0.012); mrl = vec3(0.0, 0.20, 0.0); }  // Kohle: schwarz, glänzend
 	if (k > 3.5) { host = vec3(2.10, 1.92, 1.58); vein = vec3(0.74, 0.68, 0.55); mrl = vec3(0.0, 0.7, 0.0); }      // Stein: hell, sandfarben
@@ -121,10 +121,17 @@ void fragment() {
 	float flat_k = smoothstep(0.80, 0.93, gn.y);
 
 	// Ufer
-	float wmask = texture(water_mask, tp / WIN).r;
-	float nz = (texture(macro, tp / 5.0).g - 0.5) * 0.16 + (mac2.b - 0.5) * 0.12;
+	vec3 mufer = texture(macro, tp / 3.1 + 0.21).rgb;
+	vec2 ufer_w = (mac2.rg - 0.5) * 1.3 + (macf.rg - 0.5) * 1.0 + (mufer.rg - 0.5) * 0.45;       // die Kachelkanten verschwinden in Buchten
+	float wmask = texture(water_mask, (tp + ufer_w) / WIN).r;
+	float nz = (texture(macro, tp / 5.0).g - 0.5) * 0.12 + (mac2.b - 0.5) * 0.10 + (mufer.b - 0.5) * 0.10;
 	float wv = wmask + nz;
-	w_sand = max(w_sand, smoothstep(0.18, 0.40, wv));
+	// mal Sandstrand, mal Schlamm, mal wächst das Gras bis ans Wasser
+	float strand = smoothstep(0.44, 0.60, mac.g * 0.5 + mac2.r * 0.5);
+	float saum = smoothstep(0.16, 0.42, wv + (macf.b - 0.5) * 0.25);
+	w_sand = max(w_sand, saum * strand);
+	w_dirt = max(w_dirt, smoothstep(0.26, 0.46, wv + (macf.b - 0.5) * 0.20) * (1.0 - strand) * 0.92);
+	w_grav = max(w_grav, saum * smoothstep(0.52, 0.66, macf.g) * 0.6);
 
 	// Erz: weiche Maske aus den vier Nachbarkacheln, Aussehen anteilig gemischt
 	vec2 op = tp + warp * 0.45 - 0.5;
@@ -166,7 +173,7 @@ void fragment() {
 			if (w_dry >= 0.99) { a = b; n = m; } else { over(a, n, b, m, w_dry); }
 		}
 		// großflächige Struktur der Wiese (Horste, Trittspuren) und Farbwechsel
-		float big = lin(textureLod(ground_a, vec3(uv * 0.13 + 0.3, 1.0), 2.0)).g;
+		float big = lin(textureLod(ground_a, vec3(uv * 0.067 + 0.3, 1.0), 2.0)).g;
 		a.rgb *= mix(1.0, clamp(big / 0.145, 0.5, 1.6), 0.38);
 		a.rgb *= mix(vec3(0.86, 0.96, 0.86), vec3(1.08, 1.10, 0.84), smoothstep(0.3, 0.7, mac2.b));
 		a.rgb *= mix(0.84, 1.16, mac.g) * vec3(0.80, 1.03, 0.80);          // sattes Tropengrün
@@ -182,7 +189,7 @@ void fragment() {
 		over(a, n, b, m, w_sand);
 	}
 	if (w_grav > 0.01) {
-		layer(4, uv * 0.85, dx * 0.85, dy * 0.85, k, b, m);
+		layer(4, uv * 0.80, dx * 0.80, dy * 0.80, k, b, m);
 		b.rgb *= mix(0.82, 1.12, mac2.r);
 		over(a, n, b, m, w_grav);
 	}
@@ -191,29 +198,45 @@ void fragment() {
 	float glow = 0.0;
 	vec3 emit = vec3(0.0);
 	float lum = dot(a.rgb, vec3(0.30, 0.55, 0.15));
+	float grund = (1.0 - w_sand) * (1.0 - w_grav);      // Sand und Geröll bleiben und werden nur umgefärbt
 	if (bio.x > 0.01) {
 		// Rostwüste: eisenrote Dünen, dunkle Kruste in den Senken
 		vec3 rc = mix(vec3(2.60, 0.92, 0.36), vec3(2.05, 1.05, 0.62), smoothstep(0.35, 0.65, mac2.r)) * (lum * 0.95 + 0.012);
 		rc = mix(rc, rc * vec3(0.50, 0.42, 0.44), smoothstep(0.56, 0.74, mac.b * 0.6 + macf.g * 0.4) * 0.75);
 		float rip = sin(dot(tp + (mac2.rg - 0.5) * 7.0, vec2(1.9, 0.75)) * 2.1) * 0.5 + 0.5;
+		// weiche Dünen und feste, steinige Erde wechseln sich ab
+		layer(6, uv * 0.9, dx * 0.9, dy * 0.9, k, b, m);
+		float duene = smoothstep(0.42, 0.58, mac.g * 0.55 + mac2.b * 0.45);
+		vec3 rn = b.rgb * mix(vec3(1.18, 0.98, 0.86), vec3(0.88, 0.96, 1.05), smoothstep(0.35, 0.65, mac2.r)) * mix(1.0, 0.62, smoothstep(0.56, 0.74, mac.b * 0.6 + macf.g * 0.4));
+		rn = mix(rn, mix(rn, dot(rn, vec3(0.4)) * vec3(2.05, 0.92, 0.44), 0.7) * (0.90 + 0.20 * rip), duene);
+		m.rg = mix(m.rg, vec2(0.5) + (m.rg - 0.5) * 0.35 + vec2(1.9, 0.75) * 0.045 * cos(dot(tp + (mac2.rg - 0.5) * 7.0, vec2(1.9, 0.75)) * 2.1), duene);
 		rc *= mix(1.0, 0.86 + 0.22 * rip, w_sand);
+		rc = mix(rc, rn, grund);
+		n = mix(n, m, bio.x * grund);
+		a.a = mix(a.a, b.a, bio.x * grund);
 		a.rgb = mix(a.rgb, rc, bio.x);
 	}
 	if (bio.y > 0.01) {
 		// Eis: verwehter Schnee, an Kuppen blankes Eis, dunkler Fels schaut heraus
 		float drift = smoothstep(0.30, 0.52, mac2.g * 0.45 + macf.r * 0.25 + mac.r * 0.3 + (0.5 - a.a) * 0.22 + 0.10);
-		vec3 snow = mix(vec3(0.60, 0.70, 0.84), vec3(0.84, 0.88, 0.93), smoothstep(0.3, 0.75, macf.b + (mac2.b - 0.5) * 0.5));
+		layer(7, uv * 0.7, dx * 0.7, dy * 0.7, k, b, m);
+		vec3 snow = b.rgb * mix(vec3(0.95, 1.02, 1.10), vec3(1.22, 1.18, 1.12), smoothstep(0.3, 0.75, macf.b + (mac2.b - 0.5) * 0.5));
 		vec3 ice = mix(vec3(0.14, 0.34, 0.46), vec3(0.36, 0.60, 0.70), a.a) ;
 		float blank = smoothstep(0.60, 0.72, mac.g * 0.6 + macf.g * 0.4);
 		vec3 ic = mix(vec3(lum) * vec3(0.75, 0.88, 1.05) + 0.02, mix(snow, ice, blank * 0.8), drift);
 		a.rgb = mix(a.rgb, ic, bio.y);
 		n.b = mix(n.b, mix(0.62, 0.16, blank * drift), bio.y);
-		n.rg = mix(n.rg, mix(n.rg, vec2(0.5) + (macf.rg - 0.5) * 0.35, 0.88 * drift), bio.y);
+		n.rg = mix(n.rg, mix(n.rg, m.rg + (macf.rg - 0.5) * 0.22, 0.92 * drift), bio.y);
+		n.a = mix(n.a, 1.0, bio.y * drift * 0.8);
 	}
 	if (bio.z > 0.01) {
 		// Vulkan: schwarze Schlacke, in den Rissen glüht es
 		vec3 vc = vec3(lum) * mix(vec3(0.34, 0.31, 0.31), vec3(0.56, 0.47, 0.43), smoothstep(0.4, 0.7, mac2.r));
-		vc = mix(vc, vec3(0.20, 0.17, 0.15), smoothstep(0.62, 0.78, mac.r) * 0.6);
+		layer(8, uv, dx, dy, k, b, m);
+		vc = mix(vc, b.rgb * mix(vec3(1.20, 1.22, 1.32), vec3(1.85, 1.62, 1.55), smoothstep(0.4, 0.7, mac2.r)), grund);
+		n = mix(n, m, bio.z * grund);
+		a.a = mix(a.a, b.a, bio.z * grund);
+		vc = mix(vc, vec3(0.20, 0.17, 0.15) * (0.5 + b.a), smoothstep(0.62, 0.78, mac.r) * 0.45);
 		a.rgb = mix(a.rgb, vc, bio.z);
 		n.b = mix(n.b, 0.72, bio.z * 0.5);
 		vec2 cw = tp + (mac2.rg - 0.5) * 5.0;
@@ -228,6 +251,10 @@ void fragment() {
 	if (bio.w > 0.01) {
 		// Pilzwald: dunkles, violett-türkises Moos mit leuchtenden Adern
 		vec3 sc = mix(vec3(0.42, 0.78, 0.98), vec3(1.10, 0.52, 1.35), smoothstep(0.35, 0.65, mac2.r + (macf.g - 0.5) * 0.4)) * (lum * 0.62 + 0.008);
+		layer(9, uv * 0.9, dx * 0.9, dy * 0.9, k, b, m);
+		sc = mix(sc, b.rgb * mix(vec3(0.72, 0.95, 1.05), vec3(1.75, 0.62, 1.65), smoothstep(0.35, 0.65, mac2.r + (macf.g - 0.5) * 0.4)), grund * 0.9);
+		n = mix(n, m, bio.w * grund * 0.9);
+		a.a = mix(a.a, b.a, bio.w * grund);
 		a.rgb = mix(a.rgb, sc, bio.w);
 		float net = smoothstep(0.022, 0.0, abs(texture(macro, (tp + (macf.rg - 0.5) * 2.0) / 8.0).b - 0.5)) * smoothstep(0.52, 0.66, mac2.g);
 		float dots = smoothstep(0.80, 0.93, texture(macro, tp / 1.7).r) * smoothstep(0.45, 0.62, mac.b);
@@ -238,16 +265,24 @@ void fragment() {
 	float ot = 0.0;
 	if (w_ore > 0.01) {
 		o_host /= ore; o_vein /= ore; o_mrl /= ore; o_cu /= ore; o_oil /= ore;
-		layer(5, uv * 0.8, dx * 0.8, dy * 0.8, k, b, m);
+		layer(5, uv * 0.55, dx * 0.55, dy * 0.55, k, b, m);
 		float v = m.a;
 		m.a = 1.0;
+		// zwischen anstehendem Gestein liegt gebrochener Erzschotter: jeder Stein ist mehr oder weniger reich
+		vec4 sb; vec4 sm;
+		layer(10, uv * 0.72, dx * 0.72, dy * 0.72, k, sb, sm);
+		float schott = smoothstep(0.34, 0.50, mac2.r * 0.45 + macf.r * 0.40 + (sb.a - b.a) * 0.30 + 0.10) * (1.0 - o_oil * 0.8);
+		float stein = smoothstep(0.10, 0.24, dot(sb.rgb, vec3(0.333)));
+		b = mix(b, sb, schott);
+		m = mix(m, sm, schott);
+		v = mix(v * 0.80 + b.a * 0.10, stein * 0.62 + v * 0.18, schott);
 		// Flecken innerhalb des Feldes: mal mehr, mal weniger Ader; Verwitterung in der Fläche
 		float rich = smoothstep(0.25, 0.7, macf.b * 0.6 + mac2.r * 0.4);
-		vm = smoothstep(0.50 - rich * 0.38, 0.72 - rich * 0.34, v + b.a * 0.22) * smoothstep(0.25, 0.8, ore);
+		vm = smoothstep(0.46 - rich * 0.26, 0.86 - rich * 0.26, v + (dot(b.rgb, vec3(0.333)) - 0.16) * 0.9) * smoothstep(0.25, 0.8, ore) * 0.85;
 		vec3 host = b.rgb * mix(vec3(1.0), o_host, 0.86 + 0.14 * macf.g) * mix(0.88, 1.14, mac2.b);
 		vec3 dust = o_vein * 0.6 + host * 0.4;
 		host = mix(host, dust * (0.5 + b.a), smoothstep(0.30, 0.05, b.a) * 0.45 * (1.0 - o_oil));   // Abrieb sammelt sich in den Fugen
-		vec3 vcol = o_vein * (0.55 + 0.75 * b.a);
+		vec3 vcol = o_vein * (0.20 + dot(b.rgb, vec3(0.333)) * 5.0) * 0.72;
 		float pat = o_cu * smoothstep(0.52, 0.70, macf.r);                    // Grünspan am Kupfer
 		vcol = mix(vcol, vec3(0.09, 0.30, 0.23) * (0.6 + b.a), pat * 0.55);
 		b.rgb = mix(host, vcol, vm);
@@ -324,19 +359,22 @@ void fragment() {
 		vec2 w1 = texture(water_n, tp * 0.23 + vec2(TIME * 0.018, TIME * 0.011)).rg - 0.5;
 		vec2 w2 = texture(water_n, tp.yx * 0.11 - vec2(TIME * 0.012, -TIME * 0.015)).rg - 0.5;
 		vec2 w3 = texture(water_n, tp * 0.71 + vec2(-TIME * 0.03, TIME * 0.022)).rg - 0.5;
-		vec2 wn = w1 * 0.55 + w2.yx * 0.5 + w3 * 0.3;
+		vec2 wn = w1 * 0.50 + w2.yx * 0.26 + w3 * 0.45;
 		float depth = max(wv - 0.49, 0.0) * 3.4;
-		vec3 trans = exp(-depth * vec3(5.2, 2.0, 1.7));
+		vec3 trans = exp(-depth * vec3(4.6, 2.5, 2.9));
 		float ca = texture(water_n, tp * 0.30 + wn * 0.12 + vec2(TIME * 0.02, 0.0)).b * texture(water_n, tp * 0.26 - wn * 0.1 - vec2(0.0, TIME * 0.017)).b;
-		vec3 bed = lin(textureLod(ground_a, vec3(uv + wn * 0.05, 3.0), 1.0)).rgb * 0.62 * (1.0 + ca * 2.2);
-		vec3 deep = mix(vec3(0.010, 0.050, 0.055), vec3(0.006, 0.026, 0.040), smoothstep(0.6, 1.8, depth));
-		vec3 wc = mix(deep, bed * vec3(0.80, 0.98, 0.92), trans);
+		// Grund: Sand und Kies, durch die Wellen verzerrt; Algen färben das tiefere Wasser grünlich
+		vec4 kies = lin(textureLod(ground_a, vec3(uv * 0.80 + wn * 0.05, 4.0), 1.0));
+		vec3 sandb = lin(textureLod(ground_a, vec3(uv + wn * 0.05, 3.0), 1.0)).rgb;
+		vec3 bed = mix(sandb, kies.rgb * 1.15, smoothstep(0.35, 0.60, macf.g * 0.6 + kies.a * 0.5)) * 0.55 * (1.0 + ca * 1.6 * exp(-depth * 1.5));
+		vec3 deep = mix(vec3(0.016, 0.044, 0.036), vec3(0.006, 0.020, 0.024), smoothstep(0.5, 1.7, depth)) * mix(0.85, 1.2, mac2.g);
+		vec3 wc = mix(deep, bed * vec3(0.82, 0.94, 0.80), trans);
 		// Schaumsaum aus aufgelösten Blasen
 		float roll = 0.5 + 0.5 * sin(TIME * 0.9 + mac2.r * 22.0 + macf.g * 9.0);
-		float line = smoothstep(0.0, 0.012, wv - 0.482) * smoothstep(0.050 + roll * 0.02, 0.012, wv - 0.482);
+		float line = smoothstep(0.0, 0.012, wv - 0.482) * smoothstep(0.034 + roll * 0.016, 0.008, wv - 0.482);
 		float bub = texture(water_n, tp * 0.55 + wn * 0.25).b * 0.8 + texture(water_n, tp * 1.3).b * 0.5;
-		float foam = line * smoothstep(0.25, 0.75, bub + line * 0.25) * 0.75;
-		wc = mix(wc, vec3(0.62, 0.66, 0.66), foam);
+		float foam = line * smoothstep(0.42, 0.95, bub + line * 0.20) * smoothstep(0.42, 0.60, macf.b) * 0.42;
+		wc = mix(wc, vec3(0.50, 0.53, 0.50), foam);
 		float wr = mix(0.045, 0.6, foam);
 		if (land > 0.5) {
 			if (bio.y > 0.01) {
@@ -376,9 +414,12 @@ void fragment() {
 		}
 		col = mix(col, wc, wm);
 		rough = mix(rough, wr, wm);
-		nm = mix(nm, vec2(0.5) + wn * mix(0.30, 0.62, smoothstep(0.0, 0.8, depth)), wm);
+		float fernw = distance(wp, CAMERA_POSITION_WORLD);
+		float ruhe = mix(1.0, 0.16, smoothstep(2.0, 26.0, fernw));               // in der Ferne glätten sich die Wellen im Mittel
+		nm = mix(nm, vec2(0.5) + wn * mix(0.09, 0.20, smoothstep(0.0, 0.8, depth)) * ruhe, wm);
+		rough = mix(rough, max(rough, 0.16), wm * smoothstep(10.0, 60.0, fernw));
 		ao = mix(ao, 1.0, wm);
-		spec = mix(spec, 0.6, wm);
+		spec = mix(spec, mix(0.32, 0.6, max(bio.y, bio.z)), wm);
 		metal *= 1.0 - wm;
 	}
 

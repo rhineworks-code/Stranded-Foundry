@@ -111,14 +111,12 @@ var fluids = null
 var hz = null           # Wracks, Smog, Nester, Kreaturen, Wetter
 var game_ref = null     # main.gd bzw. server.gd
 const PowerScript := preload("res://scripts/power.gd")
-const TerrainShader := preload("res://scripts/terrain.gdshader")
 
 signal vor_neu                       # gleich wird die Welt ausgetauscht: Hintergrundaufgaben erst zu Ende rechnen lassen
 signal goal_reached(text: String)
 signal message(text: String)
 signal deco_removed(t: Vector2i)
 signal ore_depleted(t: Vector2i)
-signal chunk_generated(c: Vector2i)
 signal chunk_revealed(c: Vector2i)
 signal tiles_changed(r: Rect2i)
 signal ore_changed(t: Vector2i)
@@ -145,7 +143,6 @@ var hc := PackedFloat32Array()          # Höhe der Kachelecke (x, y) in Kacheln
 var slope := PackedByteArray()          # je Kachel: 0 eben, 1 Rampe, 2 Klippe
 var bmask := PackedByteArray()          # je Kachel: Landschaft (terrain.gd)
 const RES_MULT := {"low": 0.6, "normal": 1.0, "high": 1.6}
-const MODE_NAMES := {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}
 
 
 func mode() -> String:
@@ -257,15 +254,9 @@ var _pn: FastNoiseLite
 var _gn: FastNoiseLite
 var _gn2: FastNoiseLite
 var _rn: FastNoiseLite
-var terrain_rect: ColorRect
 var terrain_mat: ShaderMaterial
-var entity_layer: Node2D
-var overlay_layer: Node2D
-var glow_layer: Node2D
 
 var view_rect := Rect2()
-var overlay_cb: Callable
-var player_cb: Callable
 
 
 func _ready() -> void:
@@ -577,11 +568,6 @@ func touch(t: Vector2i) -> void:
 	var s: int = slots.get(chunk_of(t), 0)
 	if s > 0:
 		touched[s] = 1
-
-
-## Kachel zu einem Platz
-func tile_of(i: int) -> Vector2i:
-	return slot_c[i >> 8] * CHUNK + Vector2i(i & 15, (i >> 4) & 15)
 
 
 var _keep_hz := false
@@ -943,7 +929,7 @@ func _calc(q: Dictionary) -> Dictionary:
 	return {"water": c_water, "relief": c_relief, "bio": c_bio, "res": c_res, "amt": c_amt, "deco": c_deco, "mask": c_mask, "slope": c_slope, "hc": hs[0] if gen >= 3 else PackedFloat32Array()}
 
 
-func _commit(q: Dictionary, d: Dictionary, emit := true) -> void:
+func _commit(q: Dictionary, d: Dictionary) -> void:
 	var c: Vector2i = q["c"]
 	if slots.has(c):
 		return
@@ -1008,8 +994,6 @@ func _commit(q: Dictionary, d: Dictionary, emit := true) -> void:
 				if deco[ixt(t)] >= Data.BUSCH and _nah_gebaut(t):
 					_still_weg(t)
 	_write_chunk_pixels(c)
-	if emit:
-		chunk_generated.emit(c)
 	if cstate[s] == 2:
 		chunk_revealed.emit(c)
 
@@ -1046,18 +1030,18 @@ func _list_deco(c: Vector2i, o: int) -> void:
 
 
 ## Chunk sofort erzeugen
-func _gen_chunk(c: Vector2i, emit := true) -> void:
+func _gen_chunk(c: Vector2i) -> void:
 	if slots.has(c) or not chunk_in_range(c):
 		return
 	var q := _prep(c)
-	_commit(q, _calc(q), emit)
+	_commit(q, _calc(q))
 
 
 ## Viele Chunks sofort erzeugen, auf alle Kerne verteilt
 ## wie ensure_chunks, lässt aber den Ladebildschirm weiterlaufen
 func _ensure_sanft(list: Array, von: float, bis: float) -> void:
 	if not Lade.aktiv:
-		ensure_chunks(list, false)
+		ensure_chunks(list)
 		return
 	laedt = true
 	var need := list.filter(func(c): return not slots.has(c) and chunk_in_range(c))
@@ -1081,7 +1065,7 @@ func _ensure_sanft(list: Array, von: float, bis: float) -> void:
 		WorkerThreadPool.wait_for_group_task_completion(id)
 		_gruppe = -1
 		for i in qs.size():
-			_commit(qs[i], out[i], false)
+			_commit(qs[i], out[i])
 			await Lade.atem()
 	laedt = false
 
@@ -1090,14 +1074,14 @@ var _gruppe := -1                        # laufende Gruppenaufgabe von _ensure_s
 var laedt := false                       # Welt entsteht gerade in Etappen: noch nichts weiterlaufen lassen
 
 
-func ensure_chunks(list: Array, emit := true) -> void:
+func ensure_chunks(list: Array) -> void:
 	var need := []
 	for c in list:
 		if not slots.has(c) and chunk_in_range(c):
 			need.append(c)
 	if need.size() < 3:
 		for c in need:
-			_gen_chunk(c, emit)
+			_gen_chunk(c)
 		return
 	for a in range(0, need.size(), 128):
 		var qs := []
@@ -1113,7 +1097,7 @@ func ensure_chunks(list: Array, emit := true) -> void:
 			lock.unlock(), qs.size(), -1, true)
 		WorkerThreadPool.wait_for_group_task_completion(id)
 		for i in qs.size():
-			_commit(qs[i], out[i], emit)
+			_commit(qs[i], out[i])
 
 
 # ---------------- Erzeugung im Hintergrund ----------------
@@ -1451,7 +1435,12 @@ func chunk_in_range(c: Vector2i) -> bool:
 	return c.x >= lo >> 4 and c.y >= lo >> 4 and c.x < hi >> 4 and c.y < hi >> 4
 
 
+## Mitspieler: Der Server hat eine Aktion schon geprüft. Der eigene Nebel hinkt manchmal nach und darf sie nicht ablehnen
+var bestaetigt := false
+
 func is_charted(t: Vector2i) -> bool:
+	if bestaetigt:
+		return true
 	if t.x >= ET_HALB:
 		t = unten(t)
 	return cstate[slots.get(Vector2i(t.x >> 4, t.y >> 4), 0)] == 2
@@ -1905,6 +1894,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	b.setup(type, p, d, self, p_size)
 	buildings.append(b)
 	_bau_n += 1
+	if not Data.is_flat_belt(type):
+		haus_n += 1
 	if not geister.is_empty():
 		_geist_erledigt(Rect2i(b.pos, b.size))
 	if type.begins_with("hypertube"):
@@ -1921,7 +1912,10 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		sig.sender.append(b)
 	if type == "drone_hub":
 		zentralen.append(b)
-	order_dirty = true
+	if Data.is_belt(type) or order_dirty:
+		order_dirty = true
+	else:
+		tick_order = tick_order + [b]      # nach den Bändern in Baureihenfolge, siehe _order_buildings()
 	_eintragen(b)
 	for t in b.tiles():
 		if Data.deco_is_busch(deco_at(t)):
@@ -1968,6 +1962,7 @@ var kabel_g := {}                       # vorgemerkte Kabel
 var kabel_rev := 0
 const Kabel := preload("res://scripts/kabel.gd")
 var _bau_n := 0                         # zählt jede Änderung am Gebäudebestand
+var haus_n := 0                         # dasselbe ohne die flachen Förderbänder
 
 
 ## ändert sich, sobald irgendwo gebaut oder abgerissen wurde
@@ -1996,6 +1991,8 @@ func _geist_erledigt(r: Rect2i) -> void:
 
 func _unplace(b) -> void:
 	_bau_n += 1
+	if not Data.is_flat_belt(b.type):
+		haus_n += 1
 	power.weg(b)
 	_austragen(b, b.tiles())
 	buildings.erase(b)
@@ -2352,22 +2349,7 @@ func simulate(dt: float) -> void:
 		dem += n["demand"]
 	_stat_acc += Vector3(sup, dem, 1.0)
 	for b in tick_order:
-		if b.stun > 0.0:
-			b.stun -= dt
-			b.working = false
-			continue
-		if b.hit_t > 0.0:
-			b.hit_t -= dt
-		elif b.hp < b.full_hp and b.hp > 0.0:
-			b.hp = minf(b.full_hp, b.hp + dt * 2.0)
-		if b.sk != "" and not b.signal_pruefen():
-			b.working = false
-			if b.type == "power_switch":
-				b.schalte(false)
-			continue
-		b.tick(dt)
-		if b.wear < 1.0:
-			b.wear += dt * (0.00037 if b.working else 0.0000555)
+		b.schritt(dt)
 	sig.simulate(dt)
 	hz.simulate(dt, not Net.is_client())
 	fern.simulate(dt)
@@ -2418,121 +2400,6 @@ func _process(delta: float) -> void:
 
 
 # ================= Zeichnen =================
-func _visible_buildings() -> Array:
-	var vis := []
-	for b in buildings:
-		if view_rect.intersects(b.rect_px()):
-			vis.append(b)
-	return vis
-
-
-func _visible_deco() -> Array:
-	var r := []
-	var c0 := Vector2i(floori(view_rect.position.x / (T * CHUNK)), floori(view_rect.position.y / (T * CHUNK)))
-	var c1 := Vector2i(floori(view_rect.end.x / (T * CHUNK)), floori(view_rect.end.y / (T * CHUNK)))
-	for cy in range(c0.y, c1.y + 1):
-		for cx in range(c0.x, c1.x + 1):
-			var ck := Vector2i(cx, cy)
-			if deco_chunks.has(ck):
-				r.append_array(deco_chunks[ck])
-	return r
-
-
-func _deco_rect(t: Vector2i, v: int) -> Rect2:
-	var s := 0.85 + float(_hash(t.x, t.y, 9) % 100) / 330.0
-	var sz := (86.0 if v < 4 else 50.0) * s
-	var jitter := Vector2(float(_hash(t.x, t.y, 7) % 9) - 4.0, float(_hash(t.x, t.y, 8) % 9) - 4.0)
-	var ctr := Vector2(t * T) + Vector2(16, 12 if v < 4 else 16) + jitter
-	return Rect2(ctr - Vector2(sz, sz) * 0.5, Vector2(sz, sz))
-
-
-func _draw_deco(c: CanvasItem, t: Vector2i, v: int, shadow: bool) -> void:
-	var r := _deco_rect(t, v)
-	var ang := float(_hash(t.x, t.y, 6) % 628) / 100.0 if v == 3 else (float(_hash(t.x, t.y, 6) % 60) - 30.0) / 100.0
-	var ctr := r.get_center() + (Vector2(9, 7) if shadow else Vector2.ZERO)
-	c.draw_set_transform(ctr, ang, Vector2.ONE)
-	c.draw_texture_rect(Gfx.nature[v], Rect2(-r.size * 0.5, r.size), false, Color(0, 0, 0, 0.32) if shadow else Color.WHITE)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_entities() -> void:
-	var c := entity_layer
-	var vis := _visible_buildings()
-	var dvis := _visible_deco()
-	# 1. Bänder & Gegenstände
-	for b in vis:
-		if Data.is_belt(b.type):
-			b.draw(c)
-	for b in vis:
-		if Data.is_belt(b.type):
-			b.draw_items(c)
-	# 2. Schatten
-	for t in dvis:
-		var v := deco[ixt(t)]
-		_draw_deco(c, t, v, true)
-	for b in vis:
-		if not Data.is_belt(b.type):
-			b.draw_shadow(c)
-	# 3. Gebäude
-	for b in vis:
-		if not Data.is_belt(b.type) and b.type != "inserter" and not Data.is_pole(b.type):
-			b.draw(c)
-	for b in vis:
-		if b.type == "inserter":
-			b.draw(c)
-	# Spielfigur
-	if player_cb.is_valid():
-		player_cb.call(c)
-	# 4. Bäume & Felsen
-	for t in dvis:
-		_draw_deco(c, t, deco[ixt(t)], false)
-	# 5. Masten & Leitungen
-	for b in vis:
-		if Data.is_pole(b.type):
-			b.draw(c)
-	_draw_wires(c)
-	# 6. Rauch
-	for b in vis:
-		b.draw_fx(c)
-
-
-func _draw_wires(c: CanvasItem) -> void:
-	for link in power.links:
-		var p = link[0]
-		var q = link[1]
-		if not Data.is_pole(p.type) or not Data.is_pole(q.type):
-			continue
-		var a: Array = p.anchors()
-		var b: Array = q.anchors()
-		var mid: Vector2 = (a[0] + b[0]) * 0.5
-		if not view_rect.grow(200).has_point(mid):
-			continue
-		for k in 2:
-			_catenary(c, a[k], b[k])
-
-
-func _catenary(c: CanvasItem, a: Vector2, b: Vector2) -> void:
-	var pts := PackedVector2Array()
-	var shadow := PackedVector2Array()
-	var sag := a.distance_to(b) * 0.08
-	for i in 11:
-		var t := i / 10.0
-		var p := a.lerp(b, t) + Vector2(0, sag * 4.0 * t * (1.0 - t))
-		pts.append(p)
-		shadow.append(p + Vector2(10, 12) + Vector2(4, 6) * 4.0 * t * (1.0 - t))
-	c.draw_polyline(shadow, Color(0, 0, 0, 0.13), 1.5, true)
-	c.draw_polyline(pts, Color(0.35, 0.2, 0.1, 0.95), 1.3, true)
-
-
-func _draw_glow() -> void:
-	var night := 1.0 - daylight()
-	for b in _visible_buildings():
-		b.draw_glow(glow_layer, night)
-
-
-func _draw_overlay() -> void:
-	if overlay_cb.is_valid():
-		overlay_cb.call(overlay_layer)
 
 
 # ================= Speichern / Laden =================
@@ -2596,6 +2463,7 @@ func clear_buildings() -> void:
 	geister_t = {}
 	geist_rev += 1
 	_bau_n += 1
+	haus_n += 1
 	research_queue = []
 	marken_n = 0
 	station = 0

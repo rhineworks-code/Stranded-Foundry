@@ -109,49 +109,6 @@ func _mine_one() -> void:
 	exhausted = true
 
 
-func _rotor_center() -> Vector2:
-	if electric:
-		return Vector2(pos * T) + Vector2(48, 52)
-	return Vector2(pos * T) + Vector2(32, 39)
-
-
-func _spout_center() -> Vector2:
-	var ft := Vector2(front_tile() * T) + Vector2(16, 16)
-	return ft - Vector2(dir_vec()) * 16.0
-
-
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b[type], true)
-	sprite(c, Gfx.b["spout"], _spout_center() + SHADOW, Vector2(32, 32), dir * PI * 0.5, SHADOW_COL)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b[type])
-	var rs := 64.0 if electric else 40.0
-	sprite(c, Gfx.b[type + "_rotor"], _rotor_center(), Vector2(rs, rs), anim * 5.0)
-	sprite(c, Gfx.b["spout"], _spout_center(), Vector2(32, 32), dir * PI * 0.5)
-	if out_item != "":
-		draw_item_icon(c, out_item, _spout_center() + Vector2(dir_vec()) * 4.0, 11.0)
-	if not electric and not has_fuel() and not exhausted:
-		draw_status_icon(c, "fuel")
-	else:
-		draw_power_warning(c)
-
-
-func draw_glow(c: CanvasItem, night: float) -> void:
-	if electric or not working:
-		return
-	var f: float = 0.75 + 0.25 * sin(world.time * 13.0 + pos.x)
-	c.draw_texture_rect(Gfx.b["burner_drill_glow"], rect_px(), false, Color(1, 1, 1, f * (0.55 + night * 0.45)))
-	if night > 0.05:
-		var p := Vector2(pos * T) + Vector2(32, 12)
-		c.draw_texture_rect(Gfx.glow, Rect2(p - Vector2(40, 40), Vector2(80, 80)), false, Color(1.0, 0.5, 0.15, 0.35 * night * f))
-
-
-func draw_fx(c: CanvasItem) -> void:
-	if not electric and working:
-		draw_smoke(c, Vector2(pos * T) + Vector2(54, 25), 0.8, pos.x * 0.37)
-
 func ui_slots() -> Array:
 	var r := []
 	if not electric:

@@ -2,9 +2,7 @@ extends RefCounted
 ## Industrie-Look für die Oberfläche.
 
 const BG := Color(0.165, 0.16, 0.155, 0.96)
-const BG_DARK := Color(0.10, 0.098, 0.095, 1.0)
 const BORDER := Color(0.06, 0.06, 0.06, 1.0)
-const HILITE := Color(0.30, 0.29, 0.27, 1.0)
 const ACCENT := Color(1.0, 0.66, 0.18)
 const TITLE := Color(1.0, 0.86, 0.62)
 const TEXT := Color(0.90, 0.88, 0.84)

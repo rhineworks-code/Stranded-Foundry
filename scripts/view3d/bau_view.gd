@@ -40,9 +40,12 @@ func setup(v, w) -> void:
 func _material(p: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(p)
-	m.set_shader_parameter("beton_a", M.tex("res://assets/tex3d/concrete.png"))
-	m.set_shader_parameter("beton_n", M.tex("res://assets/tex3d/concrete_n.png"))
-	m.set_shader_parameter("metall_n", M.tex("res://assets/tex3d/paint_metal_n.png"))
+	m.set_shader_parameter("beton_a", M.tex("res://assets/echt/beton_a.webp"))
+	m.set_shader_parameter("beton_n", M.tex("res://assets/echt/beton_n.webp"))
+	m.set_shader_parameter("schal_a", M.tex("res://assets/echt/schalbeton_a.webp"))
+	m.set_shader_parameter("schal_n", M.tex("res://assets/echt/schalbeton_n.webp"))
+	m.set_shader_parameter("lack_a", M.tex("res://assets/echt/lack_a.webp"))
+	m.set_shader_parameter("metall_n", M.tex("res://assets/echt/lack_n.webp"))
 	m.set_shader_parameter("macro", Gfx.terrain("macro"))
 	return m
 

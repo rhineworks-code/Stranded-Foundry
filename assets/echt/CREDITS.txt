@@ -1,0 +1,13 @@
+Gescannte Pflanzen, Felsen, Böden und Oberflächen: Poly Haven (https://polyhaven.com), Lizenz CC0.
+
+Bäume:        Jacaranda Tree, Island Tree 02, Tree Small 02, Fir Sapling Medium, Quiver Tree 01, Quiver Tree 02
+Unterholz:    Fern 02, Anthurium Botany 01, Searsia Lucida, Periwinkle Plant, Shrub 02, Grass Medium 01, Grass Medium 02,
+              Weed Plant 02, Flower Ursinia, Dandelion 01, Wild Rooibos Bush, Cheiridopsis Succulent, Leipoldtia Schultzei
+Felsen:       Rock Moss Set 01, Rock Moss Set 02, Boulder 01, Namaqualand Boulder 04, Namaqualand Cliff 01
+Böden:        Forrest Ground 01, Leafy Grass, Forest Ground 04, Sandy Gravel 02, Ganges River Pebbles, Rock Boulder Dry,
+              Red Mud Stones, Snow 02, Rock Ground, Concrete Moss, Gray Rocks
+Rinden:       Bark Willow 02, Bark Bluegum, Fever Tree Bark
+Oberflächen:  Cliff Side, Dark Rock 02, Leather White, Green Metal Rust, Blue Metal Plate, Concrete Floor 02,
+              Concrete Layers 02, Rock Wall 15
+
+Aufbereitet mit tools/echt (weniger Dreiecke, drei bis vier Entfernungsstufen, eigene Farben).

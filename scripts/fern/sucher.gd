@@ -9,7 +9,6 @@ var world = null
 var stand := 1                       # zählt hoch, wenn alte Wege nicht mehr gelten
 var _fertig := {}                    # [von, nach] -> [x, y, x, y, …] ([] = kein Weg)
 var _auftrag: Array = []
-var _rev := -1
 
 
 func leeren() -> void:

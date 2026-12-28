@@ -134,11 +134,3 @@ func pipe_text(pipe) -> String:
 	if n.is_empty():
 		return "Rohr (nicht verbunden)"
 	return "Rohrnetz: %s %d / %d\n%d Rohre, %d Anschlüsse" % [fluid_name(n["fluid"]), int(n["amount"]), int(n["cap"]), n["pipes"].size(), n["members"].size()]
-
-
-## Leere Netze vergessen ihre Flüssigkeit nicht, solange etwas drin ist; ganz leere werden wieder frei
-func flush(pipe) -> void:
-	var n := net_of(pipe)
-	if not n.is_empty():
-		n["amount"] = 0.0
-		n["fluid"] = ""

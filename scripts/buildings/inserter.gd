@@ -185,32 +185,6 @@ func claw_open() -> float:
 	return g if hand != "" else 1.0 - g
 
 
-func _arm(c: CanvasItem, shadow: bool) -> void:
-	var ctr := center_px()
-	var d := Vector2(dir_vec())
-	var ang := (-d).angle() + PI * phase
-	var rr := 22.0 - sin(phase * PI) * 7.0
-	var off := SHADOW * 0.8 if shadow else Vector2.ZERO
-	var mod := SHADOW_COL if shadow else Color.WHITE
-	var tip := ctr + Vector2.from_angle(ang) * rr
-	c.draw_set_transform(ctr + off, ang, Vector2.ONE)
-	c.draw_texture_rect(Gfx.b["inserter_arm"], Rect2(-4, -4, rr + 6, 8), false, mod)
-	c.draw_set_transform(tip + off, ang, Vector2.ONE)
-	c.draw_texture_rect(Gfx.b["inserter_hand"], Rect2(-5, -8, 16, 16), false, mod)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if not shadow and hand != "":
-		draw_item_icon(c, hand, tip + Vector2.from_angle(ang) * 5, 12.0)
-
-
-func draw_shadow(c: CanvasItem) -> void:
-	_arm(c, true)
-
-
-func draw(c: CanvasItem) -> void:
-	c.draw_texture_rect(Gfx.b["inserter_base"], rect_px(), false)
-	_arm(c, false)
-	draw_power_warning(c)
-
 func ui_slots() -> Array:
 	var r := [["Hand", hand, hand_n]]
 	if burner:

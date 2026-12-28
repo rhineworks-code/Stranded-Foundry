@@ -43,9 +43,10 @@ void fragment() {
 	if (w.y > 0.05) { a += lin(texture(ground_a, vec3(uv, 5.0))) * w.y; vec4 t = texture(ground_n, vec3(uv, 5.0)); m += t * w.y; bump += vec3(t.r - 0.5, 0.0, 0.5 - t.g) * w.y; }
 	uv = (p.xy + seed.xz) * scale;
 	if (w.z > 0.05) { a += lin(texture(ground_a, vec3(uv, 5.0))) * w.z; vec4 t = texture(ground_n, vec3(uv, 5.0)); m += t * w.z; bump += vec3(t.r - 0.5, t.g - 0.5, 0.0) * w.z; }
-	float vm = smoothstep(0.55 - richness * 0.45, 0.78 - richness * 0.36, m.a + a.a * 0.2);
+	float fein = dot(a.rgb, vec3(0.333));
+	float vm = smoothstep(0.50 - richness * 0.30, 0.95 - richness * 0.30, m.a * 0.85 + (fein - 0.16) * 1.2 + a.a * 0.12) * 0.9;
 	vec3 col = a.rgb * host * 1.12;
-	vec3 vc = vein * (0.6 + 0.8 * a.a);
+	vec3 vc = vein * (0.25 + fein * 4.6) * 0.85;
 	float pt = patina_amount * smoothstep(0.45, 0.70, fract(m.a * 2.7 + a.a));
 	vc = mix(vc, patina, pt);
 	col = mix(col, vc, vm) * COLOR.rgb;

@@ -25,7 +25,6 @@ var _voll := 0.0
 var _haft := Vector2(-9999, -9999)
 var _fest := Vector2.ZERO
 var _tief := false                 # A lang gedrückt wurde schon ausgewertet
-var ein_wdh := {}
 
 
 func _init(m) -> void:

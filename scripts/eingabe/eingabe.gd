@@ -62,7 +62,6 @@ const KREUZ_QUER := 0xF0010
 const KREUZ_SENK := 0xF0011
 const STICK_L := 0xF0008
 const STICK_R := 0xF0009
-const RING := 0xF001D
 
 var pad := false                   # gerade wird mit dem Controller gespielt
 var nr := 0                        # Nummer des Controllers

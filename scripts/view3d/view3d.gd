@@ -9,7 +9,6 @@ const S3 := preload("res://scripts/view3d/strom3d.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
-const P5 := preload("res://scripts/view3d/pack5.gd")
 const Items3D := preload("res://scripts/view3d/items3d.gd")
 const Bake := preload("res://scripts/view3d/bake.gd")
 const GroundA := preload("res://assets/terrain/ground_a.res")
@@ -18,6 +17,7 @@ const Flora := preload("res://scripts/view3d/flora.gd")
 const MFX := preload("res://scripts/view3d/machine_fx.gd")
 const CloudShader := preload("res://scripts/view3d/clouds.gdshader")
 const HazardView := preload("res://scripts/view3d/hazard_view.gd")
+const HazardModels := preload("res://scripts/view3d/hazard_models.gd")
 const T := 32.0
 const CHUNK := 16
 
@@ -59,7 +59,7 @@ var drv = null                 # Baudrohnen
 var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
-var deco_inst := {}            # Kachel -> [MultiMesh, Index]
+var deco_inst := {}            # Kachel -> [MultiMeshes, Index, Zahl, Abstand]
 var ore_inst := {}             # Kachel -> [[MultiMesh, Index], ...]
 var vchunks := {}              # Chunk -> {"nodes", "tiles"} (Bäume, Felsen, Erz)
 var cchunks := {}              # Chunk -> [Nodes] (Bodenbewuchs)
@@ -70,8 +70,7 @@ var cloud_mat: ShaderMaterial
 var _stream_t := 0.0
 var tree_meshes := []
 var belt_mm := {}              # "belt_straight" ... -> MultiMeshInstance3D
-var belt_version := -1
-var item_mms := {}             # Gegenstand -> MultiMesh
+var sorten := {}               # Gegenstand -> [Haufen je Netzstufe, Abweichung je Stufe]
 var kv = null                  # Stromkabel (kabel_view.gd)
 var player_p: Dictionary
 
@@ -165,7 +164,7 @@ func setup(p_main) -> void:
 	terrain_mat.set_shader_parameter("ground_a", GroundA)
 	terrain_mat.set_shader_parameter("ground_n", GroundN)
 	terrain_mat.set_shader_parameter("water_n", Gfx.terrain("water_n"))
-	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/tex3d/rock2.png"))
+	terrain_mat.set_shader_parameter("rock_a", M.tex("res://assets/echt/wand_a.webp"))
 	terrain_mat.set_shader_parameter("macro", Gfx.terrain("macro"))
 	terrain.material_override = terrain_mat
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -184,12 +183,12 @@ func setup(p_main) -> void:
 	await Lade.atem()
 	tree_meshes = []
 	for i in Flora.ZAHL:
-		tree_meshes.append(Flora.eins(i))
+		tree_meshes.append(Echt.stufen(Echt.ART[i][0])[1] if Echt.hat(i) else Flora.eins(i))
 		Lade.teil(i / 40.0, 0.24, 0.38)
 		await Lade.atem()
 	cover_meshes = []
 	for i in 13:
-		cover_meshes.append(Nature.turf(i % 2, i > 1) if i < 4 else (Nature.herb(i - 4) if i < 9 else Nature.pebble(i - 9)))
+		cover_meshes.append(Echt.boden(i))
 		await Lade.atem()
 	_setup_belts()
 	await Lade.atem()
@@ -311,7 +310,9 @@ func on_new_world() -> void:
 		if bnodes[k].get("fund") != null:
 			bnodes[k]["fund"].queue_free()
 	bnodes = {}
-	belt_version = -1
+	_hb_rev = -1
+	_bl_rev = []
+	_bl_lage = {}
 	kv.neu()
 	for c in vchunks.keys():
 		_free_vchunk(c)
@@ -414,7 +415,10 @@ func behind(p: Vector3) -> bool:
 
 
 func _h(x: int, y: int, k: int) -> float:
-	return float(world._hash(x, y, k) % 10000) / 10000.0
+	# dieselbe Rechnung wie World._hash, hier ohne den Umweg (läuft beim Aufbau der Umgebung tausendfach)
+	var h := (x * 374761393 + y * 668265263 + k * 1442695041) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return float((h ^ (h >> 16)) % 10000) / 10000.0
 
 
 # ======================================================================
@@ -519,6 +523,22 @@ func _warmup() -> void:
 		if e[1] != null:
 			mi.material_override = e[1]
 		root.add_child(mi)
+	# Tiere, Wracks, Nester, Kreaturen und die Pflanzen der übrigen Landschaften einmal bauen: später hakt es sonst
+	# kurz, wenn die erste Art ihrer Sorte auftaucht
+	tt.vorrat(root)
+	root.add_child(HazardModels.wreck(1))
+	for i in 4:
+		root.add_child(HazardModels.nest(i))
+	for k in world.hz.ARTEN:
+		root.add_child(HazardModels.creature(k)["root"])
+	busch_meshes[33] = busch_meshes.get(33, [Flora.shroom_small()])
+	for v in Echt.ART:
+		for bio in 5:
+			for h in [0.0, 0.999]:
+				var st: Array = Echt.stufen(Echt.art(v, h, bio))
+				var mi := MeshInstance3D.new()
+				mi.mesh = st[1]
+				root.add_child(mi)
 	get_tree().create_timer(1.5).timeout.connect(root.queue_free)
 
 
@@ -542,11 +562,6 @@ func _mmi(mm: MultiMesh, vis: float, shadows: bool) -> MultiMeshInstance3D:
 	return mi
 
 
-const ORE_COL := {1: Color(0.5, 0.58, 0.68), 2: Color(0.85, 0.45, 0.25), 3: Color(0.1, 0.1, 0.11), 4: Color(0.7, 0.64, 0.54),
-	5: Color(0.05, 0.05, 0.06), 6: Color(0.4, 0.75, 0.3), 7: Color(0.65, 0.4, 0.9),
-	8: Color(0.80, 0.78, 0.90), 9: Color(0.45, 0.85, 1.0), 10: Color(0.92, 0.78, 0.12), 11: Color(0.10, 0.85, 0.62)}
-
-
 ## Farbe der Bruchstücke rund um die Vorkommen (rostig, kupfrig, schwarz ...)
 const ORE_PEB := {1: Color(0.60, 0.74, 0.95), 2: Color(1.15, 0.52, 0.24), 3: Color(0.10, 0.10, 0.11), 4: Color(1.25, 1.14, 0.92),
 	5: Color(0.10, 0.09, 0.09), 6: Color(0.48, 0.90, 0.30), 7: Color(0.70, 0.44, 1.05),
@@ -560,7 +575,10 @@ const TREE_W := 1.45
 ## Stamm eines Baums: x, z = Fußpunkt, y = Halbmesser
 func baum_stamm(t: Vector2i, v: int) -> Vector3:
 	var s := (0.8 + _h(t.x, t.y, 9) * 0.55) * (TREE_W if v in TREES else 1.0)
-	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, float(foot.STAMM.get(v, 0.2)) * s), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
+	var r := float(foot.STAMM.get(v, 0.2)) * s
+	if Echt.hat(v):
+		r = float(Echt.STAMM.get(Echt.art(v, _h(t.x, t.y, 12)), 0.2)) * (0.78 + _h(t.x, t.y, 9) * 0.50)
+	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, r), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 
 
 func _build_vchunk(c: Vector2i) -> void:
@@ -572,12 +590,17 @@ func _build_vchunk(c: Vector2i) -> void:
 		var v: int = world.deco_at(t)
 		if v == world.NO_DECO or v >= Data.BUSCH:
 			continue
-		if not by_v.has(v):
-			by_v[v] = []
-		by_v[v].append(t)
-	for v in by_v:
-		var tiles: Array = by_v[v]
-		var mm := _mm(tree_meshes[v], tiles.size())
+		var art = Echt.art(v, _h(t.x, t.y, 12), world.biome_at(t)) if Echt.hat(v) else v
+		if not by_v.has(art):
+			by_v[art] = [v, []]
+		by_v[art][1].append(t)
+	for art in by_v:
+		var v: int = by_v[art][0]
+		var tiles: Array = by_v[art][1]
+		var echt: bool = Echt.hat(v)
+		var st: Array = Echt.stufen(art) if echt else []
+		var buf := PackedFloat32Array()        # je Pflanze 12 Werte Lage und 4 Werte Farbe
+		buf.resize(tiles.size() * 16)
 		var tfs := []
 		for i in tiles.size():
 			var t: Vector2i = tiles[i]
@@ -589,21 +612,39 @@ func _build_vchunk(c: Vector2i) -> void:
 				# Bäume: doppelte Höhe, die Krone wächst etwas weniger in die Breite
 				sw = s * TREE_W
 				s *= TREE_H
+				if echt:                 # gescannte Bäume sind schon im richtigen Maß
+					s = 0.78 + _h(t.x, t.y, 9) * 0.50
+					sw = s
 			var basis := Basis(Vector3.UP, _h(t.x, t.y, 6) * TAU).scaled(Vector3(sw, s * (0.9 + _h(t.x, t.y, 4) * 0.25), sw))
 			var pos := Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 			pos.y = gy(pos.x, pos.z)
-			mm.set_instance_transform(i, Transform3D(basis, pos))
 			tfs.append(Transform3D(basis, pos))
 			var cv := 0.85 + _h(t.x, t.y, 5) * 0.3
 			var rc := Color(cv, cv, cv * 0.95)
-			if world.gen >= 3 and v in [4, 5]:
-				rc *= PEB_TINT[world.biome_at(t)]
-			mm.set_instance_color(i, rc if v in Data.DECO_ROCKS else Color(1.0, 1.0, _h(t.x, t.y, 5)))
-			deco_inst[t] = [mm, i]
+			if not v in Data.DECO_ROCKS:
+				rc = Color(1.0, 1.0, _h(t.x, t.y, 5))
+			var o := i * 16
+			for a in 3:                        # zeilenweise, wie MultiMesh den Puffer erwartet
+				buf[o + a * 4] = basis.x[a]
+				buf[o + a * 4 + 1] = basis.y[a]
+				buf[o + a * 4 + 2] = basis.z[a]
+				buf[o + a * 4 + 3] = pos[a]
+				buf[o + 12 + a] = rc[a]
+			buf[o + 15] = 1.0
 			e["tiles"].append(t)
-		e["nodes"].append(_mmi(mm, 160.0, true))
+		var satz := []
+		for netz in (st if echt else [tree_meshes[v]]):
+			var mm := _mm(netz, tiles.size())
+			mm.buffer = buf
+			satz.append(mm)
+		for i in tiles.size():
+			deco_inst[tiles[i]] = [satz, i, 1, 0]
+		if echt:
+			_stufen(e, satz, Echt.WEIT_BAUM, 160.0, true)
+		else:
+			e["nodes"].append(_mmi(satz[0], 160.0, true))
 		if v in Data.DECO_ROCKS:
-			foot.add_rocks(c, tree_meshes[v], tfs, false)
+			foot.add_rocks(c, st[1] if echt else tree_meshes[v], tfs, false)
 	_unterholz(c, e)
 	_cliff_rocks(c, e)
 	# Erzvorkommen
@@ -657,9 +698,36 @@ func _build_vchunk(c: Vector2i) -> void:
 		e["nodes"].append(_mmi(mm, 140.0 if key.y < 2 else 70.0, key.y < 2))
 
 
+## Drei oder vier Stufen eines Satzes: nah, mittel, fern, sehr fern. Auf niedrigen Grafikstufen entfällt das feinste.
+func _stufen(e: Dictionary, mms: Array, weit: Array, ende: float, schatten: bool, box := AABB()) -> void:
+	var fein: bool = Settings.stufe() >= 1
+	var ab := 0.0
+	var letzte := mms.size() - 1
+	for k in letzte + 1:
+		if k == 0 and not fein:
+			continue
+		var bis: float = weit[k] if k < letzte else ende
+		var mi := _mmi(mms[k], bis, schatten and k == letzte)
+		if ab > 0.0:
+			mi.visibility_range_begin = ab * Settings.view_dist
+			mi.set_meta("ab", ab)
+		if box.size != Vector3.ZERO:
+			mi.custom_aabb = box
+		e["nodes"].append(mi)
+		if k < letzte and schatten:         # Schatten wirft immer eine gröbere Stufe
+			var ms := _mmi(mms[letzte if box.size != Vector3.ZERO else k + 1], bis, true)
+			ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			if ab > 0.0:
+				ms.visibility_range_begin = ab * Settings.view_dist
+				ms.set_meta("ab", ab)
+			if box.size != Vector3.ZERO:
+				ms.custom_aabb = box
+			e["nodes"].append(ms)
+		ab = bis
+
+
 ## Unterholz eines Chunks: je Art ein Satz nah und einer fern, auf jeder Kachel eine große und einige kleine Pflanzen
-const BUSCH_NAH := [14.0, 18.0, 23.0, 31.0]          # bis hierhin volle Modelle (nach Einstellung „Gras und Kleinpflanzen“)
-const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]
+const BUSCH_FERN := [38.0, 52.0, 74.0, 100.0]        # Reichweite nach Einstellung „Gras und Kleinpflanzen“
 const BUSCH_ZAHL := [1, 1, 2, 3]
 var busch_meshes := {}
 
@@ -668,25 +736,27 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 	for t in world.deco_chunks.get(c, []):
 		var v: int = world.deco_at(t)
 		if Data.deco_is_busch(v):
-			if not by_v.has(v):
-				by_v[v] = []
-			by_v[v].append(t)
+			var art = Echt.art(v, _h(t.x, t.y, 12)) if Echt.hat(v) else v
+			if not by_v.has(art):
+				by_v[art] = [v, []]
+			by_v[art][1].append(t)
 	if by_v.is_empty():
 		return
 	var st: int = clampi(Settings.vegetation, 0, 3)
 	var zahl: int = BUSCH_ZAHL[st]
-	for v in by_v:
-		if not busch_meshes.has(v):
-			busch_meshes[v] = [Busch.eins(v, false), Busch.eins(v, true)]
-		var tiles: Array = by_v[v]
+	for art in by_v:
+		var v: int = by_v[art][0]
+		if not busch_meshes.has(art):
+			busch_meshes[art] = Echt.stufen(art) if Echt.hat(v) else [Flora.shroom_small()]
+		var tiles: Array = by_v[art][1]
 		var pilz: bool = v == 33
 		var buf := PackedFloat32Array()
 		buf.resize(tiles.size() * zahl * 16)
 		var o := 0
 		var lo := INF
 		var hi := -INF
-		for t: Vector2i in tiles:
-			for k in zahl:
+		for k in zahl:                 # erst alle großen Pflanzen, dann die kleinen: die Ferne kommt mit den ersten aus
+			for t: Vector2i in tiles:
 				var s := (0.78 + _h(t.x, t.y, 509) * 0.55) * (1.0 if k == 0 else 0.42 + _h(t.x, t.y, 520 + k) * 0.30)
 				if pilz:
 					s *= 1.9
@@ -706,24 +776,32 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 				o += 16
 		var box := AABB(Vector3(c.x * CHUNK - 0.8, lo - 0.2, c.y * CHUNK - 0.8), Vector3(CHUNK + 1.6, hi - lo + 2.4, CHUNK + 1.6))
 		var satz := []
-		for fern in 2:
-			var mm := _mm(busch_meshes[v][fern], tiles.size() * zahl)
+		if Echt.hat(v):
+			for k in 3:
+				var az := tiles.size() * (zahl if k < 2 else mini(zahl, 2))
+				var mm := _mm(busch_meshes[art][k], az)
+				mm.buffer = buf if az == tiles.size() * zahl else buf.slice(0, az * 16)
+				satz.append(mm)
+			var sch: MultiMesh = null
+			if Settings.shadows >= 2:
+				sch = _mm(busch_meshes[art][2], tiles.size())
+				sch.buffer = buf if zahl == 1 else buf.slice(0, tiles.size() * 16)
+				satz.append(sch)
+			_stufen(e, satz.slice(0, 3), Echt.WEIT_BUSCH, BUSCH_FERN[st], false, box)
+			if sch != null:                # Schatten werfen nur die großen, mit dem einfachsten Modell
+				var ms := _mmi(sch, minf(BUSCH_FERN[st], 52.0), true)
+				ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				ms.custom_aabb = box
+				e["nodes"].append(ms)
+		else:                              # Büschel kleiner Leuchtpilze
+			var mm := _mm(busch_meshes[art][0], tiles.size() * zahl)
 			mm.buffer = buf
-			var mi := _mmi(mm, BUSCH_FERN[st] if fern == 1 else BUSCH_NAH[st], false)
+			var mi := _mmi(mm, BUSCH_FERN[st], false)
 			mi.custom_aabb = box
-			if fern == 1:
-				mi.visibility_range_begin = BUSCH_NAH[st] * Settings.view_dist
-				mi.set_meta("ab", BUSCH_NAH[st])
-				if Settings.shadows >= 2 and not pilz:
-					# Schatten wirft nur das einfache Modell
-					var ms := _mmi(mm, BUSCH_NAH[st], true)
-					ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-					ms.custom_aabb = box
-					e["nodes"].append(ms)
 			satz.append(mm)
 			e["nodes"].append(mi)
 		for i in tiles.size():
-			deco_inst[tiles[i]] = [satz, i * zahl, zahl]
+			deco_inst[tiles[i]] = [satz, i, zahl, tiles.size()]
 			e["tiles"].append(tiles[i])
 
 
@@ -736,7 +814,7 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 		return
 	if cliff_meshes.is_empty():
 		for v in 3:
-			cliff_meshes.append(Nature.cliff(v))
+			cliff_meshes.append(Echt.stufen("klippe%d" % (v + 1)))
 	var lists := [[], [], []]
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -770,18 +848,21 @@ func _cliff_rocks(c: Vector2i, e: Dictionary) -> void:
 				var s := (0.72 + _h(x, y, 413 + k) * 0.50) * (1.0 if k == 0 else 0.62)
 				var ang := atan2(up.x, up.y) + PI + (_h(x, y, 417 + k) - 0.5) * 0.9      # Vorderseite zeigt bergab
 				var b := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, -0.10 - _h(x, y, 421 + k) * 0.22)
-				var v := int(_h(x, y, 425 + k) * 3.0)
+				var v := (0 if _h(x, y, 425 + k) < 0.45 else (1 if _h(x, y, 425 + k) < 0.75 else 2)) if k == 0 else 1 + int(_h(x, y, 425 + k) * 2.0)
 				var cv := 0.82 + _h(x, y, 429 + k) * 0.34
-				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low + 0.42 * s, p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
+				lists[mini(v, 2)].append([Transform3D(b.scaled(Vector3(s, s * (0.85 + _h(x, y, 433 + k) * 0.35), s)), Vector3(p.x, low - 0.06, p.y)), Color(col.r * cv, col.g * cv, col.b * cv, col.a)])
 	for v in 3:
 		if lists[v].is_empty():
 			continue
-		var mm := _mm(cliff_meshes[v], lists[v].size())
-		for i in lists[v].size():
-			mm.set_instance_transform(i, lists[v][i][0])
-			mm.set_instance_color(i, lists[v][i][1])
-		foot.add_rocks(c, cliff_meshes[v], lists[v].map(func(q): return q[0]), true)
-		e["nodes"].append(_mmi(mm, 150.0, true))
+		var satz := []
+		for netz in cliff_meshes[v]:
+			var mm := _mm(netz, lists[v].size())
+			for i in lists[v].size():
+				mm.set_instance_transform(i, lists[v][i][0])
+				mm.set_instance_color(i, lists[v][i][1])
+			satz.append(mm)
+		foot.add_rocks(c, cliff_meshes[v][1], lists[v].map(func(q): return q[0]), true)
+		_stufen(e, satz, Echt.WEIT_BAUM, 150.0, true, satz[0].get_aabb())
 
 
 func _free_vchunk(c: Vector2i) -> void:
@@ -796,7 +877,7 @@ func _free_vchunk(c: Vector2i) -> void:
 
 
 const BUSCH_SPLITTER := [Color(0.20, 0.34, 0.10), Color(0.60, 0.34, 0.14), Color(0.75, 0.86, 0.95), Color(0.20, 0.10, 0.08), Color(0.16, 0.40, 0.48)]
-const Busch := preload("res://scripts/view3d/busch.gd")
+const Echt := preload("res://scripts/view3d/echt.gd")
 const BIO_GRASS := [1.0, 0.34, 0.16, 0.0, 0.95]
 const PEB_TINT := [Color.WHITE, Color(1.45, 0.72, 0.45), Color(1.15, 1.3, 1.5), Color(0.38, 0.35, 0.36), Color(0.62, 0.72, 0.95)]
 const HERB0 := 4
@@ -804,7 +885,7 @@ const PEB0 := 9
 
 func _build_cchunk(c: Vector2i) -> void:
 	var turf := [PackedFloat32Array(), PackedFloat32Array()]
-	var lists := {}                 # Mesh-Nummer -> [[Transform, Farbe], ...]
+	var lists := {}                 # Mesh-Nummer -> Puffer: je Teil 12 Werte Lage und 4 Werte Farbe
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var ti: int = world.ix(x, y)
@@ -899,20 +980,19 @@ func _build_cchunk(c: Vector2i) -> void:
 			mi.custom_aabb = AABB(Vector3(c.x * CHUNK - 0.3, -0.1, c.y * CHUNK - 0.3), Vector3(CHUNK + 0.6, 5.5, CHUNK + 0.6))
 			nodes.append(mi)
 	for li in lists:
-		var list: Array = lists[li]
-		var mm := _mm(cover_meshes[li], list.size())
-		for i in list.size():
-			mm.set_instance_transform(i, list[i][0])
-			mm.set_instance_color(i, list[i][1])
+		var puffer: PackedFloat32Array = lists[li]
+		var mm := _mm(cover_meshes[li], puffer.size() / 16)
+		mm.buffer = puffer
 		nodes.append(_mmi(mm, 60.0 if li < PEB0 else (90.0 if li == PEB0 + 3 or li == PEB0 + 1 else 42.0), li == PEB0 + 3))
 	cchunks[c] = nodes
 
 
 func _put(lists: Dictionary, li: int, pos: Vector3, rot: float, scl: Vector3, col: Color) -> void:
 	if not lists.has(li):
-		lists[li] = []
-	pos.y += gy(pos.x, pos.z)
-	lists[li].append([Transform3D(Basis(Vector3.UP, rot).scaled(scl), pos), col])
+		lists[li] = PackedFloat32Array()
+	var c := cos(rot)
+	var s := sin(rot)
+	lists[li].append_array(PackedFloat32Array([c * scl.x, 0.0, s * scl.x, pos.x, 0.0, scl.y, 0.0, pos.y + gy(pos.x, pos.z), -s * scl.z, 0.0, c * scl.z, pos.z, col.r, col.g, col.b, col.a]))
 
 
 # ======================================================================
@@ -1044,11 +1124,9 @@ func _on_floor(r: Rect2i) -> void:
 	for k in bnodes.keys():
 		var b = bnodes[k]["b"]
 		if b.type != "ship" and a.intersects(Rect2(b.kachel(), b.size)):
-			bnodes[k]["root"].queue_free()
-			if bnodes[k].get("fund") != null:
-				bnodes[k]["fund"].queue_free()
-			bnodes.erase(k)
-	belt_version = -1
+			_knoten_weg(k)
+	_hb_rev = -1
+	_bl_rev = []
 	kv.neu()
 
 
@@ -1065,12 +1143,10 @@ func _on_deco_removed(t: Vector2i) -> void:
 	if deco_inst.has(k):
 		var e: Array = deco_inst[k]
 		var weg := Transform3D(Basis().scaled(Vector3.ZERO), Vector3(t.x, -10, t.y))
-		if e.size() == 3:          # Unterholz: mehrere Pflanzen je Kachel, nah und fern
-			for mm: MultiMesh in e[0]:
-				for i in e[2]:
-					mm.set_instance_transform(e[1] + i, weg)
-		else:
-			e[0].set_instance_transform(e[1], weg)
+		for mm: MultiMesh in e[0]:             # alle Stufen, beim Unterholz mehrere Pflanzen je Kachel
+			for i in e[2]:
+				if e[1] + i * e[3] < mm.instance_count:
+					mm.set_instance_transform(e[1] + i * e[3], weg)
 		deco_inst.erase(k)
 	foot.remove_rock(t)
 
@@ -1098,45 +1174,6 @@ func _setup_belts() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			belt_mm[key] = mi
-
-
-func _rebuild_belts() -> void:
-	var lists := {}
-	_hoch = []
-	for k in belt_mm:
-		lists[k] = []
-	for b in world.buildings:
-		if Data.is_belt(b.type) and lists.has(b.type + "_straight"):
-			if b.oben():
-				_hoch.append(b)
-				if verdeckt(b):
-					continue
-			lists[b.type + ("_straight" if b.curve == 0 else "_curve")].append(b)
-	for k in lists:
-		var mm: MultiMesh = belt_mm[k].multimesh
-		var arr: Array = lists[k]
-		mm.instance_count = arr.size()
-		for i in arr.size():
-			var b = arr[i]
-			var basis := Basis(Vector3.UP, -b.dir * PI * 0.5)
-			if b.curve == -1:
-				basis = basis * Basis.from_scale(Vector3(1, 1, -1))
-			var bp := Vector2(b.kachel()) + Vector2(0.5, 0.5)
-			if b.oben():
-				mm.set_instance_transform(i, Transform3D(basis, Vector3(bp.x, b.fuss_y(), bp.y)))
-				continue
-			var dv := Vector2(b.dir_vec()) * 0.5
-			if world.slope_at(b.pos) == 1 or (world.gen >= 4 and world.slope_at(b.pos) == 0):
-				# auf der Rampe liegt das Band schräg
-				var up0 := gy(bp.x - dv.x, bp.y - dv.y)
-				var up1 := gy(bp.x + dv.x, bp.y + dv.y)
-				var sd := Vector2(-dv.y, dv.x)
-				var s0 := gy(bp.x - sd.x, bp.y - sd.y)
-				var s1 := gy(bp.x + sd.x, bp.y + sd.y)
-				basis = Basis(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)) * basis
-				basis.x.y = up1 - up0
-				basis.z.y = (s1 - s0) * (-1.0 if b.curve == -1 else 1.0)
-			mm.set_instance_transform(i, Transform3D(basis, Vector3(bp.x, gy(bp.x, bp.y), bp.y)))
 
 
 # ---------------------------------------------------------------- Bauen am Hang
@@ -1197,19 +1234,74 @@ func _fundament(type: String, c: Vector2, sz: Vector2) -> Node3D:
 
 
 ## Je Gegenstandsart ein MultiMesh mit echtem 3D-Modell (wird erst bei Bedarf angelegt)
-func _item_mm(id: String) -> MultiMesh:
-	if not item_mms.has(id):
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Items3D.mesh(id) if id != TABLETT else preload("res://scripts/view3d/lager3d.gd").tablett()
-		mm.instance_count = 64
-		mm.visible_instance_count = 0
+## Ein Haufen: alle Teile einer Sorte, die gerade mit derselben Netzstufe gezeichnet werden
+class Haufen:
+	var netz: MultiMesh
+	var puffer := PackedFloat32Array()     # je Teil 12 Werte (Drehung und Ort, zeilenweise)
+	var n := 0
+
+
+## Netzstufen einer Sorte: [Haufen, Haufen, …]; fehler[i]: Abweichung der Stufe i in Kacheln
+func _sorte(id: String) -> Array:
+	var st: Array = Items3D.stufen(id) if id != TABLETT else [[preload("res://scripts/view3d/lager3d.gd").tablett(), 0.0]]
+	var l := []
+	var fehler := PackedFloat32Array()
+	for q in st:
+		var h := Haufen.new()
+		h.netz = MultiMesh.new()
+		h.netz.transform_format = MultiMesh.TRANSFORM_3D
+		h.netz.mesh = q[0]
+		_platz(h, 32)
 		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
+		mi.multimesh = h.netz
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.shadows >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		item_mms[id] = mm
-	return item_mms[id]
+		l.append(h)
+		fehler.append(q[1])
+	sorten[id] = [l, fehler]
+	return sorten[id]
+
+
+func _platz(h: Haufen, n: int) -> void:
+	h.netz.instance_count = n
+	h.netz.visible_instance_count = 0
+	var p := h.puffer
+	var da := p.size() / 12
+	p.resize(n * 12)
+	for i in range(da, n):
+		p[i * 12 + 5] = 1.0             # Teile stehen immer aufrecht: die Hochachse bleibt
+	h.puffer = p
+
+
+## Haufen für diese Sorte im Abstand d: die gröbste Stufe, deren Abweichung kleiner als ein Bildpunkt ist
+func _haufen(id: String, d: float) -> Haufen:
+	var s: Array = sorten[id] if sorten.has(id) else _sorte(id)
+	var f: PackedFloat32Array = s[1]
+	var i := f.size() - 1
+	var grenze := d * _pixel
+	while i > 0 and f[i] > grenze:
+		i -= 1
+	return s[0][i]
+
+
+## ein einzelnes Teil hinlegen (Drehung w um die Hochachse)
+func _lege(id: String, ort: Vector3, w: float) -> void:
+	var h := _haufen(id, ort.distance_to(_auge))
+	if (h.n + 1) * 12 > h.puffer.size():
+		_platz(h, h.n * 2)
+	var p := h.puffer
+	var i := h.n * 12
+	var c := cos(w)
+	var s := sin(w)
+	p[i] = c
+	p[i + 2] = s
+	p[i + 3] = ort.x
+	p[i + 7] = ort.y
+	p[i + 8] = -s
+	p[i + 10] = c
+	p[i + 11] = ort.z
+	h.puffer = p
+	h.n += 1
 
 
 ## Höhe einer Lage im Stapel auf dem Band
@@ -1224,16 +1316,14 @@ func _pile(id: String) -> float:
 
 ## Teile und Tragbleche in den Vertikalbändern
 const TABLETT := "_tablett"
-func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
+func _vertikal_teile(center: Vector2, r2: float) -> void:
 	for b in world.tuerme:
 		if not Data.is_vertical(b.type) or Vector2(b.kachel()).distance_squared_to(center) > r2 or (b.oben() and verdeckt(b)):
 			continue
-		if not lists.has(TABLETT):
-			lists[TABLETT] = []
 		var n: Dictionary = bnodes.get(b.get_instance_id(), {})
 		var c := Vector2(b.kachel()) + Vector2(0.5, 0.5)
 		var fuss: float = n["root"].position.y if n.has("root") else gy(c.x, c.y)
-		var dreh := Basis(Vector3.UP, -b.dir * PI * 0.5)
+		var w: float = -b.dir * PI * 0.5
 		var schacht: float = b.lang - 1.0
 		var oben := 0.5 + schacht
 		var da := []
@@ -1244,13 +1334,11 @@ func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 			var o: Vector3 = b.ort(it)
 			var q := Vector3(c.x + o.x, fuss + o.y + 0.12, c.y + o.z)
 			if p > 0.5 and p < oben:
-				lists[TABLETT].append(Transform3D(dreh, q - Vector3(0, 0.012, 0)))
+				_lege(TABLETT, q - Vector3(0, 0.012, 0), w)
 				da.append(p)
 			var id: String = it["item"]
-			if not lists.has(id):
-				lists[id] = []
 			for k in int(it["n"]):
-				lists[id].append(Transform3D(Basis(Vector3.UP, -b.dir * PI * 0.5 + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2)))), q + Vector3(0, k * _pile(id), 0)))
+				_lege(id, q + Vector3(0, k * _pile(id), 0), w + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2))))
 		# leere Bleche laufen in den Lücken mit
 		if schacht > 0.1:
 			var p := 0.5 + fposmod(b.lauf, 0.5)
@@ -1261,52 +1349,267 @@ func _vertikal_teile(lists: Dictionary, center: Vector2, r2: float) -> void:
 						frei = false
 						break
 				if frei:
-					lists[TABLETT].append(Transform3D(dreh, Vector3(c.x, fuss + b.hoehe_bei(p) + 0.108, c.y)))
+					_lege(TABLETT, Vector3(c.x, fuss + b.hoehe_bei(p) + 0.108, c.y), w)
 				p += 0.5
 
 
-func _update_items(center: Vector2, radius: float) -> void:
-	var lists := {}
-	var r2 := radius * radius
-	_vertikal_teile(lists, center, r2)
+const BandS := preload("res://scripts/buildings/belt.gd")
+const BW := 13                      # Werte je Band in _bl
+var _bl: Array = []                 # Bänder in Blöcken von 8 × 8 Kacheln: [Mitte, halbe Größe, [Band, …], Werte, Block]
+var _bl_lage := {}                  # Band -> fertig gerechnete Lage, siehe _band()
+var _bl_einzeln: Array = []         # Bänder auf Decken und Eckrampen
+var _bl_rev := []
+var _bl_offen := false              # ein Band steht auf noch nicht erzeugtem Gelände
+var _teile_tick := -1
+var _teile_auge := Vector3.INF
+var _teile_basis := Basis()
+
+
+## Lage eines Bandes: [Richtung, Kurve, Werte für die Teile (BW Zahlen), Lage des Bandes selbst (12 Zahlen), einzeln?]
+func _band(b) -> Array:
+	var t: Vector2i = b.kachel()
+	var bau = world.bau
+	var h00 := 0.0
+	var h10 := 0.0
+	var h01 := 0.0
+	var h11 := 0.0
+	var r = bau.rampen.get(t)
+	var pl = bau.pad.get(t)
+	if b.oben():
+		pass                           # Teile auf Decken legt _teile_einzeln()
+	elif r != null:
+		h00 = bau.top_at(r, t.x, t.y)
+		h10 = bau.top_at(r, t.x + 1.0, t.y)
+		h01 = bau.top_at(r, t.x, t.y + 1.0)
+		h11 = bau.top_at(r, t.x + 1.0, t.y + 1.0)
+	elif pl != null:
+		h00 = pl
+		h10 = pl
+		h01 = pl
+		h11 = pl
+	elif world.gen >= 3:
+		var s: int = world.slots.get(Vector2i(t.x >> 4, t.y >> 4), 0)
+		if s == 0:
+			_bl_offen = true
+		else:
+			var hs: int = world.HS
+			var i := s * hs * hs + (t.y & 15) * hs + (t.x & 15)
+			h00 = world.hc[i]
+			h10 = world.hc[i + 1]
+			h01 = world.hc[i + hs]
+			h11 = world.hc[i + hs + 1]
+	var dv: Vector2i = b.dir_vec()
+	var w: float = -b.dir * PI * 0.5
+	var werte := PackedFloat32Array([t.x, t.y, dv.x, dv.y, roundf(cos(w)), roundf(sin(w)), b.curve, h00, h10 - h00, h01 - h00, h11 - h10 - h01 + h00, 1.0 if Data.is_tunnel(b.type) else 0.0, w])
+	# das Band selbst
+	var basis := Basis(Vector3.UP, w)
+	if b.curve == -1:
+		basis = basis * Basis.from_scale(Vector3(1, 1, -1))
+	var bp := Vector2(t) + Vector2(0.5, 0.5)
+	var y: float
+	if b.oben():
+		y = b.fuss_y()
+	else:
+		y = gy(bp.x, bp.y)
+		if world.slope_at(b.pos) == 1 or (world.gen >= 4 and world.slope_at(b.pos) == 0):
+			# auf der Rampe liegt das Band schräg
+			var d := Vector2(dv) * 0.5
+			var sd := Vector2(-d.y, d.x)
+			basis.x.y = gy(bp.x + d.x, bp.y + d.y) - gy(bp.x - d.x, bp.y - d.y)
+			basis.z.y = (gy(bp.x + sd.x, bp.y + sd.y) - gy(bp.x - sd.x, bp.y - sd.y)) * (-1.0 if b.curve == -1 else 1.0)
+	return [b.dir, b.curve, werte, PackedFloat32Array([basis.x.x, basis.y.x, basis.z.x, bp.x, basis.x.y, basis.y.y, basis.z.y, y, basis.x.z, basis.y.z, basis.z.z, bp.y]),
+		b.oben() or (r != null and bau.def(r).get("form", "") in ["aussen", "innen"])]          # Eckrampen sind in sich geknickt
+
+
+## Alle Förderbänder neu aufstellen: nur nötig, wenn sich an ihnen, am Hallenboden oder am Blick auf eine Decke etwas ändert.
+## Bänder, an denen sich nichts geändert hat, behalten ihre schon gerechnete Lage
+func _baender_neu() -> void:
+	if _bl_rev.is_empty() or _bl_rev[1] != world.bau.rev or _bl_offen:
+		_bl_lage = {}
+	_bl_offen = false
+	_bl = []
+	_bl_einzeln = []
+	_hoch = []
+	var lage := {}
+	var block := {}
+	var puffer := {}
+	for k in belt_mm:
+		puffer[k] = PackedFloat32Array()
 	for b in world.buildings:
-		if not Data.is_belt(b.type) or b.items.is_empty() or Data.is_vertical(b.type):
+		var typ: String = b.type
+		if not Data.is_belt(typ):
 			continue
-		if Vector2(b.kachel()).distance_squared_to(center) > r2:
+		var flach := Data.is_flat_belt(typ)
+		if not flach and Data.is_vertical(typ):
 			continue
-		var fuss := INF
-		if b.oben():
-			if verdeckt(b):
+		var l: Array = _bl_lage.get(b, [])
+		if l.is_empty() or l[0] != b.dir or l[1] != b.curve:
+			l = _band(b)
+		lage[b] = l
+		if flach:
+			if b.oben():
+				_hoch.append(b)
+			if not b.oben() or not verdeckt(b):
+				puffer[typ + ("_straight" if b.curve == 0 else "_curve")].append_array(l[3])
+		if l[4]:
+			_bl_einzeln.append(b)
+			continue
+		var w: PackedFloat32Array = l[2]
+		var k := Vector2i(int(w[0]) >> 3, int(w[1]) >> 3)
+		if not block.has(k):
+			block[k] = _bl.size()
+			_bl.append([INF, -INF, [], PackedFloat32Array(), k])
+		var bl: Array = _bl[block[k]]
+		bl[0] = minf(bl[0], w[7] + minf(0.0, minf(w[8], w[9])))
+		bl[1] = maxf(bl[1], w[7] + maxf(0.0, maxf(w[8], w[9])))
+		bl[2].append(b)
+		bl[3].append_array(w)
+	_bl_lage = lage
+	for bl in _bl:                 # Kasten um den Block: Mitte und halbe Größe
+		var u: float = bl[0] - 0.5
+		var o: float = bl[1] + 1.5
+		var k: Vector2i = bl[4]
+		bl[0] = Vector3(k.x * 8 + 4, (u + o) * 0.5, k.y * 8 + 4)
+		bl[1] = Vector3(4, (o - u) * 0.5, 4)
+	for k in puffer:
+		var mm: MultiMesh = belt_mm[k].multimesh
+		var p: PackedFloat32Array = puffer[k]
+		mm.instance_count = p.size() / 12
+		if not p.is_empty():
+			mm.buffer = p
+
+
+## Alle Teile auf den Förderbändern an ihren Platz legen. Gezeichnet wird, was im Bild liegt (mit Rand für die Schatten),
+## in der Ferne mit gröberen Netzen, deren Unterschied kleiner als ein Bildpunkt ist
+func _teile_auf_baendern(center: Vector2, radius: float) -> void:
+	# ohne neuen Simulationsschritt und ohne neue Blickrichtung liegt alles noch richtig
+	if world.tick_no == _teile_tick and not main.paused and _auge.distance_squared_to(_teile_auge) < 0.25 and _auge_b.z.dot(_teile_basis.z) > 0.9996:
+		return
+	_teile_tick = world.tick_no
+	_teile_auge = _auge
+	_teile_basis = _auge_b
+	for id in sorten:
+		for h: Haufen in sorten[id][0]:
+			h.n = 0
+	var r2 := radius * radius
+	_vertikal_teile(center, r2)
+	for b in _bl_einzeln:
+		_teile_einzeln(b, center, r2)
+	for bl in _bl:
+		var mitte: Vector3 = bl[0]
+		var halb: Vector3 = bl[1]
+		var weg := Vector2(maxf(0.0, absf(mitte.x - center.x) - halb.x), maxf(0.0, absf(mitte.z - center.y) - halb.z))
+		if weg.length_squared() > r2 or not im_bild(mitte, halb, 5.0):
+			continue
+		var ganz := Vector2(absf(mitte.x - center.x) + halb.x, absf(mitte.z - center.y) + halb.z).length_squared() <= r2
+		var ab := ((_auge - mitte).abs() - halb).max(Vector3.ZERO).length()
+		var baender: Array = bl[2]
+		var w: PackedFloat32Array = bl[3]
+		# zuletzt benutzter Haufen: auf Bändern liegt meist dieselbe Sorte hintereinander
+		var id := ""
+		var h: Haufen = null
+		var p := PackedFloat32Array()
+		var n := 0
+		for i in baender.size():
+			var b: BandS = baender[i]
+			var teile: Array = b.items
+			if teile.is_empty():
 				continue
-			fuss = b.fuss_y()
-		var ang: float = -b.dir * PI * 0.5
-		var tunnel: int = 0 if not Data.is_tunnel(b.type) else (1 if b.mode == "in" else -1)
-		for it in b.items:
-			# im Tunnel verschwinden die Teile unter der Haube
-			if tunnel != 0 and (float(it["p"]) - 0.5) * tunnel > 0.06:
+			var j := i * BW
+			var x := w[j]
+			var z := w[j + 1]
+			if not ganz and (x - center.x) * (x - center.x) + (z - center.y) * (z - center.y) > r2:
 				continue
-			var id: String = it["item"]
-			if not lists.has(id):
-				lists[id] = []
-			var p: Vector2 = b.item_pos(float(it["p"])) / T
-			var a := ang
-			if b.curve != 0:
-				# in der Kurve mitdrehen
-				a += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
-			var y0 := 0.12 + (gy(p.x, p.y) if fuss == INF else fuss)
-			for k in int(it["n"]):      # Stapel: Teile liegen leicht verdreht übereinander
-				lists[id].append(Transform3D(Basis(Vector3.UP, a + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2)))), Vector3(p.x, y0 + k * _pile(id), p.y)))
-	for id in lists:
-		var mm := _item_mm(id)
-		var arr: Array = lists[id]
-		if arr.size() > mm.instance_count:
-			mm.instance_count = maxi(arr.size(), mm.instance_count * 2)
-		for i in arr.size():
-			mm.set_instance_transform(i, arr[i])
-		mm.visible_instance_count = arr.size()
-	for id in item_mms:
-		if not lists.has(id):
-			item_mms[id].visible_instance_count = 0
+			var kurve := w[j + 6]
+			var tunnel := 0.0 if w[j + 11] == 0.0 else (1.0 if b.get("mode") == "in" else -1.0)
+			for it: Dictionary in teile:
+				var lauf: float = it["p"]
+				# im Tunnel verschwinden die Teile unter der Haube
+				if tunnel != 0.0 and (lauf - 0.5) * tunnel > 0.06:
+					continue
+				var sorte: String = it["item"]
+				if sorte != id:
+					if h != null:
+						h.puffer = p
+						h.n = n
+					id = sorte
+					h = _haufen(id, ab)
+					p = h.puffer
+					n = h.n
+				var c := w[j + 4]
+				var s := w[j + 5]
+				var u: float               # Ort in der Kachel, 0 … 1
+				var v: float
+				if kurve == 0.0:
+					u = 0.5 + w[j + 2] * (lauf - 0.5)
+					v = 0.5 + w[j + 3] * (lauf - 0.5)
+				else:
+					# in der Kurve mitdrehen
+					var th := PI + lauf * PI * 0.5
+					var a := 0.5 + cos(th) * 0.5
+					var q := (0.5 + sin(th) * 0.5) * (-1.0 if kurve < 0.0 else 1.0)
+					u = 0.5 + a * w[j + 2] - q * w[j + 3]
+					v = 0.5 + a * w[j + 3] + q * w[j + 2]
+					var wi := w[j + 12] - kurve * (lauf - 1.0) * PI * 0.5
+					c = cos(wi)
+					s = sin(wi)
+				var y := 0.12 + w[j + 7] + w[j + 8] * u + w[j + 9] * v + w[j + 10] * u * v
+				var stapel: int = it["n"]
+				if (n + stapel) * 12 > p.size():
+					h.puffer = p
+					_platz(h, maxi((n + stapel) * 2, 64))
+					p = h.puffer
+				var o := n * 12
+				p[o] = c
+				p[o + 2] = s
+				p[o + 3] = x + u
+				p[o + 7] = y
+				p[o + 8] = -s
+				p[o + 10] = c
+				p[o + 11] = z + v
+				n += 1
+				if stapel > 1:
+					# Stapel: Teile liegen leicht verdreht übereinander
+					var hoch := _pile(id)
+					var wb := atan2(s, c)
+					for k in range(1, stapel):
+						var wk := wb + 0.35 * (1 - 2 * (k % 2))
+						o = n * 12
+						p[o] = cos(wk)
+						p[o + 2] = sin(wk)
+						p[o + 3] = x + u
+						p[o + 7] = y + k * hoch
+						p[o + 8] = -sin(wk)
+						p[o + 10] = cos(wk)
+						p[o + 11] = z + v
+						n += 1
+		if h != null:
+			h.puffer = p
+			h.n = n
+	for id in sorten:
+		for h: Haufen in sorten[id][0]:
+			if h.n > 0:
+				h.netz.buffer = h.puffer
+			if h.netz.visible_instance_count != h.n:
+				h.netz.visible_instance_count = h.n
+
+
+## Band auf einer Decke oder Eckrampe
+func _teile_einzeln(b, center: Vector2, r2: float) -> void:
+	if b.items.is_empty() or Vector2(b.kachel()).distance_squared_to(center) > r2 or (b.oben() and verdeckt(b)):
+		return
+	var fuss: float = b.fuss_y() if b.oben() else INF
+	var tunnel: int = 0 if not Data.is_tunnel(b.type) else (1 if b.mode == "in" else -1)
+	for it in b.items:
+		if tunnel != 0 and (float(it["p"]) - 0.5) * tunnel > 0.06:
+			continue
+		var id: String = it["item"]
+		var p: Vector2 = b.item_pos(float(it["p"])) / T
+		var w: float = -b.dir * PI * 0.5
+		if b.curve != 0:
+			w += -b.curve * (float(it["p"]) - 1.0) * PI * 0.5
+		for k in int(it["n"]):
+			_lege(id, Vector3(p.x, 0.12 + (gy(p.x, p.y) if fuss == INF else fuss) + k * _pile(id), p.y), w + (0.0 if k == 0 else 0.35 * (1 - 2 * (k % 2))))
 
 
 ## Schildchen über Gebäuden mit Filter: welcher Gegenstand hier durch darf
@@ -1372,6 +1675,7 @@ func _marken(p: Dictionary, b) -> void:
 func update(dt: float) -> void:
 	_follow_window()
 	_update_camera(dt)
+	_blick()
 	var night: float = 1.0 - world.daylight()
 	_update_light(night)
 	hv.update(dt, night, Vector2(target.x, target.z), dist * 2.2 + 30.0)
@@ -1411,76 +1715,26 @@ func update(dt: float) -> void:
 		_stream_t = 0.03
 		_stream_chunks(5)
 	MFX.night(night)
-	# Gebäude synchronisieren
-	var seen := {}
-	for b in world.buildings:
-		if Data.is_flat_belt(b.type):
-			continue
-		var id: int = b.get_instance_id()
-		seen[id] = true
-		if not bnodes.has(id):
-			_knoten(b)
-		elif bnodes[id].has("rev") and int(bnodes[id]["rev"]) != b.rev:
-			# gestapelt oder Ebene gewechselt: Modell neu aufstellen
-			bnodes[id]["root"].queue_free()
-			if bnodes[id].get("fund") != null:
-				bnodes[id]["fund"].queue_free()
-			bnodes.erase(id)
-			_knoten(b)
-	for id in bnodes.keys():
-		if not seen.has(id):
-			bnodes[id]["root"].queue_free()
-			if bnodes[id].get("fund") != null:
-				bnodes[id]["fund"].queue_free()
-			bnodes.erase(id)
 	var center := Vector2(target.x, target.z)
 	var vr := dist * 2.2 + 30.0
 	_marken_n += 1
-	for id in bnodes:
-		var p: Dictionary = bnodes[id]
-		var b = p["b"]
-		if b.type == "ship" and not b.launching:
-			p["root"].position = p["base"]
-		if b.oben():
-			var frei := not verdeckt(b)
-			if p["root"].visible != frei:
-				p["root"].visible = frei
-			if not frei:
-				continue
-		if b.type == "ship" or Vector2(b.kachel()).distance_to(center) < vr:
-			Models.update(p, b, dt, night)
-			S3.update(p, b)
-			if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
-				_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
-			p["dir"] = b.dir
-			if b.type == "wind_turbine":
-				_kamera_frei(p, dt)
-			if b.type == "ship":
-				foot.set_wreck(p["wreck"]["root"].visible, transform.affine_inverse() * p["wreck"]["root"].global_transform)
-			if (id + _marken_n) % 12 == 0:
-				var mk: Array = b.marken()
-				if p.get("marken", []) != mk:
-					p["marken"] = mk
-					_marken(p, b)
-			if not b.mods.is_empty() and p.get("mods") != b.mods:
-				_modulkasten(p, b)
-			if p.has("fx"):
-				MFX.update(p, b, dt, night, Vector2(b.kachel()).distance_squared_to(center) < 1900.0)
-			if b.type in ["gun_turret", "laser_turret", "missile_turret"]:
-				if int(p.get("shots", 0)) != b.shots:
-					p["shots"] = b.shots
-					if not b.target.is_empty():
-						var dirv: Vector2 = Vector2.from_angle(b.aim)
-						if b.type == "missile_turret":
-							hv.rakete(b.center_px() + dirv * 30.0, b.target["pos"], 1.7 + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
-							Sfx.play_at("rakete", b.center_px(), 0.85, 0.12)
-							continue
-						hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, (1.55 if Data.big else 1.05) + (0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)))
-						Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
-	if world.belt_version != belt_version or _hoch_anders():
-		belt_version = world.belt_version
-		_rebuild_belts()
-	_update_items(center, vr)
+	_knoten_abgleich()
+	for p in _hb_immer:
+		_haus(p, dt, night, center, vr)
+	for i in _hb.size():
+		var bl: Array = _hb[i]
+		if im_bild(bl[0], bl[1], 6.0):
+			for p in bl[2]:
+				_haus(p, dt, night, center, vr)
+		elif (i + _marken_n) % ABSEITS == 0:
+			# außerhalb des Bildes genügt es, den Stand ab und zu nachzuführen
+			for p in bl[2]:
+				_haus(p, dt * ABSEITS, night, center, vr)
+	if _bl_rev.is_empty() or _bl_rev[0] != world.belt_version or _bl_rev[1] != world.bau.rev or (_bl_offen and _bl_rev[2] != world.slots.size()) or _hoch_anders():
+		_baender_neu()
+		_bl_rev = [world.belt_version, world.bau.rev, world.slots.size()]
+		_teile_tick = -1
+	_teile_auf_baendern(center, vr)
 	kv.update(dt)
 	S3.puls(night)
 	tv.update(fp and not main.tube.is_empty())
@@ -1510,6 +1764,158 @@ func update(dt: float) -> void:
 		_set_shadow_only(player_p["rover"]["root"], fp and foto == null)
 	clouds.visible = not fp
 	stv.update(fp)
+
+
+# ---------------------------------------------------------------- Was liegt im Bild?
+var _kegel: Array[Plane] = []       # Seiten des Sichtkegels, Außenseite positiv (in Koordinaten dieser Ansicht)
+var _auge := Vector3.ZERO           # Kamera
+var _auge_b := Basis()
+var _pixel := 0.001                 # Größe eines Bildpunkts je Kachel Abstand
+
+
+func _blick() -> void:
+	var k := get_viewport().get_camera_3d()
+	if k == null:
+		k = cam
+	var o := global_position
+	_auge = k.global_position - o
+	_auge_b = k.global_basis
+	_pixel = 2.0 * tan(deg_to_rad(k.fov) * 0.5) / maxf(200.0, get_window().size.y)
+	_kegel.clear()
+	for e in k.get_frustum():
+		_kegel.append(Plane(e.normal, e.d - e.normal.dot(o)))
+
+
+## Liegt der Kasten (Mitte, halbe Größe) im Bild? rand: so weit darf er daneben liegen (Schatten)
+func im_bild(m: Vector3, h: Vector3, rand: float) -> bool:
+	for e in _kegel:
+		if e.distance_to(m) > e.normal.abs().dot(h) + rand:
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- Gebäude
+const HB := 3                       # Gebäude in Blöcken von 8 × 8 Kacheln
+const ABSEITS := 8                  # Blöcke außerhalb des Bildes: nur jedes achte Mal
+var _hb: Array = []                 # [Mitte, halbe Größe, [Teile-Dictionary, …]]
+var _hb_immer: Array = []           # Schiff und Geschütze
+var _hb_rev := -1
+var _mit_rev: Array = []            # Gebäude, deren Modell sich ändern kann (Stapel, Vertikalbänder)
+
+
+## Knoten anlegen und entfernen, sobald sich am Gebäudebestand etwas geändert hat
+func _knoten_abgleich() -> void:
+	for b in _mit_rev:
+		var id: int = b.get_instance_id()
+		if bnodes.has(id) and int(bnodes[id]["rev"]) != b.rev:
+			# gestapelt oder Ebene gewechselt: Modell neu aufstellen
+			_knoten_weg(id)
+			_hb_rev = -1
+	if _hb_rev == world.haus_n:
+		return
+	_hb_rev = world.haus_n
+	_mit_rev = []
+	_hb = []
+	_hb_immer = []
+	var seen := {}
+	var block := {}
+	for b in world.buildings:
+		if Data.is_flat_belt(b.type):
+			continue
+		var id: int = b.get_instance_id()
+		seen[id] = true
+		if not bnodes.has(id):
+			_knoten(b)
+		var p: Dictionary = bnodes[id]
+		if p.has("rev"):
+			_mit_rev.append(b)
+		if b.type in ["ship", "gun_turret", "laser_turret", "missile_turret"]:
+			_hb_immer.append(p)
+			continue
+		var q: Vector2i = b.kachel()
+		var k := Vector2i(q.x >> HB, q.y >> HB)
+		if not block.has(k):
+			block[k] = _hb.size()
+			_hb.append([Vector3(INF, INF, INF), Vector3(-INF, -INF, -INF), []])
+		var bl: Array = _hb[block[k]]
+		var y: float = p["base"].y
+		bl[0] = (bl[0] as Vector3).min(Vector3(q.x - 1.0, y - 1.0, q.y - 1.0))
+		bl[1] = (bl[1] as Vector3).max(Vector3(q.x + b.size.x + 1.0, y + 7.0, q.y + b.size.y + 1.0))
+		bl[2].append(p)
+	for bl in _hb:
+		var mn: Vector3 = bl[0]
+		var mx: Vector3 = bl[1]
+		bl[0] = (mn + mx) * 0.5
+		bl[1] = (mx - mn) * 0.5
+	for id in bnodes.keys():
+		if not seen.has(id):
+			_knoten_weg(id)
+
+
+## Dunkle Leuchten ganz aus der Szene nehmen, sonst rechnet die Grafikkarte sie in jedem Bildpunkt mit
+func _licht_an(l: Light3D) -> void:
+	var an := l.light_energy > 0.0
+	if l.visible != an:
+		l.visible = an
+
+
+func _knoten_weg(id: int) -> void:
+	bnodes[id]["root"].queue_free()
+	if bnodes[id].get("fund") != null:
+		bnodes[id]["fund"].queue_free()
+	bnodes.erase(id)
+
+
+## ein Gebäude bewegen und beleuchten
+func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -> void:
+	var b = p["b"]
+	var schiff: bool = b.type == "ship"
+	if schiff and not b.launching:
+		p["root"].position = p["base"]
+	if b.oben():
+		var frei := not verdeckt(b)
+		if p["root"].visible != frei:
+			p["root"].visible = frei
+		if not frei:
+			return
+	var weit: float = (p["kachel"] as Vector2).distance_to(center)
+	if not schiff and weit >= vr:
+		return
+	Models.update(p, b, dt, night)
+	S3.update(p, b)
+	if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
+		_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
+	p["dir"] = b.dir
+	if b.type == "wind_turbine":
+		_kamera_frei(p, dt)
+	if schiff:
+		foot.set_wreck(p["wreck"]["root"].visible, transform.affine_inverse() * p["wreck"]["root"].global_transform)
+	p["marken_t"] -= 1
+	if p["marken_t"] <= 0:
+		p["marken_t"] = 12
+		var mk: Array = b.marken()
+		if p.get("marken", []) != mk:
+			p["marken"] = mk
+			_marken(p, b)
+		if p.has("fx"):
+			MFX.abnutzung(p, b, weit * weit < 1900.0)
+	if not b.mods.is_empty() and p.get("mods") != b.mods:
+		_modulkasten(p, b)
+	if p.has("fx"):
+		MFX.update(p, b, dt, night, weit * weit < 1900.0)
+	if p.has("light"):
+		_licht_an(p["light"])
+	if b.type in ["gun_turret", "laser_turret", "missile_turret"] and int(p.get("shots", 0)) != b.shots:
+		p["shots"] = b.shots
+		if not b.target.is_empty():
+			var dirv: Vector2 = Vector2.from_angle(b.aim)
+			var hoch: float = 0.0 if not b.oben() else b.fuss_y() - gy(b.center_px().x / T, b.center_px().y / T)
+			if b.type == "missile_turret":
+				hv.rakete(b.center_px() + dirv * 30.0, b.target["pos"], 1.7 + hoch)
+				Sfx.play_at("rakete", b.center_px(), 0.85, 0.12)
+				return
+			hv.shot(b.center_px() + dirv * (39.0 if Data.big else 26.0), b.target["pos"], b.laser, (1.55 if Data.big else 1.05) + hoch)
+			Sfx.play_at("laser" if b.laser else "shot", b.center_px(), 0.6, 0.15)
 
 
 ## Kasten an der Ecke eines Produktionsgebäudes: zeigt die eingesetzten Module als Leuchtstäbe in ihrer Farbe
@@ -1561,6 +1967,8 @@ func _knoten(b) -> void:
 		MFX.attach(p, b.type)
 	if "rev" in b:
 		p["rev"] = b.rev
+	p["kachel"] = Vector2(b.kachel())
+	p["marken_t"] = bnodes.size() % 12
 	bnodes[b.get_instance_id()] = p
 
 
@@ -1832,7 +2240,7 @@ func _update_light(night: float) -> void:
 	sun.light_energy = lerpf(0.62, 0.95, day)
 	sun.light_color = Color(0.66, 0.76, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
 	env.ambient_light_color = Color(0.46, 0.54, 0.72).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(1.35, 0.95, day)
+	env.ambient_light_energy = lerpf(1.35, 1.08, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
 	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel

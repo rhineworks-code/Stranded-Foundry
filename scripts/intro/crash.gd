@@ -47,10 +47,6 @@ func setup(s) -> void:
 	_build_arm()
 
 
-func _rb(p: Node3D, size: Vector3, mat: Material, pos: Vector3, rot := Vector3.ZERO, r := 0.03) -> MeshInstance3D:
-	return M.add(p, G.rbox(size, minf(r, minf(size.x, minf(size.y, size.z)) * 0.45)), mat, pos, rot)
-
-
 # ---------------------------------------------------------------- Cockpit
 ## Netze, Bedientafeln und gebackenes Licht stammen aus tools/cockpit
 func _teil(p: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:

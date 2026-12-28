@@ -4,7 +4,6 @@ extends "res://scripts/buildings/building.gd"
 ## Aufträge vergibt nur der Server (Net.server_event "bd_los" / "bd_da"); geflogen wird überall gleich.
 
 const Bauwerk := preload("res://scripts/bau/bauwerk.gd")
-const Teile := preload("res://scripts/bau/teile.gd")
 const RADIUS := 40.0
 const DROHNEN_MAX := 24
 const TEMPO := 11.0            # Kacheln je Sekunde

@@ -3,7 +3,6 @@ extends RefCounted
 ## Rechtsklick lässt das Kabel fallen oder nimmt ein verlegtes ab. Wird von main.gd mit Eingaben gefüttert.
 
 const Kabel := preload("res://scripts/kabel.gd")
-const S3 := preload("res://scripts/view3d/strom3d.gd")
 const T := 32.0
 
 var main = null

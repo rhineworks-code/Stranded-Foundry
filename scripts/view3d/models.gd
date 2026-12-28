@@ -3,7 +3,6 @@ extends RefCounted
 ## Kanonische Ausrichtung: Vorderseite zeigt nach +X. Ursprung = Mitte der Grundfläche.
 
 const M := preload("res://scripts/view3d/mat.gd")
-const SF := preload("res://scripts/view3d/scifi.gd")
 const PIL := preload("res://scripts/view3d/pilot.gd")
 const AUR := preload("res://scripts/view3d/aurora.gd")
 const BK := preload("res://scripts/view3d/bake.gd")
@@ -16,11 +15,6 @@ const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const S3 := preload("res://scripts/view3d/strom3d.gd")
 const GEN := preload("res://scripts/view3d/meshgen.gd")
 ## Gebäude, die im Stil „Fabrik 2100“ neu gebaut sind
-const DARK := Color(0.18, 0.18, 0.19)
-const STEEL := Color(0.55, 0.56, 0.58)
-const RUST := Color(0.48, 0.33, 0.22)
-const BLUEGREY := Color(0.35, 0.41, 0.48)
-const YELLOW := Color(0.9, 0.66, 0.12)
 const ORANGE := Color(0.95, 0.5, 0.12)
 const WHITE := Color(0.88, 0.89, 0.9)
 
@@ -124,7 +118,6 @@ static func _build(type: String, b = null) -> Dictionary:
 ## Ausgang zum Förderband: Rutsche an der Vorderseite (+X), Reihe des Ausgabefelds.
 ## size = Größe in Kacheln; bei gerader Größe liegt das Ausgabefeld eine halbe Kachel "links" (−Z).
 const ARM_L1 := 0.46
-const ARM_L2 := 0.46
 const ARM_SH := 0.44      # Schulterhöhe über dem Boden
 
 
@@ -137,7 +130,15 @@ static func _ampel(p: Dictionary, b) -> void:
 
 ## Greifarm bewegen: Drehen (Phase), Absenken an den Enden, Greifer auf/zu
 static func update_inserter(p: Dictionary, b, dt: float) -> void:
+	if p.has("glow_mat") and b.burner:
+		p["glow_mat"].emission_energy_multiplier = (2.0 + sin(Time.get_ticks_msec() * 0.01)) if b.has_fuel() else 0.0
 	var ph: float = b.phase
+	var target_open: float = b.claw_open()
+	if p.get("ph", -1.0) == ph and p["claw"] == target_open and p["hand"] == b.hand and p["hand_n"] == b.hand_n:
+		return                 # wartet: nichts hat sich bewegt
+	p["ph"] = ph
+	p["hand"] = b.hand
+	p["hand_n"] = b.hand_n
 	# zuerst anheben, dann drehen, dann absenken
 	var rot := smoothstep(0.12, 0.88, ph)
 	p["turret"].rotation.y = PI - PI * rot
@@ -159,7 +160,6 @@ static func update_inserter(p: Dictionary, b, dt: float) -> void:
 	p["elbow"].rotation.z = -a2
 	p["wrist"].rotation.z = -(a1 - a2)
 	# Greifer
-	var target_open: float = b.claw_open()
 	p["claw"] = move_toward(p["claw"], target_open, dt * 10.0)
 	var o: float = p["claw"]
 	var fs: Array = p["fingers"]
@@ -173,8 +173,6 @@ static func update_inserter(p: Dictionary, b, dt: float) -> void:
 		it.visible = b.hand != "" and k < b.hand_n
 		if it.visible:
 			it.mesh = IT.mesh(b.hand)
-	if p.has("glow_mat") and b.burner:
-		p["glow_mat"].emission_energy_multiplier = (2.0 + sin(Time.get_ticks_msec() * 0.01)) if b.has_fuel() else 0.0
 
 
 # ======================================================================
@@ -193,9 +191,6 @@ static func update_player(p: Dictionary, st: Dictionary, dt: float) -> void:
 # ======================================================================
 # Raumfähre „AURORA" (6 × 4) – im Stil eines Space-Shuttle-Orbiters
 # ======================================================================
-const SH_WHITE := Color(0.93, 0.93, 0.92)
-const SH_BLACK := Color(0.07, 0.07, 0.08)
-const SH_GREY := Color(0.55, 0.55, 0.56)
 
 
 ## Handwaffe: Griff im Ursprung, Lauf nach -Z, Oberseite +Y; {"root", "flash"}
@@ -337,7 +332,6 @@ static var _gold_mat: StandardMaterial3D = null
 
 static func _ship(r: Node3D, p: Dictionary) -> void:
 	AUR.build(r, p)
-	var body: Node3D = p["body"]
 	# Verbrannter Boden
 	var sc := PlaneMesh.new()
 	sc.size = Vector2(8.5, 6.5)
@@ -432,7 +426,6 @@ static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
 # ======================================================================
 # Flüssigkeiten: Rohre, Pumpen, Dampf, Öl & Chemie
 # ======================================================================
-const PIPE_COL := Color(0.5, 0.52, 0.55)
 
 
 # ======================================================================
@@ -445,13 +438,33 @@ static func update_rover(p: Dictionary, speed: float, dt: float, night: float, t
 	p["lamp"].emission_energy_multiplier = 3.0 * night
 
 
+static var _familie := {}                  # Gebäudeart -> 1 Greifarm, 5/6/7 Modellpaket, 0 übrige
+
+
+static func _fam(type: String) -> int:
+	if Data.is_inserter(type):
+		return 1
+	if type in P5.TYPES:
+		return 5
+	if type in P6.TYPES:
+		return 6
+	return 7 if type in P7.TYPES else 0
+
+
 static func update(p: Dictionary, b, dt: float, night: float) -> void:
-	if b.type in P6.TYPES:
+	var fam: int = _familie.get(b.type, -1)
+	if fam < 0:
+		fam = _fam(b.type)
+		_familie[b.type] = fam
+	if fam == 1:
+		update_inserter(p, b, dt)
+		return
+	if fam == 6:
 		P6.update(p, b, dt, night)
 		return
-	if b.type in P7.TYPES:
+	if fam == 7:
 		P7.update(p, b, dt, night)
-	if b.type in P5.TYPES:
+	elif fam == 5:
 		P5.update(p, b, dt, night)
 		return
 	if b.type == "pole":
@@ -531,8 +544,6 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["light"].light_color = gf.emission
 			p["light"].light_energy = (0.7 + 1.5 * night) if b.working else 0.0
 			p["smoke"].emitting = b.working
-		"burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter":
-			update_inserter(p, b, dt)
 		"electric_furnace", "electric_furnace_2":
 			var hz: float = b.heat
 			var tm := Time.get_ticks_msec()

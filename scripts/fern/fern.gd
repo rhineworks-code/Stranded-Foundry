@@ -7,7 +7,6 @@ const Sucher := preload("res://scripts/fern/sucher.gd")
 const ART := {"rail_station": "zug", "truck_station": "lkw", "drone_port": "drohne"}
 const ITEM := {"zug": "rail_train", "lkw": "truck", "drohne": "cargo_drone"}
 const STATION := {"zug": "rail_station", "lkw": "truck_station", "drohne": "drone_port"}
-const WORT := {"zug": "Zug", "lkw": "LKW", "drohne": "Drohne"}
 const CAP := {"zug": 800, "lkw": 400, "drohne": 200}         # je Wagen bzw. Fahrzeug
 const LADEN := {"zug": 160.0, "lkw": 60.0, "drohne": 50.0}   # Teile je Sekunde
 const WAGEN_MAX := 6

@@ -629,11 +629,9 @@ func _cmd_music(args: Array) -> void:
 func _cmd_survey(args: Array) -> void:
 	var w = _w()
 	if args.size() > 0 and str(args[0]).to_lower() == "all":
-		var n := 0
 		for i in range(256, w.surveyed.size()):
 			if w.surveyed[i] == 0:
 				w.surveyed[i] = 1
-				n += 1
 		for sl in range(1, w.slot_c.size()):
 			w.touched[sl] = 1
 			w._write_chunk_pixels(w.slot_c[sl])

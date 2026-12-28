@@ -5,7 +5,6 @@ extends RefCounted
 const M := preload("res://scripts/view3d/mat.gd")
 const WearShader := preload("res://scripts/view3d/wear.gdshader")
 const ConeShader := preload("res://scripts/view3d/cone.gdshader")
-const WEAR_TIME := 2700.0            # Betriebssekunden bis zur vollen Patina
 const WARM := Vector3(1.0, 0.78, 0.48)
 const COOL := Vector3(0.70, 0.86, 1.0)
 
@@ -81,6 +80,7 @@ static func attach(p: Dictionary, type: String) -> void:
 		_lamp(root, LAMPS[type], fx)
 	elif type in ["pole", "medium_pole"]:
 		_pole_lamp(root, fx)
+	fx["lebt"] = fx.size() > 2           # Funken, Dampf, Licht … (sonst nur Staub und Abnutzung)
 	p["fx"] = fx
 
 
@@ -252,6 +252,8 @@ const DUST := [Vector3(0.17, 0.13, 0.09), Vector3(0.40, 0.17, 0.08), Vector3(0.5
 
 static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 	var fx: Dictionary = p["fx"]
+	if not fx["lebt"]:
+		return
 	fx["t"] -= dt
 	var t: float = fx["t"]
 	var on := smoothstep(0.35, 0.8, n)
@@ -268,6 +270,7 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 		fx["sparks"].emitting = run and t <= 0.0
 		if fx.has("weld"):
 			fx["weld"].light_energy = randf_range(0.4, 3.4) if run and t <= 0.0 else 0.0
+			fx["weld"].visible = run and t <= 0.0
 	if fx.has("steam"):
 		var k: int = int(b.anim * 0.45 + b.pos.x * 0.37) % (fx["steam"].size() * 2)
 		for i in fx["steam"].size():
@@ -276,6 +279,11 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 		var h: float = b.heat
 		fx["ingot"].visible = h > 0.25
 		fx["ingot_m"].emission_energy_multiplier = h * (2.2 + 0.4 * sin(Time.get_ticks_msec() * 0.006 + b.pos.x))
+
+
+## Staub und Abnutzung: ändert sich langsam, ab und zu nachsehen genügt
+static func abnutzung(p: Dictionary, b, near: bool) -> void:
+	var fx: Dictionary = p["fx"]
 	if near and Settings.stufe() >= 1 and not b.type in NO_WEAR:
 		var lv := clampi(int(b.wear * 6.0 + 0.2), 0, 6)
 		if lv != fx["wear"]:

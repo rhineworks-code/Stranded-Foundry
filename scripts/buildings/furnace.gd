@@ -114,30 +114,6 @@ func tick(dt: float) -> void:
 		world.on_produced(out_item, n)
 
 
-func draw_shadow(c: CanvasItem) -> void:
-	body(c, Gfx.b["furnace"], true)
-
-
-func draw(c: CanvasItem) -> void:
-	body(c, Gfx.b["furnace"])
-	if not electric and src_count > 0 and not has_fuel():
-		draw_status_icon(c, "fuel")
-
-
-func draw_glow(c: CanvasItem, night: float) -> void:
-	if heat <= 0.0:
-		return
-	var f: float = 0.8 + 0.2 * sin(world.time * 11.0 + pos.y * 1.3) * sin(world.time * 7.3 + pos.x)
-	c.draw_texture_rect(Gfx.b["furnace_fire"], rect_px(), false, Color(1, 1, 1, heat * f))
-	if night > 0.05:
-		var p := center_px() + Vector2(0, 10)
-		c.draw_texture_rect(Gfx.glow, Rect2(p - Vector2(70, 70), Vector2(140, 140)), false, Color(1.0, 0.45, 0.12, 0.45 * night * heat * f))
-
-
-func draw_fx(c: CanvasItem) -> void:
-	if heat > 0.2:
-		draw_smoke(c, center_px() + Vector2(0, -2), heat * 0.6, pos.y * 0.41)
-
 func ui_slots() -> Array:
 	var r := [["Eingang", src_item, src_count], ["Ausgang", out_item, out_count]]
 	if not electric:

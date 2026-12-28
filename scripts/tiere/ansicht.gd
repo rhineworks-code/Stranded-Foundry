@@ -11,7 +11,6 @@ var world
 var knoten := {}             # Tiernummer -> Modell (siehe modell.gd) mit Zusatzdaten
 var _t := 0.0
 var _fx := []
-var _flieger: Mesh = null
 
 
 func setup(p_view, p_world) -> void:
@@ -74,6 +73,24 @@ func _neu(a: Dictionary) -> Dictionary:
 	n["stimme"] = randf_range(4.0, 18.0)
 	add_child(n["root"])
 	return n
+
+
+## Jede Art einmal bauen (hinter dem Ladebildschirm), damit später nichts hakt
+func vorrat(unter: Node3D) -> void:
+	var da := {}
+	for art in Tiere.ARTEN:
+		for bio in 5:
+			var look: String = Tiere.bio_von(art, bio)
+			if da.has(look):
+				continue
+			da[look] = true
+			if Tiere.ARTEN[art].get("schwarm", false):
+				unter.add_child(_schwarm(look, 0)["root"])
+				continue
+			var n := Modell.bauen(look)
+			if lagen() > 0 and float(n["l"].get("fell", 0.0)) > 0.0:
+				n["mi"].material_override = _pelz(look, lagen())
+			unter.add_child(n["root"])
 
 
 ## Schwarm aus kleinen Käfern: eine MultiMesh, jeder zieht seine eigene Schleife
@@ -159,9 +176,9 @@ func _stellen(n: Dictionary, a: Dictionary, dt: float, night: float, kam: Vector
 			n["mi"].material_override = _pelz(n["art"], will)
 		else:
 			n["mi"].material_override = n["glatt"]
-	# weit weg genügt jedes dritte Bild
+	# weit weg und außerhalb des Bildes genügt jedes dritte Bild
 	n["rest"] = float(n.get("rest", 0.0)) + dt
-	if fern > 40.0 and (Engine.get_process_frames() + int(a["id"])) % 3 != 0:
+	if (fern > 40.0 or not view.im_bild(neu, Vector3.ONE, 4.0)) and (Engine.get_process_frames() + int(a["id"])) % 3 != 0:
 		return
 	var st := {"tempo": a["v"], "dreh": -df / 0.25, "tun": a["tun"], "flug": a["flug"], "steigt": clampf(steig * 0.35, -1.0, 1.0), "orts": true}
 	if fern < 22.0 and not a["flug"]:

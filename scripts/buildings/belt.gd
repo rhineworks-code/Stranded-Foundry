@@ -3,7 +3,6 @@ extends "res://scripts/buildings/building.gd"
 ## Gleiche Teile dürfen zu Stapeln (bis Data.STACK) übereinander liegen: Stapelgreifarme legen sie so ab,
 ## und auf dem Hyperspeed-Band rücken dicht folgende Teile von selbst zusammen.
 
-const FRAMES := 16
 
 var items: Array = []    # [{ "item": String, "p": float, "n": int, "k": int }] vorderster zuerst; k = zuletzt bewegt
 var curve := 0           # 0 gerade, 1 Eingang rechts, -1 Eingang links
@@ -172,8 +171,13 @@ func contents() -> Dictionary:
 
 
 func tick(dt: float) -> void:
-	if not items.is_empty():
+	var n := items.size()
+	if n == 0:
+		return
+	if n != _rest_n:
 		_pass_on(_advance(speed * dt))
+	elif float(items[0]["p"]) >= 1.0:
+		_pass_on(0.0)              # Stau: nur das vorderste Teil will weiter
 
 
 ## Band, an das dieses abgibt (für die Reihenfolge der Simulation)
@@ -263,18 +267,6 @@ func item_pos(p: float) -> Vector2:
 			local.y = -local.y
 	return center_px() + local.rotated(dir * PI * 0.5)
 
-
-func draw(c: CanvasItem) -> void:
-	var frame := int(world.time * 32.0 * speed) % FRAMES
-	var tex: Texture2D = Gfx.b.get(type + ("_straight" if curve == 0 else "_curve"), Gfx.b["fast_belt_straight"])
-	c.draw_set_transform(center_px(), dir * PI * 0.5, Vector2(1, -1 if curve == -1 else 1))
-	c.draw_texture_rect_region(tex, Rect2(-16, -16, 32, 32), Rect2(frame * 64, 0, 64, 64))
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func draw_items(c: CanvasItem) -> void:
-	for it in items:
-		draw_item_icon(c, it["item"], item_pos(float(it["p"])), 13.0)
 
 func ui_slots() -> Array:
 	var r := []

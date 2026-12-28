@@ -378,7 +378,9 @@ func _result(rid: int, r: Dictionary) -> void:
 	_pending.erase(rid)
 	# Welt wie der Server verändern, Inventar aber nur nach Server-Ergebnis
 	var inv_before: Dictionary = world.inventory.duplicate()
+	world.bestaetigt = true
 	Actions.exec(world, game, e[0], e[1])
+	world.bestaetigt = false
 	world.inventory = inv_before
 	_apply_inv(r.get("inv", {}))
 	if game != null and game.has_method("on_action_result"):
@@ -407,7 +409,9 @@ func _apply(a: String, p: Array) -> void:
 	if world == null:
 		return
 	var inv_before: Dictionary = world.inventory.duplicate()
+	world.bestaetigt = true
 	Actions.exec(world, game, a, p)
+	world.bestaetigt = false
 	world.inventory = inv_before
 
 

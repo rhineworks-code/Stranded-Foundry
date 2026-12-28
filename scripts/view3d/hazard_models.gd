@@ -64,6 +64,7 @@ static func wreck(variant: int) -> Node3D:
 	var lamp := M.emissive_unique(Color(1.0, 0.6, 0.1), 3.0)
 	_off(M.sphere(pod, 0.05, lamp, Vector3(0, 0.92, 0)))
 	Bake.bake({"root": r})
+	Bake.grobe_stufen(r)
 	r.set_meta("lamp", lamp)
 	var sm := M.particles(r, Vector3(0.2, 0.4, 0), "smoke")
 	sm.amount = 6
@@ -73,9 +74,21 @@ static func wreck(variant: int) -> Node3D:
 
 ## Alien-Nest: gewachsener Bau mit Schloten, Ranken und leuchtenden Eiern (3×3 Felder)
 static func nest(variant: int) -> Node3D:
+	var key := "nest%d" % (variant % 4)
+	if not Bake.has(key):
+		Bake.store(key, _nest(variant % 4))
+	var p := Bake.instance(key)
+	var r: Node3D = p["root"]
+	r.set_meta("glow", p["glow"])
+	var l := M.light(r, Vector3(0, 1.6, 0), Color(1.0, 0.35, 0.18), 4.5)
+	l.light_energy = 0.9
+	return r
+
+
+static func _nest(variant: int) -> Dictionary:
 	var r := Node3D.new()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = (variant % 4) * 13 + 5
+	rng.seed = variant * 13 + 5
 	var flesh := M.chitin(Color(0.38, 0.2, 0.27), 0.38, 0.8)
 	var crust := M.chitin(Color(0.2, 0.13, 0.16), 0.55, 0.9)
 	var glow := M.emissive_unique(Color(0.95, 0.25, 0.08), 1.6)
@@ -114,11 +127,7 @@ static func nest(variant: int) -> Node3D:
 		var s := rng.randf_range(0.08, 0.14)
 		_off(M.sphere(r, s, glow, q + Vector3(0, s * 0.9, 0), Vector3(0.8, 1.15, 0.8)))
 		M.turned(r, "ne_cup", [[0.0, 0.0], [1.1, 0.0], [1.15, 0.3], [0.95, 0.75], [0.85, 0.8], [0.9, 0.4], [0.0, 0.2]], crust, q).scale = Vector3.ONE * s
-	Bake.bake({"root": r})
-	r.set_meta("glow", glow)
-	var l := M.light(r, Vector3(0, 1.6, 0), Color(1.0, 0.35, 0.18), 4.5)
-	l.light_energy = 0.9
-	return r
+	return {"root": r, "glow": glow}
 
 
 ## Schlot: bauchiger Kegel mit Wulstlippe, durch Rauschen verformt (Einheitsgröße)

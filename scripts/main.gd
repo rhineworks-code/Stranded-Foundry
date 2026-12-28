@@ -64,7 +64,6 @@ var ship_warned := false
 var console = null              # Spielkonsole (^)
 var cheat_god := false
 var cheat_speed := 1.0
-var ok_reach_cache := true
 
 
 var bereit := false            # Welt und Ansicht stehen; vorher läuft hinter dem Ladebildschirm nichts
@@ -2708,7 +2707,6 @@ func mouse_world() -> Vector2:
 func format_time(t: float) -> String:
 	var s := int(t)
 	return "%d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
-
 
 
 # ======================================================================

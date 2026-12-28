@@ -2,7 +2,6 @@ extends CanvasLayer
 ## Fotomodus [F8]: Die Zeit steht still, die Kamera fliegt frei. Mit Blickwinkel, Tiefenschärfe, Neigung und Bildlook.
 ## Bilder landen im Bilder-Ordner unter „Stranded Foundry“.
 
-const UITheme := preload("res://scripts/ui_theme.gd")
 const WEIT := 70.0                # so weit darf sich die Kamera von der Figur entfernen (Kacheln)
 const LOOKS := [["Natürlich", 1.0, 1.0, 1.0], ["Kräftig", 1.35, 1.12, 1.02], ["Warm", 1.1, 1.05, 1.03], ["Kühl", 0.9, 1.06, 1.0], ["Film", 0.72, 1.22, 0.96], ["Schwarz-Weiß", 0.0, 1.18, 1.02]]
 

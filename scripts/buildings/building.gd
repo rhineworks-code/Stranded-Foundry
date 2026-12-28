@@ -2,8 +2,6 @@ extends RefCounted
 ## Basisklasse aller Gebäude.
 
 const T := 32
-const SHADOW := Vector2(7, 6)
-const SHADOW_COL := Color(0, 0, 0, 0.38)
 
 var type := ""
 var pos := Vector2i.ZERO      # obere linke Kachel
@@ -187,14 +185,6 @@ func load_fluids(d: Dictionary) -> void:
 	var fl: Dictionary = d.get("fl", {})
 	for k in fl:
 		fluids[str(k)] = float(fl[k])
-
-
-func fluid_text() -> String:
-	var parts := []
-	for f in fluids:
-		if float(fluids[f]) >= 0.5:
-			parts.append("%s %d" % [Data.FLUIDS[f]["name"] if Data.FLUIDS.has(f) else f, int(fluids[f])])
-	return ", ".join(parts) if not parts.is_empty() else "keine Flüssigkeit"
 
 
 ## p_size: abweichende Größe (nur für Bohrer aus alten Spielständen)
@@ -399,23 +389,27 @@ func contents() -> Dictionary:
 
 
 # ---------- Simulation / Anzeige ----------
+## Ein Simulationsschritt: Lähmung, Selbstreparatur, Signalsteuerung, Arbeit (tick) und Abnutzung
+func schritt(dt: float) -> void:
+	if stun > 0.0:
+		stun -= dt
+		working = false
+		return
+	if hit_t > 0.0:
+		hit_t -= dt
+	elif hp < full_hp and hp > 0.0:
+		hp = minf(full_hp, hp + dt * 2.0)
+	if sk != "" and not signal_pruefen():
+		working = false
+		if type == "power_switch":
+			call("schalte", false)
+		return
+	tick(dt)
+	if wear < 1.0:
+		wear += dt * (0.00037 if working else 0.0000555)
+
+
 func tick(_dt: float) -> void:
-	pass
-
-
-func draw(_c: CanvasItem) -> void:
-	pass
-
-
-func draw_shadow(_c: CanvasItem) -> void:
-	pass
-
-
-func draw_glow(_c: CanvasItem, _night: float) -> void:
-	pass
-
-
-func draw_fx(_c: CanvasItem) -> void:
 	pass
 
 
@@ -554,55 +548,6 @@ func add_to(dict: Dictionary, item: String, n: int) -> void:
 		dict.erase(item)
 
 
-## Sprite zeichnen; rect in Weltkoordinaten (unrotiert), Drehung um die Mitte
-func sprite(c: CanvasItem, tex: Texture2D, center: Vector2, sz: Vector2, rot := 0.0, mod := Color.WHITE, flip_y := false) -> void:
-	if tex == null:
-		return
-	c.draw_set_transform(center, rot, Vector2(1, -1 if flip_y else 1))
-	c.draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, mod)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func body(c: CanvasItem, tex: Texture2D, shadow := false) -> void:
-	var r := rect_px()
-	if shadow:
-		c.draw_texture_rect(tex, Rect2(r.position + SHADOW, r.size), false, SHADOW_COL)
-	else:
-		c.draw_texture_rect(tex, r, false)
-
-
-func draw_smoke(c: CanvasItem, at: Vector2, strength: float, seed_off := 0.0) -> void:
-	var t0: float = world.time * 0.55 + seed_off
-	for k in 5:
-		var t := fmod(t0 + k / 5.0, 1.0)
-		var p := at + Vector2(t * 26.0 + sin(t * 6.0 + k) * 3.0, -t * 38.0)
-		var r := 5.0 + t * 16.0
-		var a := (1.0 - t) * 0.45 * strength * minf(1.0, t * 6.0)
-		c.draw_texture_rect(Gfx.soft, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(0.55, 0.55, 0.55, a))
-
-
-func draw_status_icon(c: CanvasItem, kind: String) -> void:
-	# kind: "power" oder "fuel"
-	if int(Time.get_ticks_msec() / 500) % 2 == 1:
-		return
-	var p := center_px()
-	var bg := Color(0.85, 0.15, 0.1, 0.95) if kind == "power" else Color(0.95, 0.55, 0.1, 0.95)
-	c.draw_circle(p + Vector2(1, 2), 11, Color(0, 0, 0, 0.4))
-	c.draw_circle(p, 11, bg)
-	c.draw_arc(p, 11, 0, TAU, 24, Color(0, 0, 0, 0.8), 1.5)
-	if kind == "power":
-		c.draw_colored_polygon(PackedVector2Array([p + Vector2(2, -8), p + Vector2(-5, 1), p + Vector2(-0.5, 1), p + Vector2(-2, 8), p + Vector2(5, -1), p + Vector2(0.5, -1)]), Color(1, 0.95, 0.35))
-	else:
-		var ic: Texture2D = Gfx.icon("coal")
-		if ic:
-			c.draw_texture_rect(ic, Rect2(p - Vector2(8, 8), Vector2(16, 16)), false)
-
-
-func draw_power_warning(c: CanvasItem) -> void:
-	if is_consumer() and wants_power() and power_sat < 0.05:
-		draw_status_icon(c, "power")
-
-
 func dict_text(d: Dictionary) -> String:
 	if d.is_empty():
 		return "leer"
@@ -610,12 +555,3 @@ func dict_text(d: Dictionary) -> String:
 	for k in d:
 		parts.append("%s × %d" % [Data.item_name(k), d[k]])
 	return ", ".join(parts)
-
-
-func draw_item_icon(c: CanvasItem, item: String, p: Vector2, sz := 13.0) -> void:
-	var ic: Texture2D = Gfx.icon(item)
-	if ic == null:
-		c.draw_circle(p, sz * 0.35, Data.item_color(item))
-		return
-	c.draw_texture_rect(ic, Rect2(p - Vector2(sz, sz) * 0.5 + Vector2(1.2, 1.6), Vector2(sz, sz)), false, Color(0, 0, 0, 0.45))
-	c.draw_texture_rect(ic, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false)
