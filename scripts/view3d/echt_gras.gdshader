@@ -13,6 +13,7 @@ varying vec3 tint;
 varying vec4 bio;
 varying float hgt;
 varying float dry;
+varying float zuf;
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -22,6 +23,7 @@ void vertex() {
 	// Horste fallen einzeln weg, die letzten schrumpfen
 	float s = smoothstep(0.0, 0.12, COLOR.a * keep * 1.08 - UV2.x);
 	hgt = clamp(VERTEX.y / 0.16, 0.0, 1.0);
+	zuf = UV2.y;
 	dry = clamp(COLOR.r + (UV2.y - 0.5) * 0.6, 0.0, 1.0);
 	vec3 mac2 = textureLod(macro, wp.xz / 31.0 + vec2(0.37, 0.71), 0.0).rgb;
 	vec3 mac = textureLod(macro, wp.xz / 96.0, 0.0).rgb;
@@ -36,18 +38,29 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(farbe_t, UV);
-	if (t.a < 0.40) discard;
-	vec3 c = HINTED(t.rgb);
+	vec3 c;
+	float hell = 1.0;
+	if (UV.x > 1.9) {
+		// einzelner Halm: Mittelrippe, zur Spitze hin heller und gelblicher
+		float hh = 1.0 - UV.y;
+		c = mix(vec3(0.058, 0.104, 0.020), vec3(0.105, 0.138, 0.034), zuf) * (1.0 - 0.24 * smoothstep(0.5, 0.0, abs(UV.x - 2.5)));
+		c = mix(c, c * vec3(1.35, 1.15, 0.80), smoothstep(0.70, 1.0, hh) * 0.7);
+		hell = mix(0.42, 1.12, smoothstep(0.0, 0.75, hh));
+	} else {
+		vec4 t = texture(farbe_t, UV);
+		if (t.a < 0.40) discard;
+		c = HINTED(t.rgb);
+		c = mix(c, dot(c, vec3(0.35, 0.55, 0.10)) * vec3(1.00, 1.42, 0.38), 0.6) * 1.12;      // der Scan ist unten braun
+	}
 	float l = dot(c, vec3(0.35, 0.55, 0.10));
-	c = mix(c * vec3(1.08, 1.17, 0.90), l * vec3(1.75, 1.42, 0.62), smoothstep(0.30, 1.0, dry) * 0.85) * 1.55;
+	c = mix(c * vec3(1.02, 1.24, 0.84), l * vec3(1.75, 1.42, 0.62), smoothstep(0.42, 1.15, dry) * 0.72) * 1.85;
 	c = mix(c, l * vec3(4.2, 1.7, 0.75), bio.x);
 	c = mix(c, l * vec3(3.2, 4.0, 4.6), bio.y);
 	c = mix(c, l * vec3(1.1, 1.9, 2.4), bio.w);
 	c *= tint;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);      // beleuchtet wie der Boden, von beiden Seiten gleich
 	float tief = smoothstep(0.0, 0.75, hgt);
-	ALBEDO = OUT(c * mix(0.42, 1.08, tief));
+	ALBEDO = OUT(c * (UV.x > 1.9 ? hell : mix(0.42, 1.08, tief)));
 	ROUGHNESS = 0.68;
 	SPECULAR = 0.2;
 	BACKLIGHT = c * vec3(0.9, 1.0, 0.45) * 0.55 * hgt;

@@ -23,12 +23,12 @@ static func metal(col: Color, metallic := 0.55, rough := 0.45) -> StandardMateri
 static func steel_base(col: Color, metallic: float, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.albedo_texture = tex("res://assets/tex3d/steel2.png")
+	m.albedo_texture = tex("res://assets/echt/blech_a.webp")
 	m.vertex_color_use_as_albedo = true
 	m.normal_enabled = true
-	m.normal_texture = tex("res://assets/tex3d/steel2_n.png")
+	m.normal_texture = tex("res://assets/echt/blech_n.webp")
 	m.normal_scale = 0.7
-	m.roughness_texture = tex("res://assets/tex3d/steel2_r.png")
+	m.roughness_texture = tex("res://assets/echt/blech_r.webp")
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	m.uv1_triplanar = true
 	m.uv1_triplanar_sharpness = 6.0
@@ -80,10 +80,10 @@ static func hazard_tint(t: Color) -> StandardMaterial3D:
 static func concrete() -> StandardMaterial3D:
 	if not _cache.has("concrete"):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex("res://assets/tex3d/concrete.png")
+		m.albedo_texture = tex("res://assets/echt/beton_a.webp")
 		m.albedo_color = Color(0.78, 0.77, 0.75)
 		m.normal_enabled = true
-		m.normal_texture = tex("res://assets/tex3d/concrete_n.png")
+		m.normal_texture = tex("res://assets/echt/beton_n.webp")
 		m.normal_scale = 0.8
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
@@ -295,10 +295,10 @@ static func top(parent: Node3D, _t: Texture2D, size: Vector2, y: float, pos := V
 static func masonry() -> StandardMaterial3D:
 	if not _cache.has("masonry"):
 		var m := StandardMaterial3D.new()
-		m.albedo_texture = tex("res://assets/tex3d/masonry.png")
+		m.albedo_texture = tex("res://assets/echt/mauer_a.webp")
 		m.albedo_color = Color(0.72, 0.68, 0.64)
 		m.normal_enabled = true
-		m.normal_texture = tex("res://assets/tex3d/masonry_n.png")
+		m.normal_texture = tex("res://assets/echt/mauer_n.webp")
 		m.normal_scale = 1.2
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true

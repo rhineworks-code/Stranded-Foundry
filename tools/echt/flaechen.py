@@ -83,5 +83,6 @@ def wand(n=2048):
 
 
 MACH = {'wand': wand, 'pilzhut': pilzhut, 'pilzstiel': lambda: einfach('pilzstiel', 'bark_willow_02'), 'basalt': lambda: einfach('basalt', 'dark_rock_02', a=1.2), 'eis': eis}
-for z in (sys.argv[1:] or MACH):
-    MACH[z]()
+if __name__ == '__main__':
+    for z in (sys.argv[1:] or MACH):
+        MACH[z]()

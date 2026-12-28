@@ -525,21 +525,36 @@ def horste(n, breit, streu, neig, sd, seg=1, je=3):
     return Teil(*[np.concatenate(x) for x in (P, N, U)], np.concatenate(F), np.concatenate(C), np.concatenate(W))
 
 
+def halme(gruppen, je, hoch, breit, neig, sd, seg):
+    """einzelne Halme als schmale Bänder in lockeren Gruppen; UV.x ab 2 sagt dem Shader: Halm (Seite 2..3, Höhe 0..1)"""
+    z = np.random.default_rng(sd); n = gruppen * je
+    P, N, U, F, W, o = [], [], [], [], [], 0
+    nr = (z.permutation(n) + .5) / n
+    for i in range(n):
+        g, e = divmod(i, je)
+        if e == 0:
+            m = np.array([z.random() - .5, 0, z.random() - .5]) * 1.05; gh = z.uniform(.6, 1.25)
+        a = z.uniform(0, 6.283); p = m + np.array([np.cos(a), 0, np.sin(a)]) * abs(z.normal()) * .06
+        d = a + z.normal() * .5; aus = np.array([np.cos(d), 0, np.sin(d)]); q = np.array([-aus[2], 0, aus[0]]) * z.uniform(*breit)
+        h = z.uniform(*hoch) * gh; k = z.uniform(*neig); r = z.random()
+        sg = seg if i % 3 else max(1, seg - 1)
+        for j in range(sg + 1):
+            t = j / sg; m_ = p + aus * k * h * t * t + np.array([0, h * (t - .28 * k * t * t) - .008, 0]); w = q * (1 - t ** 1.8)
+            if j < sg:
+                P += [m_ - w, m_ + w]; U += [[2, 1 - t], [3, 1 - t]]
+            else:
+                P += [m_]; U += [[2.5, 0]]
+        c = 2 * sg + 1
+        for j in range(sg - 1):
+            x = o + 2 * j; F += [[x, x + 1, x + 3], [x, x + 3, x + 2]]
+        F.append([o + 2 * sg - 2, o + 2 * sg - 1, o + 2 * sg])
+        N += [[0, 1, 0]] * c; W += [[nr[i], r]] * c; o += c
+    return Teil(np.array(P), np.array(N), np.array(U), np.array(F), np.full((o, 4), 255, 'u1'), np.array(W))
+
+
 def rasen(name, sd):
-    z = np.random.default_rng(sd)
-    alles = [horste(120, .215, 1.25, .75, sd, 1, 3)]
-    ob = ['_mid_b_', '_small_a_', '_small_b_', '_mid_c_', '_tall_c_']
-    for i in range(5):
-        n, m, P, N, U, F = quelle('grass_medium_01', ob[i])[0]
-        P = P - np.array([P[:, 0].mean(), 0, P[:, 2].mean()])
-        t = streifen(blaetter(P, N, U, F, None), 1, .62, .8).lage(z.uniform(.75, 1.1), z.uniform(0, 6.28), ((.5 + (i + 1) * .7549 + .2) % 1 - .5, -.005, (.5 + (i + 1) * .5698 + .4) % 1 - .5))
-        k = z.random()
-        t.W = np.c_[np.full(len(t.P), k), t.W[:, 1]].astype('f4')
-        alles.append(t)
-    T = Teil.kette(alles)
-    T.C[:] = 255
-    speichere(name, 0, [('gras', T)])
-    speichere(name, 1, [('gras', horste(26, .40, 1.2, .5, sd + 50, 1, 2))])
+    speichere(name, 0, [('gras', Teil.kette([horste(24, .175, 1.25, .75, sd, 1, 3), halme(27, 7, (.13, .29), (.006, .011), (.25, 1.15), sd + 9, 2)]))])
+    speichere(name, 1, [('gras', Teil.kette([horste(12, .32, 1.2, .5, sd + 50, 1, 2), halme(14, 3, (.14, .28), (.017, .028), (.25, 1.0), sd + 60, 1)]))])
 
 
 def kraut(name, q, ob, sc, teile=2):

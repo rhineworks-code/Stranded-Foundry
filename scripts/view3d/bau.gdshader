@@ -5,6 +5,9 @@ render_mode cull_disabled;
 // Alle Hallenteile. COLOR.r = Werkstoff (Nummer * 16), COLOR.g = Schattierung; INSTANCE_CUSTOM = Farbe (rgb), Schnitthöhe (a).
 uniform sampler2D beton_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D beton_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D schal_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;     // Sichtbeton mit Schalbrettern (Wände)
+uniform sampler2D schal_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D lack_a : repeat_enable, filter_linear_mipmap_anisotropic;                     // Spuren im Lack: Helligkeit, Rost, Rauheit
 uniform sampler2D metall_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 uniform float night = 0.0;
@@ -28,7 +31,7 @@ vec3 tri_a(sampler2D t, vec3 p, vec3 w, float s) {
 }
 
 vec3 tri_b(vec3 p, vec3 w, float s) {
-	return texture(beton_a, p.zy * s).rgb * w.x + texture(beton_a, p.xz * s).rgb * w.y + texture(beton_a, p.xy * s).rgb * w.z;
+	return texture(schal_a, vec2(p.z, -p.y) * s).rgb * w.x + texture(beton_a, p.xz * s).rgb * w.y + texture(schal_a, vec2(p.x, -p.y) * s).rgb * w.z;
 }
 
 void fragment() {
@@ -49,6 +52,7 @@ void fragment() {
 	vec3 em = vec3(0.0);
 	vec2 b = vec2(0.0);           // Unebenheit in uv
 	vec2 mn = texture(metall_n, uv * 0.6).rg - 0.5;
+	vec3 lack = texture(lack_a, vec2(uv.x, -uv.y) * 0.33).rgb;      // R Helligkeit * 0.5, G Rost, B Rauheit
 	// Schmutz: unten an Wänden und in der Fläche
 	float dreck = smoothstep(0.42, 0.78, mac.r * 0.6 + mf.g * 0.5);
 	float lauf = texture(macro, vec2(uv.x * 0.9, uv.y * 0.07)).b * (1.0 - w.y);
@@ -57,12 +61,14 @@ void fragment() {
 		col = t * vec3(0.80, 0.79, 0.77) * mix(0.78, 1.16, mac.g);
 		col *= mix(1.0, 0.78, smoothstep(0.5, 0.85, lauf) * 0.7);
 		rough = 0.88;
-		b = (texture(beton_n, uv * 0.30).rg - 0.5) * 1.1;
+		b = ((w.y > 0.5 ? texture(beton_n, uv * 0.30).rg : texture(schal_n, vec2(uv.x, -uv.y) * 0.30).rg) - 0.5) * vec2(1.1);
+		if (w.y <= 0.5) b.y = -b.y;
 	} else if (m == 1) {
-		col = cs_lin(paint) * mix(0.90, 1.06, mac.g);
+		col = cs_lin(paint) * mix(0.90, 1.06, mac.g) * (lack.r * 2.0);
+		col = mix(col, vec3(0.16, 0.055, 0.020), lack.g * 0.75);
 		col = mix(col, col * vec3(0.55, 0.50, 0.45), dreck * 0.30 + smoothstep(0.55, 0.9, lauf) * 0.22);
-		rough = mix(0.38, 0.62, mf.r * 0.6 + dreck * 0.4);
-		b = mn * 0.35;
+		rough = clamp(mix(0.38, 0.62, mf.r * 0.6 + dreck * 0.4) + (lack.b - 0.5) * 0.9 + lack.g * 0.3, 0.2, 1.0);
+		b = mn * 0.8;
 		spec = 0.5;
 	} else if (m == 2) {
 		col = vec3(0.055, 0.060, 0.068) * mix(0.8, 1.3, mf.g);
@@ -70,8 +76,9 @@ void fragment() {
 		met = 0.55;
 		b = mn * 0.6;
 	} else if (m == 3) {
-		col = vec3(0.46, 0.48, 0.50) * mix(0.75, 1.15, mf.g) * mix(0.9, 1.05, mac.r);
-		rough = mix(0.34, 0.58, mf.r);
+		col = vec3(0.46, 0.48, 0.50) * mix(0.75, 1.15, mf.g) * mix(0.9, 1.05, mac.r) * mix(1.0, lack.r * 2.0, 0.8);
+		col = mix(col, vec3(0.13, 0.055, 0.025), lack.g * 0.5);
+		rough = clamp(mix(0.34, 0.58, mf.r) + (lack.b - 0.5) * 0.9, 0.15, 1.0);
 		met = 0.75;
 		b = mn * 0.5;
 	} else if (m == 4) {
