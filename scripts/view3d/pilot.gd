@@ -312,7 +312,7 @@ static func body(gun: Callable, tint := Color(0, 0, 0, 0)) -> Dictionary:
 	lamp.light_energy = 0.0
 	lamp.spot_range = 13.0
 	lamp.spot_angle = 38.0
-	lamp.spot_attenuation = 1.1
+	lamp.spot_attenuation = 0.55         # flacher Abfall: Büsche und Stämme direkt vor dem Helm überstrahlen nicht
 	lamp.shadow_enabled = false
 	lamp.position = Vector3(0.24, 1.80, 0)
 	lamp.rotation = Vector3(-0.38, -PI * 0.5, 0)
@@ -506,7 +506,7 @@ static func update(p: Dictionary, st: Dictionary, dt: float) -> void:
 		g["root"].visible = aim > 0.45 and sit < 0.5 and mw < 0.35 and p["gun"] == gk
 		g["flash"].visible = g["root"].visible and st["kick"] > 0.55
 	var night: float = st["night"]
-	p["lamp"].light_energy = night * 4.0
+	p["lamp"].light_energy = night * 2.1
 
 
 # ---------------------------------------------------------------- Arme für die Ego-Ansicht

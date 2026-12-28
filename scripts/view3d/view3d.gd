@@ -768,7 +768,7 @@ func _unterholz(c: Vector2i, e: Dictionary) -> void:
 				sch = _mm(busch_meshes[art][2], tiles.size())
 				sch.buffer = buf if zahl == 1 else buf.slice(0, tiles.size() * 16)
 				satz.append(sch)
-			_stufen(e, satz, Echt.WEIT_BUSCH, BUSCH_FERN[st], false, box)
+			_stufen(e, satz.slice(0, 3), Echt.WEIT_BUSCH, BUSCH_FERN[st], false, box)
 			if sch != null:                # Schatten werfen nur die großen, mit dem einfachsten Modell
 				var ms := _mmi(sch, minf(BUSCH_FERN[st], 52.0), true)
 				ms.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -1908,7 +1908,7 @@ func _update_light(night: float) -> void:
 	sun.light_energy = lerpf(0.62, 0.95, day)
 	sun.light_color = Color(0.66, 0.76, 1.0).lerp(Color(1.0, 0.96, 0.88), day)
 	env.ambient_light_color = Color(0.46, 0.54, 0.72).lerp(Color(0.6, 0.65, 0.72), day)
-	env.ambient_light_energy = lerpf(1.35, 0.95, day)
+	env.ambient_light_energy = lerpf(1.35, 1.08, day)
 	env.background_color = Color(0.03, 0.04, 0.08).lerp(Color(0.55, 0.68, 0.8), day)
 	env.fog_light_color = Color(0.05, 0.06, 0.12).lerp(Color(0.55, 0.62, 0.7), day)
 	# nachts kommt das Umgebungslicht aus der (bläulichen) Grundfarbe, nicht vom dunklen Himmel
