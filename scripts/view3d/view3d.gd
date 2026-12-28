@@ -1952,7 +1952,8 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	p["marken_t"] -= 1
 	if p["marken_t"] <= 0:
 		p["marken_t"] = 12
-		if p.has("auslauf") or p.has("einwurf"):
+		if (p.has("auslauf") or p.has("einwurf")) and p.get("an_rev") != world.rev_bau():
+			p["an_rev"] = world.rev_bau()          # nur wenn irgendwo gebaut wurde
 			_auslauf(p, b.type, b.center_px() / T, b.size, b.dir, b.fuss_y() if b.oben() else INF, b)
 		var mk: Array = b.marken()
 		if p.get("marken", []) != mk:
