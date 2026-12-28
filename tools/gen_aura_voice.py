@@ -6,14 +6,14 @@ import sys, os
 import numpy as np, soundfile as sf, sherpa_onnx, pyworld as pw
 from scipy.signal import butter, sosfilt, fftconvolve
 
-# Name: (Text, Tempo). „Wüh-ste“ und „Wulkahn“ stehen so da, damit die Stimme sie richtig ausspricht.
+# Name: (Text, Tempo). „Wüh-ste“, „Wulkahn“, „Labohr“, „Not-Schtrohm“ und „aahtembahr“ stehen so da, damit die Stimme sie
+# richtig ausspricht. Ob ein Satz stimmt, zeigt am besten eine Lauterkennung (allosaurus), normale Spracherkennung überhört das.
 # Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
 LINES = {
     "aura_status": ("Systemstatus: kritisch. Hüllenintegrität bei vierzehn Prozent.", 0.90),
-    "aura_life": ("Lebenserhaltungssysteme auf Notstrom. Sauerstoffreserve: zwölf Minuten.", 0.90),
+    "aura_life": ("Lebenserhaltungssysteme auf Not-Schtrohm. Sauerstoffreserve: zwölf Minuten.", 0.90),
     "aura_evac": ("Empfehlung: sofortige Evakuierung der Kapsel.", 0.92),
-    "aura_air": ("Atmosphäre atembar, aber mit erhöhter Staubkonzentration. Filter aktiv.", 0.90),
-    "aura_core": ("Warnung: Treibstoffzellen zerstört. Antriebskern offline.", 0.90),
+    "aura_air": ("Die Atmosphäre ist aahtembahr, aber mit erhöhter Staubkonzentration. Filter aktiv.", 0.90),
     "aura_iron": ("Metallische Signatur erkannt: Eisenerz.", 0.90),
     "aura_handover": ("Notfall-Fertigungsprotokoll initialisiert. Manueller Abbau von Rohstoffen empfohlen.", 0.92),
     "aura_luck": ("Übergebe Kontrolle. Viel Glück.", 0.85),
@@ -32,8 +32,8 @@ LINES = {
     "aura_g_sonar": ("Der Sonar-Roboter ist startklar. Er findet Kupfer, Kohle und Stein.", 0.90),
     "aura_g_bohrer": ("Von Hand dauert das zu lange. Ein Bohrer ins Erz, ein Ofen davor, dann läuft es von allein.", 0.90),
     "aura_g_kupfer": ("Eisen läuft. Jetzt Kupfer: gleicher Aufbau, anderes Erz.", 0.90),
-    "aura_g_labor": ("Genug Material für ein Labor. Dort finden wir heraus, was sich hier bauen lässt.", 0.90),
-    "aura_g_strom": ("Das Labor braucht Strom. Generator aufstellen und anschließen.", 0.90),
+    "aura_g_labor": ("Genug Material für ein Labohr. Dort finden wir heraus, was sich hier bauen lässt.", 0.90),
+    "aura_g_strom": ("Das Labohr braucht Strom. Generator aufstellen und anschließen.", 0.90),
     "aura_g_forschung": ("Strom liegt an. Empfehlung für die erste Forschung: Automatisierung.", 0.90),
     "aura_g_maschine": ("Automatisierung verfügbar. Ab jetzt bauen Maschinen für uns.", 0.90),
     "aura_g_ende": ("Die Grundlagen stehen. Den Rest der Fabrik überlasse ich dir.", 0.88),

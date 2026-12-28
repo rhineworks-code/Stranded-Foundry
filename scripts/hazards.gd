@@ -16,10 +16,12 @@ var tile_owner := {}      # Kachel -> ["wreck"/"nest", Schlüssel]
 # ---------------- Smog & Nester ----------------
 var pollution := {}         # Chunk -> Smog
 var _nest_saved := {}       # Nester aus dem Spielstand, deren Chunk noch nicht wieder erzeugt ist
-var _meteor_at := {}        # Chunk -> [[x, y, Art], ...]
+var krater := {}             # Einschlagfelder: Mitte -> {"art": Rohstoff, "f": {Kachel: Rohstoff darunter}, "z": Restzeit}
+var _krater_an := {}         # Kachel -> Mitte
+var _krater_ch := {}         # Chunk -> {Kachel: true}
+var _krater_t := 0.0
 var nests := {}           # Vector2i (oben links, 3×3) -> {"hp", "anger"}
 var nests_dead := {}      # "x,y" -> true
-var meteor_ore: Array = []  # [x, y, Art] – Erz aus Meteoriten (wird mitgespeichert)
 var evolution := 0.0
 var _pol_t := 0.0
 
@@ -75,8 +77,9 @@ func setup() -> void:
 	tile_owner = {}
 	nests = {}
 	nests_dead = {}
-	meteor_ore = []
-	_meteor_at = {}
+	krater = {}
+	_krater_an = {}
+	_krater_ch = {}
 	_nest_saved = {}
 	pollution = {}
 	hot = []
@@ -254,6 +257,7 @@ func loot(p: Vector2i) -> Dictionary:
 # ======================================================================
 func simulate(dt: float, authority: bool) -> void:
 	_pollution_step(dt, authority)
+	_krater_takt(dt, authority)
 	if authority:
 		_weather_step(dt)
 		_creature_step(dt)
@@ -772,11 +776,19 @@ func meteor(t: Vector2i, kind: int) -> void:
 						Net.server_event("destroy", [g.pos.x, g.pos.y])
 			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
 				var i: int = world.ixt(q)
+				if world.bau.belegt(q) or world.bau.roof_over(q, world.height_at(Vector2(q) + Vector2(0.5, 0.5))) < INF:
+					continue                   # auf Beton und unter Dächern bleibt nichts liegen
 				world.touch(q)
+				if world.res_type[i] != 0 and world.res_amount[i] > 0 and not _krater_an.has(q):
+					if world.surveyed[i] == 0:         # hier lag schon etwas: Der Einschlag legt es frei
+						world.surveyed[i] = 1
+						world._update_map_pixel(x, y)
+						world.ore_changed.emit(q)
+					continue
+				_krater_feld(q, t, kind, world.res_type[i])
 				world.res_type[i] = kind
 				world.surveyed[i] = 1      # Einschlag gesehen – Erz liegt offen
 				world.res_amount[i] = maxi(world.res_amount[i], 260 if kind == Data.RES_CRYSTAL else 400)
-				_meteor(q, kind)
 				world.remove_deco(q)
 				world._update_map_pixel(x, y)
 				world.ore_changed.emit(q)
@@ -799,7 +811,7 @@ func to_dict() -> Dictionary:
 	var sm := pack_smog()
 	return {"opened": wrecks_opened.keys(), "dead": nests_dead.keys(), "nests": nl, "evo": evolution,
 		"smog": [Array(sm[0]), Array(sm[1])], "cr": cl,
-		"weather": weather, "weather_t": weather_t, "next_weather": _next_weather, "mo": meteor_ore}
+		"weather": weather, "weather_t": weather_t, "next_weather": _next_weather, "kr": _krater_liste()}
 
 
 ## Vor dem Erzeugen der Chunks: welche Wracks/Nester gibt es nicht mehr
@@ -811,24 +823,166 @@ func from_dict_pre(d: Dictionary) -> void:
 		nests_dead[str(k)] = true
 	for e in d.get("nests", []):
 		_nest_saved[Vector2i(int(e[0]), int(e[1]))] = [float(e[2]), float(e[3])]
+	for e in d.get("kr", []):
+		var m := Vector2i(int(e[0]), int(e[1]))
+		for k in range(4, e.size() - 1, 2):
+			_krater_feld(Vector2i(int(e[k]), int(e[k + 1])), m, int(e[2]), 0)
+		if krater.has(m):
+			krater[m]["z"] = float(e[3])
+	# ältere Spielstände kennen nur einzelne Kacheln: Was zusammenhängt, ist ein Feld
+	var alt := {}
 	for e in d.get("mo", []):
-		_meteor(Vector2i(int(e[0]), int(e[1])), int(e[2]))
+		alt[Vector2i(int(e[0]), int(e[1]))] = int(e[2])
+	while not alt.is_empty():
+		var m: Vector2i = alt.keys()[0]
+		var art: int = alt[m]
+		var offen := [m]
+		alt.erase(m)
+		while not offen.is_empty():
+			var q: Vector2i = offen.pop_back()
+			_krater_feld(q, m, art, 0)
+			for n in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				if alt.get(q + n, -1) == art:
+					alt.erase(q + n)
+					offen.append(q + n)
 
 
 ## Einschläge eines gerade erzeugten Chunks: dort liegt jetzt ein anderer Rohstoff
 func apply_meteors(c: Vector2i) -> void:
-	for e in _meteor_at.get(c, []):
-		var i: int = world.ix(e[0], e[1])
-		world.res_type[i] = e[2]
+	for q: Vector2i in _krater_ch.get(c, {}):
+		var i: int = world.ixt(q)
+		var k: Dictionary = krater[_krater_an[q]]
+		k["f"][q] = world.res_type[i]
+		world.res_type[i] = k["art"]
 		world.surveyed[i] = 1
 
 
-func _meteor(t: Vector2i, kind: int) -> void:
-	meteor_ore.append([t.x, t.y, kind])
-	var c: Vector2i = world.chunk_of(t)
-	if not _meteor_at.has(c):
-		_meteor_at[c] = []
-	_meteor_at[c].append([t.x, t.y, kind])
+# ---------------------------------------------------------------- Einschlagfelder
+const KRATER_ZEIT := 300.0       # so lange bleibt ein Meteoritenfeld liegen, wenn es niemand nutzt …
+const KRATER_KRISTALL := 600.0   # … eines mit Alien-Kristall länger
+
+
+static func krater_zeit(art: int) -> float:
+	return KRATER_KRISTALL if art == Data.RES_CRYSTAL else KRATER_ZEIT
+
+
+## Kachel zum Feld mit dieser Mitte nehmen (und einem älteren Feld wegnehmen); unter = Rohstoff, der vorher dort lag
+func _krater_feld(q: Vector2i, m: Vector2i, art: int, unter: int) -> void:
+	if _krater_an.has(q):
+		var a: Vector2i = _krater_an[q]
+		unter = krater[a]["f"][q]
+		krater[a]["f"].erase(q)
+		if krater[a]["f"].is_empty():
+			krater.erase(a)
+	if krater.has(m) and krater[m]["art"] != art:
+		krater[m]["art"] = art
+		for r in krater[m]["f"]:
+			if world.slots.has(world.chunk_of(r)):
+				world.res_type[world.ixt(r)] = art
+	if not krater.has(m):
+		krater[m] = {"art": art, "f": {}, "z": 0.0}
+	krater[m]["z"] = krater_zeit(art)
+	krater[m]["f"][q] = unter
+	_krater_an[q] = m
+	var c: Vector2i = world.chunk_of(q)
+	if not _krater_ch.has(c):
+		_krater_ch[c] = {}
+	_krater_ch[c][q] = true
+
+
+func _krater_liste() -> Array:
+	var l := []
+	for m: Vector2i in krater:
+		var e := [m.x, m.y, krater[m]["art"], snappedf(krater[m]["z"], 0.1)]
+		for q: Vector2i in krater[m]["f"]:
+			e.append(q.x)
+			e.append(q.y)
+		l.append(e)
+	return l
+
+
+## Dort wurde gerade etwas abgebaut: Das Feld bleibt
+func krater_benutzt(t: Vector2i) -> void:
+	if _krater_an.has(t):
+		var k: Dictionary = krater[_krater_an[t]]
+		k["z"] = krater_zeit(k["art"])
+
+
+## Mitte des Meteoritenfelds auf dieser Kachel, sonst null
+func krater_bei(t: Vector2i):
+	return _krater_an.get(t)
+
+
+func krater_in(r: Rect2i) -> Array:
+	var l := []
+	for m in krater:
+		for q in krater[m]["f"]:
+			if r.has_point(q):
+				l.append(m)
+				break
+	return l
+
+
+## Steht ein Bohrer so, dass er dieses Feld abbaut?
+func krater_bohrer(m: Vector2i) -> bool:
+	var weg := {}
+	for q: Vector2i in krater[m]["f"]:
+		for y in range(-4, 5):
+			for x in range(-4, 5):
+				var t := q + Vector2i(x, y)
+				if weg.has(t):
+					continue
+				weg[t] = true
+				var b = world.building_at(t)
+				if b != null and "area" in b and b.area.has(q):
+					return true
+	return false
+
+
+func _krater_takt(dt: float, authority: bool) -> void:
+	_krater_t += dt
+	if _krater_t < 1.0:
+		return
+	var um := _krater_t
+	_krater_t = 0.0
+	var fertig := []
+	for m: Vector2i in krater:
+		var k: Dictionary = krater[m]
+		k["z"] = maxf(0.0, k["z"] - um)
+		if k["z"] > 0.0 or not world.slots.has(world.chunk_of(m)):
+			continue
+		if krater_bohrer(m):
+			k["z"] = krater_zeit(k["art"])
+		else:
+			fertig.append([m.x, m.y])
+	if authority and not fertig.is_empty():
+		Net.server_event("krater_weg", [fertig.slice(0, 3)])      # nicht alle auf einen Schlag
+
+
+## Feld verschwindet: Darunter kommt zum Vorschein, was vorher da war
+func krater_weg(m: Vector2i) -> void:
+	if not krater.has(m):
+		return
+	var f: Dictionary = krater[m]["f"]
+	var da := []
+	for q: Vector2i in f:
+		_krater_an.erase(q)
+		_krater_ch.get(world.chunk_of(q), {}).erase(q)
+		if not world.slots.has(world.chunk_of(q)):
+			continue
+		var i: int = world.ixt(q)
+		if world.res_amount[i] > 0:
+			da.append(q)
+		world.touch(q)
+		world.res_type[i] = f[q]
+		if f[q] == 0:
+			world.res_amount[i] = 0
+		world._update_map_pixel(q.x, q.y)
+		world.ore_changed.emit(q)
+	krater.erase(m)
+	world.map_dirty = true
+	if not da.is_empty():
+		fx.emit("krater", Vector2(m * 32) + Vector2(16, 16), da)
 
 
 func from_dict_post(d: Dictionary) -> void:

@@ -449,6 +449,10 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			world.hz.fx.emit("meteor", Vector2(int(p[0]) * 32 + 16, int(p[1]) * 32 + 16), int(p[2]))
 			world.hz.meteor(Vector2i(p[0], p[1]), int(p[2]))
 			return {}
+		"krater_weg":
+			for e in p[0]:
+				world.hz.krater_weg(Vector2i(int(e[0]), int(e[1])))
+			return {}
 		"bd_los":
 			var hb = world.building_at(Vector2i(p[0], p[1]))
 			if hb != null and hb.type == "drone_hub":

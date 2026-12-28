@@ -37,6 +37,8 @@ const TIPPS := [
 	"Smog lockt Aliens an. Sauberer Strom hält die Nester länger ruhig.",
 	"Kreaturen kommen nicht durch Hallenwände und Türen, greifen sie aber an.",
 	"Unter einem Hallendach schlägt kein Blitz ein.",
+	"Meteoritenfelder zerfallen nach fünf Minuten, wenn sie niemand abbaut. Ein Bohrer auf dem Feld hält sie fest.",
+	"Stört dich ein Meteoritenfeld? Zeig darauf und drück [Entf], dann ist es weg.",
 	"Eine Hypertube-Fahrt braucht nur an der Einstiegsstation Strom.",
 	"Titanerz liegt in der Wüste, Kryo-Eis in der Eisregion, Schwefel im Vulkangebiet.",
 	"Leuchtsporen aus dem Pilzwald brennen fast doppelt so lange wie Kohle.",

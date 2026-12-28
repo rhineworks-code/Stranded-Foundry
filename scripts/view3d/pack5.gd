@@ -15,7 +15,6 @@ const Z90 := P4.Z90
 
 const TYPES := ["medium_pole", "big_pole", "substation", "power_switch", "accumulator", "fluid_tank", "pipe_tunnel", "nuclear_reactor", "steam_turbine", "recycler"]
 ## Aufhängepunkte der Leitungen: [seitlicher Abstand, Höhe] im Modellmaß
-const DRAHT := {"medium_pole": [[0.40, 3.12]], "big_pole": [[1.10, 3.09], [0.86, 3.79], [0.62, 4.44]], "substation": [[0.36, 2.32]], "power_switch": [[0.05, 1.0]]}
 ## Höhe der Störungsanzeige über dem Boden
 const HOCH := {"medium_pole": 3.2, "big_pole": 5.6, "substation": 2.4, "power_switch": 1.5, "accumulator": 1.7, "fluid_tank": 2.6, "pipe_tunnel": 0.9, "nuclear_reactor": 4.4, "steam_turbine": 2.2, "recycler": 3.0}
 
@@ -41,7 +40,7 @@ static func _iso(r: Node3D, pos: Vector3, n := 4, s := 1.0, hang := false) -> vo
 		M.turned(r, "p5_i%.2f" % s, [[0.0, 0.0], [0.03 * s, 0.0], [0.062 * s, 0.012 * s], [0.054 * s, 0.03 * s], [0.026 * s, 0.04 * s], [0.0, 0.04 * s]], m, pos + Vector3(0, (-k if hang else k) * 0.05 * s, 0))
 
 
-## Stahlmast: höher und schlanker als der einfache Mast, drei Ausleger
+## Stahlmast: höher und schlanker als der einfache Mast, zwei Ausleger mit je vier Isolatoren
 static func medium_pole(w: Node3D, p: Dictionary) -> void:
 	var r := Node3D.new()
 	w.add_child(r)
@@ -50,11 +49,12 @@ static func medium_pole(w: Node3D, p: Dictionary) -> void:
 	P4.bolts(r, 0.225, 8, Vector3(0, 0.06, 0), Vector3.ZERO, 0.022)
 	for y in [0.62, 0.78, 0.94]:
 		P4.cy(r, 0.104, 0.107, 0.07, P4.yel(), Vector3(0, y, 0))
-	for e in [[2.42, 0.40], [2.86, 0.46]]:
+	for e in [[2.42, 0.56], [2.86, 0.62]]:
 		M.taper(r, [Vector3(-e[1], e[0] + 0.03, 0), Vector3(0, e[0] - 0.04, 0), Vector3(e[1], e[0] + 0.03, 0)], 0.034, [0.7, 1.35, 0.7], P4.dk())
 		for s in [-1, 1]:
-			_iso(r, Vector3(s * (e[1] - 0.06), e[0] + 0.05, 0), 3)
-			P4.cy(r, 0.017, 0.017, 0.05, P4.steel(), Vector3(s * (e[1] - 0.06), e[0] + 0.22, 0))
+			for x in [0.24, e[1] - 0.06]:
+				_iso(r, Vector3(s * x, e[0] + 0.05, 0), 3)
+				P4.cy(r, 0.017, 0.017, 0.05, P4.steel(), Vector3(s * x, e[0] + 0.22, 0))
 			M.tube(r, [Vector3(0, e[0] - 0.36, 0), Vector3(s * (e[1] - 0.14), e[0] - 0.01, 0)], 0.014, P4.steel())
 	P4.sl(r, 0.20, 0.42, 0.16, P4.light_hull(), Vector3(0, 1.62, 0.17), 0.04, 0.02)
 	P4.vent(r, Vector3(0, 1.62, 0.252), 0.0, 0.13, 0.22, 5)
@@ -90,8 +90,10 @@ static func big_pole(w: Node3D, p: Dictionary) -> void:
 				F.beam(r, Vector3(s * 0.13, e[0], z), t, 0.036, g)
 				F.beam(r, Vector3(s * 0.12, e[0] + 0.26, z), t, 0.028, g)
 			F.beam(r, Vector3(s * e[1] * 0.55, e[0] + 0.05, -0.08), Vector3(s * e[1] * 0.55, e[0] + 0.05, 0.08), 0.024, g)
-			_iso(r, t - Vector3(0, 0.07, 0), 4, 1.2, true)
-			P4.cy(r, 0.02, 0.02, 0.07, P4.steel(), t - Vector3(0, 0.34, 0))
+			# unten und in der Mitte hängen je Seite zwei Isolatoren, oben einer: zusammen zehn
+			for q in ([t] if e[0] > 4.5 else [t, Vector3(s * e[1] * 0.55, e[0] + 0.05, 0)]):
+				_iso(r, q - Vector3(0, 0.07, 0), 4, 1.2, true)
+				P4.cy(r, 0.02, 0.02, 0.07, P4.steel(), q - Vector3(0, 0.34, 0))
 	P4.cy(r, 0.02, 0.05, 0.22, P4.steel(), Vector3(0, 5.0, 0))
 	P4.off(M.sphere(r, 0.05, M.emissive(Color(1.0, 0.16, 0.08), 3.0), Vector3(0, 5.14, 0)))
 	for k in 5:
@@ -120,8 +122,14 @@ static func substation(r: Node3D, p: Dictionary) -> void:
 		var z := -0.5 + k * 0.5
 		_iso(r, Vector3(0.52, 2.0, z), 4, 1.1, true)
 		M.tube(r, [Vector3(0.52, 1.78, z), Vector3(0.2, 1.42, z * 0.9), Vector3(-0.34 - 0.24 + k * 0.24, 1.14, (-0.42 if k < 2 else 0.42))], 0.016, P4.copper(), 0.2)
-	for k in 3:
-		_iso(r, Vector3(0.52, 2.13, -0.36 + k * 0.36), 3, 1.0)
+	# zwei Schienen auf dem Portal mit je sechs Isolatoren
+	for x in [0.34, 0.70]:
+		F.beam(r, Vector3(x, 2.17, -0.84), Vector3(x, 2.17, 0.84), 0.05, P4.dk())
+		for k in 6:
+			_iso(r, Vector3(x, 2.20, -0.75 + k * 0.30), 3, 0.9)
+			P4.cy(r, 0.016, 0.016, 0.05, P4.steel(), Vector3(x, 2.35, -0.75 + k * 0.30))
+	for z in [-0.70, 0.0, 0.70]:
+		F.beam(r, Vector3(0.30, 2.13, z), Vector3(0.74, 2.13, z), 0.05, P4.hull())
 	P4.sl(r, 0.30, 0.62, 0.46, P4.hull(), Vector3(0.66, 0.47, 0.0), 0.05, 0.03)
 	SF.display(r, Vector3(0.82, 0.60, 0.0), PI * 0.5, 0.24, 0.16)
 	var l := M.emissive_unique(CYAN, 1.6)

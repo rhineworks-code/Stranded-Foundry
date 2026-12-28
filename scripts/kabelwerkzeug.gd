@@ -250,16 +250,15 @@ func update(dt: float) -> void:
 	if a != null:
 		var art := 2 if _fehler == "" else 3
 		if _ziel != null and _ziel.pos != _von:
-			var pa: PackedVector3Array = v.kv.punkte(a, _ziel)
-			var pb: PackedVector3Array = v.kv.punkte(_ziel, a)
-			l.append([_mitte(pa), _mitte(pb), art])
+			l.append([v.kv.frei(a, _ort(_ziel), Data.is_pole(_ziel.type)), v.kv.frei(_ziel, _ort(a), Data.is_pole(a.type)), art])
 		elif _ziel == null:
 			var s := Data.building_size(mast, main.rot)
 			var c := Vector2(main.world.unten(_platz)) + Vector2(s) * 0.5
 			var m := Vector3(c.x, main.world.stand_y(_platz, s), c.y)
 			var hin: Vector2 = a.center_px() / T - c
-			var pb: PackedVector3Array = v.kv.mast_punkte(mast, m, main.rot, -hin.angle() - PI * 0.5, preload("res://scripts/view3d/models.gd").vis_scale(mast), hin, a.type)
-			l.append([_mitte(_punkte_zu(a, c)), _mitte(pb), art])
+			var bl := wrapf(-hin.angle() - PI * 0.5, -PI * 0.5, PI * 0.5)
+			var i: int = v.kv.platz(mast, main.rot, bl, Vector3(hin.x, 0, hin.y), Data.is_pole(a.type), {})
+			l.append([v.kv.frei(a, m, true), m + v.kv.ort(mast, i, main.rot, bl, preload("res://scripts/view3d/models.gd").vis_scale(mast)), art])
 	elif not haelt():
 		var p: Vector2 = v.get_viewport().get_visible_rect().size * 0.5 if v.fp else (Eingabe.ziel if Eingabe.pad and Eingabe.ziel.x >= 0.0 else v.get_viewport().get_mouse_position())
 		_kab = v.kv.treffer(p, main.player_pos / T, 26.0, 13.0 if _ziel == null else 8.0)      # vor einem Gebäude genauer zielen
@@ -268,15 +267,9 @@ func update(dt: float) -> void:
 	v.kv.vorschau(l)
 
 
-func _punkte_zu(a, c: Vector2) -> PackedVector3Array:
-	if not Data.is_pole(a.type):
-		return PackedVector3Array([main.view.kv.punkte(a, a)[0]])
-	var m: Vector2 = Vector2(a.kachel()) + Vector2(a.size) * 0.5
-	return main.view.kv.mast_punkte(a.type, Vector3(m.x, main.view.kv.boden(a), m.y), a.dir, a.blick, preload("res://scripts/view3d/models.gd").vis_scale(a.type, a), c - m, mast)
-
-
-static func _mitte(l: PackedVector3Array) -> Vector3:
-	return l[0] if l.size() == 1 else (l[0] + l[1]) * 0.5
+static func _ort(b) -> Vector3:
+	var c: Vector2 = b.center_px() / T
+	return Vector3(c.x, 0, c.y)
 
 
 ## Rahmen um Anfang und Ziel, Umriss des nächsten Masts

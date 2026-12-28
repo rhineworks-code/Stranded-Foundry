@@ -44,12 +44,12 @@ const FLUIDS := {
 	"hot_steam": {"name": "Heißdampf", "color": Color(1.0, 0.62, 0.42)},
 }
 
-# Strommasten: Kabellänge (zwischen zwei Masten zählt die kürzere), Anschlüsse und versorgte Felder ringsum (-1 = nur per Kabel)
+# Strommasten: Kabellänge (zwischen zwei Masten zählt die kürzere), Anschlüsse (jeder hat am Modell seinen Isolator: kabel_view.PLATZ) und versorgte Felder ringsum (-1 = nur per Kabel)
 const POLES := {
 	"pole": {"weit": 12.0, "um": -1, "n": 4},
-	"medium_pole": {"weit": 20.0, "um": -1, "n": 7},
-	"big_pole": {"weit": 40.0, "um": -1, "n": 4},
-	"substation": {"weit": 24.0, "um": 9, "n": 10},
+	"medium_pole": {"weit": 20.0, "um": -1, "n": 8},
+	"big_pole": {"weit": 40.0, "um": -1, "n": 10},
+	"substation": {"weit": 24.0, "um": 9, "n": 12},
 	"power_switch": {"weit": 12.0, "um": -1, "n": 2},
 }
 ## stehen nur auf dem Erdboden, nicht auf Decken
@@ -439,7 +439,7 @@ var TECHS := {
 	"steel_processing": {"name": "Stahlverarbeitung", "tier": 1, "cost": 30, "time": 5.0, "packs": ["red_science"], "pre": [], "unlocks": ["steel_plate"], "desc": "Öfen können Eisenplatten zu Stahl schmelzen."},
 	"container_storage": {"name": "Containerlager", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["logistics", "steel_processing"], "unlocks": ["container", "vertical_belt", "fast_vertical_belt"], "desc": "Lagercontainer fassen so viel wie sechs Kisten und lassen sich bis zu fünf übereinander stapeln. Förderbänder docken direkt an Eingang und Ausgang an. Vertikalbänder verbinden die Ebenen untereinander und mit dem Boden."},
 	"floor_logistics": {"name": "Stockwerk-Logistik", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["logistics", "steel_processing"], "unlocks": ["belt_lift", "pipe_riser"], "desc": "Maschinen, Bänder und Rohre stehen auch auf Decken und Dächern. Der Förderlift bringt Teile durch die Decke auf ein anderes Stockwerk, das Steigrohr führt Flüssigkeiten hinauf und hinunter."},
-	"power_grid": {"name": "Stromnetz", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["steel_processing"], "unlocks": ["medium_pole", "big_pole", "power_switch"], "desc": "Der Stahlmast trägt Kabel bis 20 Felder und hat 7 Anschlüsse, der Überlandmast überbrückt 40 Felder. Ein Stromschalter trennt oder verbindet zwei Netze – von Hand oder nach dem Stand der Stromspeicher."},
+	"power_grid": {"name": "Stromnetz", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["steel_processing"], "unlocks": ["medium_pole", "big_pole", "power_switch"], "desc": "Der Stahlmast trägt Kabel bis 20 Felder und hat 8 Anschlüsse, der Überlandmast überbrückt 40 Felder und hat 10. Ein Stromschalter trennt oder verbindet zwei Netze – von Hand oder nach dem Stand der Stromspeicher."},
 	"pipe_works": {"name": "Rohrleitungsbau", "tier": 1, "cost": 15, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["pipe_tunnel"], "desc": "Tunnelrohre führen Flüssigkeiten bis zu 10 Felder unter Förderbändern, Wegen und anderen Rohren hindurch."},
 	"green_power": {"name": "Grünkraft", "tier": 1, "cost": 25, "time": 10.0, "packs": ["red_science"], "pre": [], "unlocks": ["shredder", "bio_plant", "brush_cutter"], "desc": "Strom aus dem Unterholz: Der Häcksler zerkleinert Blätter und Holz zu Grünhäcksel, der Grünmeiler verheizt es fast ohne Smog. Die Motorsense mäht einen ganzen Kreis auf einmal."},
 	"briquettes": {"name": "Presstechnik", "tier": 1, "cost": 30, "time": 10.0, "packs": ["red_science"], "pre": ["green_power"], "unlocks": ["bale_press"], "desc": "Die Brikettpresse verdichtet Grünhäcksel zu Grünbriketts mit doppelt so viel Brennwert wie Kohle. Passt in jeden Ofen, Kessel und Rover."},
@@ -460,7 +460,7 @@ var TECHS := {
 	"maglev": {"name": "Magnetbahn", "tier": 2, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science"], "pre": ["truck_logistics", "power_grid", "advanced_electronics"], "unlocks": ["rail_pylon", "rail_station", "rail_train", "rail_wagon"], "desc": "Güterzüge schweben auf Fahrbalken über Fabrik, Wasser und Berge hinweg, mit bis zu sechs Wagen zu je 800 Teilen. Züge halten von selbst Abstand."},
 	"recycling": {"name": "Verwertung", "tier": 2, "cost": 60, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["recycler"], "desc": "Der Verwerter zerlegt alles, was übrig ist, und prägt daraus Wertmarken. Sein Materialdrucker tauscht sie gegen fertige Waren. So steht kein Band mehr wegen Überschuss still."},
 	"power_storage": {"name": "Stromspeicher", "tier": 2, "cost": 80, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "power_grid"], "unlocks": ["accumulator"], "desc": "Stromspeicher laden sich mit überschüssigem Strom und springen ein, wenn die Sonne untergeht oder der Verbrauch steigt."},
-	"substations": {"name": "Umspannwerke", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["power_grid", "advanced_electronics"], "unlocks": ["substation"], "desc": "Ein Umspannwerk versorgt eine ganze Halle ohne Kabel: alles im Umkreis von 9 Feldern. Dazu 10 Anschlüsse für Kabel bis 24 Felder."},
+	"substations": {"name": "Umspannwerke", "tier": 2, "cost": 100, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["power_grid", "advanced_electronics"], "unlocks": ["substation"], "desc": "Ein Umspannwerk versorgt eine ganze Halle ohne Kabel: alles im Umkreis von 9 Feldern. Dazu 12 Anschlüsse für Kabel bis 24 Felder."},
 	"engines": {"name": "Motoren", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["engine_unit"], "desc": "Motoreinheiten für Triebwerke."},
 	"advanced_electronics": {"name": "Erweiterte Elektronik", "tier": 2, "cost": 75, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["oil_processing_tech"], "unlocks": ["advanced_circuit"], "desc": "Erweiterte Schaltkreise für komplexe Bauteile."},
 	"hull_construction": {"name": "Rumpfbau", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["hull_plate", "heat_shield"], "desc": "Rumpfplatten und Hitzeschild-Kacheln für das Schiff."},

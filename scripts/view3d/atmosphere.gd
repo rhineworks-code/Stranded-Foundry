@@ -150,6 +150,7 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 	# Regen; unter Dächern hält ihn die Dachkarte in regen.gd ab
 	var guss: float = {"rain": 0.6, "storm": 1.0}.get(hz.weather, 0.0) * smoothstep(0.15, 0.6, wk)
 	view.hv.rain.update(dt, guss if not cold and cave < 0.5 else 0.0, day * lerpf(1.0, 0.72, wk), view.hv.flash)
+	view.hv.sand.update(dt, smoothstep(0.1, 0.8, wk) if hz.weather == "sandstorm" and cave < 0.5 else 0.0, day)
 	# ---- Polarlicht: in manchen Nächten, im Eis immer
 	var night_no := int(world.time / world.DAY_LENGTH + 0.5)
 	var want := 1.0 if world._hash(night_no, 5, 77 + world.seed_value % 97) % 100 < 45 else 0.0

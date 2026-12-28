@@ -6,7 +6,8 @@ const UITheme := preload("res://scripts/ui_theme.gd")
 const Stage := preload("res://scripts/intro/stage.gd")
 const Visor := preload("res://scripts/intro/visor.gd")
 const Crash := preload("res://scripts/intro/crash.gd")
-const END_TIME := 91.0
+const END_TIME := 86.8
+const DUNKEL := [24.4, 26.2]        # nach dem Aufprall: von hier nach dort springt die Zeit, das Bild ist dabei schwarz
 
 const LINES := [
 	[0.8, 6.5, "Logbuch der Raumfähre AURORA, Mission AX-07, Tag 412.\nNutzlast gesichert. Kurs: Heimatsystem."],
@@ -19,22 +20,20 @@ const AURA := [
 	[30.0, "aura_status", "Systemstatus: kritisch. Hüllenintegrität bei 14 %.", 5.9],
 	[36.2, "aura_life", "Lebenserhaltungssysteme … auf Notstrom.\nSauerstoffreserve: 12 Minuten.", 6.2],
 	[42.7, "aura_evac", "Empfehlung: Sofortige Evakuierung der Kapsel.", 4.0],
-	[64.0, "aura_air", "Atmosphäre atembar, aber mit erhöhter Staubkonzentration.\nFilter aktiv.", 5.8],
-	[70.0, "aura_core", "Warnung: Treibstoffzellen zerstört. Antriebskern offline.", 4.8],
-	[75.4, "aura_iron", "Metallische Signatur erkannt: Eisenerz.", 3.3],
-	[80.2, "aura_handover", "Notfall-Fertigungsprotokoll initialisiert.\nManueller Abbau von Rohstoffen empfohlen.", 6.2],
-	[86.7, "aura_luck", "Übergebe Kontrolle … Viel Glück.", 3.6],
+	[64.0, "aura_air", "Die Atmosphäre ist atembar, aber mit erhöhter Staubkonzentration.\nFilter aktiv.", 5.8],
+	[71.2, "aura_iron", "Metallische Signatur erkannt: Eisenerz.", 3.3],
+	[76.0, "aura_handover", "Notfall-Fertigungsprotokoll initialisiert.\nManueller Abbau von Rohstoffen empfohlen.", 6.2],
+	[82.5, "aura_luck", "Übergebe Kontrolle … Viel Glück.", 3.6],
 ]
 # eigene Gedanken
 const THOUGHTS := [
-	[24.6, 27.2, "Stille.\nNur das leise Knacken von abkühlendem Metall."],
 	[58.0, 62.8, "Die AURORA … Wenn ich je nach Hause will, muss ich sie reparieren.\nMit allem, was dieser Planet hergibt."],
 ]
 # einzelne Geräusche: [Zeit, Name, Lautstärke]
-const CUES := [[24.3, "creak_0", 0.5], [25.5, "creak_2", 0.35], [26.6, "creak_1", 0.45], [28.9, "creak_1", 0.4], [34.4, "creak_0", 0.35], [40.4, "creak_2", 0.4],
+const CUES := [[24.2, "creak_0", 0.4], [28.9, "creak_1", 0.4], [34.4, "creak_0", 0.35], [40.4, "creak_2", 0.4],
 	[46.8, "ui_click", 0.9], [47.35, "impact", 0.8], [47.4, "creak_0", 0.7], [49.4, "creak_1", 0.8], [50.8, "hatch", 1.0], [50.85, "explosion", 0.45],
 	[56.6, "step_sand", 0.5], [57.3, "step_sand", 0.5], [63.0, "hud_beep", 0.7], [63.25, "hud_beep", 0.7], [64.0, "hud_beep", 0.4], [66.2, "hud_beep", 0.4], [67.6, "hud_beep", 0.4],
-	[70.0, "hud_beep", 0.5], [72.0, "hud_beep", 0.5], [74.6, "hud_beep", 0.9], [74.8, "hud_beep", 0.9], [79.0, "hud_beep", 0.5], [80.0, "hud_beep", 0.9], [80.2, "hud_beep", 0.9]]
+	[70.4, "hud_beep", 0.9], [70.6, "hud_beep", 0.9], [74.8, "hud_beep", 0.5], [75.8, "hud_beep", 0.9], [76.0, "hud_beep", 0.9]]
 var _cue := 0
 var _said := 0
 var _beep := 0.0
@@ -159,6 +158,8 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.1)
 	t += delta
+	if t > DUNKEL[0] and t < DUNKEL[1]:
+		t = DUNKEL[1]
 	var hit: float = stage.update(t, delta)
 	# --- Ton ---
 	if hit > 0.0:
@@ -167,7 +168,7 @@ func _process(delta: float) -> void:
 	var dmg := 0.0 if t < 9.2 else (0.4 if t < 10.6 else (0.75 if t < 12.0 else 1.0))
 	Sfx.set_loop("loop_engine", 0.0 if t > 23.0 else (0.5 + 0.4 * clampf((t - 19.0) / 3.0, 0.0, 1.0)))
 	Sfx.set_loop("loop_fire", (dmg * 0.6 + 0.4 * clampf((t - 19.5) / 2.0, 0.0, 1.0)) if t < 23.0 else (0.0 if t < Crash.T_OUT else 0.35 * clampf(1.0 - (t - 63.0) / 8.0, 0.35, 1.0)))
-	Sfx.set_loop("amb_wind", 0.0 if t < Crash.T_OUT else clampf(0.3 + (t - 76.0) * 0.05, 0.3, 0.75))
+	Sfx.set_loop("amb_wind", 0.0 if t < Crash.T_OUT else clampf(0.3 + (t - 72.0) * 0.05, 0.3, 0.75))
 	if t > 6.8 and t < 19.0 and fmod(t - 6.8, 0.9) < delta:
 		Sfx.play("alarm", 0.5, 0.0, 0.3)
 	if t > 23.0 and not _boom:

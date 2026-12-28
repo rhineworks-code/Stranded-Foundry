@@ -16,7 +16,7 @@ var cr_nodes := {}        # id -> {model..., "vis": Vector3}
 var bot_nodes := {}       # Sonar-Roboter: id -> {root, body, light, vis}
 var fx: Array = []        # [{node, life, max, kind, ...}]
 var rain                          # regen.gd
-var dust: CPUParticles3D
+var sand                          # sandsturm.gd
 var flash := 0.0
 var hurt_rect: ColorRect
 var hurt_a := 0.0
@@ -36,7 +36,9 @@ func setup(p_view, p_world) -> void:
 	rain = preload("res://scripts/view3d/regen.gd").new()
 	add_child(rain)
 	rain.setup(view, world)
-	dust = _mk_weather_particles(Color(0.78, 0.66, 0.45, 0.35), Vector3(1, -0.1, 0.3), 9.0, 500, Vector2(1.6, 1.6))
+	sand = preload("res://scripts/view3d/sandsturm.gd").new()
+	add_child(sand)
+	sand.setup(view, world, rain)
 	var cl := CanvasLayer.new()
 	cl.layer = 5
 	add_child(cl)
@@ -61,36 +63,6 @@ func clear_all() -> void:
 	for k in bot_nodes:
 		bot_nodes[k]["root"].queue_free()
 	bot_nodes.clear()
-
-
-func _mk_weather_particles(col: Color, dir: Vector3, speed: float, n: int, sz: Vector2) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var q := QuadMesh.new()
-	q.size = sz
-	p.mesh = q
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = Gfx.soft
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	p.material_override = m
-	p.amount = n
-	p.lifetime = 1.6
-	p.local_coords = false
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(32, 2, 26)
-	p.direction = dir
-	p.spread = 6.0
-	p.gravity = Vector3.ZERO
-	p.initial_velocity_min = speed * 0.85
-	p.initial_velocity_max = speed
-	p.color = col
-	p.emitting = false
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	return p
 
 
 # ======================================================================
@@ -347,15 +319,13 @@ func _sync_features(src: Dictionary, nodes: Dictionary, center: Vector2, vr: flo
 func _update_weather(dt: float, night: float, center: Vector2) -> void:
 	var hz = world.hz
 	var k: float = hz.weather_k
-	dust.position = Vector3(center.x - 8.0, 3.0, center.y)
-	dust.emitting = hz.weather == "sandstorm" and k > 0.2
 	flash = maxf(0.0, flash - dt * 3.5)
 	var env: Environment = view.env
 	var sun: DirectionalLight3D = view.sun
 	match hz.weather:
 		"sandstorm":
-			env.fog_light_color = env.fog_light_color.lerp(Color(0.72, 0.58, 0.38) * lerpf(1.0, 0.2, night), k)
-			env.fog_density = lerpf(0.0018, 0.028, k)
+			env.fog_light_color = env.fog_light_color.lerp(Color(0.70, 0.50, 0.29) * lerpf(1.0, 0.12, night), k)
+			env.fog_density = lerpf(env.fog_density, 0.016 if view.fp else 0.004, k)        # den Rest macht sandsturm.gd
 			sun.light_energy *= lerpf(1.0, 0.45, k)
 			sun.light_color = sun.light_color.lerp(Color(1.0, 0.8, 0.55), k * 0.6)
 		"storm":
@@ -585,6 +555,10 @@ func _smoke_burst(pos: Vector3, n: int, scale: float) -> CPUParticles3D:
 func _on_fx(kind: String, pos: Vector2, extra) -> void:
 	var p3 := _v3(pos, 0.3)
 	match kind:
+		"krater":
+			for q: Vector2i in extra:
+				staubring(Vector3(q.x + 0.5, view.gy(q.x + 0.5, q.y + 0.5), q.y + 0.5), 0.75)
+			Sfx.play_at("rock_break", pos, 0.45, 0.15)
 		"explosion", "nest_die":
 			var big: float = 1.6 if kind == "nest_die" else clampf(float(extra if extra != null else 1) * 0.7, 0.8, 2.0)
 			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(1.0, 0.75, 0.3), int(30 * big), 0.6 * big, 5.0 * big), "life": 1.0, "kind": "burst"})

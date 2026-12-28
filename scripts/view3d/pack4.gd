@@ -437,18 +437,23 @@ static func solar(r: Node3D, _p: Dictionary) -> void:
 	M.tube(r, [Vector3(0.95, 0.06, 0.65), Vector3(0.6, 0.05, 0.3), Vector3(0.1, 0.12, 0.08)], 0.025, hose(), 0.2)
 
 
-static func pole(r: Node3D, _p: Dictionary) -> void:
+## Strommast mit vier Isolatoren auf einem Ausleger; er dreht sich quer zu den Leitungen
+static func pole(w: Node3D, p: Dictionary) -> void:
+	var r := Node3D.new()
+	w.add_child(r)
+	p["mast"] = r
 	M.turned(r, "po", [[0.0, 0.0], [0.23, 0.0], [0.23, 0.04], [0.17, 0.08], [0.12, 0.12], [0.1, 0.3], [0.085, 0.9], [0.065, 1.7], [0.055, 2.2], [0.07, 2.24], [0.05, 2.32], [0.0, 2.34]], hull(), Vector3.ZERO)
 	bolts(r, 0.19, 6, Vector3(0, 0.05, 0), Vector3.ZERO, 0.02)
 	for y in [0.42, 0.56]:
 		cy(r, 0.104, 0.106, 0.06, yel(), Vector3(0, y, 0))
 	# geschwungener Ausleger
-	M.taper(r, [Vector3(-0.42, 2.17, 0), Vector3(-0.25, 2.14, 0), Vector3(0, 2.1, 0), Vector3(0.25, 2.14, 0), Vector3(0.42, 2.17, 0)], 0.036, [0.75, 1.0, 1.25, 1.0, 0.75], dk())
+	M.taper(r, [Vector3(-0.56, 2.17, 0), Vector3(-0.32, 2.14, 0), Vector3(0, 2.1, 0), Vector3(0.32, 2.14, 0), Vector3(0.56, 2.17, 0)], 0.036, [0.75, 1.0, 1.25, 1.0, 0.75], dk())
 	for s in [-1, 1]:
-		M.tube(r, [Vector3(0.0, 1.72, 0), Vector3(s * 0.28, 2.12, 0)], 0.016, steel())
-		for k in 3:
-			M.turned(r, "po_i", [[0.0, 0.0], [0.03, 0.0], [0.058, 0.012], [0.05, 0.026], [0.024, 0.034], [0.0, 0.034]], M.paint(Color(0.36, 0.16, 0.09), 0.2), Vector3(s * 0.36, 2.18 + k * 0.042, 0))
-		cy(r, 0.018, 0.018, 0.05, steel(), Vector3(s * 0.36, 2.32, 0))
+		M.tube(r, [Vector3(0.0, 1.66, 0), Vector3(s * 0.38, 2.13, 0)], 0.016, steel())
+		for x in [0.22, 0.50]:
+			for k in 3:
+				M.turned(r, "po_i", [[0.0, 0.0], [0.03, 0.0], [0.058, 0.012], [0.05, 0.026], [0.024, 0.034], [0.0, 0.034]], M.paint(Color(0.36, 0.16, 0.09), 0.2), Vector3(s * x, 2.18 + k * 0.042, 0))
+			cy(r, 0.018, 0.018, 0.05, steel(), Vector3(s * x, 2.32, 0))
 	# Trafo mit Kühlrippen und Status
 	cy(r, 0.11, 0.11, 0.32, light_hull(), Vector3(0, 1.42, 0.17))
 	cy(r, 0.08, 0.11, 0.05, dk(), Vector3(0, 1.6, 0.17))

@@ -135,7 +135,10 @@ func taste(k: int, ev: InputEventKey) -> bool:
 					nimm(ablage)
 				return true
 	if k == KEY_DELETE:
-		if art == "abriss":
+		var kr = main.world.hz.krater_bei(main.hover_tile) if not an() and main.world.building_at(main.hover_tile) == null else null
+		if kr != null and not _zu_weit(Vector2(kr)):
+			_krater_weg([kr])
+		elif art == "abriss":
 			aus()
 		else:
 			beginne("abriss")
@@ -222,12 +225,25 @@ func _fertig(r: Rect2i) -> void:
 			main.ui.toast("%d Teile kopiert – Klick setzt sie ein, [R] dreht" % Plan.zahl(p), Color(0.7, 1.0, 0.8))
 		"abriss":
 			var n := _abreissen(s[0], s[1], r)
+			var kr := _krater(r)
+			if not kr.is_empty():
+				_krater_weg(kr)
 			if n > 0:
 				main.ui.toast("%d Teile abgerissen – [Strg] + Z macht es rückgängig" % n, Color(0.8, 0.9, 1.0))
-			elif not alle["abriss"] and not Plan.gebaeude_in(w, r).is_empty():
+			elif kr.is_empty() and not alle["abriss"] and not Plan.gebaeude_in(w, r).is_empty():
 				main.ui.toast("Auf diesem Stockwerk steht nichts – [4] nimmt alle Stockwerke", Color(1, 0.8, 0.5))
 		"aufruesten":
 			_aufruesten(s[0])
+
+
+## Meteoritenfelder in der Fläche (sie liegen am Boden)
+func _krater(r: Rect2i) -> Array:
+	return main.world.hz.krater_in(r) if alle.get("abriss", true) or _etage == 0 else []
+
+
+func _krater_weg(l: Array) -> void:
+	Net.request("krater_weg", [l.map(func(m): return [m.x, m.y])])
+	main.ui.toast("Meteoritenfeld weggeräumt" if l.size() == 1 else "%d Meteoritenfelder weggeräumt" % l.size(), Color(0.8, 0.9, 1.0))
 
 
 func _abreissen(gs: Array, ts: Array, r: Rect2i) -> int:
@@ -882,6 +898,10 @@ func zeichne() -> void:
 	for q in _rand[0]:
 		if not q.oben() or not v.verdeckt(q):
 			v.ov_geb(q, -2, Color(f, 0.8), 0.05)
+	if art == "abriss":
+		for m in _krater(r):
+			for q in main.world.hz.krater[m]["f"]:
+				v.ov_rect(Rect2(Vector2(q) * T, Vector2(T, T)), Color(f, 0.35), 0.05)
 
 
 func _zaehle(gs: Array, auf: bool) -> String:
@@ -926,6 +946,9 @@ func text() -> String:
 		s += "\n%d × %d Felder · %d Maschinen%s" % [rechteck().size.x, rechteck().size.y, _rand[1], " · %d Hallenteile" % _rand[2] if _rand[2] > 0 else ""]
 		if _rand[3] != "":
 			s += "\n" + _rand[3]
+		var kn: int = _krater(rechteck()).size() if art == "abriss" else 0
+		if kn > 0:
+			s += "\n%d Meteoritenfeld%s" % [kn, "er" if kn > 1 else ""]
 	if mit.has(art) and art != "aufruesten":
 		s += "\n[1] Maschinen %s   [2] Hallenteile %s" % ["✔" if mit[art][0] else "–", "✔" if mit[art][1] else "–"]
 		if art != "abriss" and mit[art][1]:

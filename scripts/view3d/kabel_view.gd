@@ -5,7 +5,6 @@ extends Node3D
 const S3 := preload("res://scripts/view3d/strom3d.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const G := preload("res://scripts/view3d/meshgen.gd")
-const P5 := preload("res://scripts/view3d/pack5.gd")
 const Models := preload("res://scripts/view3d/models.gd")
 
 var view = null
@@ -137,30 +136,20 @@ func update(dt: float) -> void:
 
 func _bauen() -> void:
 	linien = []
+	_besetzt = {}
 	var teile := []                 # [Transform, Daten]
 	for l in world.power.links:
 		if _weg(l[0]) or _weg(l[1]):
 			continue
-		var pa := punkte(l[0], l[1])
-		var pb := punkte(l[1], l[0])
-		if pa.size() != pb.size():
-			# Mast mit zwei Isolatoren an einer Maschine: der nähere trägt das Kabel
-			if pa.size() > pb.size():
-				pa = _naechster(pa, pb[0])
-			else:
-				pb = _naechster(pb, pa[0])
-		elif pa.size() > 1 and (pa[1] - pa[0]).dot(pb[1] - pb[0]) < 0.0:
-			# seitenrichtig verbinden, damit sich die beiden Drähte nicht kreuzen
-			for k in range(0, pb.size(), 2):
-				var tausch: Vector3 = pb[k]
-				pb[k] = pb[k + 1]
-				pb[k + 1] = tausch
-		for k in pa.size():
-			var d := pa[k].distance_to(pb[k])
-			var hang := d * (0.06 if d < 14.0 else 0.035)
-			teile.append([lage(pa[k], pb[k]), Color(hang, 0.024 if pa.size() > 1 else 0.032, 0.0, 0.0)])
-		var m := pa.size()
-		linien.append([world.Kabel.schl(l[0].pos, l[1].pos), pa[0] if m < 2 else (pa[0] + pa[1]) * 0.5, pb[0] if m < 2 else (pb[0] + pb[1]) * 0.5, pa[0].distance_to(pb[0]) * 0.05])
+		var enden := []
+		for i in 2:
+			enden.append(_nimm(l[i], l[1 - i]))
+		var pa: Vector3 = enden[0]
+		var pb: Vector3 = enden[1]
+		var d := pa.distance_to(pb)
+		var dick := 0.042 if l[0].type == "big_pole" and l[1].type == "big_pole" else 0.032
+		teile.append([lage(pa, pb), Color(d * (0.06 if d < 14.0 else 0.035), dick, 0.0, 0.0)])
+		linien.append([world.Kabel.schl(l[0].pos, l[1].pos), pa, pb, d * 0.05])
 	_leitung.instance_count = teile.size()
 	for i in teile.size():
 		_leitung.set_instance_transform(i, teile[i][0])
@@ -213,49 +202,89 @@ func _kontakt_lage(l: Array) -> Array:
 		Transform3D(g, pa + Vector3(0, 0.03, 0)), Transform3D(g, pb + Vector3(0, 0.03, 0))]
 
 
-static func _naechster(l: PackedVector3Array, p: Vector3) -> PackedVector3Array:
-	var best := l[0]
-	for q in l:
-		if q.distance_squared_to(p) < best.distance_squared_to(p):
-			best = q
-	return PackedVector3Array([best])
+## Isolatoren je Mast: x quer (in Richtung des Auslegers), y Höhe, z nach vorn. So viele wie Anschlüsse in Data.POLES
+const PLATZ := {
+	"pole": [Vector3(-0.22, 2.335, 0), Vector3(0.22, 2.335, 0), Vector3(-0.50, 2.335, 0), Vector3(0.50, 2.335, 0)],
+	"medium_pole": [Vector3(-0.24, 3.105, 0), Vector3(0.24, 3.105, 0), Vector3(-0.56, 3.105, 0), Vector3(0.56, 3.105, 0),
+		Vector3(-0.24, 2.665, 0), Vector3(0.24, 2.665, 0), Vector3(-0.50, 2.665, 0), Vector3(0.50, 2.665, 0)],
+	"big_pole": [Vector3(-0.62, 4.44, 0), Vector3(0.62, 4.44, 0), Vector3(-0.86, 3.79, 0), Vector3(0.86, 3.79, 0), Vector3(-0.473, 3.74, 0), Vector3(0.473, 3.74, 0),
+		Vector3(-1.10, 3.09, 0), Vector3(1.10, 3.09, 0), Vector3(-0.605, 3.04, 0), Vector3(0.605, 3.04, 0)],
+	"substation": [Vector3(-0.75, 2.375, 0.70), Vector3(-0.45, 2.375, 0.70), Vector3(-0.15, 2.375, 0.70), Vector3(0.15, 2.375, 0.70), Vector3(0.45, 2.375, 0.70), Vector3(0.75, 2.375, 0.70),
+		Vector3(-0.75, 2.375, 0.34), Vector3(-0.45, 2.375, 0.34), Vector3(-0.15, 2.375, 0.34), Vector3(0.15, 2.375, 0.34), Vector3(0.45, 2.375, 0.34), Vector3(0.75, 2.375, 0.34)],
+	"power_switch": [Vector3(-0.28, 1.0, 0), Vector3(0.28, 1.0, 0)],
+}
+var _besetzt := {}                # Mast -> {Nummer des Isolators: true}
 
 
-## Aufhängepunkte, bei Masten paarweise links und rechts; nach = Gebäude am anderen Ende
-func punkte(p, nach) -> PackedVector3Array:
+func _mitte(p) -> Vector3:
 	var c: Vector2 = Vector2(p.kachel()) + Vector2(p.size) * 0.5
-	var mitte := Vector3(c.x, boden(p), c.y)
+	return Vector3(c.x, boden(p), c.y)
+
+
+## Isolator für ein Kabel belegen; Gebäude haben nur ihre eine Dose
+func _nimm(p, nach) -> Vector3:
+	var m := _mitte(p)
 	if not Data.is_pole(p.type):
-		return PackedVector3Array([mitte + S3.punkt(p)])
-	return mast_punkte(p.type, mitte, p.dir, p.blick, Models.vis_scale(p.type, p), nach.center_px() / 32.0 - c, nach.type)
+		return m + S3.punkt(p)
+	if not _besetzt.has(p):
+		_besetzt[p] = {}
+	var i := platz(p.type, p.dir, p.blick, _mitte(nach) - m, Data.is_pole(nach.type), _besetzt[p])
+	_besetzt[p][i] = true
+	return m + ort(p.type, i, p.dir, p.blick, Models.vis_scale(p.type, p))
 
 
-static func mast_punkte(type: String, mitte: Vector3, dir: int, blick: float, k: Vector3, hin: Vector2, nach_type: String) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	if type == "pole":
-		var wh := 2.33 * Models.POLE_K if Data.big else 2.33
-		for side in [-0.36, 0.36]:
-			out.append(mitte + Vector3(side, wh, 0))
-		return out
-	var quer: Vector3
+## Wo ein neues Kabel hinge (Vorschau); hin = Lage des anderen Endes
+func frei(p, hin: Vector3, zu_mast: bool) -> Vector3:
+	var m := _mitte(p)
+	if not Data.is_pole(p.type):
+		return m + S3.punkt(p)
+	return m + ort(p.type, platz(p.type, p.dir, p.blick, hin - m, zu_mast, _besetzt.get(p, {})), p.dir, p.blick, Models.vis_scale(p.type, p))
+
+
+## Achse, an der die Isolatoren aufgereiht sind
+static func _quer(type: String, dir: int, blick: float) -> Vector3:
 	match type:
 		"substation":
-			mitte += Vector3(0.52, 0, 0).rotated(Vector3.UP, -dir * PI * 0.5) * k.x
-			quer = Vector3(0, 0, 1).rotated(Vector3.UP, -dir * PI * 0.5)
+			return Vector3(0, 0, 1).rotated(Vector3.UP, -dir * PI * 0.5)
 		"power_switch":
-			# jede Seite hat ihren eigenen Kontakt
-			var ax := Vector3(1, 0, 0).rotated(Vector3.UP, -dir * PI * 0.5)
-			mitte += ax * 0.28 * (1.0 if ax.dot(Vector3(hin.x, 0, hin.y)) >= 0.0 else -1.0)
-			quer = Vector3(-hin.y, 0, hin.x).normalized()
-		_:
-			quer = Vector3(cos(blick), 0, -sin(blick))
-	var l: Array = P5.DRAHT[type]
-	if nach_type != "big_pole":
-		l = l.slice(0, 1)
-	for e in l:
-		for s in [-1.0, 1.0]:
-			out.append(mitte + quer * s * e[0] * k.x + Vector3(0, e[1] * k.y, 0))
-	return out
+			return Vector3(1, 0, 0).rotated(Vector3.UP, -dir * PI * 0.5)
+	return Vector3(cos(blick), 0, -sin(blick))
+
+
+static func ort(type: String, i: int, dir: int, blick: float, k: Vector3) -> Vector3:
+	var s: Vector3 = PLATZ[type][i]
+	var o := _quer(type, dir, blick) * s.x * k.x + Vector3(0, s.y * k.y, 0)
+	return o if s.z == 0.0 else o + Vector3(1, 0, 0).rotated(Vector3.UP, -dir * PI * 0.5) * s.z * k.x
+
+
+## Bester freier Isolator: auf der Seite, auf die das Kabel zeigt; Leitungen zu Masten oben, Kabel zu Maschinen unten
+static func platz(type: String, dir: int, blick: float, hin: Vector3, zu_mast: bool, belegt: Dictionary) -> int:
+	var l: Array = PLATZ[type]
+	var q := _quer(type, dir, blick)
+	hin.y = 0.0
+	hin = hin.normalized()
+	var weit: float = 0.0
+	var hoch := -INF
+	var tief := INF
+	for s: Vector3 in l:
+		weit = maxf(weit, absf(s.x))
+		hoch = maxf(hoch, s.y)
+		tief = minf(tief, s.y)
+	var vorn := q.cross(Vector3.UP).dot(hin)
+	var soll := (hin.dot(q) + 0.12 * signf(vorn)) * weit        # geradeaus: ein Kabel links, das andere rechts der Mitte
+	var best := 0
+	var bk := INF
+	for i in l.size():
+		if belegt.has(i):
+			continue
+		var s: Vector3 = l[i]
+		var kost := absf(s.x - soll) + 0.55 * absf(s.y - (hoch if zu_mast else tief))
+		if s.z != 0.0:
+			kost += 0.5 * absf(s.z - (0.70 if Vector3(1, 0, 0).rotated(Vector3.UP, -dir * PI * 0.5).dot(hin) > 0.0 else 0.34))
+		if kost < bk:
+			bk = kost
+			best = i
+	return best
 
 
 # ---------------------------------------------------------------- Vorschau

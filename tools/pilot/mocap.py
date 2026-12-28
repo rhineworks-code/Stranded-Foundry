@@ -50,7 +50,7 @@ def retarget(name,arm=9,leg=1.5,lean=0,s0=0,s1=None):
     for q,sg in (('l',1),('r',-1)):   # der Anzug ist dick: Arme und Beine etwas weiter außen
         fw=G['spine_03']@np.array([0,-1,0.]); 
         for bs,dg in ((('upperarm_','lowerarm_','hand_'),arm),(('thigh_','calf_'),leg)):
-            f=fw if bs[0]=='upperarm_' else G['pelvis']@np.array([0,-1,0.]); an=math.radians(-dg*sg); K=np.zeros((len(f),3,3)); K[:,0,1]=-f[:,2];K[:,0,2]=f[:,1];K[:,1,0]=f[:,2];K[:,1,2]=-f[:,0];K[:,2,0]=-f[:,1];K[:,2,1]=f[:,0]
+            f=fw if bs[0]=='upperarm_' else G['pelvis']@np.array([0,-1,0.]); an=math.radians(dg*sg); K=np.zeros((len(f),3,3)); K[:,0,1]=-f[:,2];K[:,0,2]=f[:,1];K[:,1,0]=f[:,2];K[:,1,2]=-f[:,0];K[:,2,0]=-f[:,1];K[:,2,1]=f[:,0]
             Rr=np.eye(3)+math.sin(an)*K+(1-math.cos(an))*(K@K)
             for b in bs: G[b+q]=Rr@G[b+q]
     # Maßstab über die Beinlänge

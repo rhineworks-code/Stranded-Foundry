@@ -22,8 +22,8 @@ void vertex() {
 void fragment() {
 	ROUGHNESS = 0.55;
 	if (v_art < 0.5) {
-		ALBEDO = vec3(0.10, 0.06, 0.035);
-		SPECULAR = 0.35;
+		ALBEDO = vec3(0.006, 0.006, 0.007);      // schwarze Gummihülle
+		SPECULAR = 0.4;
 	} else if (v_art < 1.5) {
 		// leuchtet, solange Strom fließt; kleine helle Stöße wandern hindurch
 		float w = fract(v_t * v_len * 0.55 - TIME * 0.7);

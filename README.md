@@ -55,7 +55,9 @@ Das Land steigt in weiten, sanften Hängen von den Seen in den Senken bis ins Vo
 Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf. Am Hang bekommen Gebäude von selbst einen Betonsockel,
 Förderbänder, Bandteiler und Rohre folgen der Neigung.
 Durch Seen kann man schwimmen (langsamer als laufen, nicht mit dem Rover), zugefrorene Seen der Eisregion tragen Figur und Rover.
-Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm, Gewitter, Meteoriten.
+Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm mit ziehenden Staubschwaden, Gewitter, Meteoriten.
+Meteoriten hinterlassen kleine Erzfelder. Sie zerfallen nach fünf Minuten (Alien-Kristall nach zehn), wenn sie niemand abbaut; ein Bohrer auf dem Feld hält sie.
+Wegräumen geht sofort: auf das Feld zeigen und Entf drücken, oder mit „Fläche abreißen“ mehrere auf einmal. Auf Beton und in Hallen entstehen keine.
 
 Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Landschaft und ihre Gebäudegrößen.
 
@@ -305,9 +307,9 @@ Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten
   | | Kabellänge | Anschlüsse |
   |---|---|---|
   | Strommast | 12 Felder | 4 |
-  | Stahlmast | 20 | 7 |
-  | Umspannwerk | 24 | 10 |
-  | Überlandmast | 40 | 4 |
+  | Stahlmast | 20 | 8 |
+  | Überlandmast | 40 | 10 |
+  | Umspannwerk | 24 | 12 |
   | Gebäude zu Gebäude | 8 | 3 |
 
   Zwischen zwei Masten zählt die kürzere Länge, von einem Mast zu einem Gebäude reicht ein Kabel höchstens 20 Felder. Masten mit gedrückter Maustaste gezogen stehen im größten Abstand und sind gleich verkabelt.
@@ -424,7 +426,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch der Besatzung (14 Einträge), Material und Bauplänen
-- Geführter Einstieg vom ersten Erz bis zur ersten Montagemaschine, Bord-KI mit 50 gesprochenen Funksprüchen
+- Geführter Einstieg vom ersten Erz bis zur ersten Montagemaschine, Bord-KI mit 49 gesprochenen Funksprüchen
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; fünf Handwaffen von der Pistole bis zum Raketenwerfer, Raketentürme und Titanmunition

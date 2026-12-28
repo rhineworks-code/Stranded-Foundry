@@ -1638,6 +1638,8 @@ func deplete(t: Vector2i, n: int) -> void:
 	if i < 256:
 		return
 	touched[i >> 8] = 1
+	if not hz.krater.is_empty():
+		hz.krater_benutzt(t)
 	var before := res_amount[i]
 	res_amount[i] = maxi(0, res_amount[i] - n)
 	if res_amount[i] == 0 or int(before / 400) != int(res_amount[i] / 400):

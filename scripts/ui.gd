@@ -2717,7 +2717,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [O]  Störungen: welche Maschinen stehen, was ihnen fehlt und wo sie sind
    [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
    [Strg] + Z  Rückgängig   ·   [Strg] + Y  Wiederholen   ·   [Strg] + C  Fläche kopieren   ·   [Strg] + X  ausschneiden   ·   [Strg] + V  einfügen
-   [Entf]  Fläche abreißen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F6]  Logbuch   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
+   [Entf]  Fläche abreißen, auf einem Meteoritenfeld: Feld wegräumen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F6]  Logbuch   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
    [C]  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
@@ -2803,7 +2803,7 @@ WINDKRAFT
 
 STROM
    [C] zieht ein Kabel: Mast oder Gebäude anklicken, dann das andere Ende. Klick auf freien Boden setzt gleich den nächsten Mast, [R] wechselt die Mastart.
-   Kabellänge und Anschlüsse: Strommast 12 Felder und 4, Stahlmast 20 und 7, Umspannwerk 24 und 10, Überlandmast 40 und 4. Zwischen zwei Gebäuden reicht ein Kabel 8 Felder.
+   Kabellänge und Anschlüsse: Strommast 12 Felder und 4, Stahlmast 20 und 8, Überlandmast 40 und 10, Umspannwerk 24 und 12. Jedes Kabel hat seinen eigenen Isolator. Zwischen zwei Gebäuden reicht ein Kabel 8 Felder.
    Wand an Wand: Gebäude, die sich berühren, teilen sich den Strom über ein grün leuchtendes Kabel. Ein Anschluss genügt für die ganze Reihe.
    Greifarme holen sich den Strom vom Nachbarn, geben ihn aber nicht an Maschinen weiter. Im Fenster eines Gebäudes lässt sich das Teilen abschalten.
    Umspannwerk: versorgt ringsum alles, was kein eigenes Kabel hat. Lampe an jeder Maschine: grün = genug Strom, gelb = etwa die Hälfte, rot = aus oder kaum Strom.
@@ -3234,6 +3234,12 @@ func _update_tip() -> void:
 			elif not Data.res_minable(rt, "hand"):
 				how = "Nur mit dem Elektro-Bohrer abbaubar"
 			txt = "%s: %d\n%s" % [Data.item_name(Data.RES_ITEM[rt]), w.resource_amount(t), how]
+			var kr = w.hz.krater_bei(t)
+			if kr != null:
+				var z: int = int(w.hz.krater[kr]["z"])
+				txt += "\nMeteoritenfeld – zerfällt unbenutzt in %d:%02d" % [z / 60, z % 60]
+				if not Eingabe.pad:
+					txt += "\n[Entf] sofort wegräumen"
 	if main.selected != "" or main.planer.an() or main.kabel.an():
 		var et: String = main.view.ebene_text(t)
 		if et != "":

@@ -454,6 +454,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 	if b.type in P5.TYPES:
 		P5.update(p, b, dt, night)
 		return
+	if b.type == "pole":
+		p["mast"].rotation.y = b.blick + b.dir * PI * 0.5
+		return
 	if p.has("head"):
 		p["head"].rotation.y = b.spin
 	if p.has("flap"):
