@@ -273,8 +273,8 @@ for i, (a, b) in enumerate(((0, .36), (1, .33), (2, .42))):
 one("titan_stirbt", room(comp(lay((gleit(kern(stier[1], 1.3), .42, .2), 1, 0), (lp(pit(F("rusty oven 5", .8, 1.6), .3), 900), .4, .3), (lp(pit(F("crashing through debris 2"), .4), 1800), .8, 3.0), (lp(bang(pit(F("body fall with lots of bass 2"), .32), .05, 1.6), 220), 1, 3.0), (lp(pit(F("rocks handle 9")[:int(1.2 * SR)], .5), 2600), .5, 3.2)), 2.0), 1.6, .4), .9, 1.6)
 
 # ------------------------------------------------------------------ Waffen und Geschütze
-for i, (n, c) in enumerate(((4, "1-23222-B"), (12, "2-39443-B"))):
-    one(f"schrot_{i}", room(comp(lay((hp(bang(E("1-115545-B" if i else "2-117615-A"), .004, .5), 70), 1, .004), (lp(bang(E(c), .004, .7), 1500), .8, .004), (lp(pit(F(f"gas canister dropped {2 + i}"), .6), 220), .9, 0), (F(f"gun movement {n}")[:int(.55 * SR)], .28, .34)), 2.6), .8, .22), .85, .45)
+for i, (n, c, k) in enumerate(((4, "2-39945-C", .9), (12, "2-39443-B", 1.0))):
+    one(f"schrot_{i}", room(comp(lay((hp(bang(pit(E("1-115545-B"), k), .004, .5), 70), 1, .004), (lp(bang(E(c), .004, .7), 1500), .8, .004), (lp(pit(F(f"gas canister dropped {2 + i}"), .6), 220), .9, 0), (F(f"gun movement {n}")[:int(.55 * SR)], .28, .34)), 2.6), .8, .22), .85, .45)
 for i, n in enumerate((1, 2)):
     knall = bang(E("2-30322-B"), .003, .18); roehre = trim(F(f"tube tv turn on {n}"))
     one(f"lasergewehr_{i}", room(comp(lay((knall, .8, 0), (ab(hp(pit(roehre[:int(.5 * SR)], 1.7), 200), .12), 1, .002), (bp(ab(E("5-182010-A", 1 + i, .45), .08), 700, 3000), .5, .004), (lp(pit(F(f"punch {n + 1}"), .8), 500), .5, 0)), 1.9), .45, .18), .55, .2)

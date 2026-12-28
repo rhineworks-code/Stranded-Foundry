@@ -340,5 +340,5 @@ func knipsen() -> String:
 		return ""
 	_info.text = "Gespeichert: " + p
 	main.world.on_produced("foto", 1)
-	Sfx.play("kamera", 0.9, 0.0)
+	Sfx.play("kamera", 1.4, 0.0)
 	return p

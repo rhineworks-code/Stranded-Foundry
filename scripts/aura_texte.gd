@@ -48,6 +48,7 @@ var _zuletzt := {}                 # Kennung -> Zeitpunkt
 var _strom_t := 0.0                # so lange fehlt schon Strom
 var _hatte_strom := false
 var _alter := 0.0
+var _i := -1
 var _fuehrung := false
 
 
@@ -57,6 +58,7 @@ func on_new_world() -> void:
 	_strom_t = 0.0
 	_hatte_strom = false
 	_alter = 0.0
+	_i = -1
 	_fuehrung = main.ui.einstieg.an()
 	for e in LISTE:
 		if wahr(e[1]):
@@ -93,7 +95,10 @@ const Logbuch := preload("res://scripts/logbuch.gd")
 func pruefen(dt: float) -> void:
 	_alter += dt
 	var fuehrt: bool = main.ui.einstieg.an()
-	for e in LISTE:
+	# je Durchgang nur ein Teil der Liste, damit große Fabriken nicht ruckeln
+	for k in 8:
+		_i = (_i + 1) % LISTE.size()
+		var e: Array = LISTE[_i]
 		if gesagt.has(e[0]) or not wahr(e[1]):
 			continue
 		gesagt[e[0]] = true
