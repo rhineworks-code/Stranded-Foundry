@@ -11,6 +11,7 @@ var main
 var f                              # einstieg.gd
 var rahmen: Control
 var _kopf: Label
+var _weg: Button
 var _titel: Label
 var _hilfe: Label
 var _rand: MarginContainer
@@ -98,6 +99,7 @@ func bauen(u, m, fuehrung) -> void:
 		Sfx.play("ui_close", 0.6)
 		ui.toast("Führung aus – wieder einschalten unter Einstellungen → Spiel", Color(0.8, 0.9, 1.0)))
 	h.add_child(x)
+	_weg = x
 	v.add_child(h)
 	_titel = Label.new()
 	_titel.theme_type_variation = "Title"
@@ -170,6 +172,7 @@ func _fuellen() -> void:
 	if sig == _sig:
 		return
 	_sig = sig
+	_weg.visible = not schluss
 	if schluss:
 		_kopf.text = "ERSTE SCHRITTE"
 		_titel.text = "Geschafft"
