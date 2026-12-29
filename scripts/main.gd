@@ -698,7 +698,7 @@ func _solid_at(t: Vector2i) -> bool:
 	var b = world.gebaeude_bei(t, foot_y)
 	if b != null and b.type == "ship" and view.foot.wreck_on():
 		return false            # am Wrack zählt die echte Form
-	return b != null and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
+	return b != null and b.type != "road" and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
 
 
 func _box_free(p: Vector2, half := PLAYER_HALF) -> bool:
@@ -1252,7 +1252,13 @@ func in_reach(p: Vector2, tiles: float) -> bool:
 
 # ---------------- Anzug, Rolle, Rover ----------------
 var riding := false
+var fahrzeug := "rover"            # womit: rover oder car („Neue Heimat“)
 var _fuel_t := 0.0
+
+
+## Für Ansicht und Mitspieler: 0 zu Fuß, 1 Rover, 2 Auto
+func fahr_art() -> int:
+	return 0 if not riding else (2 if fahrzeug == "car" else 1)
 var shield_hp := 0.0
 var my_role := ""
 
@@ -1272,7 +1278,13 @@ func speed_mult() -> float:
 	if my_role == "explorer":
 		m *= 1.15
 	if riding:
-		m *= 2.6 if _fuel_t > 0.0 else 1.3
+		# Auf der Straße rollt alles leichter; das Auto fährt mit Strom, taugt im Gelände aber wenig
+		var b = world.building_at(Vector2i(floori(player_pos.x / T), floori(player_pos.y / T)))
+		var str: bool = b != null and b.type == "road"
+		if fahrzeug == "car":
+			m *= 3.7 if str else 1.6
+		else:
+			m *= (2.6 if _fuel_t > 0.0 else 1.3) * (1.25 if str else 1.0)
 	return m
 
 
@@ -1332,24 +1344,29 @@ func toggle_rover() -> void:
 		return
 	if riding:
 		var p := Vector2i(floori(player_pos.x / T) - 1, floori(player_pos.y / T) - 1)
-		for off in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
-			if world.can_place("rover", p + off, rot) == "" and not Rect2(Vector2((p + off) * T), Vector2(2, 2) * T).intersects(player_rect().grow(-4)):
+		var orte := [Vector2i.ZERO]
+		for r in range(1, 5):                  # von der Straße aus bis an den Straßenrand
+			for d: Vector2i in Data.DIRS:
+				orte.append(d * r)
+		for off: Vector2i in orte:
+			if world.can_place(fahrzeug, p + off, rot) == "" and not Rect2(Vector2((p + off) * T), Vector2(2, 2) * T).intersects(player_rect().grow(-4)):
 				riding = false
-				Net.request("place", ["rover", p.x + off.x, p.y + off.y, rot])
+				Net.request("place", [fahrzeug, p.x + off.x, p.y + off.y, rot])
 				Sfx.play("place")
 				return
 		riding = false
-		ui.toast("Rover eingepackt – hier ist kein Platz zum Abstellen")
+		ui.toast("%s eingepackt – hier ist kein Platz zum Abstellen" % Data.item_name(fahrzeug))
 		return
 	if _swimming:
-		ui.toast("Im Wasser kannst du nicht in den Rover steigen", Color(1, 0.7, 0.4))
+		ui.toast("Im Wasser kannst du nicht einsteigen", Color(1, 0.7, 0.4))
 		return
 	# nächsten abgestellten Rover suchen
 	var best = null
 	for b in world.buildings:
-		if b.type == "rover" and b.center_px().distance_to(player_pos) < 3.5 * T:
+		if b.type in ["rover", "car"] and b.center_px().distance_to(player_pos) < 3.5 * T and (best == null or b.center_px().distance_to(player_pos) < best.center_px().distance_to(player_pos)):
 			best = b
 	if best != null:
+		fahrzeug = best.type
 		Net.request("remove", [best.pos.x, best.pos.y])
 		player_pos = best.center_px()
 		player_prev = player_pos
@@ -1357,18 +1374,20 @@ func toggle_rover() -> void:
 		rot = best.dir
 		Sfx.play("craft_done", 0.6)
 		return
-	if world.inv_count("rover") > 0:
-		riding = true
-		Sfx.play("craft_done", 0.6)
-		return
-	ui.toast("Kein Rover in der Nähe oder im Inventar", Color(1, 0.7, 0.4))
+	for f in ["car", "rover"]:
+		if world.inv_count(f) > 0:
+			fahrzeug = f
+			riding = true
+			Sfx.play("craft_done", 0.6)
+			return
+	ui.toast("Kein Fahrzeug in der Nähe oder im Inventar", Color(1, 0.7, 0.4))
 
 
 func _update_suit(delta: float) -> void:
 	if riding:
-		if world.inv_count("rover") <= 0:
+		if world.inv_count(fahrzeug) <= 0:
 			riding = false
-		elif moving:
+		elif moving and fahrzeug == "rover":
 			_fuel_t -= delta
 			if _fuel_t <= 0.0:
 				for f in ["solid_fuel", "bio_brick", "coal", "wood"]:
@@ -1563,7 +1582,7 @@ func _update_sound(delta: float) -> void:
 	var outd := 1.0 - _snd_cave * 0.94
 	Sfx.set_loop("amb_cave", _snd_cave * 0.8)
 	Sfx.set_loop("amb_wind", (0.30 + 0.25 * view.atm.bio.x) * outd)
-	Sfx.set_loop("loop_electric", 0.7 if riding else 0.0)
+	Sfx.set_loop("loop_electric", 0.7 if riding and fahrzeug == "rover" else 0.0)
 	Sfx.set_loop("loop_tube", 0.25 + 0.75 * float(tube["v"]) / TUBE_V if not tube.is_empty() else 0.0)
 	Sfx.set_loop("amb_rain", wk * 0.8 * outd if world.hz.weather in ["storm", "rain"] and view.atm.bio.y < 0.5 else 0.0)
 	Sfx.set_loop("amb_storm", wk * 0.8 * outd if world.hz.weather == "sandstorm" else 0.0)
@@ -2388,12 +2407,40 @@ func _ghost_pos() -> Vector2i:
 		return hb.pos
 	if selected in Data.SCHACHT and hb == null:
 		return Schacht.fuss(world, hover_tile)
+	if selected == "road" and world.heimat != null:
+		# rastet an der nächsten Straße ein; beim Ziehen bleibt es im Raster des ersten Stücks
+		var o := hover_tile - Vector2i(1, 1)
+		return world.heimat.strassen.raster(o, _str_letzte if lmb and last_place.x > -9000 and _str_letzte.x > -9000 else null)
 	return hover_tile - Vector2i((s.x - 1) / 2, (s.y - 1) / 2)
+
+
+var _str_letzte := Vector2i(-9999, -9999)      # zuletzt gelegtes Straßenstück beim Ziehen
+
+
+## Straße ziehen: Stück für Stück bis zur Maus, erst die längere Richtung
+func _strasse_zug(p: Vector2i, zieht: bool) -> void:
+	if not zieht or _str_letzte.x < -9000:
+		var da = world.building_at(p)
+		_str_letzte = p if da != null and da.type == "road" and da.pos == p or _try_place("road", p, 0, true) else Vector2i(-9999, -9999)
+		return
+	for i in 40:
+		var d := p - _str_letzte
+		if d == Vector2i.ZERO:
+			return
+		var s := Vector2i(signi(d.x) * 3, 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y) * 3)
+		var q := _str_letzte + s
+		var da = world.building_at(q)
+		if not (da != null and da.type == "road" and da.pos == q) and not _try_place("road", q, 0, i == 0):
+			return
+		_str_letzte = q
 
 
 func _place_drag(p: Vector2i) -> void:
 	var prev := last_place
 	last_place = hover_tile
+	if selected == "road" and world.heimat != null:
+		_strasse_zug(p, prev.x > -9000)
+		return
 	if selected == "pipe" and prev.x > -9000 and prev != hover_tile and (prev - hover_tile).length() < 12:
 		# Rohre lückenlos entlang des Mauswegs legen
 		var cur2: Vector2i = prev

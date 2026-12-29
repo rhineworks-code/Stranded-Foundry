@@ -35,3 +35,21 @@ h = np.sqrt(np.convolve(np.concatenate([s[-f:], s, s[:f]]) ** 2, np.ones(f) / f,
 s = s / np.maximum(h, 1e-3) * 0.21
 schreiben("loop_schub", s, r)
 print("loop_schub", len(s) / r, "s, Spitze", abs(s).max())
+
+
+# Vorbeifahrendes Elektroauto: der Rover-Motor etwas höher und leiser, dazu Rollgeräusch aus der Triebwerksaufnahme (Band 250–1800 Hz)
+from scipy.signal import butter, sosfiltfilt, resample
+a, r2 = lesen("loop_electric")
+n = int(len(a) / 1.18)
+motor = resample(a, n)
+roll = resample(s, int(len(s) * r2 / r))
+roll = np.tile(roll, 3)[:n + r2]
+sos = butter(3, [250 / (r2 / 2), 1800 / (r2 / 2)], "band", output="sos")
+roll = sosfiltfilt(sos, roll)
+k = r2 // 2
+t = np.linspace(0, np.pi / 2, k)
+roll[n - k:n] = roll[n - k:n] * np.cos(t) + roll[r2 // 2 + 0:r2 // 2 + k] * 0 + sosfiltfilt(sos, np.roll(roll, k))[:k] * np.sin(t)
+roll = roll[:n]
+x = motor / np.sqrt((motor ** 2).mean()) * 0.05 + roll / np.sqrt((roll ** 2).mean()) * 0.075
+schreiben("loop_auto", x, r2)
+print("loop_auto", len(x) / r2, "s, Spitze", abs(x).max(), "Naht", abs(x[0] - x[-1]))

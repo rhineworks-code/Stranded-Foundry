@@ -5,7 +5,7 @@ extends Node
 
 const Actions := preload("res://scripts/actions.gd")
 const Markers := preload("res://scripts/markers.gd")
-const VERSION := "fg-mp-24"
+const VERSION := "fg-mp-25"
 const DEFAULT_PORT := 24600
 const COLORS := [Color(1.0, 0.55, 0.15), Color(0.25, 0.6, 1.0), Color(0.3, 0.85, 0.4), Color(0.85, 0.35, 0.85),
 	Color(1.0, 0.85, 0.2), Color(0.3, 0.9, 0.9), Color(1.0, 0.35, 0.35), Color(0.7, 0.7, 0.75)]
@@ -473,7 +473,7 @@ func _client_tick(delta: float) -> void:
 	_state_t -= delta
 	if _state_t <= 0.0 and game != null:
 		_state_t = STATE_INTERVAL
-		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.riding, game.weapon, game.fly(), game.jet_code())
+		rpc_id(1, "_pstate", game.player_pos, game.facing, game.moving, game.walk_anim, game.is_mining, game.mining_anim, game.fahr_art(), game.weapon, game.fly(), game.jet_code())
 	_pdata_t -= delta
 	if _pdata_t <= 0.0:
 		_pdata_t = 5.0
@@ -493,7 +493,7 @@ func _server_tick(delta: float) -> void:
 		me["walk"] = game.walk_anim
 		me["mining"] = game.is_mining
 		me["mine"] = game.mining_anim
-		me["riding"] = game.riding
+		me["riding"] = game.fahr_art()
 		me["weapon"] = game.weapon
 		me["fly"] = game.fly()
 		me["jet"] = game.jet_code()
@@ -522,7 +522,7 @@ func _server_tick(delta: float) -> void:
 
 
 @rpc("any_peer", "unreliable_ordered")
-func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding := false, weapon := "", fly := Vector2.ZERO, jet := 0) -> void:
+func _pstate(pos: Vector2, facing: float, moving: bool, walk: float, mining: bool, mine: float, riding = 0, weapon := "", fly := Vector2.ZERO, jet := 0) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not players.has(id):
 		return

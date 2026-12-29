@@ -224,7 +224,7 @@ func _naechstes() -> void:
 	var a: Variant = main.tier_nah(Tiere.NAH + 0.6)
 	if a != null:
 		main.tier_taste()
-	elif rover_nah() or main.world.inv_count("rover") > 0:
+	elif rover_nah() or main.world.inv_count("rover") > 0 or main.world.inv_count("car") > 0:
 		main.toggle_rover()
 	else:
 		ui.tier_win.umschalten()
@@ -232,7 +232,7 @@ func _naechstes() -> void:
 
 func rover_nah() -> bool:
 	for b in main.world.buildings:
-		if b.type == "rover" and b.center_px().distance_to(main.player_pos) < 3.5 * T:
+		if b.type in ["rover", "car"] and b.center_px().distance_to(main.player_pos) < 3.5 * T:
 			return true
 	return false
 

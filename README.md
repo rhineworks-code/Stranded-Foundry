@@ -49,6 +49,12 @@ ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, 
   - **Wetter:** Wettertürme machen Sandstürme, Gewitter und Meteoriten seltener, Regen bleibt.
   - **Zusammenleben:** Futterstellen (Gemüse, Beeren, Getreide) locken Tiere an, und die Nester bleiben ruhiger.
   - Leute in der **Umweltpflege** beschleunigen alles um 6 % je Kopf (bis 90 %).
+- **Stadt:** Ab 25 Bewohnern zählen auch Mobilität und Freizeit zur Stimmung.
+  - **Straßen** legst du mit gedrückter Maustaste; sie rasten aneinander ein und bilden Kurven und Kreuzungen von selbst. Gebäude bis drei Felder daneben sind angeschlossen.
+  - **Autos** auf einem **Parkplatz** nutzen die Bewohner. Mit **B** fährst du selbst: auf Straßen am schnellsten, im Gelände langsam, ganz ohne Brennstoff.
+  - **Busse** aus dem **Busdepot** fahren alle **Haltestellen** eines Netzes ab. Wer weit zu laufen hätte, steigt ein.
+  - **Stadtpark, Café und Marktplatz:** Nachmittags ist Feierabend, dann treffen sich dort die Leute.
+  - Je mobiler die Siedlung, desto weiter kommen Bauleute, Technik und Fahrer (bis 100 Felder), und der Bonus für deine Maschinen steigt bis 25 %.
 - Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
 
 Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.

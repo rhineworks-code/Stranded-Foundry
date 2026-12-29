@@ -41,6 +41,9 @@ const LISTE := [
 	["h_dorf", "bewohner:30", "Dreißig Menschen. Das ist kein Lager mehr,\ndas ist ein Dorf.", 6.0],
 	["h_leute", "bewohner:6", "Sechs neue Lebenszeichen.\nWillkommen zu Hause.", 5.5],
 	["h_baum", "made:h_baum", "Der erste Baum ist gesetzt.\nIn ein paar Minuten spendet er Schatten.", 5.5],
+	["h_stadt", "stand_p:h_freizeit:20", "Lichterketten, Stände, Tische im Freien.\nLangsam fühlt es sich nach Stadt an.", 5.5],
+	["h_auto", "made:h_auto", "Die ersten Autos rollen.\nBitte erst schauen, dann über die Straße gehen.", 5.0],
+	["h_bus", "made:h_bus", "Die erste Buslinie fährt.\nFahrplanabweichung: null Sekunden.", 5.0],
 	["h_boden", "wert:boden:0.25", "Der Boden erholt sich.\nVon hier aus wird das Land grün.", 5.5],
 	["h_wasser", "wert:wasser:0.5", "Die Seen werden klar. Laut Messung\nkann man daraus trinken.", 5.5],
 	["h_helm", "wert:luft:0.5", "Sauerstoff im grünen Bereich.\nIhr könnt die Helme abnehmen.", 6.0],
@@ -97,6 +100,7 @@ func wahr(b: String) -> bool:
 		"fuehrung_ende": return w.goals_done > main.ui.einstieg.LETZTES or main.ui.einstieg._montage
 		"heimat_da": return w.heimat != null and not main.landet_noch()
 		"bewohner": return w.heimat != null and w.heimat.siedler.size() >= int(x)
+		"stand_p": return int(w.produced.get(x, 0)) >= int(b.get_slice(":", 2))
 		"wert": return w.heimat != null and w.heimat.werte[x] >= float(b.get_slice(":", 2))
 		"prozent": return w.heimat != null and w.heimat.prozent() >= float(x)
 		"anflug": return w.heimat != null and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.ANFLUG - w.heimat.SICHTBAR

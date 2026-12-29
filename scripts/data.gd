@@ -54,7 +54,7 @@ const POLES := {
 }
 ## stehen nur auf dem Erdboden, nicht auf Decken
 const ASSEMBLERS := ["assembler", "assembler_2", "assembler_3"]
-const NUR_BODEN := ["electric_drill_2", "launch_pad", "burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole"]
+const NUR_BODEN := ["electric_drill_2", "launch_pad", "burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole", "road", "car", "car_park", "bus_stop", "bus_depot", "field", "nursery", "water_works", "air_works", "weather_tower", "park", "market"]
 const RAILS := ["rail_pylon", "rail_station"]
 const PIPES := ["pipe", "fluid_tank", "pipe_tunnel", "pipe_riser"]
 ## führen durch die Decke auf ein anderes Stockwerk (bau/schacht.gd)
@@ -975,6 +975,8 @@ func deco_is_tree(v: int) -> bool:
 # damit Bänder genau mittig an den Ausgang passen.
 const BIG := {2: 3, 3: 5, 4: 7, 5: 7}
 const SHIP_BIG := Vector2i(11, 7)
+## Schon im Maß der Figuren entworfen, wachsen nicht mit
+const WIE_GEBAUT := ["road", "car", "car_park", "bus_stop", "bus_depot", "park", "cafe", "market"]
 var big := false
 var _orig_size := {}
 
@@ -989,7 +991,7 @@ func set_scale(gen: int) -> void:
 		if big:
 			if id == "ship":
 				s = SHIP_BIG
-			elif not is_splitter(id) and not is_drill(id) and not id in ["rover", "container"] and s != Vector2i.ONE:
+			elif not is_splitter(id) and not is_drill(id) and not id in ["rover", "container"] and not id in WIE_GEBAUT and s != Vector2i.ONE:
 				s = Vector2i(BIG[s.x], BIG[s.y])
 			elif id == "burner_drill":
 				s = Vector2i(3, 3)

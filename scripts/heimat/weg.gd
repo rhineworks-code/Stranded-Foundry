@@ -5,6 +5,8 @@ extends RefCounted
 const WEITE := 30                # Kacheln um Häuser, Depot und Landeplatz
 const MAX := 190
 
+const STADTORT := preload("res://scripts/heimat/stadtort.gd")
+
 var world = null
 var netz: AStar2D = null
 var feld := Rect2i()
@@ -38,7 +40,7 @@ func frei(t: Vector2i) -> bool:
 	if Data.deco_fest(world.deco_at(t)):
 		return false
 	var b = world.building_at(t)
-	return b == null or Data.is_flat_belt(b.type) or b.type == "landing_site"
+	return b == null or Data.is_flat_belt(b.type) or b.type in ["landing_site", "road", "bus_stop"] or (b.type in ["park", "market", "cafe"] and STADTORT.begehbar(b, t))
 
 
 func _offen(a: Vector2i, b: Vector2i) -> bool:
@@ -94,7 +96,7 @@ func _beginnen() -> void:
 	var r := Rect2()
 	var da := false
 	for b in world.buildings:
-		if b.type in ["supply_depot", "landing_site", "ship", "bed", "greenhouse"] or world.heimat.D.BETTEN.has(b.type):
+		if b.type in ["supply_depot", "landing_site", "ship", "bed", "greenhouse", "park", "market", "cafe", "bus_stop"] or world.heimat.D.BETTEN.has(b.type):
 			var k := Rect2(b.center_px() / 32.0, Vector2.ZERO)
 			r = k if not da else r.merge(k)
 			da = true
@@ -116,7 +118,7 @@ func _punkte(y: int) -> void:
 		var t := Vector2i(x, y)
 		if frei(t):
 			var b = world.building_at(t)
-			_neu.add_point(_nr(t, _nfeld), Vector2(t) + Vector2(0.5, 0.5), 1.0 if b == null else 2.5)      # über Bänder nur, wenn es sein muss
+			_neu.add_point(_nr(t, _nfeld), Vector2(t) + Vector2(0.5, 0.5), 1.0 if b == null or b.type in ["park", "market", "cafe", "bus_stop"] else (1.3 if b.type == "road" else 2.5))      # über Bänder nur, wenn es sein muss
 
 
 func _kanten(y: int) -> void:

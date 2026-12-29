@@ -13,6 +13,7 @@ const P7 := preload("res://scripts/view3d/pack7.gd")
 const P8 := preload("res://scripts/view3d/pack8.gd")
 const P9 := preload("res://scripts/view3d/pack9.gd")
 const P10 := preload("res://scripts/view3d/pack10.gd")
+const P11 := preload("res://scripts/view3d/pack11.gd")
 const SCHIFF := preload("res://scripts/view3d/schiff3d.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
@@ -33,7 +34,7 @@ const ROVER_K := 0.86
 static func vis_scale(type: String, b = null) -> Vector3:
 	if type == "rover":
 		return Vector3.ONE * ROVER_K
-	if type == "container" or Data.is_vertical(type) or type == "pipe_riser":
+	if type == "container" or Data.is_vertical(type) or type == "pipe_riser" or type in Data.WIE_GEBAUT:
 		return Vector3.ONE
 	if not Data.big:
 		return Vector3.ONE
@@ -123,6 +124,9 @@ static func _build(type: String, b = null) -> Dictionary:
 		return p
 	if type in P10.TYPES:
 		P10.build(type, root, p)
+		return p
+	if type in P11.TYPES:
+		P11.build(type, root, p)
 		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
@@ -495,6 +499,8 @@ static func _fam(type: String) -> int:
 		return 9
 	if type in P10.TYPES:
 		return 10
+	if type in P11.TYPES:
+		return 11
 	return 7 if type in P7.TYPES else 0
 
 
@@ -522,6 +528,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 		return
 	if fam == 10:
 		P10.update(p, b, dt, night)
+		return
+	if fam == 11:
+		P11.update(p, b, dt, night)
 		return
 	if b.type == "pole":
 		p["mast"].rotation.y = b.blick + b.dir * PI * 0.5

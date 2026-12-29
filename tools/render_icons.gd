@@ -119,6 +119,10 @@ func _model(id: String) -> Node3D:
 		return bn
 	if id in ["survey_bot", "survey_bot_mk2"]:
 		return load("res://scripts/view3d/hazard_models.gd").bot(id == "survey_bot_mk2")["root"]
+	if id == "bus":
+		var bs := Node3D.new()
+		load("res://scripts/view3d/pack11.gd").bus(bs, {})
+		return bs
 	if data.is_flat_belt(id):
 		var n := Node3D.new()
 		var mi := MeshInstance3D.new()

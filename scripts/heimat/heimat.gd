@@ -30,6 +30,9 @@ var rev := 0                     # zählt hoch, wenn Leute kommen oder umziehen
 var _rest := {}                  # Ware -> angefangener Bedarf
 var raeume = preload("res://scripts/heimat/raum.gd").new()      # selbst gebaute Häuser
 const Trupp := preload("res://scripts/heimat/trupp.gd")
+var strassen := preload("res://scripts/heimat/strassen.gd").new()
+var mobil := 0.0                 # so viele der Bewohner kommen mit Auto oder Bus ans Ziel (0 … 1)
+var freizeit := 0.0              # so viele finden nach Feierabend einen Platz
 var trupps: Array = []           # Bau, Technik, Fahrt (Reihenfolge wie Trupp.ARTEN)
 var zuletzt := {}                # Kennung -> wo der letzte Auftrag endete
 var _mitte := Vector2.ZERO
@@ -43,6 +46,7 @@ var _bonus := {}
 func setup(w) -> void:
 	world = w
 	raeume.world = w
+	strassen.world = w
 	for a in Trupp.ARTEN:
 		var t = Trupp.new()
 		t.einrichten(self, a)
@@ -183,6 +187,7 @@ func simulate(dt: float) -> void:
 		return
 	_sek -= 1.0
 	_planet()
+	_stadt()
 	_versorgen()
 	_wohnen()
 	_melden()
@@ -274,6 +279,9 @@ func _versorgen() -> void:
 		if h != null and hat_strom(h):
 			wohnen += minf(1.0, gemuetlich(h) / soll)
 	var ziel := minf(1.0, summe + 0.26 * nass + 0.23 * wohnen / n + 0.1 * wirkung("arzt") + (0.06 if ohne_helm() else 0.0))
+	if n >= D.STADT_AB:
+		var g: float = D.STADT["mobil"] + D.STADT["freizeit"]
+		ziel = (ziel + mobil * D.STADT["mobil"] + freizeit * D.STADT["freizeit"]) / (1.0 + g)
 	stimmung = move_toward(stimmung, ziel, 1.0 / 90.0)
 
 
@@ -339,7 +347,7 @@ func _wohnen() -> void:
 func _melden() -> void:
 	if Net.is_client():
 		return
-	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0], ["h_zimmer", haeuser().filter(func(b): return b.type == "bed").size()], ["h_prozent", int(prozent() + 0.001)]] + werte.keys().map(func(k): return ["h_" + k, int(werte[k] * 100.0 + 0.001)]):
+	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0], ["h_zimmer", haeuser().filter(func(b): return b.type == "bed").size()], ["h_prozent", int(prozent() + 0.001)], ["h_freizeit", _plaetze], ["h_strasse", _angeschlossen], ["h_auto", _autos], ["h_bus", _busse if halte().size() >= 2 else 0]] + werte.keys().map(func(k): return ["h_" + k, int(werte[k] * 100.0 + 0.001)]):
 		if int(e[1]) > int(world.produced.get(e[0], 0)):
 			world.produced[e[0]] = int(e[1])
 			world._check_goals()
@@ -481,6 +489,79 @@ func ausgewachsen(t: Vector2i, art: int) -> void:
 		world.set_deco(t, art)
 
 
+# ---------------------------------------------------------------- Stadt
+const STADTORT := preload("res://scripts/heimat/stadtort.gd")
+const STADTBAU := preload("res://scripts/buildings/stadt.gd")
+var _halte: Array = []
+var _plaetze := 0                # Freizeitplätze
+var _angeschlossen := 0          # Gebäude am größten Straßennetz
+var _autos := 0
+var _busse := 0
+var orte_frei: Array = []        # Park, Café, Markt
+
+
+## Haltestellen mit Straße davor
+func halte() -> Array:
+	return _halte
+
+
+## Straßen, Fahrzeuge und Freizeit zusammenzählen
+func _stadt() -> void:
+	strassen.pruefen()
+	var haupt: int = strassen.hauptnetz()
+	_halte = []
+	orte_frei = []
+	_plaetze = 0
+	_angeschlossen = 0
+	_autos = 0
+	_busse = 0
+	var platz := {}                  # Netz -> so viele Leute befördern seine Fahrzeuge
+	var halt := {}                   # Netz -> Haltestellen
+	for b in world.buildings:
+		if b.type == "road" or Data.is_belt(b.type):
+			continue
+		if STADTBAU.D_FREI.has(b.type):
+			if b.type != "cafe" or b.power_sat > 0.3:
+				orte_frei.append(b)
+				_plaetze += STADTBAU.D_FREI[b.type]
+		if haupt == 0:
+			continue
+		var k: int = strassen.netz_von(b)
+		if k == 0:
+			continue
+		_angeschlossen += int(k == haupt)
+		if b.type == "car_park" and b.power_sat > 0.3:
+			platz[k] = platz.get(k, 0) + b.n * D.JE_AUTO
+			_autos += b.n
+		elif b.type == "bus_stop":
+			_halte.append(b)
+			halt[k] = halt.get(k, 0) + 1
+	for b in world.buildings:
+		if b.type == "bus_depot" and b.power_sat > 0.3 and b.n > 0:
+			var k: int = strassen.netz_von(b)
+			if halt.get(k, 0) >= 2:
+				platz[k] = platz.get(k, 0) + b.n * D.JE_BUS
+				_busse += b.n
+	var n := siedler.size()
+	if n == 0:
+		mobil = 0.0
+		freizeit = 0.0
+		return
+	# wer an einem Netz wohnt, bekommt dort einen Platz, solange welche frei sind
+	var wohnt := {}
+	for s in siedler:
+		var h = haus_von(s)
+		if h != null:
+			var k: int = strassen.netz_von(h)
+			if k > 0:
+				wohnt[k] = wohnt.get(k, 0) + 1
+	var m := 0
+	for k in wohnt:
+		m += mini(wohnt[k], platz.get(k, 0))
+	mobil = snappedf(m / float(n), 0.001)
+	freizeit = snappedf(minf(1.0, _plaetze / float(n)), 0.001)
+
+
 # ---------------------------------------------------------------- Berufe
 var auto := true                 # Neue bekommen gleich einen Beruf
 
@@ -500,9 +581,25 @@ func im_beruf(b: String) -> int:
 	return siedler.reduce(func(a, s): return a + int(s["beruf"] == b), 0)
 
 
+## Der Nachmittag gehört den Leuten, sobald es einen Park, ein Café oder einen Markt gibt
+func feierabend() -> bool:
+	return Settings.day_night and not orte_frei.is_empty() and siedler.size() >= 8 and absf(fmod(world.time, world.DAY_LENGTH) - 172.0) < 66.0
+
+
+## Wann jemand zu Hause ist: ohne Freizeitorte mit der Dämmerung, sonst bleiben alle verschieden lange draußen
+func _nachts(id: int) -> bool:
+	if not Settings.day_night:
+		return false
+	if orte_frei.is_empty():
+		return world.daylight() < (0.10 if id % 6 == 0 else 0.35)
+	var z := fmod(world.time, world.DAY_LENGTH)
+	var f := fposmod(id * 0.618, 1.0)
+	return z > 158.0 + 62.0 * f and z < 334.0 - 14.0 * f
+
+
 ## Tagsüber wird gearbeitet, solange die Leute nicht völlig bedient sind
 func arbeitszeit() -> bool:
-	return (not Settings.day_night or world.daylight() > 0.3) and stimmung > 0.3 and not (world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4)
+	return (not Settings.day_night or world.daylight() > 0.3 and not feierabend()) and stimmung > 0.3 and not (world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4)
 
 
 ## n Leute mehr oder weniger in einem Beruf. Wer frei ist, fängt an; sind alle vergeben, passiert nichts
@@ -538,16 +635,18 @@ func _boni_neu() -> void:
 		world._recalc_bonuses()
 
 
-## Zufriedene Bewohner packen mit an: je Kopf 0,5 % schneller, höchstens 15 %
+## Zufriedene Bewohner packen mit an: je Kopf 0,5 % schneller, höchstens 15 %, mit guten Verkehrswegen bis 25 %
 func bonus() -> float:
-	return snappedf(minf(0.15, siedler.size() * 0.005) * clampf(stimmung * 1.6 - 0.6, 0.0, 1.0), 0.005)
+	return snappedf(minf(0.15 + 0.10 * mobil, siedler.size() * 0.005) * clampf(stimmung * 1.6 - 0.6, 0.0, 1.0), 0.005)
 
 
 ## Ein Satz, der zur Lage passt
 func satz(s: Dictionary, zufall: int) -> String:
 	var h = haus_von(s)
 	var lage := {"hunger": gut["ration"] < 0.6, "durst": nass < 0.6, "obdach": h == null, "dunkel": h != null and not hat_strom(h), "eigen": h != null and h.type == "bed",
-		"clothes": gut["clothes"] < 0.6, "medicine": gut["medicine"] < 0.6, "furniture": gut["furniture"] < 0.6, "nacht": world.daylight() < 0.25, "regen": world.hz.weather in ["rain", "storm"], "": true}
+		"clothes": gut["clothes"] < 0.6, "medicine": gut["medicine"] < 0.6, "furniture": gut["furniture"] < 0.6, "nacht": world.daylight() < 0.25, "regen": world.hz.weather in ["rain", "storm"],
+		"helm_auf": not ohne_helm(), "helm_ab": ohne_helm(), "klar": werte["wasser"] > 0.6, "gruen": werte["boden"] > 0.45, "karg": werte["boden"] < 0.2, "baum": baeume > 12, "tiere": not futter.is_empty(),
+		"feierabend": feierabend(), "fahrt": mobil > 0.2, "laufen": siedler.size() >= D.STADT_AB and mobil < 0.2, "langweilig": siedler.size() >= D.STADT_AB and freizeit < 0.3, "": true}
 	for k in ["hunger", "durst", "dunkel", "obdach"] + (["clothes", "medicine", "furniture"] if posmod(zufall + int(s["id"]), 2) == 0 else []):
 		if lage[k]:
 			return D.SAETZE.filter(func(e): return e[0] == k)[0][1]
@@ -586,7 +685,7 @@ func _orte_neu() -> void:
 		if c.distance_to(mitte) > 42.0:
 			continue
 		var g := 0.0
-		if b.type in ["supply_depot", "landing_site"]:
+		if b.type in ["supply_depot", "landing_site", "park", "market", "cafe"]:
 			g = 3.0
 		elif b.type == "ship":
 			g = 2.0
@@ -605,7 +704,7 @@ func _orte_neu() -> void:
 func plan(s: Dictionary) -> Dictionary:
 	var h = haus_von(s)
 	var id: int = s["id"]
-	var nacht: bool = Settings.day_night and world.daylight() < (0.10 if id % 6 == 0 else 0.35)
+	var nacht := _nachts(id)
 	if h != null and (nacht or world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4):
 		if h.type == "bed":
 			return {"haus": true, "bett": true, "ort": h.center_px() / T, "blick": h.center_px() / T}
@@ -629,6 +728,14 @@ func plan(s: Dictionary) -> Dictionary:
 		var rv := Vector2(Data.DIRS[seite])
 		var ort: Vector2 = b.center_px() / T + rv * (Vector2(b.size).dot(rv.abs()) * 0.5 + 0.55) + rv.orthogonal() * g.randf_range(-0.35, 0.35) * b.size.x
 		return {"haus": false, "ort": ort, "blick": b.center_px() / T, "arbeit": true}
+	# Feierabend: in den Park, ins Café oder auf den Markt
+	if not orte_frei.is_empty() and g.randf() < (0.85 if feierabend() else (0.6 if s["beruf"] == "" else 0.25)):
+		var b = orte_frei[g.randi() % orte_frei.size()]
+		var sitze: Array = STADTORT.plaetze(b.type)
+		var e: Array = sitze[posmod(id * 5 + takt, sitze.size())]
+		var rv := Vector2(Data.DIRS[b.dir])
+		var m: Vector2 = b.center_px() / T
+		return {"haus": false, "ort": m + rv * e[0].x + rv.orthogonal() * -e[0].y, "blick": m + rv * e[1].x + rv.orthogonal() * -e[1].y, "sitzt": e[2], "bank": b, "frei": true}
 	if g.randf() < 0.22 or _orte.is_empty():
 		var w := g.randf() * TAU                   # ein paar Schritte ins Grüne
 		var ort := daheim + Vector2(cos(w), sin(w)) * g.randf_range(3.0, 9.0)
@@ -649,7 +756,7 @@ func plan(s: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------- Speichern und Mehrspieler
 func to_dict() -> Dictionary:
 	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1), s["beruf"]]),
-		"auto": auto, "trupps": trupps.map(func(t): return t.save_state()),
+		"auto": auto, "stadt": [mobil, freizeit], "trupps": trupps.map(func(t): return t.save_state()),
 		"nr": nr, "welle": welle, "werte": werte, "jung": jung.map(func(e): return [e[0].x, e[0].y, e[1], snappedf(e[2], 0.1)]), "baeume": baeume, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
 		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"]}}
 
@@ -663,6 +770,9 @@ func from_dict(d: Dictionary) -> void:
 	for i in trupps.size():
 		trupps[i].load_state(tr[i] if i < tr.size() else {})
 	nr = int(d.get("nr", siedler.size()))
+	var sd: Array = d.get("stadt", [0.0, 0.0])
+	mobil = float(sd[0])
+	freizeit = float(sd[1])
 	welle = int(d.get("welle", 0))
 	for k in werte:
 		werte[k] = clampf(float(d.get("werte", {}).get(k, 0.0)), 0.0, 1.0)

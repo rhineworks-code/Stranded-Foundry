@@ -362,7 +362,7 @@ func sanft_aufbauen() -> void:
 	var i := 0
 	for b in world.buildings:
 		i += 1
-		if not Data.is_flat_belt(b.type) and not bnodes.has(b.get_instance_id()):
+		if not Data.is_flat_belt(b.type) and b.type != "road" and not bnodes.has(b.get_instance_id()):
 			_knoten(b)
 			Lade.teil(i / float(world.buildings.size()), 0.83, 0.90)
 			await Lade.atem()
@@ -1830,7 +1830,7 @@ func update(dt: float) -> void:
 	pr.position = Vector3(pv.x / T, main.foot_vis(), pv.y / T)
 	pr.rotation.y = -main.facing
 	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0) and not main.landet_noch()
-	_update_rover_vis(player_p, main.riding, pr, dt, night)
+	_update_rover_vis(player_p, main.fahr_art(), pr, dt, night)
 	_update_remote_players(dt, night)
 	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding or main._swimming or not main.tube.is_empty() else main.weapon,
 		"kick": main.weapon_kick, "sit": main.riding, "phase": main.walk_vis() / TAU, "climb": main.climb, "weg": _hieb_abstand(player_p, pr, main.is_mining, dt), "swim": main.swim,
@@ -1843,8 +1843,9 @@ func update(dt: float) -> void:
 		_shadow_only_state.erase(pr.get_instance_id())
 	_set_shadow_only(pr, fp and foto == null)
 	PILOT.xray(player_p, not fp)
-	if player_p.has("rover"):
-		_set_shadow_only(player_p["rover"]["root"], fp and foto == null)
+	for k in ["rover", "auto"]:
+		if player_p.has(k):
+			_set_shadow_only(player_p[k]["root"], fp and foto == null)
 	clouds.visible = not fp
 	stv.update(fp)
 
@@ -1903,7 +1904,7 @@ func _knoten_abgleich() -> void:
 	var seen := {}
 	var block := {}
 	for b in world.buildings:
-		if Data.is_flat_belt(b.type):
+		if Data.is_flat_belt(b.type) or b.type == "road":
 			continue
 		var id: int = b.get_instance_id()
 		seen[id] = true
@@ -2208,8 +2209,8 @@ func _update_remote_players(dt: float, night: float) -> void:
 			rp["mine_pause"] = 0.0
 		else:
 			rp["mine_pause"] = float(rp.get("mine_pause", 9.0)) + dt
-		_update_rover_vis(rp, bool(pl.get("riding", false)), root, dt, night)
-		var ride: bool = pl.get("riding", false)
+		_update_rover_vis(rp, int(pl.get("riding", 0)), root, dt, night)
+		var ride: bool = int(pl.get("riding", 0)) > 0
 		var sw: float = 0.0 if ride or fly != Vector2.ZERO else foot.swim(vp.x / T, vp.y / T)
 		_swim_fx(rp, root, sw, pl["moving"], dt)
 		Models.update_player(rp, {"moving": pl["moving"], "mining": pl["mining"], "mine": rp.get("mine_vis", 0.0), "night": night, "wpn": "" if ride or sw > 0.5 else str(pl.get("weapon", "")),
@@ -2279,27 +2280,33 @@ func _swim_fx(p: Dictionary, root: Node3D, sw: float, moving: bool, dt: float) -
 
 
 ## Rover unter der Spielfigur einblenden (eigene Figur und Mitspieler)
-func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, night: float) -> void:
-	if riding and not p.has("rover"):
-		var rv := Models.build("rover")
-		if rv.has("status"):
-			rv["status"].queue_free()
-		add_child(rv["root"])
-		p["rover"] = rv
+func _update_rover_vis(p: Dictionary, art: int, root: Node3D, dt: float, night: float) -> void:
+	var name: String = ["", "rover", "auto"][art]
+	if art > 0 and not p.has(name):
+		var neu := Models.build("rover" if art == 1 else "car")
+		if neu.has("status"):
+			neu["status"].queue_free()
+		add_child(neu["root"])
+		p[name] = neu
 		p["rover_last"] = root.position
-	if not p.has("rover"):
+	for k in ["rover", "auto"]:
+		if p.has(k):
+			p[k]["root"].visible = k == name and root.visible
+	# im Auto sitzt man hinter dunklem Glas
+	if p.has("meshes") and bool(p.get("im_auto", false)) != (art == 2):
+		p["im_auto"] = art == 2
+		for mi: MeshInstance3D in p["meshes"]:
+			mi.visible = art != 2
+	if art == 0:
 		return
-	var rv: Dictionary = p["rover"]
-	rv["root"].visible = riding and root.visible
-	if not riding:
-		return
+	var rv: Dictionary = p[name]
 	var spd: float = root.position.distance_to(p["rover_last"]) / maxf(dt, 0.001)
 	p["rover_last"] = root.position
 	var yaw_r: float = lerp_angle(float(p.get("rover_yaw", root.rotation.y)), root.rotation.y, minf(1.0, dt * 10.0))
 	p["rover_yaw"] = yaw_r
 	root.rotation.y = yaw_r
 	# am Hang neigt sich der Rover mit
-	var nb := Basis(Vector3.UP, yaw_r).scaled_local(Models.vis_scale("rover"))
+	var nb := Basis(Vector3.UP, yaw_r).scaled_local(Models.vis_scale("rover" if art == 1 else "car"))
 	if world.gen >= 3:
 		var tb := _tilt_basis(Vector2(root.position.x, root.position.z))
 		var alt: Vector2 = p.get("rover_tilt", Vector2.ZERO)
@@ -2307,7 +2314,11 @@ func _update_rover_vis(p: Dictionary, riding: bool, root: Node3D, dt: float, nig
 		p["rover_tilt"] = alt
 		nb = Basis(Vector3(1, alt.x, 0), Vector3(0, 1, 0), Vector3(0, alt.y, 1)) * nb
 	rv["root"].transform = Transform3D(nb, root.position)
-	Models.update_rover(rv, spd, dt, night, world.time)
+	if art == 2:
+		Models.P11.fahren(rv, spd, dt, night, spd < float(p.get("auto_v", 0.0)) - 0.05)
+		p["auto_v"] = spd
+	else:
+		Models.update_rover(rv, spd, dt, night, world.time)
 
 
 var _ore_night := -1.0
@@ -2391,8 +2402,9 @@ func set_fp(on: bool) -> void:
 	else:
 		yaw_target = roundf(yaw / (PI * 0.5)) * PI * 0.5
 		_set_shadow_only(player_p["root"], false)
-		if player_p.has("rover"):
-			_set_shadow_only(player_p["rover"]["root"], false)
+		for k in ["rover", "auto"]:
+			if player_p.has(k):
+				_set_shadow_only(player_p[k]["root"], false)
 		if vm != null:
 			vm.visible = false
 

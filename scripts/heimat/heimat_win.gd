@@ -297,6 +297,12 @@ func auffrischen() -> void:
 			_lage.text += "\nKleidung: %d" % h.ware("clothes")
 		if n >= int(D.BEDARF["medicine"]["ab"]):
 			_lage.text += "  ·  Medizin: %d  ·  Möbel: %d" % [h.ware("medicine"), h.ware("furniture")]
+		if n >= D.STADT_AB:
+			_lage.text += "\nMobilität: %d %%  ·  Freizeit: %d %%" % [int(h.mobil * 100), int(h.freizeit * 100)]
+			if h.mobil < 0.6:
+				fehlt.append("Straßen mit Autos oder Bussen")
+			if h.freizeit < 0.6:
+				fehlt.append("Park, Café oder Markt")
 		if not fehlt.is_empty():
 			_lage.text += "\nEs fehlt: " + ", ".join(fehlt)
 		_lage.text += "\nZufriedene Bewohner packen mit an: Deine Maschinen laufen %s schneller." % _pz(h.bonus())

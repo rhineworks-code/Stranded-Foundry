@@ -47,6 +47,14 @@ const SCRIPTS := {
 	"air_works": preload("res://scripts/buildings/umwelt.gd"),
 	"weather_tower": preload("res://scripts/buildings/umwelt.gd"),
 	"feeder": preload("res://scripts/buildings/umwelt.gd"),
+	"road": preload("res://scripts/buildings/stadt.gd"),
+	"car": preload("res://scripts/buildings/stadt.gd"),
+	"car_park": preload("res://scripts/buildings/stadt.gd"),
+	"bus_stop": preload("res://scripts/buildings/stadt.gd"),
+	"bus_depot": preload("res://scripts/buildings/stadt.gd"),
+	"park": preload("res://scripts/buildings/stadt.gd"),
+	"cafe": preload("res://scripts/buildings/stadt.gd"),
+	"market": preload("res://scripts/buildings/stadt.gd"),
 	"house": preload("res://scripts/buildings/wohnhaus.gd"),
 	"bed": preload("res://scripts/buildings/moebel.gd"),
 	"table": preload("res://scripts/buildings/moebel.gd"),
@@ -2031,7 +2039,7 @@ static func geist_schl(e: Array) -> String:
 
 
 func geist_dazu(type: String, p: Vector2i, d: int, s: Dictionary) -> void:
-	if not SCRIPTS.has(type) or type in ["ship", "rover", "container"] or geister.size() >= 4000:
+	if not SCRIPTS.has(type) or type in ["ship", "rover", "car", "container"] or geister.size() >= 4000:
 		return
 	geister[p] = [type, posmod(d, 4), s]
 	geist_rev += 1

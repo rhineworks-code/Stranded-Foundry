@@ -29,6 +29,15 @@ const ITEMS := {
 	"air_works": {"name": "Luftwerk", "color": Color(0.60, 0.84, 0.92)},
 	"weather_tower": {"name": "Wetterturm", "color": Color(0.52, 0.56, 0.86)},
 	"feeder": {"name": "Futterstelle", "color": Color(0.70, 0.52, 0.30)},
+	"road": {"name": "Straße", "color": Color(0.26, 0.27, 0.29)},
+	"car": {"name": "Auto", "color": Color(0.80, 0.30, 0.22)},
+	"bus": {"name": "Bus", "color": Color(0.92, 0.70, 0.18)},
+	"car_park": {"name": "Parkplatz", "color": Color(0.30, 0.46, 0.72)},
+	"bus_stop": {"name": "Haltestelle", "color": Color(0.88, 0.78, 0.24)},
+	"bus_depot": {"name": "Busdepot", "color": Color(0.72, 0.62, 0.30)},
+	"park": {"name": "Stadtpark", "color": Color(0.32, 0.66, 0.30)},
+	"cafe": {"name": "Café", "color": Color(0.72, 0.40, 0.26)},
+	"market": {"name": "Marktplatz", "color": Color(0.84, 0.52, 0.26)},
 }
 
 const BUILDINGS := {
@@ -47,6 +56,14 @@ const BUILDINGS := {
 	"air_works": {"size": Vector2i(3, 3), "power": 320.0, "hp": 700.0},
 	"weather_tower": {"size": Vector2i(3, 3), "power": 400.0, "hp": 900.0},
 	"feeder": {"size": Vector2i(3, 3), "power": 0.0, "hp": 200.0},
+	"road": {"size": Vector2i(3, 3), "power": 0.0, "hp": 300.0},
+	"car": {"size": Vector2i(2, 2), "power": 0.0, "hp": 300.0},
+	"car_park": {"size": Vector2i(5, 5), "power": 40.0, "hp": 400.0},
+	"bus_stop": {"size": Vector2i(1, 3), "power": 5.0, "hp": 200.0},
+	"bus_depot": {"size": Vector2i(5, 5), "power": 80.0, "hp": 700.0},
+	"park": {"size": Vector2i(5, 5), "power": 0.0, "hp": 300.0},
+	"cafe": {"size": Vector2i(4, 4), "power": 60.0, "hp": 700.0},
+	"market": {"size": Vector2i(5, 5), "power": 0.0, "hp": 300.0},
 }
 
 const RECIPES := {
@@ -76,6 +93,15 @@ const RECIPES := {
 	"grain": {"machine": "field", "in": {"fertilizer": 1}, "fin": {"water": 40}, "out": 6, "time": 30.0, "hand": false},
 	"grain_ration": {"name": "Nahrungsration aus Getreide", "gibt": "ration", "icon": "ration", "in": {"grain": 3}, "out": 4, "time": 2.0},
 	"air_filter": {"in": {"coal": 2, "fiber": 2, "iron_plate": 1}, "out": 2, "time": 3.0},
+	"road": {"in": {"stone": 4, "coal": 1}, "out": 2, "time": 1.5},
+	"car": {"in": {"engine_unit": 4, "steel_plate": 10, "glass": 6, "circuit": 6}, "out": 1, "time": 8.0},
+	"bus": {"in": {"engine_unit": 8, "steel_plate": 30, "glass": 16, "circuit": 14}, "out": 1, "time": 14.0},
+	"car_park": {"in": {"road": 4, "iron_plate": 20, "circuit": 6}, "out": 1, "time": 5.0},
+	"bus_stop": {"in": {"steel_plate": 6, "glass": 6, "circuit": 2}, "out": 1, "time": 3.0},
+	"bus_depot": {"in": {"road": 6, "steel_plate": 40, "glass": 10, "circuit": 15}, "out": 1, "time": 10.0},
+	"park": {"in": {"stone_brick": 30, "wood": 20, "fertilizer": 10, "pipe": 6}, "out": 1, "time": 6.0},
+	"cafe": {"in": {"stone_brick": 40, "wood": 40, "glass": 20, "circuit": 10, "table": 3}, "out": 1, "time": 10.0},
+	"market": {"in": {"wood": 40, "stone_brick": 20, "fiber": 20}, "out": 1, "time": 6.0},
 	"field": {"in": {"stone_brick": 12, "pipe": 12, "iron_gear": 6, "circuit": 2}, "out": 1, "time": 4.0},
 	"nursery": {"in": {"iron_plate": 20, "glass": 12, "pipe": 8, "circuit": 5}, "out": 1, "time": 6.0},
 	"feeder": {"in": {"wood": 20, "iron_plate": 6}, "out": 1, "time": 3.0},
@@ -99,6 +125,12 @@ const TECHS := {
 		"desc": "Dünger, Äcker und eine Baumschule, die rundherum Bäume pflanzt. Der Boden wird besser, und das Land wird von der Siedlung aus grün."},
 	"wildlife_tech": {"name": "Artenkunde", "tier": 2, "cost": 60, "time": 14.0, "packs": ["red_science", "green_science"], "pre": ["greenhouse_tech"], "unlocks": ["feeder"],
 		"desc": "Futterstellen locken die Tiere an. Je besser sie uns kennen, desto ruhiger werden auch die Nester."},
+	"leisure_tech": {"name": "Stadtleben", "tier": 2, "cost": 90, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["homes", "soil_tech"], "unlocks": ["park", "cafe", "market"],
+		"desc": "Stadtpark, Café und Marktplatz: Ab 25 Bewohnern wollen die Leute nach Feierabend irgendwohin."},
+	"road_tech": {"name": "Straßenbau", "tier": 2, "cost": 90, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["homes", "vehicles"], "unlocks": ["road", "car", "car_park"],
+		"desc": "Straßen mit Gehweg und Laternen, Autos zum Selberfahren und Parkplätze, von denen aus die Bewohner losfahren."},
+	"transit_tech": {"name": "Nahverkehr", "tier": 3, "cost": 100, "time": 18.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["road_tech"], "unlocks": ["bus", "bus_stop", "bus_depot"],
+		"desc": "Busse fahren alle Haltestellen eines Straßennetzes der Reihe nach ab."},
 	"water_tech": {"name": "Wasseraufbereitung", "tier": 3, "cost": 80, "time": 16.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["textiles", "soil_tech"], "unlocks": ["air_filter", "water_works"],
 		"desc": "Filterpatronen aus Kohle und Fasern und das Klärwerk am Ufer: Seen und Flüsse werden klar und irgendwann trinkbar."},
 	"air_tech": {"name": "Luftaufbereitung", "tier": 3, "cost": 120, "time": 18.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["water_tech"], "unlocks": ["air_works"],
@@ -109,6 +141,7 @@ const TECHS := {
 
 const CATS := [["Siedlung", ["habitat", "house", "supply_depot", "landing_site", "greenhouse", "bed", "table", "kitchen", "house_plant"]],
 	["Versorgung", ["ration", "veg_ration", "grain_ration", "glass", "clothes", "medicine", "furniture"]],
+	["Stadt", ["road", "car", "car_park", "bus", "bus_stop", "bus_depot", "park", "cafe", "market"]],
 	["Planet", ["field", "nursery", "feeder", "water_works", "air_works", "weather_tower", "fertilizer", "mulch_fertilizer", "air_filter"]]]
 
 ## Ziele nach den ersten acht, die beide Spielmodi gemeinsam haben (Führung „Erste Schritte“)
@@ -132,8 +165,12 @@ const ZIELE := [
 	{"item": "research_soil_tech", "count": 1, "text": "Jetzt ist der Planet dran. Erforsche den Ackerbau"},
 	{"item": "h_boden", "count": 25, "text": "Baue Äcker und eine Baumschule, versorge sie mit Dünger und Wasser und bring den Boden auf 25 %"},
 	{"item": "h_leben", "count": 20, "text": "Stelle eine Futterstelle auf und fülle sie mit Gemüse, bis das Zusammenleben 20 % erreicht"},
+	{"item": "h_freizeit", "count": 20, "text": "Aus dem Dorf soll eine Stadt werden: Erforsche das Stadtleben und schaffe 20 Freizeitplätze (Park, Café, Markt)"},
+	{"item": "h_strasse", "count": 12, "text": "Erforsche den Straßenbau und schließ zwölf Gebäude an ein Straßennetz an"},
+	{"item": "h_auto", "count": 3, "text": "Stelle einen Parkplatz an die Straße und drei Autos darauf. Die Bewohner fahren damit los"},
 	{"item": "h_wasser", "count": 25, "text": "Baue ein Klärwerk ans Ufer, gib ihm Filterpatronen und bring das Wasser auf 25 %"},
 	{"item": "h_luft", "count": 50, "text": "Luftwerke brauchen Strom, Wasser und Filterpatronen. Bei 50 % Luft nehmen alle die Helme ab"},
+	{"item": "h_bus", "count": 1, "text": "Erforsche den Nahverkehr: zwei Haltestellen, ein Busdepot und ein Bus darin"},
 	{"item": "h_wetter", "count": 30, "text": "Errichte Wettertürme und bring das Wetter auf 30 %"},
 	{"item": "h_prozent", "count": 98, "text": "Mach weiter, bis der Planet zu 98 % bewohnbar ist"},
 ]
@@ -158,6 +195,13 @@ const BEDARF := {
 	"medicine": {"je": 0.1, "ab": 17, "lager": 100, "name": "Medizin", "gewicht": 0.09},
 	"furniture": {"je": 0.08, "ab": 17, "lager": 100, "name": "Möbel", "gewicht": 0.07},
 }
+
+## Ab so vielen Bewohnern gehören Mobilität und Freizeit zur Stimmung, mit diesem Gewicht (kommt zu den 1.0 oben dazu)
+const STADT_AB := 25
+const STADT := {"mobil": 0.10, "freizeit": 0.12}
+## So viele Leute versorgt ein Auto auf dem Parkplatz und ein Bus im Depot
+const JE_AUTO := 3
+const JE_BUS := 14
 
 ## Berufe der Bewohner. je/max: Wirkung je Kopf und höchstens (nur wo es keine Wege gibt)
 const BERUFE := {
@@ -216,12 +260,24 @@ const SAETZE := [
 	["nacht", "Zwei Monde. Daran gewöhne ich mich nie."],
 	["nacht", "Ich wollte nur kurz raus und die Sterne ansehen."],
 	["regen", "Echter Regen! Auf dem Schiff habe ich zwei Jahre davon geträumt."],
-	["", "Die Luft riecht nach nichts, sagt der Helm. Eines Tages nehme ich ihn ab."],
+	["helm_auf", "Die Luft riecht nach nichts, sagt der Helm. Eines Tages nehme ich ihn ab."],
+	["helm_ab", "Weißt du, wie es hier riecht? Nach nassem Gras und ein bisschen nach Zimt."],
+	["helm_ab", "Der Helm hängt jetzt über dem Bett. Als Blumentopf."],
+	["klar", "Ich war schwimmen. Im See! Vor ein paar Wochen war der noch rostrot."],
+	["gruen", "Da drüben war nur Staub, als wir gelandet sind. Und jetzt schau dir das an."],
+	["baum", "Den Baum dort habe ich wachsen sehen. Vom Stock bis zum Schatten."],
+	["tiere", "An der Futterstelle steht jeden Abend derselbe Stelzer. Ich nenne ihn Herbert."],
+	["feierabend", "Feierabend! Kommst du mit ins Café?"],
+	["feierabend", "Heute lasse ich die Arbeit Arbeit sein."],
+	["fahrt", "Der Bus war pünktlich. Auf der Erde hätte mir das keiner geglaubt."],
+	["fahrt", "Rechts vor links gilt hier noch nicht. Bisher geht es gut."],
+	["laufen", "Ich laufe morgens eine halbe Stunde zur Arbeit. Ein Bus wäre was."],
+	["langweilig", "Nach der Arbeit sitzen wir herum. Ein Park oder ein Café würde uns guttun."],
 	["", "Meine Tochter fragt bei jedem Funkspruch, ob es hier Bäume gibt. Und wie es hier Bäume gibt!"],
 	["", "Zu Hause hat keiner geglaubt, dass wir diesen Planeten übersehen haben."],
 	["", "Fünf Prozent fehlen noch. Das klingt nach wenig, oder?"],
 	["", "Deine Förderbänder sind besser als jeder Fahrplan."],
 	["", "Heute Morgen saß ein Hüpfling vor der Tür. Er hat mich einfach nur angeschaut."],
-	["", "Ich habe Tomatensamen dabei. Sag Bescheid, wenn der Boden so weit ist."],
-	["", "Wenn das hier fertig ist, bekommt die Straße vor unserem Haus einen Namen."],
+	["karg", "Ich habe Tomatensamen dabei. Sag Bescheid, wenn der Boden so weit ist."],
+	["fahrt", "Wenn das hier fertig ist, bekommt die Straße vor unserem Haus einen Namen."],
 ]

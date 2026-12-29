@@ -23,6 +23,8 @@ var view = null
 var world = null
 var main = null
 var weg = WEG.new()
+var strv = null                  # Straßennetz (strassen_view.gd)
+var verk = null                  # Autos und Busse (verkehr_view.gd)
 var leute := {}                  # Kennung -> Figur
 var faehre := {}
 var _da := {}                    # Kennungen, die es beim Laden schon gab
@@ -48,6 +50,12 @@ func setup(v, w, m) -> void:
 	world = w
 	main = m
 	weg.world = w
+	strv = preload("res://scripts/heimat/strassen_view.gd").new()
+	add_child(strv)
+	strv.setup(v, w)
+	verk = preload("res://scripts/heimat/verkehr_view.gd").new()
+	add_child(verk)
+	verk.setup(v, w, self)
 
 
 func on_new_world() -> void:
@@ -58,6 +66,8 @@ func on_new_world() -> void:
 		faehre["root"].queue_free()
 	faehre = {}
 	weg.leeren()
+	strv.leeren()
+	verk.leeren()
 	_spricht = 0
 	_sagt = 0.0
 	if _blase != null:
@@ -83,6 +93,7 @@ func _weg(f: Dictionary) -> void:
 
 func update(dt: float, night: float) -> void:
 	var h = world.heimat
+	strv.update(dt, night)
 	if h == null:
 		if not leute.is_empty() or not faehre.is_empty():
 			on_new_world()
@@ -90,6 +101,7 @@ func update(dt: float, night: float) -> void:
 	if main.paused and not Net.is_multi():
 		dt = 0.0
 	weg.schritt(dt)
+	verk.update(dt, night)
 	_schub = 0.0
 	_faehre(h, dt, night)
 	_helios(dt)
@@ -254,13 +266,24 @@ static func bewegungen(inst: Node) -> AnimationPlayer:
 		_lib = AnimationLibrary.new()
 		var vor: Node = load(PILOT.BODY).instantiate()
 		var quelle: AnimationPlayer = vor.find_children("*", "AnimationPlayer", true, false)[0]
-		for n in ["idle", "walk", "run", "mine"]:
+		for n in ["idle", "walk", "run", "mine", "sit"]:
 			var a: Animation = quelle.get_animation(n).duplicate()
 			a.loop_mode = Animation.LOOP_LINEAR
 			# nur Drehungen übernehmen (Schultern und Arme sind je Mensch verschieden), Lage nur bei Becken und Werkzeug
 			for t in range(a.get_track_count() - 1, -1, -1):
 				if a.track_get_type(t) != Animation.TYPE_ROTATION_3D and not (a.track_get_type(t) == Animation.TYPE_POSITION_3D and a.track_get_path(t).get_concatenated_subnames() in ["pelvis", "tool"]):
 					a.remove_track(t)
+			if n == "sit":
+				# die Sitzhaltung stammt aus dem Rover: Arme vom Lenkrad nehmen (Haltung wie im Stehen, siehe _haende)
+				var steht: Animation = _lib.get_animation("idle")
+				for t in a.get_track_count():
+					var kn := a.track_get_path(t).get_concatenated_subnames()
+					if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and ["clavicle", "arm", "hand", "thumb", "index", "middle", "ring", "pinky"].any(func(q): return kn.contains(q)):
+						var u := steht.find_track(a.track_get_path(t), Animation.TYPE_ROTATION_3D)
+						if u >= 0:
+							while a.track_get_key_count(t) > 0:
+								a.track_remove_key(t, 0)
+							a.rotation_track_insert_key(t, 0.0, steht.rotation_track_interpolate(u, 0.0))
 			_lib.add_animation(n, a)
 		vor.free()
 	var ap: AnimationPlayer
@@ -424,6 +447,12 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 		pl = f["plan"]
 	var pos: Vector2 = f["pos"]
 	f["bett"] = s["haus"]
+	if f.has("bus"):
+		var um = _im_bus(f, pl, dt)
+		if um == null:
+			return gesucht
+		pl = um
+		pos = f["pos"]
 	if f["drin"]:
 		if pl["haus"]:
 			return gesucht
@@ -447,6 +476,8 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 	if not f["rampe"] and not gesucht and f["such"] <= 0.0 and (f["ziel"] as Vector2).distance_to(pl["ort"]) > 0.3:
 		if weg.netz != null:
 			f["ziel"] = pl["ort"]
+			if not f.has("bus") and _bus_nehmen(f, pl, pos):
+				return gesucht
 			var wg := weg.suchen(pos, pl["ort"])
 			if pl.has("nah"):
 				while wg.size() > 1 and wg[-2].distance_to(pl["ort"]) < float(pl["nah"]):
@@ -460,6 +491,10 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 	f["karre_an"] = s["beruf"] == "fahrt" and h.arbeitszeit() and not f["rampe"] and not f.get("ankunft", false)
 	f["last"] = str(pl.get("last", ""))
 	f["arbeit"] = pl.get("arbeit", false)
+	f["sitzt"] = pl.get("sitzt", false) and f["weg"].is_empty() and pos.distance_to(pl["ort"]) < 0.55
+	if f["sitzt"]:
+		pos = pos.lerp(pl["ort"], minf(1.0, dt * 6.0))
+		f["bank"] = pl.get("bank")
 	f["nah_dran"] = f["weg"].is_empty() and pos.distance_to(pl["ort"]) < float(pl.get("nah", 0.9)) + 1.9
 	if pl.get("auftrag", false):
 		# im Auftrag: so schnell, dass die Zeit gerade reicht
@@ -513,6 +548,73 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 	return gesucht
 
 
+# ---------------------------------------------------------------- Bus fahren
+## Wo jemand an der Haltestelle wartet
+func _warteplatz(hs, id: int) -> Vector2:
+	var d := Vector2(Data.DIRS[hs.dir])
+	return hs.center_px() / T + d * 0.12 + d.orthogonal() * ((id * 3) % 5 - 2) * 0.40
+
+
+## Lohnt sich für diesen Weg der Bus?
+func _bus_nehmen(f: Dictionary, pl: Dictionary, pos: Vector2) -> bool:
+	if world.heimat.halte().size() < 2 or pl.get("auftrag", false) or f["karre_an"] or f["rampe"] or f.get("ankunft", false):
+		return false
+	var weit: float = pos.distance_to(pl["ort"])
+	if weit < 17.0 or f.get("zu_fuss") == pl["ort"]:
+		return false
+	var a = verk.halt_bei(pos)
+	var b = verk.halt_bei(pl["ort"])
+	var st = world.heimat.strassen
+	if a == null or b == null or a == b or st.netz_von(a) != st.netz_von(b) or pos.distance_to(a.center_px() / T) + pl["ort"].distance_to(b.center_px() / T) > weit * 0.75 or not verk.wagen.any(func(q): return q["art"] == "bus" and st.netz.get(q["stuecke"][0]) == st.netz_von(a)):
+		return false
+	f["bus"] = {"von": a, "nach": b, "z": "hin", "t": 0.0, "nr": 0}
+	f["ziel"] = Vector2.INF
+	f["such"] = 0.0
+	return true
+
+
+## Zur Haltestelle gehen, warten, mitfahren, aussteigen. Rückgabe: Plan für dieses Bild oder null (sitzt im Bus)
+func _im_bus(f: Dictionary, pl: Dictionary, dt: float) -> Variant:
+	var b: Dictionary = f["bus"]
+	b["t"] = float(b["t"]) + dt
+	var da: bool = is_instance_valid(b["von"]) and is_instance_valid(b["nach"]) and world.building_at(b["von"].pos) == b["von"] and world.building_at(b["nach"].pos) == b["nach"]
+	if b["z"] == "drin":
+		var w = verk.bus_nr(b["nr"])
+		if w != null and da and verk.bus_an(b["nach"]) != w and b["t"] < 240.0:
+			f["pos"] = w["pos"]
+			f["im_bus"] = true
+			return null
+		# aussteigen
+		f["im_bus"] = false
+		f["pos"] = _warteplatz(b["nach"], f["id"]) if da and w != null and verk.bus_an(b["nach"]) == w else (weg.netz.get_point_position(weg.netz.get_closest_point(f["pos"])) if weg.netz != null else f["pos"])
+		f["y"] = INF
+		f["zu_fuss"] = pl["ort"]
+		f["ziel"] = Vector2.INF
+		f["weg"] = PackedVector2Array()
+		f["such"] = 0.0
+		f.erase("bus")
+		return pl
+	if not da or b["t"] > 130.0 or pl["ort"].distance_to(b["nach"].center_px() / T) > 16.0:
+		f["zu_fuss"] = pl["ort"]
+		f["ziel"] = Vector2.INF
+		f["such"] = 0.0
+		f.erase("bus")
+		return pl
+	var ort := _warteplatz(b["von"], f["id"])
+	if b["z"] == "hin" and f["weg"].is_empty() and f["pos"].distance_to(ort) < 0.7:
+		b["z"] = "wartet"
+		b["t"] = 0.0
+	if b["z"] == "wartet":
+		var w = verk.bus_an(b["von"])
+		if w != null and float(w["t"]) < 5.6 - 0.35 * (f["id"] % 6):
+			b["z"] = "drin"
+			b["t"] = 0.0
+			b["nr"] = w["id"]
+			f["im_bus"] = true
+			return null
+	return {"haus": false, "ort": ort, "blick": ort + Vector2(Data.DIRS[b["von"].dir]) * 3.0}
+
+
 ## Ecken abkürzen, solange die gerade Linie frei bleibt
 func _glatt(w: PackedVector2Array, a: Vector2, b: Vector2, haus: bool) -> PackedVector2Array:
 	if w.is_empty():
@@ -554,10 +656,11 @@ func _linie(a: Vector2, b: Vector2) -> bool:
 
 func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var root: Node3D = f["root"]
-	root.visible = not f["drin"]
+	var weg_da: bool = f["drin"] or f.get("im_bus", false)
+	root.visible = not weg_da
 	if f.has("karre"):
-		f["karre"]["root"].visible = f["karre_an"] and not f["drin"]
-	if f["drin"]:
+		f["karre"]["root"].visible = f["karre_an"] and not weg_da
+	if weg_da:
 		return
 	var p: Vector2 = f["pos"]
 	var fern := Vector2(kam.x, kam.z).distance_to(p)
@@ -583,6 +686,9 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var v := Vector3(p.x, f["y"], p.y)
 	root.position = v
 	root.rotation.y = -f["face"]
+	f["setzt"] = move_toward(float(f.get("setzt", 0.0)), 1.0 if f.get("sitzt", false) else 0.0, dt * 2.5)
+	if f["setzt"] > 0.0:
+		root.position += f.get("sitz", Vector3.ZERO)
 	_karre(f, dt, v)
 	# Bewegung: nah in jedem Bild, sonst seltener, außerhalb des Bildes gar nicht
 	f["rest"] += dt
@@ -593,7 +699,7 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var ap: AnimationPlayer = f["ap"]
 	var geht: bool = f["v"] > 0.06 and not f["karre_an"]
 	var schafft: bool = f["arbeit"] and not geht and f["nah_dran"] and f["beruf"] in ["bau", "technik", "garten"]
-	var clip := ("run" if f["v"] > 1.35 else "walk") if geht else ("mine" if schafft else "idle")
+	var clip := ("run" if f["v"] > 1.35 else "walk") if geht else ("mine" if schafft else ("sit" if f.get("sitzt", false) else "idle"))
 	if f["clip"] != clip:
 		f["clip"] = clip
 		ap.play("s/" + clip, 0.28)
@@ -658,6 +764,11 @@ func _haende(f: Dictionary, schafft: bool) -> void:
 			f["funke"] = randf_range(0.35, 0.9)
 			var vor := Vector3(cos(f["face"]), 0, sin(f["face"]))
 			view.hv.chips((f["root"] as Node3D).position + vor * 0.45 + Vector3(0, 0.45, 0), -vor * 0.6, Color(1.0, 0.72, 0.25), "stein")
+	if float(f.get("setzt", 0.0)) > 0.0:
+		_setzen(f)
+		for sd in ["l", "r"]:
+			_dreh(f["sk"], "upperarm_" + sd, Vector3(1, 0, 0), -0.42 * f["setzt"])
+			_dreh(f["sk"], "lowerarm_" + sd, Vector3(1, 0, 0), -0.80 * f["setzt"])
 	var traegt: bool = f["last"] != "" and not f["karre_an"]
 	if traegt or f["karre_an"]:
 		for sd in ["l", "r"]:
@@ -675,6 +786,33 @@ func _haende(f: Dictionary, schafft: bool) -> void:
 		f["trage"] = f["last"]
 	if f.has("trage_n"):
 		f["trage_n"].visible = traegt
+
+
+## Hinsetzen: Becken genau auf die Sitzfläche (0,346 über dem Fuß des Gebäudes), Füße auf den Boden
+func _setzen(f: Dictionary) -> void:
+	var root: Node3D = f["root"]
+	var sk: Skeleton3D = f["sk"]
+	var k := smoothstep(0.0, 1.0, float(f["setzt"]))
+	root.position -= f.get("sitz", Vector3.ZERO)
+	var b = f.get("bank")
+	if b == null or not is_instance_valid(b):
+		f["sitz"] = Vector3.ZERO
+		return
+	var c: Vector2 = b.center_px() / 32.0
+	var boden: float = (view._ground_span(c, Vector2(b.size)).y if world.gen >= 3 else view.gy(c.x, c.y)) + 0.10
+	var gr: float = root.scale.x
+	var tr := sk.global_transform
+	var becken: Vector3 = tr * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin
+	var vor := Vector3(cos(f["face"]), 0, sin(f["face"]))
+	var ziel := Vector3(f["pos"].x, boden + 0.246 + 0.066 * gr, f["pos"].y) - vor * 0.03
+	var ab := ziel - becken
+	for sd in ["l", "r"]:
+		var knie: Vector3 = tr * sk.get_bone_global_pose(sk.find_bone("calf_" + sd)).origin
+		var fuss: Vector3 = tr * sk.get_bone_global_pose(sk.find_bone("foot_" + sd)).origin
+		var zuviel := fuss.y + ab.y - (boden + 0.074 * gr)
+		_dreh(sk, "thigh_" + sd, Vector3(1, 0, 0), clampf(zuviel / maxf(0.05, becken.distance_to(knie)), -0.35, 0.45) * k)
+	f["sitz"] = ab * k
+	root.position += f["sitz"]
 
 
 ## rechten Arm heben und winken (dreht im Raum des Skeletts)

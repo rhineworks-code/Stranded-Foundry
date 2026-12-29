@@ -44,11 +44,11 @@ func center_px() -> Vector2:
 
 
 func in_reichweite(p: Vector2) -> bool:
-	return p.distance_to(heimat.mitte()) <= WEIT
+	return p.distance_to(heimat.mitte()) <= WEIT + 45.0 * heimat.mobil          # mit Auto und Bus geht es weiter hinaus
 
 
 func tempo() -> float:
-	return (2.4 if art == "fahrt" else 1.15) * UMWEG
+	return (2.4 if art == "fahrt" else 1.15) * UMWEG * (1.0 + 0.5 * heimat.mobil)
 
 
 ## Zeitpunkte wie bei den Drohnen, nur mit längerer Arbeit am Ziel

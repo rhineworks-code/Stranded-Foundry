@@ -345,7 +345,7 @@ func im_weg(x: float, z: float, r: float, fuss: float) -> bool:
 
 
 func _fest(b) -> bool:
-	return (b.type != "ship" or not _wreck_on) and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
+	return (b.type != "ship" or not _wreck_on) and b.type != "road" and (not Data.is_belt(b.type) or Data.is_vertical(b.type))
 
 
 ## Sockel oder Fundament, auf das man im Gehen tritt (-99 = keins)
@@ -355,7 +355,9 @@ func sockel(x: float, z: float, fuss: float) -> float:
 		var px: float = x + RINGE[i].x * 0.2
 		var pz: float = z + RINGE[i].y * 0.2
 		for b in world.alle_an(Vector2i(floori(px), floori(pz))):
-			if _fest(b):
+			if b.type == "road" and view.hmv != null:
+				h = maxf(h, view.hmv.strv.oberkante(Vector2(px, pz)))
+			elif _fest(b):
 				var c := _zelle(b, px, pz, fuss)
 				if not c[0]:
 					h = maxf(h, c[1])
