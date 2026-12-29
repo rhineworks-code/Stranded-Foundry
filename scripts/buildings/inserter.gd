@@ -64,10 +64,23 @@ func wants_power() -> bool:
 	var t = target()
 	if s == null or t == null:
 		return false
-	for it in s.outputs():
+	for it in _angebot(s, t):
 		if darf(it) and t.accepts(it):
 			return true
 	return false
+
+
+## Was die Quelle für dieses Ziel hergibt. Ein Labor gibt nur an ein anderes Labor weiter, und in Laboren stapelt
+## ein Greifarm nicht mehr als nötig: So kommt auch am Ende einer Reihe noch etwas an.
+func _angebot(s, t) -> Array:
+	if s.type == "lab":
+		return s.ueberschuss(t) if t != null and t.type == "lab" else []
+	if t != null and t.type == "lab":
+		var l: Array = s.outputs().filter(func(i): return t.braucht_nachschub(i))
+		if l.size() > 1:                       # aus einer Kiste reihum statt erst alle roten
+			l.sort_custom(func(a, b): return int(t.packs.get(a, 0)) < int(t.packs.get(b, 0)))
+		return l
+	return s.outputs()
 
 
 ## Lässt der Filter diesen Gegenstand durch?
@@ -128,7 +141,7 @@ func tick(dt: float) -> void:
 		var t = target()
 		if s == null or t == null:
 			return
-		for it in s.outputs():
+		for it in _angebot(s, t):
 			if darf(it) and t.accepts(it) and s.take(it):
 				hand = it
 				hand_n = 1
@@ -155,7 +168,7 @@ func tick(dt: float) -> void:
 
 
 func _fill(s) -> void:
-	while s != null and hand_n < hand_max() and s.outputs().has(hand) and s.take(hand):
+	while s != null and hand_n < hand_max() and _angebot(s, target()).has(hand) and s.take(hand):
 		hand_n += 1
 
 

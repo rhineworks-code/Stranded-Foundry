@@ -2812,7 +2812,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [Entf]  Fläche abreißen, auf einem Meteoritenfeld: Feld wegräumen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F6]  Logbuch   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
-   [C]  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
+   [C] oder Klick auf Kupferkabel  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
    [F5]  Speichern   ·   [F9]  Laden
    Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
 
@@ -3076,6 +3076,7 @@ func _build_tooltip() -> void:
 	tip_label.add_theme_font_size_override("font_size", 14)
 	tip_panel.add_child(tip_label)
 	root.add_child(tip_panel)
+	_build_kabel_anzeige()
 
 
 func _on_track(title: String, artist: String) -> void:
@@ -3106,6 +3107,7 @@ func _process(delta: float) -> void:
 	reach_cool -= delta
 	fps_label.visible = Settings.show_fps
 	_update_tip()
+	_kabel_anzeige()
 	minimap_overlay.queue_redraw()
 	minimap_timer -= delta
 	_near_fill(1.5)
@@ -3231,9 +3233,12 @@ func _refresh_inventory(force: bool) -> void:
 			if Data.is_building(k) or Data.WEAPONS.has(k) or k == "copper_cable":
 				b.set_meta("pad_item", k)
 			if Data.is_building(k) or k == "copper_cable":
-				b.pressed.connect(func(): main.select_item(k))
+				b.pressed.connect(func():
+					main.select_item(k)
+					if k == "copper_cable" and main.kabel.an():
+						inv_window.visible = false)        # gleich losziehen
 				if k == "copper_cable":
-					b.tooltip_text += "\nKlick: Stromkabel ziehen [C]"
+					b.tooltip_text += "\nKlick: in die Hand nehmen und Stromkabel ziehen [C]\nZiehen: in die Schnellleiste legen"
 				b.set_drag_forwarding(func(_p): return item_drag(k, b), Callable(), Callable())
 			elif Data.WEAPONS.has(k):
 				b.pressed.connect(func(): main.draw_weapon(k))
@@ -3272,6 +3277,93 @@ func _refresh_inventory(force: bool) -> void:
 		queue_bar.value = 0.0
 	else:
 		queue_bar.value = 1.0 - float(q[0]["left"]) / float(q[0]["total"])
+
+
+var kabel_leiste: CenterContainer
+var kabel_zeile: Label
+var kabel_maus: Control
+var kabel_zahl: Label
+
+
+func _build_kabel_anzeige() -> void:
+	kabel_leiste = CenterContainer.new()
+	kabel_leiste.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	kabel_leiste.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UITheme.box(Color(0.13, 0.09, 0.05, 0.94), Color(1.0, 0.62, 0.16), 2, 4, 8.0, 4))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kabel_leiste.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(h)
+	h.add_child(_kabel_bild(36))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var t := Label.new()
+	t.text = "Kabel ziehen"
+	t.theme_type_variation = "Title"
+	t.add_theme_font_size_override("font_size", 16)
+	v.add_child(t)
+	kabel_zeile = Label.new()
+	kabel_zeile.add_theme_font_size_override("font_size", 14)
+	v.add_child(kabel_zeile)
+	kabel_leiste.visible = false
+	root.add_child(kabel_leiste)
+	# das Kupferkabel hängt am Mauszeiger
+	kabel_maus = Control.new()
+	kabel_maus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kabel_maus.add_child(_kabel_bild(40))
+	kabel_zahl = Label.new()
+	kabel_zahl.position = Vector2(0, 26)
+	kabel_zahl.size = Vector2(40, 18)
+	kabel_zahl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kabel_zahl.add_theme_font_size_override("font_size", 14)
+	kabel_zahl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	kabel_zahl.add_theme_constant_override("outline_size", 5)
+	kabel_maus.add_child(kabel_zahl)
+	kabel_maus.visible = false
+	root.add_child(kabel_maus)
+
+
+func _kabel_bild(g: int) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = Gfx.icon("copper_cable")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(g, g)
+	t.size = Vector2(g, g)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+## Solange Kabel gezogen werden: Hinweis über der Schnellleiste und das Kupferkabel am Mauszeiger
+func _kabel_anzeige() -> void:
+	var an: bool = main.kabel.an()
+	kabel_leiste.visible = an
+	kabel_maus.visible = an and not Eingabe.ueber_ui(root.get_viewport())
+	if not an:
+		return
+	var hoch := 60.0 if Eingabe.pad else 0.0
+	kabel_leiste.offset_top = -186.0 - hoch
+	kabel_leiste.offset_bottom = -126.0 - hoch
+	var n: int = main.world.inv_count("copper_cable")
+	kabel_zahl.text = _fmt(n)
+	kabel_zahl.add_theme_color_override("font_color", Color.WHITE if n > 0 else Color(1.0, 0.45, 0.35))
+	var s := "Anfang anklicken: Mast oder Gebäude"
+	if n <= 0:
+		s = "Kein Kupferkabel dabei – im Handwerk [Tab] unter „Bauteile“ herstellen"
+	elif main.kabel.haelt():
+		s = "Anderes Ende anklicken – freier Boden setzt den nächsten Mast"
+	if not Eingabe.pad:
+		s += "   ·   " + ("Rechtsklick: loslassen" if main.kabel.haelt() else "Rechtsklick oder [Esc]: fertig")
+	kabel_zeile.text = s
+	var m: Vector2 = Eingabe.zeiger_pos(root.get_viewport())
+	if crosshair != null and crosshair.visible:
+		m = root.get_viewport().get_visible_rect().size * 0.5
+	kabel_maus.position = m / Settings.ui_factor() + Vector2(-48, 12)
 
 
 func _update_tip() -> void:

@@ -8,6 +8,7 @@ const T := 32.0
 var main = null
 var mast := "pole"                 # diese Mastart setzt ein Klick auf freien Boden
 var _an := false
+var _gelegt = null                 # in dieser Welt schon einmal in die Schnellleiste gelegt
 var _von := Vector2i(-9999, -9999)  # Gebäudeplatz, an dem das Kabel hängt
 var _von_t := 0.0                  # so lange darf der Anfang noch fehlen (Mehrspieler: Mast ist noch unterwegs)
 var _ziel = null                   # Gebäude unter der Maus
@@ -39,7 +40,20 @@ func ein(b = null) -> void:
 	_von = b.pos if b != null else Vector2i(-9999, -9999)
 	_von_t = 0.0
 	_mast_waehlen(0)
+	_in_leiste()
 	Sfx.play("ui_click", 0.7)
+
+
+## Beim ersten Mal kommt das Kupferkabel auf einen freien Platz der Schnellleiste: dort lässt es sich anklicken wie ein Gebäude
+func _in_leiste() -> void:
+	var w = main.world
+	if _gelegt == w.seed_value or "copper_cable" in w.hotbar:
+		return
+	_gelegt = w.seed_value
+	for i in w.hotbar_size():
+		if w.hotbar[i] == "":
+			w.hotbar_set(i, "copper_cable")
+			return
 
 
 func aus() -> void:

@@ -2,6 +2,8 @@ extends "res://scripts/buildings/building.gd"
 ## Labor: verbraucht Forschungspakete und erforscht die gewählte Technologie.
 
 const PACK_MAX := 200
+const PACK_REST := 15         # so viele Pakete je Sorte bleiben im Labor, den Rest geben Greifarme ans nächste weiter
+const PACK_ARM := 30          # ab so vielen Paketen einer Sorte legen Greifarme nichts mehr nach
 
 var packs := {}
 var unit_active := false
@@ -40,6 +42,28 @@ func insert(item: String) -> bool:
 	if not accepts(item):
 		return false
 	add_to(packs, item, 1)
+	return true
+
+
+## Pakete, die ein Greifarm ins nächste Labor weitergeben darf: zuerst die, von denen dort am wenigsten liegt
+func ueberschuss(ziel) -> Array:
+	var l := []
+	for p in Data.PACKS:
+		if int(packs.get(p, 0)) > PACK_REST and ziel.braucht_nachschub(p):
+			l.append(p)
+	if l.size() > 1:
+		l.sort_custom(func(a, b): return int(ziel.packs.get(a, 0)) < int(ziel.packs.get(b, 0)))
+	return l
+
+
+func braucht_nachschub(item: String) -> bool:
+	return int(packs.get(item, 0)) < PACK_ARM
+
+
+func take(item: String) -> bool:
+	if int(packs.get(item, 0)) <= PACK_REST:
+		return false
+	add_to(packs, item, -1)
 	return true
 
 
@@ -95,7 +119,7 @@ func info() -> String:
 		s = "Forscht: %s\nBenötigt je Einheit: %s\n" % [t["name"], ", ".join(names)]
 		if not unit_active and not _has_packs(t):
 			s += "⚠ Es fehlen Forschungspakete!\n"
-	s += "Tempo dieses Labors: %d %%" % int(speed_factor() * 100)
+	s += "Tempo dieses Labors: %d %%\nEin Greifarm zum nächsten Labor gibt alles über %d Pakete je Sorte weiter" % [int(speed_factor() * 100), PACK_REST]
 	return s
 
 

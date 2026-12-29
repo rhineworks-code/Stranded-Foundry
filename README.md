@@ -206,6 +206,7 @@ Labore (3×3, Strom) verbrauchen Forschungspakete: rot (Kupfer + Zahnrad), grün
 blau (⚙ 2 erw. Schaltkreise + Motoreinheit + Batterie). Der Technologiebaum hat 4 Stufen und
 schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**). Eine fünfte Stufe und die Endlos-Forschung folgen nach dem Start der AURORA.
 Schneller forschen: mehr Labore · Forschungstempo 1–3 · Module im Labor (3 Plätze) ·
+Labore in einer Reihe: Ein Greifarm zwischen zwei Laboren gibt Pakete weiter, 15 je Sorte bleiben im Labor. ·
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 ### Nach dem Start: Orbit und Endlos-Forschung
@@ -345,7 +346,7 @@ Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebä
 Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
 
 ### Stromnetz, Speicher und Kernkraft
-- **Kabel ziehen [C]:** Mast oder Gebäude anklicken, dann das andere Ende. Ein Klick auf freien Boden setzt gleich den nächsten Mast und verbindet ihn (R wechselt die Mastart). Rechtsklick lässt das Kabel los oder nimmt ein verlegtes ab, das Kupferkabel kommt zurück. Ein Kabel kostet ein Kupferkabel je zwei Felder.
+- **Kabel ziehen (Kupferkabel in Schnellleiste oder Inventar anklicken, oder [C]):** Solange du Kabel ziehst, hängt das Kupferkabel am Mauszeiger und über der Schnellleiste steht, was als Nächstes dran ist. Mast oder Gebäude anklicken, dann das andere Ende. Ein Klick auf freien Boden setzt gleich den nächsten Mast und verbindet ihn (R wechselt die Mastart). Rechtsklick lässt das Kabel los oder nimmt ein verlegtes ab, das Kupferkabel kommt zurück. Ein Kabel kostet ein Kupferkabel je zwei Felder.
 
   | | Kabellänge | Anschlüsse |
   |---|---|---|
