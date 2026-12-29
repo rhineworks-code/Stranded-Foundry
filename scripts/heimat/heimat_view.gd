@@ -182,8 +182,8 @@ func _jungwuchs(h) -> void:
 	for t in _jung.keys():
 		if not da.has(t):
 			# der fertige Baum erscheint erst mit dem neuen Bewuchs des Chunks
-			_jung[t][0].queue_free() if not view._alt_v.has(Vector2i(t.x >> 4, t.y >> 4)) else null
 			if not view._alt_v.has(Vector2i(t.x >> 4, t.y >> 4)):
+				_jung[t][0].queue_free()
 				_jung.erase(t)
 
 
