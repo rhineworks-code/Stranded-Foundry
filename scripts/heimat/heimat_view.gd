@@ -441,7 +441,7 @@ func _anfang(h, s: Dictionary, f: Dictionary) -> void:
 		var tr := _arche_lage(h)
 		var quer := 0.45 * (int(s["id"]) % 5 - 2)
 		var a: Vector3 = tr * (ARCHE.TUER + Vector3(0, 0, quer))
-		var b: Vector3 = tr * Vector3(14.1, 0, quer * 1.3)
+		var b: Vector3 = tr * Vector3(14.9, 0, quer * 1.3)
 		f["pos"] = Vector2(a.x, a.z)
 		f["y"] = a.y
 		f["rampe"] = true
@@ -773,10 +773,9 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	if f["rampe"] and h_arche_da():
 		var l: Vector3 = _arche_lage(world.heimat).affine_inverse() * Vector3(p.x, 0, p.y)
 		var grund: float = _arche_lage(world.heimat).origin.y
-		var unten: float = ARCHE.RAMPE.x + sqrt(ARCHE.RAMPE_LANG * ARCHE.RAMPE_LANG - ARCHE.RAMPE.y * ARCHE.RAMPE.y)
-		y = grund + lerpf(ARCHE.TUER.y, 0.06, clampf((l.x - ARCHE.RAMPE.x) / (unten - ARCHE.RAMPE.x), 0.0, 1.0))
-		if l.x > unten - 0.1:
-			y = maxf(view.foot.feet(p.x, p.y), grund - 1.0)
+		y = grund + ARCHE.rampe_y(l.x)
+		if l.x > ARCHE.KLAPPE[0]:
+			y = maxf(view.foot.feet(p.x, p.y), y if l.x < ARCHE.KLAPPE[1] else grund - 1.0)
 	elif f["rampe"] and not faehre.is_empty():
 		var l: Vector3 = (faehre["root"] as Node3D).transform.affine_inverse() * Vector3(p.x, 0, p.y)
 		var platz_y: float = (faehre["root"] as Node3D).position.y

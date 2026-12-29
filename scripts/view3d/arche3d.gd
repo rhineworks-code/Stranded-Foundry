@@ -21,6 +21,7 @@ const GONDELN := [Vector3(6.6, 3.6, 5.70), Vector3(6.6, 3.6, -5.70), Vector3(-8.
 const RAMPE := Vector3(9.75, 0.98, 0)      # Scharnier
 const RAMPE_LANG := 4.05
 const TUER := Vector3(9.2, 1.02, 0)        # hier treten die Leute heraus
+const KLAPPE := [13.63, 14.58, 0.10, -0.46]      # Klappe am Ende der Rampe: von, bis, Höhe oben und unten
 
 
 static func _spant(x: float, sp := SPANT) -> Array:
@@ -267,6 +268,13 @@ static func _rampe(r: Node3D) -> Node3D:
 	# Klappe am Ende, reicht auch auf unebenem Boden bis hinunter
 	P4.sl(ra, 1.10, 0.09, 3.20, P4.dk(), Vector3(RAMPE_LANG + 0.44, -0.165, 0), 0.05, 0.02, Vector3(0, 0, -0.30))
 	return ra
+
+
+## Höhe der Rampe über dem Aufsetzpunkt, x in Richtung Nase
+static func rampe_y(x: float) -> float:
+	if x > KLAPPE[0]:
+		return lerpf(KLAPPE[2], KLAPPE[3], clampf((x - KLAPPE[0]) / (KLAPPE[1] - KLAPPE[0]), 0.0, 1.0))
+	return lerpf(TUER.y, KLAPPE[2], clampf((x - RAMPE.x) / (KLAPPE[0] - RAMPE.x), 0.0, 1.0))
 
 
 ## Gebäude „ark“: steht fest, Rampe unten
