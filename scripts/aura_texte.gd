@@ -40,6 +40,13 @@ const LISTE := [
 	["h_haus", "made:h_zimmer", "Vier Wände, ein Dach und ein Bett.\nSo fängt eine Stadt an.", 5.5],
 	["h_dorf", "bewohner:30", "Dreißig Menschen. Das ist kein Lager mehr,\ndas ist ein Dorf.", 6.0],
 	["h_leute", "bewohner:6", "Sechs neue Lebenszeichen.\nWillkommen zu Hause.", 5.5],
+	["h_baum", "made:h_baum", "Der erste Baum ist gesetzt.\nIn ein paar Minuten spendet er Schatten.", 5.5],
+	["h_boden", "wert:boden:0.25", "Der Boden erholt sich.\nVon hier aus wird das Land grün.", 5.5],
+	["h_wasser", "wert:wasser:0.5", "Die Seen werden klar. Laut Messung\nkann man daraus trinken.", 5.5],
+	["h_helm", "wert:luft:0.5", "Sauerstoff im grünen Bereich.\nIhr könnt die Helme abnehmen.", 6.0],
+	["h_wetter", "wert:wetter:0.5", "Die Stürme lassen nach.\nSandstürme sind kaum noch zu erwarten.", 5.5],
+	["h_leben", "wert:leben:0.5", "Die Tiere weichen uns nicht mehr aus.\nAuch in den Nestern ist es ruhig.", 6.0],
+	["h_98", "prozent:98", "98 Prozent. So nah an der Erde\nwar noch kein anderer Planet.", 6.0],
 	["angriff", "nah:", "Bewegung erkannt. Die Abgase haben\ndie Nester aufgescheucht.", 6.0],
 	["speier", "nah:spitter", "Neue Art erkannt.\nSie verspritzt Säure. Abstand halten.", 5.5],
 	["schwirrer", "nah:wasp", "Flugfähige Wesen im Anflug.\nMauern halten sie nicht auf.", 5.5],
@@ -90,6 +97,8 @@ func wahr(b: String) -> bool:
 		"fuehrung_ende": return w.goals_done > main.ui.einstieg.LETZTES or main.ui.einstieg._montage
 		"heimat_da": return w.heimat != null and not main.landet_noch()
 		"bewohner": return w.heimat != null and w.heimat.siedler.size() >= int(x)
+		"wert": return w.heimat != null and w.heimat.werte[x] >= float(b.get_slice(":", 2))
+		"prozent": return w.heimat != null and w.heimat.prozent() >= float(x)
 		"anflug": return w.heimat != null and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.ANFLUG - w.heimat.SICHTBAR
 		"stand": return main.erfolge.stand(x) > 0
 		"made": return int(w.produced.get(x, 0)) > 0

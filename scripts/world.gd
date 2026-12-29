@@ -41,6 +41,12 @@ const SCRIPTS := {
 	"container": preload("res://scripts/buildings/container.gd"),
 	"habitat": preload("res://scripts/buildings/wohnhaus.gd"),
 	"greenhouse": preload("res://scripts/buildings/assembler.gd"),
+	"field": preload("res://scripts/buildings/assembler.gd"),
+	"nursery": preload("res://scripts/buildings/umwelt.gd"),
+	"water_works": preload("res://scripts/buildings/umwelt.gd"),
+	"air_works": preload("res://scripts/buildings/umwelt.gd"),
+	"weather_tower": preload("res://scripts/buildings/umwelt.gd"),
+	"feeder": preload("res://scripts/buildings/umwelt.gd"),
 	"house": preload("res://scripts/buildings/wohnhaus.gd"),
 	"bed": preload("res://scripts/buildings/moebel.gd"),
 	"table": preload("res://scripts/buildings/moebel.gd"),
@@ -125,6 +131,7 @@ signal vor_neu                       # gleich wird die Welt ausgetauscht: Hinter
 signal goal_reached(text: String)
 signal message(text: String)
 signal deco_removed(t: Vector2i)
+signal deco_added(t: Vector2i)
 signal ore_depleted(t: Vector2i)
 signal chunk_revealed(c: Vector2i)
 signal tiles_changed(r: Rect2i)
@@ -1683,6 +1690,20 @@ func remove_deco(t: Vector2i) -> void:
 	deco_removed.emit(t)
 
 
+## Etwas pflanzen (Baumschule in „Neue Heimat“)
+func set_deco(t: Vector2i, v: int) -> void:
+	remove_deco(t)
+	var i := ixt(t)
+	deco[i] = v
+	touched[i >> 8] = 1
+	var ck := chunk_of(t)
+	if deco_chunks.has(ck):
+		deco_chunks[ck].append(t)
+	else:
+		deco_chunks[ck] = [t]
+	deco_added.emit(t)
+
+
 ## Unterholz auf diesen Kacheln schneiden. Gibt zurück, was dabei abfällt.
 func schneiden(tiles: Array) -> Dictionary:
 	var y := {}
@@ -1863,6 +1884,14 @@ func can_place(type: String, p: Vector2i, d: int) -> String:
 			return "Muss mit der Vorderseite am Wasser stehen"
 		if is_lava(front):
 			return "Das ist Lava, kein Wasser"
+	if type == "water_works":
+		var nass := false
+		for y in range(p.y - 4, p.y + 7):
+			for x in range(p.x - 4, p.x + 7):
+				var q := Vector2i(x, y)
+				nass = nass or is_water(q) and not is_lava(q) and not is_frozen(q)
+		if not nass:
+			return "Das Klärwerk gehört ans Ufer – höchstens vier Felder vom Wasser entfernt"
 	if type == "pumpjack":
 		var oil := false
 		for t in fp:

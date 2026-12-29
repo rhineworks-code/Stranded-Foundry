@@ -12,6 +12,8 @@ const GROSS := 0.5               # Maßstab wie die Spielfigur
 const FIGUREN := 36              # so viele Bewohner werden höchstens gezeichnet, die nächsten zuerst
 const ANZUG := [Color(0.16, 0.36, 0.70), Color(0.12, 0.46, 0.34), Color(0.72, 0.42, 0.10), Color(0.52, 0.20, 0.44), Color(0.62, 0.16, 0.14), Color(0.10, 0.44, 0.56), Color(0.58, 0.56, 0.20)]
 const P9 := preload("res://scripts/view3d/pack9.gd")
+const MENSCH := preload("res://scripts/view3d/mensch3d.gd")
+const Echt := preload("res://scripts/view3d/echt.gd")
 const I3 := preload("res://scripts/view3d/items3d.gd")
 const RAMPE_AUS := -3.75         # hier (Maß der Fähre) stehen alle wieder auf dem Boden
 
@@ -32,6 +34,10 @@ var _z := ""
 var _spricht := 0                # Kennung
 var _sagt := 0.0
 var _rufe := 0.0
+var _jung := {}                  # Kachel -> [Knoten, Endgröße, gepflanzt]
+var _pl_t := 0.0
+var _gruen_n := -1               # zuletzt gebaute Stufe des grünen Landes
+var _planet_an := false
 var _blase: PanelContainer
 var _blase_n: Label
 var _blase_t: Label
@@ -57,7 +63,14 @@ func on_new_world() -> void:
 	if _blase != null:
 		_blase.visible = false
 	_da = {}
+	for t in _jung:
+		_jung[t][0].queue_free()
+	_jung = {}
+	_gruen_n = -1
+	_pl_t = 0.0
+	_planet_werte(world.heimat)
 	if world.heimat != null:
+		_gruen_n = int(world.heimat.werte["boden"] * 25.0)
 		for s in world.heimat.siedler:
 			_da[s["id"]] = true
 
@@ -84,6 +97,72 @@ func update(dt: float, night: float) -> void:
 	Sfx.set_loop("loop_schub", 0.0 if main.paused else _laut)
 	_leute(h, dt, night)
 	_reden(h, dt)
+	_pl_t -= dt
+	if _pl_t <= 0.0:
+		_pl_t = 0.5
+		_planet_werte(h)
+		_jungwuchs(h)
+		var st := int(h.werte["boden"] * 25.0)
+		if st != _gruen_n:
+			# Gras und Blumen passend zum besseren Boden neu setzen, nach und nach
+			_gruen_n = st
+			for c in view.cchunks.keys():
+				view._neu_c(c)
+
+
+# ---------------------------------------------------------------- Der Planet
+## Werte für die Shader von Boden, Gras und Wasser (planet.gdshaderinc); null = klassischer Modus
+func _planet_werte(h) -> void:
+	if h == null:
+		if _planet_an:
+			_planet_an = false
+			RenderingServer.global_shader_parameter_set("planet_gruen", Vector4(0, 0, 1, 0))
+			RenderingServer.global_shader_parameter_set("planet_wasser", 0.0)
+		return
+	_planet_an = true
+	var k: Array = h.gruen_kreis()
+	RenderingServer.global_shader_parameter_set("planet_gruen", Vector4(k[0].x, k[0].y, k[1], k[2]))
+	RenderingServer.global_shader_parameter_set("planet_wasser", lerpf(-0.9, 1.0, h.werte["wasser"]))
+
+
+## Setzlinge wachsen; ausgewachsene Bäume übernimmt die Landschaft (gleiche Lage und Größe wie in view3d.gd)
+func _jungwuchs(h) -> void:
+	var da := {}
+	for e in h.jung:
+		var t: Vector2i = e[0]
+		da[t] = true
+		if not _jung.has(t):
+			var art: String = Echt.art(int(e[1]), view._h(t.x, t.y, 12))
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = Echt.klein(art)
+			mm.set_meta("art", art)
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D())
+			mm.set_instance_color(0, Color(1.0, 1.0, view._h(t.x, t.y, 5)))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.custom_aabb = AABB(Vector3(-6, -1, -6), Vector3(12, 14, 12))
+			mi.visibility_range_end = 120.0
+			mi.position = Vector3(t.x + 0.5 + (view._h(t.x, t.y, 7) - 0.5) * 0.3, 0, t.y + 0.5 + (view._h(t.x, t.y, 8) - 0.5) * 0.3)
+			mi.position.y = view.gy(mi.position.x, mi.position.z)
+			mi.rotation.y = view._h(t.x, t.y, 6) * TAU
+			add_child(mi)
+			var s: float = 0.78 + view._h(t.x, t.y, 9) * 0.50
+			_jung[t] = [mi, Vector3(s, s * (0.9 + view._h(t.x, t.y, 4) * 0.25), s), float(e[2])]
+		var k: float = clampf((world.time - _jung[t][2]) / D.WACHSEN, 0.0, 1.0)
+		_jung[t][0].scale = _jung[t][1] * lerpf(0.07, 1.0, pow(k, 1.25))
+		var netz: MultiMesh = _jung[t][0].multimesh
+		if k > 0.4 and netz.has_meta("art"):
+			netz.mesh = Echt.stufen(netz.get_meta("art"))[1]
+			netz.remove_meta("art")
+	for t in _jung.keys():
+		if not da.has(t):
+			# der fertige Baum erscheint erst mit dem neuen Bewuchs des Chunks
+			_jung[t][0].queue_free() if not view._alt_v.has(Vector2i(t.x >> 4, t.y >> 4)) else null
+			if not view._alt_v.has(Vector2i(t.x >> 4, t.y >> 4)):
+				_jung.erase(t)
 
 
 # ---------------------------------------------------------------- Fähre
@@ -171,27 +250,52 @@ func _platz_y(platz) -> float:
 
 # ---------------------------------------------------------------- Figuren
 static func bewegungen(inst: Node) -> AnimationPlayer:
-	var ap: AnimationPlayer = inst.find_children("*", "AnimationPlayer", true, false)[0]
 	if _lib == null:
 		_lib = AnimationLibrary.new()
+		var vor: Node = load(PILOT.BODY).instantiate()
+		var quelle: AnimationPlayer = vor.find_children("*", "AnimationPlayer", true, false)[0]
 		for n in ["idle", "walk", "run", "mine"]:
-			var a: Animation = ap.get_animation(n).duplicate()
+			var a: Animation = quelle.get_animation(n).duplicate()
 			a.loop_mode = Animation.LOOP_LINEAR
+			# nur Drehungen übernehmen (Schultern und Arme sind je Mensch verschieden), Lage nur bei Becken und Werkzeug
+			for t in range(a.get_track_count() - 1, -1, -1):
+				if a.track_get_type(t) != Animation.TYPE_ROTATION_3D and not (a.track_get_type(t) == Animation.TYPE_POSITION_3D and a.track_get_path(t).get_concatenated_subnames() in ["pelvis", "tool"]):
+					a.remove_track(t)
 			_lib.add_animation(n, a)
+		vor.free()
+	var ap: AnimationPlayer
+	var da := inst.find_children("*", "AnimationPlayer", true, false)
+	if da.is_empty():
+		ap = AnimationPlayer.new()
+		inst.add_child(ap)
+	else:
+		ap = da[0]
 	ap.add_animation_library("s", _lib)
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	return ap
+
+
+## Was jemand anhat: "" = Raumanzug, sonst der Name des Menschen (mensch3d.gd)
+func _kleid(s: Dictionary) -> String:
+	return MENSCH.person(int(s["id"]), bool(s["w"]), s["beruf"]) if world.heimat != null and world.heimat.ohne_helm() else ""
 
 
 func _figur(s: Dictionary) -> Dictionary:
 	var id: int = s["id"]
 	var f := {"id": id}
 	var root := Node3D.new()
-	var inst: Node3D = load(PILOT.BODY).instantiate()
+	f["kleid"] = _kleid(s)
+	var inst: Node3D
+	if f["kleid"] == "":
+		inst = load(PILOT.BODY).instantiate()
+		f["meshes"] = PILOT._dress(inst, ANZUG[id % ANZUG.size()], false, 0.9)
+	else:
+		var m: Array = MENSCH.bauen(id, bool(s["w"]), s["beruf"])
+		inst = m[0]
+		f["meshes"] = m[1]
 	inst.rotation.y = PI * 0.5
 	root.add_child(inst)
-	root.scale = Vector3.ONE * GROSS * (0.95 if s["w"] else 1.0) * (0.98 + 0.04 * fposmod(id * 0.37, 1.0))
-	f["meshes"] = PILOT._dress(inst, ANZUG[id % ANZUG.size()], false, 0.9)
+	root.scale = Vector3.ONE * GROSS * ((0.95 if s["w"] else 1.0) if f["kleid"] == "" else MENSCH.mass(f["kleid"])) * (0.98 + 0.04 * fposmod(id * 0.37, 1.0))
 	f["ap"] = bewegungen(inst)
 	f["sk"] = inst.find_children("*", "Skeleton3D", true, false)[0]
 	f["ap"].play("s/idle")
@@ -216,6 +320,16 @@ func _figur(s: Dictionary) -> Dictionary:
 	f["last"] = ""
 	f["arbeit"] = false
 	f["nah_dran"] = false
+	return f
+
+
+## Helm ab oder andere Arbeitskleidung: zieht sich um, sobald niemand hinsieht
+func _umziehen(s: Dictionary, alt: Dictionary) -> Dictionary:
+	var f := _figur(s)
+	for k in ["pos", "y", "y_soll", "weg", "ziel", "such", "face", "v", "drin", "rampe", "ankunft", "steht", "netz", "bett", "karre", "plan", "plan_t", "gruss", "wink"]:
+		if alt.has(k):
+			f[k] = alt[k]
+	alt["root"].queue_free()
 	return f
 
 
@@ -282,6 +396,9 @@ func _leute(h, dt: float, night: float) -> void:
 			leute[id] = _figur(s)
 			_anfang(h, s, leute[id])
 		var f: Dictionary = leute[id]
+		if (Engine.get_process_frames() + id) % 45 == 0 and f["kleid"] != _kleid(s) and (f["drin"] or not view.im_bild(f["root"].position, Vector3(1.0, 1.2, 1.0), 1.0)):
+			f = _umziehen(s, f)
+			leute[id] = f
 		gesucht = _laufen(h, s, f, dt, ich, gesucht)
 		_zeichnen(f, dt, kam, night)
 	for id in leute.keys():

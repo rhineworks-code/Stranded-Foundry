@@ -255,6 +255,34 @@ static func _make(b: B, id: String) -> void:
 				b.put(_cyl(0.004, 0.005, 0.15), Color(0.26, 0.48, 0.22), MATT, Vector3(cos(a) * r * 0.6, 0.085, sin(a) * r * 0.6), Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35))
 				b.put(G.blob(Vector3(0.026, 0.042, 0.026), 7, 0.35, 1.8, 40 + i), Color(0.24, 0.52, 0.30) if i % 3 != 0 else Color(0.54, 0.36, 0.84), MATT, o)
 			b.put(_tor(0.030, 0.009), Color(0.76, 0.62, 0.38), MATT, Vector3(0, 0.060, 0))
+		"fertilizer":
+			# offener Sack mit Granulat, daneben eine kleine Schaufel
+			b.put(_slab(0.20, 0.15, 0.17, 0.055, 0.035), Color(0.78, 0.70, 0.52), MATT, Vector3(-0.02, 0.078, 0))
+			b.put(_tor(0.070, 0.016), Color(0.70, 0.62, 0.45), MATT, Vector3(-0.02, 0.160, 0))
+			b.put(G.blob(Vector3(0.066, 0.030, 0.066), 12, 0.35, 5.0, 8), Color(0.20, 0.13, 0.08), MATT, Vector3(-0.02, 0.160, 0))
+			b.put(_slab(0.10, 0.006, 0.09, 0.012, 0.002), Color(0.22, 0.52, 0.20), MATT, Vector3(-0.02, 0.080, 0.086), Vector3(PI * 0.5, 0, 0))
+			b.put(G.blob(Vector3(0.024, 0.007, 0.013), 8, 0.0, 1.0, 1), Color(0.80, 0.90, 0.52), MATT, Vector3(-0.02, 0.082, 0.091), Vector3(PI * 0.5, 0, 0.6))
+			for i in 9:
+				b.put(G.blob(Vector3.ONE * 0.011, 5, 0.3, 2.0, 60 + i), Color(0.24, 0.16, 0.10), MATT, Vector3(0.105 + 0.028 * cos(i * 2.4), 0.010, 0.05 + 0.030 * sin(i * 2.4)))
+		"grain":
+			# Garbe: goldene Halme, in der Mitte gebunden, oben die Ähren
+			for i in 17:
+				var a := i * 2.4
+				var r := 0.0085 * sqrt(float(i)) * 2.0
+				var d := Vector3(cos(a), 0, sin(a))
+				b.put(_cyl(0.0042, 0.0048, 0.20), Color(0.80, 0.62, 0.26), MATT, d * r * 0.75 + Vector3(0, 0.10, 0), Vector3(d.z * 0.22, 0, -d.x * 0.22) * r * 22.0)
+				b.put(G.blob(Vector3(0.012, 0.036, 0.012), 7, 0.35, 3.0, 70 + i), Color(0.92, 0.72, 0.28) if i % 3 != 0 else Color(0.84, 0.60, 0.20), MATT, d * (r * 0.75 + 0.126 * sin(r * 4.84)) + Vector3(0, 0.10 + 0.126 * cos(r * 4.84), 0), Vector3(d.z, 0, -d.x) * r * 4.84)
+			b.put(_tor(0.040, 0.010), Color(0.62, 0.34, 0.16), MATT, Vector3(0, 0.092, 0))
+		"air_filter":
+			# Patrone: Faltenfilter zwischen zwei Deckeln
+			b.put(_cyl(0.078, 0.078, 0.150), Color(0.90, 0.88, 0.80), MATT, Vector3(0, 0.105, 0))
+			for i in 18:
+				var a := i * TAU / 18.0
+				b.put(_rbox(0.012, 0.146, 0.008, 0.002), Color(0.74, 0.72, 0.64), MATT, Vector3(cos(a) * 0.080, 0.105, sin(a) * 0.080), Vector3(0, -a, 0))
+			b.put(_cyl(0.092, 0.092, 0.030), Color(0.16, 0.48, 0.72), GLOSS, Vector3(0, 0.022, 0))
+			b.put(_cyl(0.092, 0.092, 0.030), Color(0.16, 0.48, 0.72), GLOSS, Vector3(0, 0.188, 0))
+			b.put(_cyl(0.040, 0.044, 0.034), dk, GLOSS, Vector3(0, 0.215, 0))
+			b.put(_tor(0.040, 0.006), Color(0.80, 0.82, 0.84), METAL, Vector3(0, 0.232, 0))
 		"glass":
 			# aufrecht stehende Scheiben in einem Holzgestell
 			b.put(_slab(0.24, 0.022, 0.20, 0.010, 0.005), Color(0.42, 0.28, 0.16), MATT, Vector3(0, 0.012, 0))

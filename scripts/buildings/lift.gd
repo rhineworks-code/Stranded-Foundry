@@ -177,7 +177,7 @@ func stoerung() -> Array:
 	var wo := "Oben" if auf else "Unten"
 	if v == null:
 		return ["setup", "%s fehlt vorne ein Förderband" % wo]
-	if not (Data.is_belt(v.type) or Data.is_splitter(v.type) or v.type in ["container", "chest", "recycler", "supply_depot"]):
+	if not (Data.is_belt(v.type) or Data.is_splitter(v.type) or v.type in ["container", "chest"] or v.type in Data.EINWURF):
 		return ["setup", "%s nimmt vom Förderlift nichts an – Förderband dazwischen setzen" % Data.item_name(v.type)]
 	if Data.is_belt(v.type) and (v.dir + 2) % 4 == dir:
 		return ["setup", "%s läuft das Band dem Förderlift entgegen" % wo]

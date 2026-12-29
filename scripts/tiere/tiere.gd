@@ -314,6 +314,8 @@ func _wild_schritt(a: Dictionary, sp: Array, dt: float) -> bool:
 		var hast: float = clampf((nah[2] - 2.6) / 2.5, 0.0, 1.0)
 		# wer schon einmal gefüttert hat, darf sich normal bewegen
 		var grenze: float = float(d["scheu"]) * clampf(1.0 - zu / 45.0, 0.0, 1.0) * (0.35 + 1.1 * hast)
+		if world.heimat != null:
+			grenze *= 1.0 - 0.85 * float(world.heimat.werte["leben"])      # sie kennen die Menschen
 		if nd < grenze and hast > 0.05 and a["tun"] != "freude":
 			var weg := (pos - nah[1] as Vector2).normalized().rotated(rng.randf_range(-0.5, 0.5))
 			a["ziel"] = pos + weg * rng.randf_range(8.0, 13.0)
@@ -373,6 +375,18 @@ func _wild_schritt(a: Dictionary, sp: Array, dt: float) -> bool:
 	else:
 		_anhalten(a, dt)
 		if a["t"] <= 0.0:
+			var fu: Variant = world.heimat.futter_bei(pos) if world.heimat != null and not world.heimat.futter.is_empty() else null
+			if fu != null and rng.randf() < 0.6:
+				# zur Futterstelle ziehen und dort fressen
+				if pos.distance_to(fu) < 4.6 and not d.get("schwebt", false):
+					a["tun"] = "fressen"
+					a["t"] = rng.randf_range(5.0, 12.0)
+				else:
+					a["heim"] = (fu as Vector2) + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.3, 4.2)
+					a["tun"] = ""
+					a["ziel"] = a["heim"]
+					a["t"] = 26.0
+				return true
 			var r := rng.randf()
 			if world.daylight() < 0.22 and not a["bio"] in [4] and r < 0.75:
 				a["tun"] = "schlaf"

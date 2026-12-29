@@ -93,6 +93,25 @@ static func stufen(name: String) -> Array:
 	return _netz[name]
 
 
+## Dasselbe Bäumchen für sehr kleine Größen (Setzlinge): Die Blätter bleiben auch stark verkleinert stehen
+static func klein(name: String) -> ArrayMesh:
+	var key := name + "/klein"
+	if not _netz.has(key):
+		var m: ArrayMesh = stufen(name)[2].duplicate()
+		for s in m.get_surface_count():
+			var mat: Material = m.surface_get_material(s)
+			# eigene Kopie, die nicht in Flora.mats steht: So kleine Bäume verdecken niemanden und lösen sich nie auf
+			mat = mat.duplicate()
+			if mat is ShaderMaterial:
+				mat.set_shader_parameter("fade_r", 0.0)
+				mat.set_shader_parameter("cam_pos", Vector3(1.0e5, 0, 0))
+			if mat is ShaderMaterial and mat.shader == Laub:
+				mat.set_shader_parameter("schwelle", 0.07)
+			m.surface_set_material(s, mat)
+		_netz[key] = m
+	return _netz[key]
+
+
 ## Bodenbewuchs: 0/1 Rasen nah, 2/3 Rasen fern, 4–8 Kräuter und Blumen, 9–12 Steinchen
 static func boden(i: int) -> ArrayMesh:
 	var m: ArrayMesh

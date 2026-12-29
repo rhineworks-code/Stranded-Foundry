@@ -41,6 +41,14 @@ ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, 
   Pflanzen machen sie gemütlicher. Die Bewohner ziehen von selbst in das schönste freie Bett.
 - **Berufe** ([F10] → Berufe): Bauleute setzen Blaupausen und Vorgemerktes um, Technik repariert, hilft nach Blitzschlag und füllt Brennstoff nach, Fahrer bringen Waren mit
   dem Lastkarren ins Depot. Gärtner beschleunigen Gewächshäuser, Forscher die Labore, Ärzte sparen Medizin und versorgen auch dich. Gearbeitet wird tagsüber, bis 55 Felder um die Siedlung.
+- **Den Planeten verändern:** Fünf Werte bringen dich von 95 auf 100 %. F10 zeigt zu jedem, wie weit er ist und wie viel am Tag dazukommt.
+  - **Boden:** Äcker (Dünger und Wasser, liefern Getreide für Rationen) und Baumschulen, deren Drohne rundherum Bäume pflanzt. Von der Siedlung aus wird das Land grün, auch die Wüste.
+    Ab 50 % tragen Gewächshäuser und Äcker mehr. Dünger entsteht aus Blättern oder Grünhäcksel und Stein.
+  - **Wasser:** Klärwerke am Ufer (höchstens vier Felder vom Wasser) mit Filterpatronen aus Kohle und Fasern. Die Seen werden klar; ab 50 % sinkt der Bedarf aus dem Depot.
+  - **Luft:** Luftwerke brauchen Strom, Wasser und Filterpatronen und saugen Smog an. Viel Smog bremst sie. Ab 50 % gehen alle ohne Helm.
+  - **Wetter:** Wettertürme machen Sandstürme, Gewitter und Meteoriten seltener, Regen bleibt.
+  - **Zusammenleben:** Futterstellen (Gemüse, Beeren, Getreide) locken Tiere an, und die Nester bleiben ruhiger.
+  - Leute in der **Umweltpflege** beschleunigen alles um 6 % je Kopf (bis 90 %).
 - Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
 
 Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.
@@ -50,7 +58,7 @@ Ein neues Spiel beginnt mit der Karte **„Erste Schritte“** in der linken Spa
 Montagemaschine, zeigt in der Welt, wo etwas hingehört, und rahmt in Leiste, Handwerk, Forschung und Gebäudefenstern ein, was gerade gebraucht wird.
 Fehlt Material, steht dabei, wie viel und woher es kommt. „Überspringen“ schaltet die Führung ab, unter Einstellungen → Spiel kommt sie wieder.
 
-Die Bord-KI AURA spricht zu allen wichtigen Ereignissen: erste Maschinen, Forschung, Reparatur, Start, Sonde, Raumstation, neue Gegner, Stromausfall, und in „Neue Heimat“ zu Landung, Siedlung und Schiffen.
+Die Bord-KI AURA spricht zu allen wichtigen Ereignissen: erste Maschinen, Forschung, Reparatur, Start, Sonde, Raumstation, neue Gegner, Stromausfall, und in „Neue Heimat“ zu Landung, Siedlung, Schiffen und jedem Fortschritt des Planeten.
 
 ## Bodenschätze & Sonar-Roboter
 Erze, Öl, Uran und Alien-Kristall liegen verborgen unter der Erde. Nur rund um die Absturzstelle hat der Bordscanner

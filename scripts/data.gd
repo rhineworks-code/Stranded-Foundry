@@ -787,7 +787,7 @@ func machine_recipes(machine: String) -> Array:
 
 
 ## Maschinen, an denen man ein Rezept wählt
-const REZEPTER := ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse"]
+const REZEPTER := ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse", "field"]
 
 
 ## Was kommt bei einem Rezept heraus? (die Kennung selbst, außer bei weiteren Rezepten für denselben Gegenstand)
@@ -1185,11 +1185,11 @@ func is_inserter(t: String) -> bool:
 
 ## Maschinen, die ihre Teile vorne selbst auf ein Förderband legen (building.gd, push_to_belt)
 const AUSLAUF := ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3",
-	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press", "greenhouse"]
+	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press", "greenhouse", "field"]
 
 
 ## Gebäude, in die an allen vier Seiten ein Förderband hineinläuft
-const EINWURF := ["recycler", "supply_depot"]
+const EINWURF := ["recycler", "supply_depot", "nursery", "water_works", "air_works", "feeder"]
 
 
 func is_drill(t: String) -> bool:

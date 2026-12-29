@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 #include "res://scripts/view3d/colorspace.gdshaderinc"
+#include "res://scripts/view3d/planet.gdshaderinc"
 // Rasen aus gescannten Horsten. Eine Instanz = Rasenstück von einer Kachel (2 x 2 m).
 // Instanzfarbe: r = Trockenheit, g = Helligkeit, b = Größe, a = Dichte. UV2 = (Nummer 0..1, Zufall).
 uniform sampler2D farbe_t : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -29,6 +30,12 @@ void vertex() {
 	vec3 mac = textureLod(macro, wp.xz / 96.0, 0.0).rgb;
 	tint = mix(vec3(0.90, 0.98, 0.90), vec3(1.10, 1.08, 0.86), smoothstep(0.3, 0.7, mac2.b)) * mix(0.86, 1.16, mac.g) * COLOR.g * (0.82 + 0.36 * UV2.y);
 	bio = land > 0.5 ? textureLod(bio_tex, wp.xz / 768.0, 0.0) : vec4(0.0);
+	if (planet_gruen.w > 0.0) {
+		float neu = ergruent(wp.xz, mac.r);
+		bio.x *= 1.0 - 0.92 * neu;
+		dry *= 1.0 - 0.75 * neu;
+		tint *= mix(vec3(1.0), vec3(0.90, 1.16, 0.86), neu * 0.8);
+	}
 	VERTEX.y *= s * COLOR.b;
 	if (s <= 0.0) VERTEX = vec3(0.0, -1.0, 0.0);
 	// Wind: Böen ziehen über die Fläche, Spitzen zittern

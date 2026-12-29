@@ -205,6 +205,7 @@ func setup(p_main) -> void:
 	ghost_tint_ok = _tint_mat(Color(0.3, 1.0, 0.4, 0.35))
 	ghost_tint_bad = _tint_mat(Color(1.0, 0.25, 0.2, 0.45))
 	world.deco_removed.connect(_on_deco_removed)
+	world.deco_added.connect(_on_deco_added)
 	world.ore_depleted.connect(_on_ore_depleted)
 	world.ore_changed.connect(_on_ore_changed)
 	hv = HazardView.new()
@@ -892,6 +893,7 @@ const PEB0 := 9
 
 func _build_cchunk(c: Vector2i) -> void:
 	var turf := [PackedFloat32Array(), PackedFloat32Array()]
+	var kreis: Array = world.heimat.gruen_kreis() if world.heimat != null else []
 	var lists := {}                 # Mesh-Nummer -> Puffer: je Teil 12 Werte Lage und 4 Werte Farbe
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -899,6 +901,10 @@ func _build_cchunk(c: Vector2i) -> void:
 			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)) or world.bau.belegt(Vector2i(x, y)):
 				continue
 			var g: Vector4 = world.ground_at(x, y)
+			var gr: float = world.heimat.gruen(Vector2(x, y), kreis) if not kreis.is_empty() else 0.0
+			if gr > 0.0:
+				# besserer Boden: Sand, Kies und kahle Stellen wachsen zu
+				g = Vector4(g.x * (1.0 - 0.75 * gr), g.y * (1.0 - 0.85 * gr), g.z * (1.0 - 0.90 * gr), g.w * (1.0 - 0.78 * gr))
 			var shore: float = smoothstep(0.2, 0.3, world.wet(x, y))
 			var ore: bool = world.res_type[ti] != 0 and world.res_amount[ti] > 0 and world.surveyed[ti] == 1
 			var open_g := (1.0 - g.y * 0.92) * (1.0 - g.z * 0.96) * (1.0 - g.w * 0.94) * (1.0 - shore * 0.9)
@@ -911,7 +917,11 @@ func _build_cchunk(c: Vector2i) -> void:
 			var bio: int = world.biome_at(Vector2i(x, y))
 			if world.slope_at(Vector2i(x, y)) == 2:
 				continue
-			open_g *= BIO_GRASS[bio]
+			if not bio in [0, 1]:
+				gr = 0.0
+			open_g *= lerpf(BIO_GRASS[bio], 1.0, gr)
+			if gr > 0.5:
+				bio = 0
 			if bio == 4 and world.relief[ti] == 0 and _h(x, y, 371) < 0.16 * minf(1.0, _veg + 0.3):
 				var s := 0.5 + _h(x, y, 372) * 0.9
 				_put(lists, 13, Vector3(x + _h(x, y, 373), 0, y + _h(x, y, 374)), _h(x, y, 375) * TAU, Vector3(s, s, s), Color.WHITE)
@@ -940,11 +950,13 @@ func _build_cchunk(c: Vector2i) -> void:
 				var fl: float = world._wn.get_noise_2d(x * 2.3 - 900.0, y * 2.3 + 300.0)
 				for k in (2 if bio == 0 else 0):
 					var r := _h(x, y, 270 + k)
-					if r > 0.36 * dens * minf(_veg, 1.2):
+					if r > (0.36 + 0.30 * gr) * dens * minf(_veg, 1.2):
 						continue
 					var kind := 0
 					var q := _h(x, y, 280 + k)
-					if g.x > 0.45:
+					if gr > 0.0 and _h(x, y, 283 + k) < gr * 0.6:
+						kind = 1 if fl > 0.0 else 2             # auf gutem Boden blüht es überall
+					elif g.x > 0.45:
 						kind = 3 if q < 0.8 else 0
 					elif fl > 0.08:
 						kind = 1 if q < 0.6 else 0
@@ -1145,6 +1157,12 @@ func _on_tiles_changed(r: Rect2i) -> void:
 				_neu_c(c)
 
 
+func _on_deco_added(t: Vector2i) -> void:
+	var c := Vector2i(t.x >> 4, t.y >> 4)
+	if vchunks.has(c):
+		_neu_v(c)
+
+
 func _on_deco_removed(t: Vector2i) -> void:
 	var k := t
 	if deco_inst.has(k):
@@ -1274,7 +1292,7 @@ func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
 	var laenge := sz if dir % 2 == 0 else Vector2(sz.y, sz.x)
 	if type in Data.AUSLAUF or type in Data.EINWURF or (type == "container" and int(laenge.y) == 3):      # mit Aussparungen für die Bänder
 		var kz := 0.0 if int(laenge.y) % 2 == 1 else -0.5
-		var art: Array = {"container": [LAGER.BAND, 5], "recycler": [P5.EINLAUF, 15], "supply_depot": [P5.EINLAUF, 15]}.get(type, [P4.AUS_LANG, 1])
+		var art: Array = [LAGER.BAND, 5] if type == "container" else ([P5.EINLAUF, 15] if type in Data.EINWURF else [P4.AUS_LANG, 1])
 		mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [art[1], int(laenge.x), h], func(): return MeshGen.platte(Vector3(laenge.x - 0.03, h, laenge.y - 0.03), 0.04, 0.03, art[0] - 0.015, 0.505, kz, art[1]))
 		mi.rotation.y = -dir * PI * 0.5
 	else:

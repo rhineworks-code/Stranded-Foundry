@@ -70,6 +70,14 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var hr: String = world.heimat.rufen(Vector2i(int(p[0]), int(p[1])))
 			return {} if hr == "" else {"err": hr}
+		"heimat_setzling":
+			if world.heimat != null:
+				world.heimat.setzling(Vector2i(int(p[0]), int(p[1])), int(p[2]))
+			return {}
+		"heimat_baum":
+			if world.heimat != null:
+				world.heimat.ausgewachsen(Vector2i(int(p[0]), int(p[1])), int(p[2]))
+			return {}
 		"heimat_beruf":
 			if world.heimat != null:
 				world.heimat.beruf_stellen(str(p[0]), int(p[1]))

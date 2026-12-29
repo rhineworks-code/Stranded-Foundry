@@ -182,6 +182,7 @@ func simulate(dt: float) -> void:
 	if _sek < 1.0:
 		return
 	_sek -= 1.0
+	_planet()
 	_versorgen()
 	_wohnen()
 	_melden()
@@ -259,7 +260,7 @@ func _versorgen() -> void:
 		var leer: bool = _rest[w] >= 1.0
 		gut[w] = move_toward(gut.get(w, 1.0), 0.0 if leer else 1.0, 1.0 / (240.0 if leer else 60.0))
 		summe += float(e["gewicht"]) * gut[w]
-	var durst := tag * LITER
+	var durst := tag * LITER * (1.0 if werte["wasser"] < 0.5 else maxf(0.0, 1.0 - werte["wasser"]))
 	for b in da:
 		durst -= b.trinken(durst)
 		if durst <= 0.0001:
@@ -272,7 +273,7 @@ func _versorgen() -> void:
 		var h = haus_von(s)
 		if h != null and hat_strom(h):
 			wohnen += minf(1.0, gemuetlich(h) / soll)
-	var ziel := minf(1.0, summe + 0.26 * nass + 0.23 * wohnen / n + 0.1 * wirkung("arzt"))
+	var ziel := minf(1.0, summe + 0.26 * nass + 0.23 * wohnen / n + 0.1 * wirkung("arzt") + (0.06 if ohne_helm() else 0.0))
 	stimmung = move_toward(stimmung, ziel, 1.0 / 90.0)
 
 
@@ -338,10 +339,146 @@ func _wohnen() -> void:
 func _melden() -> void:
 	if Net.is_client():
 		return
-	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0], ["h_zimmer", haeuser().filter(func(b): return b.type == "bed").size()]]:
+	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0], ["h_zimmer", haeuser().filter(func(b): return b.type == "bed").size()], ["h_prozent", int(prozent() + 0.001)]] + werte.keys().map(func(k): return ["h_" + k, int(werte[k] * 100.0 + 0.001)]):
 		if int(e[1]) > int(world.produced.get(e[0], 0)):
 			world.produced[e[0]] = int(e[1])
 			world._check_goals()
+
+
+# ---------------------------------------------------------------- Der Planet verändert sich
+const UMWELT := preload("res://scripts/buildings/umwelt.gd")
+var jung: Array = []             # Setzlinge: [Kachel, Nummer des Baums, gepflanzt (Weltzeit)]
+var baeume := 0                  # gepflanzte Bäume
+var _dazu := {}                  # Wert -> Fortschritt in der laufenden Sekunde
+var _tempo := {}                 # Wert -> geglättet je Sekunde
+
+
+## So viel schneller geht alles mit Umweltpflegern
+func _pflege() -> float:
+	return 1.0 + wirkung("umwelt")
+
+
+## Ein Gebäude hat t Sekunden gearbeitet
+func beitrag(w: String, t: float, art: String) -> void:
+	var n: float = t * float(D.TEMPO.get(art, 0.0)) * _pflege()
+	if w == "luft":
+		n /= 1.0 + world.hz.smog() / 900.0
+	_mehr(w, n)
+
+
+func _mehr(w: String, n: float) -> void:
+	n = minf(n, 1.0 - werte[w])
+	werte[w] += n
+	_dazu[w] = _dazu.get(w, 0.0) + n
+
+
+## Ernte auf einem Acker: Zwischenfrucht und Dünger bleiben im Boden
+func geerntet() -> void:
+	_mehr("boden", D.ERNTE_BODEN * _pflege())
+
+
+## Fortschritt am Tag (geglättet), 0 … 1
+func am_tag(w: String) -> float:
+	return _tempo.get(w, 0.0) * world.DAY_LENGTH
+
+
+func ohne_helm() -> bool:
+	return werte["luft"] >= D.HELM_AB
+
+
+## Mitte und Reichweite des grünen Landes: [Vector2, Kacheln, Stärke 0 … 1]
+func gruen_kreis() -> Array:
+	var m: Vector2 = world.ship_ref.center_px() / T if world.ship_ref != null else world.center()
+	return [m, 24.0 + 330.0 * pow(werte["boden"], 1.2), smoothstep(0.01, 0.12, werte["boden"])]
+
+
+## Wie grün es hier geworden ist, 0 … 1 (dieselbe Rechnung wie in planet.gdshaderinc)
+func gruen(t: Vector2, k := []) -> float:
+	if k.is_empty():
+		k = gruen_kreis()
+	return float(k[2]) * smoothstep(float(k[1]), float(k[1]) * 0.55, t.distance_to(k[0]))
+
+
+var futter: Array = []           # Mitten der gefüllten Futterstellen (Kacheln)
+
+func _planet() -> void:
+	futter = []
+	for b in world.buildings:
+		if b.type == "feeder" and b.working:
+			futter.append(b.center_px() / T)
+	for w in werte:
+		_tempo[w] = lerpf(_tempo.get(w, 0.0), _dazu.get(w, 0.0), 0.02 if _tempo.get(w, 0.0) > 0.0 else 0.3)
+		if _tempo[w] < 1e-7:
+			_tempo[w] = 0.0
+	_dazu = {}
+	if Net.is_client():
+		return
+	for e in jung.duplicate():
+		if world.time - float(e[2]) >= D.WACHSEN:
+			Net.server_event("heimat_baum", [e[0].x, e[0].y, e[1]])
+
+
+## nächste gefüllte Futterstelle in Reichweite oder null
+func futter_bei(p: Vector2, weit := 46.0) -> Variant:
+	var best = null
+	for q in futter:
+		var e: float = q.distance_to(p)
+		if e < weit:
+			weit = e
+			best = q
+	return best
+
+
+## Kann hier ein Baum wachsen?
+func _platz_frei(t: Vector2i, eng := false) -> bool:
+	if not world.is_charted(t) or world.is_water(t) or world.is_rock(t) or world.grid.has(t) or world.resource_type(t) != Data.RES_NONE or world.slope_at(t) == 2 or world.bau.belegt(t):
+		return false
+	if Data.deco_fest(world.deco_at(t)) and world.deco_at(t) != world.NO_DECO:
+		return false
+	if world.biome_at(t) in [2, 3]:
+		return false
+	for e in jung:
+		if maxi(absi(e[0].x - t.x), absi(e[0].y - t.y)) < 3:
+			return false
+	var r := 1 if eng else 2
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			var q := t + Vector2i(x, y)
+			if world.grid.has(q) or world.bau.belegt(q):
+				return false
+			if maxi(absi(x), absi(y)) <= 2 and world.deco_at(q) != world.NO_DECO and Data.deco_fest(world.deco_at(q)):
+				return false
+	return true
+
+
+## Die Baumschule setzt einen Baum in ihrer Umgebung
+func pflanzen(b) -> void:
+	if Net.is_client():
+		return
+	var c: Vector2 = b.center_px() / T
+	for i in 60:
+		var r := 5.0 + 17.0 * sqrt(randf()) * (0.5 + 0.5 * i / 60.0)
+		var o := c + Vector2.from_angle(randf() * TAU) * r
+		var t := Vector2i(o.floor())
+		if _platz_frei(t):
+			Net.server_event("heimat_setzling", [t.x, t.y, randi() % 4])
+			return
+
+
+func setzling(t: Vector2i, art: int) -> void:
+	if world.deco_at(t) != world.NO_DECO:
+		world.remove_deco(t)
+	jung.append([t, art, world.time])
+	baeume += 1
+	for w in D.BAUM:
+		_mehr(w, float(D.BAUM[w]) * _pflege())
+	world.on_produced("h_baum", 1)
+
+
+func ausgewachsen(t: Vector2i, art: int) -> void:
+	jung = jung.filter(func(e): return e[0] != t)
+	if _platz_frei(t, true):
+		world.set_deco(t, art)
 
 
 # ---------------------------------------------------------------- Berufe
@@ -391,7 +528,7 @@ func wirkung(b: String) -> float:
 
 
 func boni() -> Dictionary:
-	return {"tempo": bonus(), "garten": wirkung("garten"), "labor": wirkung("forschung")}
+	return {"tempo": bonus(), "garten": wirkung("garten") + (snappedf(werte["boden"] * 0.3, 0.05) if werte["boden"] >= 0.5 else 0.0), "labor": wirkung("forschung")}
 
 
 func _boni_neu() -> void:
@@ -434,7 +571,7 @@ func davor(b, ab := 0.7, quer := 0.0) -> Vector2:
 func _orte_neu() -> void:
 	_orte_rev = world.rev_bau()
 	_orte = []
-	_platz = {"garten": world.buildings.filter(func(b): return b.type == "greenhouse"), "forschung": world.buildings.filter(func(b): return b.type == "lab"),
+	_platz = {"garten": world.buildings.filter(func(b): return b.type in ["greenhouse", "field", "nursery"]), "umwelt": world.buildings.filter(func(b): return UMWELT.ART.has(b.type)), "forschung": world.buildings.filter(func(b): return b.type == "lab"),
 		"arzt": depots() + haeuser().filter(func(b): return b.type != "bed")}
 	var mitte := Vector2.ZERO
 	var n := 0
@@ -455,7 +592,7 @@ func _orte_neu() -> void:
 			g = 2.0
 		elif D.BETTEN.has(b.type):
 			g = 0.7
-		elif b.type in D.EINRICHTUNG or b.type == "greenhouse":
+		elif b.type in D.EINRICHTUNG or b.type in ["greenhouse", "field", "feeder"]:
 			g = 1.0
 		elif b.size.x >= 2 and not Data.is_belt(b.type) and b.power_kw > 0.0:
 			g = 0.8
@@ -513,7 +650,7 @@ func plan(s: Dictionary) -> Dictionary:
 func to_dict() -> Dictionary:
 	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1), s["beruf"]]),
 		"auto": auto, "trupps": trupps.map(func(t): return t.save_state()),
-		"nr": nr, "welle": welle, "werte": werte, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
+		"nr": nr, "welle": welle, "werte": werte, "jung": jung.map(func(e): return [e[0].x, e[0].y, e[1], snappedf(e[2], 0.1)]), "baeume": baeume, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
 		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"]}}
 
 
@@ -529,6 +666,8 @@ func from_dict(d: Dictionary) -> void:
 	welle = int(d.get("welle", 0))
 	for k in werte:
 		werte[k] = clampf(float(d.get("werte", {}).get(k, 0.0)), 0.0, 1.0)
+	jung = d.get("jung", []).map(func(e): return [Vector2i(int(e[0]), int(e[1])), int(e[2]), float(e[3])])
+	baeume = int(d.get("baeume", 0))
 	gut = {}
 	_rest = {}
 	for w in D.BEDARF:

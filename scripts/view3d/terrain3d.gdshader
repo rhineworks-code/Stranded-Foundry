@@ -22,6 +22,7 @@ uniform float land = 0.0;          // 1 = Welt mit Höhenebenen und Landschaften
 uniform sampler2D bio_tex : filter_linear, repeat_enable;     // Anteile Rostwüste, Eis, Vulkan, Pilzwald
 uniform sampler2D rock_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float rain_wet = 0.0;           // Regen: dunkler, glänzender Boden mit Pfützen
+#include "res://scripts/view3d/planet.gdshaderinc"
 uniform bool untile = true;        // zweite Probe gegen sichtbare Wiederholung (ab mittlerer Qualität)
 
 const float WIN = 768.0;
@@ -117,6 +118,15 @@ void fragment() {
 		bio = texture(bio_tex, bp / WIN) * 0.4;
 		bio += texture(bio_tex, (bp + vec2(2.2, 0.7)) / WIN) * 0.15 + texture(bio_tex, (bp - vec2(2.2, 0.7)) / WIN) * 0.15;
 		bio += texture(bio_tex, (bp + vec2(-0.7, 2.2)) / WIN) * 0.15 + texture(bio_tex, (bp - vec2(-0.7, 2.2)) / WIN) * 0.15;
+		if (planet_gruen.w > 0.0) {
+			// das Land ergrünt von der Siedlung aus: aus Wüste wird Wiese, trockene und kahle Stellen wachsen zu
+			float neu = ergruent(tp, mac.r) * (1.0 - bio.y) * (1.0 - bio.z);
+			bio.x *= 1.0 - 0.92 * neu;
+			w_dry *= 1.0 - 0.75 * neu;
+			w_dirt *= 1.0 - 0.75 * neu;
+			w_sand *= 1.0 - 0.90 * neu;
+			w_grav *= 1.0 - 0.78 * neu;
+		}
 	}
 	float flat_k = smoothstep(0.80, 0.93, gn.y);
 
@@ -368,6 +378,13 @@ void fragment() {
 		vec3 sandb = lin(textureLod(ground_a, vec3(uv + wn * 0.05, 3.0), 1.0)).rgb;
 		vec3 bed = mix(sandb, kies.rgb * 1.15, smoothstep(0.35, 0.60, macf.g * 0.6 + kies.a * 0.5)) * 0.55 * (1.0 + ca * 1.6 * exp(-depth * 1.5));
 		vec3 deep = mix(vec3(0.016, 0.044, 0.036), vec3(0.006, 0.020, 0.024), smoothstep(0.5, 1.7, depth)) * mix(0.85, 1.2, mac2.g);
+		if (planet_wasser != 0.0) {
+			// Klärwerke: anfangs trüb und rostig, am Ende klar bis auf den Grund
+			float truebe = max(-planet_wasser, 0.0);
+			float klar = max(planet_wasser, 0.0);
+			trans = exp(-depth * mix(mix(vec3(4.6, 2.5, 2.9), vec3(6.5, 7.5, 11.0), truebe), vec3(1.9, 0.75, 0.62), klar));
+			deep = mix(mix(deep, vec3(0.105, 0.062, 0.022) * mix(0.8, 1.2, mac2.g), truebe * 0.85), vec3(0.010, 0.085, 0.105), klar * 0.85);
+		}
 		vec3 wc = mix(deep, bed * vec3(0.82, 0.94, 0.80), trans);
 		// Schaumsaum aus aufgelösten Blasen
 		float roll = 0.5 + 0.5 * sin(TIME * 0.9 + mac2.r * 22.0 + macf.g * 9.0);

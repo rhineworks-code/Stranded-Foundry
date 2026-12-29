@@ -275,6 +275,12 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		if b.working and EMISSION.has(b.type):
 			var c: Vector2i = world.chunk_of(b.pos)
 			pollution[c] = pollution.get(c, 0.0) + EMISSION[b.type] * step
+		elif b.type == "air_works" and b.working:
+			# Luftwerke saugen den Smog ringsum an
+			for d in [Vector2i.ZERO] + Data.DIRS:
+				var q: Vector2i = world.chunk_of(b.pos) + d
+				if pollution.has(q):
+					pollution[q] = maxf(0.0, float(pollution[q]) - 0.35 * step)
 	# Ausbreitung & Abbau (nur Chunks mit Smog)
 	var nxt := pollution.duplicate()
 	for c: Vector2i in pollution:
@@ -309,7 +315,7 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		var c: Vector2i = world.chunk_of(p)
 		var pv: float = pollution.get(c, 0.0)
 		if pv > 0.05:
-			nd["anger"] = float(nd["anger"]) + pv * 0.6 * step * mode_mult()
+			nd["anger"] = float(nd["anger"]) + pv * 0.6 * step * mode_mult() * (1.0 - _ruhe("leben"))
 			pollution[c] = pv * 0.9
 		if float(nd["anger"]) > 40.0:
 			nd["anger"] = 0.0
@@ -673,7 +679,13 @@ func _weather_step(dt: float) -> void:
 		if _next_weather <= 0.0:
 			var r := randf()
 			var w := "sandstorm"
-			if r > 0.78:
+			var ruhe := _ruhe("wetter")
+			if ruhe > 0.0:
+				# Wettertürme: Sandstürme, Gewitter und Meteoriten werden seltener, Regen bleibt
+				var g := [0.20 * (1.0 - 0.95 * ruhe), 0.38, 0.20 * (1.0 - 0.75 * ruhe), 0.22 * (1.0 - ruhe)]
+				var z: float = r * (g[0] + g[1] + g[2] + g[3])
+				w = "sandstorm" if z < g[0] else ("rain" if z < g[0] + g[1] else ("storm" if z < g[0] + g[1] + g[2] else "meteors"))
+			elif r > 0.78:
 				w = "meteors"
 			elif r > 0.58:
 				w = "storm"
@@ -716,12 +728,17 @@ func _weather_step(dt: float) -> void:
 			Net.server_event("meteor", [t.x, t.y, kind])
 
 
+## Wie weit ein Wert in „Neue Heimat“ schon ist, 0 … 1 (sonst immer 0)
+func _ruhe(wert: String) -> float:
+	return float(world.heimat.werte[wert]) if world.heimat != null else 0.0
+
+
 func set_weather(w: String, dur: float) -> void:
 	weather = w
 	weather_t = dur
 	_event_t = 6.0
 	if w == "clear":
-		_next_weather = randf_range(360.0, 720.0) / mode_mult()
+		_next_weather = randf_range(360.0, 720.0) / mode_mult() * (1.0 + 0.6 * _ruhe("wetter"))
 
 
 ## Faktor für Solarmodule

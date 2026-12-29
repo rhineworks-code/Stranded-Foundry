@@ -1541,7 +1541,8 @@ const LOOP_OF := {"furnace": "loop_furnace", "electric_furnace": "loop_furnace",
 	"assembler": "loop_assembler", "assembler_2": "loop_assembler", "assembler_3": "loop_assembler", "generator": "loop_generator", "wind_turbine": "loop_wind_turbine", "lab": "loop_lab",
 	"boiler": "loop_furnace", "steam_engine": "loop_steam", "nuclear_reactor": "loop_steam", "steam_turbine": "loop_generator", "offshore_pump": "loop_pump", "pumpjack": "loop_pump",
 	"oil_refinery": "loop_chem", "chemical_plant": "loop_chem", "centrifuge": "loop_centrifuge",
-	"shredder": "loop_shredder", "bale_press": "loop_assembler", "recycler": "loop_shredder", "fermenter": "loop_chem", "bio_plant": "loop_furnace", "greenhouse": "loop_pump"}
+	"shredder": "loop_shredder", "bale_press": "loop_assembler", "recycler": "loop_shredder", "fermenter": "loop_chem", "bio_plant": "loop_furnace", "greenhouse": "loop_pump",
+	"field": "loop_pump", "nursery": "loop_pump", "water_works": "loop_pump", "air_works": "loop_wind_turbine", "weather_tower": "loop_electric"}
 
 
 func _update_sound(delta: float) -> void:

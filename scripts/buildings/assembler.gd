@@ -19,7 +19,7 @@ func _init_building() -> void:
 
 
 func has_fluids() -> bool:
-	return type in ["oil_refinery", "chemical_plant", "fermenter", "greenhouse"]
+	return type in ["oil_refinery", "chemical_plant", "fermenter", "greenhouse", "field"]
 
 
 func fluid_inputs() -> Array:
@@ -148,7 +148,7 @@ func tick(dt: float) -> void:
 	working = true
 	anim += dt * power_sat
 	var rec: Dictionary = Data.recipes[recipe]
-	progress += dt * speed * m_tempo * power_sat * (1.0 + world.bonus("garten") if type == "greenhouse" else 1.0) / float(rec["time"])
+	progress += dt * speed * m_tempo * power_sat * (1.0 + world.bonus("garten") if type in ["greenhouse", "field"] else 1.0) / float(rec["time"])
 	if progress >= 1.0:
 		progress = minf(progress - 1.0, 0.99)      # Rest mitnehmen, sonst geht bei schnellen Rezepten Tempo verloren
 		for k in rec["in"]:
@@ -165,6 +165,8 @@ func tick(dt: float) -> void:
 			n += gratis_dazu(n)
 			out_count += n
 			world.on_produced(Data.produkt(recipe), n)
+			if type == "field" and world.heimat != null:
+				world.heimat.geerntet()
 
 
 func ui_slots() -> Array:

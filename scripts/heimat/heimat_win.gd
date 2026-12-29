@@ -83,9 +83,10 @@ func _ready() -> void:
 		b.show_percentage = false
 		b.custom_minimum_size = Vector2(0, 6)
 		z.add_child(b)
-		z.add_child(_text(e[2], 12, "Small", 390))
+		var u := _text(e[2][0], 12, "Small", 390)
+		z.add_child(u)
 		l.add_child(z)
-		_werte.append([b, p])
+		_werte.append([b, p, u])
 	# rechts: Bewohner und nächstes Schiff
 	var r := VBoxContainer.new()
 	r.add_theme_constant_override("separation", 9)
@@ -260,6 +261,10 @@ func _rufen() -> void:
 		_t = 0.0
 
 
+func _pz(x: float) -> String:
+	return ("%.1f %%" % (x * 100.0)).replace(".", ",")
+
+
 func auffrischen() -> void:
 	_t = 0.4
 	var h = main.world.heimat
@@ -269,7 +274,12 @@ func auffrischen() -> void:
 	for i in D.WERTE.size():
 		var w: float = h.werte[D.WERTE[i][0]]
 		_werte[i][0].value = w
-		_werte[i][1].text = "%d %%" % int(w * 100.0)
+		var tag: float = h.am_tag(D.WERTE[i][0])
+		_werte[i][1].text = ("+%s am Tag    " % _pz(tag) if tag > 0.0005 and w < 1.0 else "") + "%d %%" % int(w * 100.0)
+		var st: int = 3 if w >= 1.0 else (2 if w >= 0.5 else (1 if w >= 0.25 else 0))
+		var satz: String = D.WERTE[i][2][st] + ("" if w >= 1.0 else "  Hilft: %s." % D.WERTE[i][3])
+		if _werte[i][2].text != satz:
+			_werte[i][2].text = satz
 		_werte[i][1].modulate = GUT if w >= 1.0 else Color(0.75, 0.80, 0.84)
 	_ring.queue_redraw()
 	_berufe_zeigen(h)
@@ -281,15 +291,15 @@ func auffrischen() -> void:
 		var fehlt: Array = D.BEDARF.keys().filter(func(w): return h.gut.get(w, 1.0) < 0.9).map(func(w): return D.BEDARF[w]["name"])
 		if h.nass < 0.9:
 			fehlt.append("Wasser")
-		_lage.text = "%d Bewohner, %d Betten.  Stimmung: %s (%d %%)\nVorrat: %d Rationen (%.1f Tage), %d Liter Wasser." % [
-			n, h.betten(), "sehr gut" if h.stimmung > 0.85 else ("gut" if h.stimmung > 0.65 else ("mäßig" if h.stimmung > 0.4 else "schlecht")), int(h.stimmung * 100), h.rationen(), h.tage(), int(h.wasser())]
+		_lage.text = "%d Bewohner, %d Betten.  Stimmung: %s (%d %%)\nVorrat: %d Rationen (%s Tage), %d Liter Wasser." % [
+			n, h.betten(), "sehr gut" if h.stimmung > 0.85 else ("gut" if h.stimmung > 0.65 else ("mäßig" if h.stimmung > 0.4 else "schlecht")), int(h.stimmung * 100), h.rationen(), ("%.1f" % h.tage()).replace(".", ","), int(h.wasser())]
 		if n >= int(D.BEDARF["clothes"]["ab"]):
 			_lage.text += "\nKleidung: %d" % h.ware("clothes")
 		if n >= int(D.BEDARF["medicine"]["ab"]):
 			_lage.text += "  ·  Medizin: %d  ·  Möbel: %d" % [h.ware("medicine"), h.ware("furniture")]
 		if not fehlt.is_empty():
 			_lage.text += "\nEs fehlt: " + ", ".join(fehlt)
-		_lage.text += "\nZufriedene Bewohner packen mit an: Deine Maschinen laufen %.1f %% schneller." % (h.bonus() * 100.0)
+		_lage.text += "\nZufriedene Bewohner packen mit an: Deine Maschinen laufen %s schneller." % _pz(h.bonus())
 		_lage.modulate = Color.WHITE if h.stimmung > 0.5 else FEHLT
 	_schiff(h)
 	var sig := str(h.rev, h.siedler.size())
