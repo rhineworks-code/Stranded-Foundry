@@ -1282,7 +1282,7 @@ func _anschluss(mi: MeshInstance3D, y: float, t: Vector2i, dir: int, fuss: float
 
 ## Betonsockel bis hinunter zum tiefsten Punkt (null, wenn der Boden eben ist)
 func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
-	if world.gen < 3 or type in ["ship", "pole", "medium_pole", "lightning_rod"] or _tilts(type):
+	if world.gen < 3 or type in ["ship", "ark", "pole", "medium_pole", "lightning_rod"] or _tilts(type):
 		return null
 	var sp := _ground_span(c, sz)
 	if sp.y - sp.x <= 0.05:

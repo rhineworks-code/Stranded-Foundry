@@ -48,7 +48,7 @@ func wants_power() -> bool:
 
 
 func tick(dt: float) -> void:
-	if type in ["road", "car", "park", "market"]:
+	if type in ["road", "car", "park", "market", "monument"]:
 		return
 	working = not wants_power() or power_sat > 0.3
 	if working:
@@ -90,7 +90,7 @@ func info() -> String:
 	return s
 
 
-const D_FREI := {"park": 10, "cafe": 14, "market": 12}
+const D_FREI := {"park": 10, "cafe": 14, "market": 12, "monument": 4, "ferris_wheel": 20}
 
 
 func save_state() -> Dictionary:

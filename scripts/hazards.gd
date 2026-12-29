@@ -394,7 +394,7 @@ func _find_target(from_tiles: Vector2, max_d: float):
 	var best = null
 	var bd := max_d * max_d
 	for b in world.buildings:
-		if b.type == "ship" or b.oben():
+		if b.type in Data.UNANTASTBAR or b.oben():
 			continue
 		var d2: float = Vector2(b.pos).distance_squared_to(from_tiles)
 		if not EMISSION.has(b.type):
@@ -502,7 +502,7 @@ func _creature_step(dt: float) -> void:
 		var near = _building_near(pos, dir)
 		if near != null and def.has("fliegt") and near != tb:
 			near = null                      # Schwirrer fliegen über Mauern und alles andere hinweg zum Ziel
-		if near != null and near.type != "ship":
+		if near != null and not near.type in Data.UNANTASTBAR:
 			cr["face"] = dir.angle()
 			if cr["cd"] <= 0.0:
 				cr["cd"] = def["rate"]
@@ -556,7 +556,7 @@ func _geschosse_step(dt: float) -> void:
 				else:
 					player_hit.emit(pl[0], dm * world.tiere.schutz(Net.wer(pl[0]), at / T))
 		var b = world.building_at(Vector2i((at / T).floor()))
-		if b != null and b.type != "ship" and world.bau.roof_over(Vector2i((at / T).floor()), world.height_at(at / T)) == INF:
+		if b != null and not b.type in Data.UNANTASTBAR and world.bau.roof_over(Vector2i((at / T).floor()), world.height_at(at / T)) == INF:
 			damage_building(b, float(g["dmg"]))
 
 
@@ -712,7 +712,7 @@ func _weather_step(dt: float) -> void:
 			# Blitz schlägt bevorzugt in Gebäude ein
 			var cand := []
 			for b in world.buildings:
-				if b.type != "ship" and b.center_px().distance_to(pp) < 30.0 * T:
+				if not b.type in Data.UNANTASTBAR and b.center_px().distance_to(pp) < 30.0 * T:
 					cand.append(b)
 			var at := pp + Vector2(randf_range(-20, 20), randf_range(-20, 20)) * T
 			if not cand.is_empty() and randf() < 0.75:
@@ -766,7 +766,7 @@ func lightning(at: Vector2) -> Dictionary:
 	var dort: Array = world.alle_an(t)
 	dort.sort_custom(func(a, b): return a.fuss_y() < b.fuss_y())
 	var b2 = dort.back() if not dort.is_empty() else null          # der Blitz trifft das oberste
-	if b2 != null and b2.type != "ship" and hostile() and world.bau.roof_over(t, b2.fuss_y()) == INF:
+	if b2 != null and not b2.type in Data.UNANTASTBAR and hostile() and world.bau.roof_over(t, b2.fuss_y()) == INF:
 		b2.stun = 25.0
 		if world.mode() == "survival":
 			b2.hp -= 120.0

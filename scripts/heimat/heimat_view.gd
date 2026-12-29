@@ -26,6 +26,9 @@ var weg = WEG.new()
 var strv = null                  # Straßennetz (strassen_view.gd)
 var verk = null                  # Autos und Busse (verkehr_view.gd)
 var leute := {}                  # Kennung -> Figur
+const ARCHE := preload("res://scripts/view3d/arche3d.gd")
+var arche := {}                  # die Arche im Anflug
+var fw = null                    # Feuerwerk
 var faehre := {}
 var _da := {}                    # Kennungen, die es beim Laden schon gab
 var _staub := 0.0
@@ -65,6 +68,12 @@ func on_new_world() -> void:
 	if not faehre.is_empty():
 		faehre["root"].queue_free()
 	faehre = {}
+	if not arche.is_empty():
+		arche["root"].queue_free()
+	arche = {}
+	if fw != null:
+		fw.queue_free()
+		fw = null
 	weg.leeren()
 	strv.leeren()
 	verk.leeren()
@@ -104,6 +113,7 @@ func update(dt: float, night: float) -> void:
 	verk.update(dt, night)
 	_schub = 0.0
 	_faehre(h, dt, night)
+	_fest(h, dt)
 	_helios(dt)
 	_laut = lerpf(_laut, _schub, minf(1.0, dt * 5.0))
 	Sfx.set_loop("loop_schub", 0.0 if main.paused else _laut)
@@ -181,6 +191,12 @@ func _jungwuchs(h) -> void:
 func _faehre(h, dt: float, night: float) -> void:
 	var s: Dictionary = h.schiff
 	var platz = world.building_at(s["ort"]) if not s.is_empty() else null
+	if not s.is_empty() and h.ist_arche():
+		_arche(h, s, dt, night)
+		return
+	if not arche.is_empty():
+		arche["root"].queue_free()
+		arche = {}
 	var rest: float = h.ANFLUG - float(s.get("t", 0.0))
 	if platz == null or platz.type != "landing_site" or (s["z"] == "anflug" and rest > h.SICHTBAR):
 		if not faehre.is_empty():
@@ -189,7 +205,10 @@ func _faehre(h, dt: float, night: float) -> void:
 		_z = ""
 		return
 	if faehre.is_empty():
-		faehre = FA.bauen(D.SCHIFFE[clampi(h.welle, 0, D.SCHIFFE.size() - 1)].get("schrift", "PIONIER"))
+		var art: Dictionary = h.naechstes() if not h.naechstes().is_empty() else D.WEITERE
+		var gross: bool = art.get("gross", false)
+		faehre = FA.bauen(art.get("schrift", "PIONIER"), "gruen" if gross else "blau", gross)
+		faehre["root"].scale = Vector3.ONE * (1.34 if gross else 1.0)
 		add_child(faehre["root"])
 		_rampe = 1.0 if s["z"] == "steht" else 0.0
 	var c: Vector2 = platz.center_px() / T
@@ -201,7 +220,7 @@ func _faehre(h, dt: float, night: float) -> void:
 			l = FA.anflug(clampf(1.0 - rest / h.SICHTBAR, 0.0, 1.0))
 			_rampe = 0.0
 		"steht":
-			var ende: float = 4.0 + int(s["n"]) * h.RAUS + h.WARTET
+			var ende: float = 4.0 + int(s["n"]) * h.raus_t() + h.WARTET
 			var zu: bool = float(s["t"]) > ende - 3.0
 			_rampe = move_toward(_rampe, 0.0 if zu else (1.0 if float(s["t"]) > 0.9 else 0.0), dt / 2.0)
 			if _z == "anflug":
@@ -219,12 +238,62 @@ func _faehre(h, dt: float, night: float) -> void:
 	r.position = Vector3(c.x, boden + l[1], c.y) + nase * (float(l[0]) if s["z"] == "abflug" else -float(l[0]))
 	r.rotation.y = gier
 	(faehre["rumpf"] as Node3D).rotation.z = l[2]
-	FA.stellen(faehre, l[3], l[4], l[5], smoothstep(0.0, 1.0, _rampe), l[1], night)
+	FA.stellen(faehre, l[3], l[4], l[5], smoothstep(0.0, 1.0, _rampe), float(l[1]) / r.scale.x, night)
 	# Staub über dem Platz und Triebwerkslärm
 	var nah: float = clampf(1.0 - (float(l[1]) - 1.0) / 8.0, 0.0, 1.0) * clampf(float(l[3]) * 1.4, 0.0, 1.0) * (1.0 if l[0] < 3.0 else 0.0)
 	_wirbel(c, nah, 3.4, 5.2, dt)
 	var fern: float = (main.player_vis() / T).distance_to(Vector2(r.position.x, r.position.z))
 	_schub = maxf(_schub, float(l[3]) * clampf(1.0 - fern / 90.0, 0.0, 1.0))
+
+
+## Die Arche im Anflug; sobald sie steht, zeigt sie models.gd als Gebäude
+func _arche(h, s: Dictionary, dt: float, night: float) -> void:
+	if not faehre.is_empty():
+		faehre["root"].queue_free()
+		faehre = {}
+	_z = ""
+	var rest: float = h.anflug_t() - float(s["t"])
+	if h.arche_ort.is_empty() or s["z"] != "anflug" or rest > h.sichtbar_t():
+		if not arche.is_empty():
+			arche["root"].queue_free()
+			arche = {}
+			if s["z"] == "steht":
+				Sfx.play_at("sonde_landet", h.arche_ort[0] * 32.0, 1.0, 0.0)
+		return
+	if arche.is_empty():
+		arche = ARCHE.fliegend()
+		add_child(arche["root"])
+	var sz := Vector2(Data.building_size("ark", h.arche_ort[1]))
+	var c: Vector2 = Vector2(h.arche_ort[0]) + sz * 0.5
+	var boden: float = view._ground_span(c, sz).y
+	var gier: float = -int(h.arche_ort[1]) * PI * 0.5
+	var l := ARCHE.anflug(clampf(1.0 - rest / h.sichtbar_t(), 0.0, 1.0))
+	var nase := Vector3(cos(gier), 0, -sin(gier))
+	var r: Node3D = arche["root"]
+	r.position = Vector3(c.x, boden + l[1], c.y) - nase * float(l[0])
+	r.rotation.y = gier
+	(arche["rumpf"] as Node3D).rotation.z = l[2]
+	ARCHE.stellen(arche, l[3], l[4], l[1], night)
+	var nah: float = clampf(1.0 - (float(l[1]) - 1.0) / 16.0, 0.0, 1.0) * float(l[3])
+	for i in 3:
+		_wirbel(c + Vector2(nase.x, nase.z) * (i - 1) * 9.0, nah, 5.0, 11.0, dt * 1.4)
+	var fern: float = (main.player_vis() / T).distance_to(Vector2(r.position.x, r.position.z))
+	_schub = maxf(_schub, float(l[3]) * clampf(1.15 - fern / 240.0, 0.0, 1.0))
+
+
+## Feste: Raketen über der Mitte der Siedlung
+func _fest(h, dt: float) -> void:
+	var an: bool = h.ereig.feuerwerk() and dt > 0.0
+	if an and fw == null:
+		fw = preload("res://scripts/view3d/feuerwerk.gd").new()
+		add_child(fw)
+	if fw == null:
+		return
+	var m: Vector2 = h.festplatz().center_px() / T if h.festplatz() != null else h.mitte()
+	fw.update(dt, an, Vector3(m.x, view.gy(m.x, m.y) + 0.5, m.y), main.player_vis(), 2.2 if h.ereig.uhr() > h.ereig.BIS - 30.0 else 1.0)
+	if not an and fw.ruhig():
+		fw.queue_free()
+		fw = null
 
 
 func _wirbel(c: Vector2, k: float, von: float, bis: float, dt: float) -> void:
@@ -367,7 +436,19 @@ func schlaeft(b) -> bool:
 ## Neu aus der Fähre? Dann oben in der Schleuse beginnen
 func _anfang(h, s: Dictionary, f: Dictionary) -> void:
 	var pl: Dictionary = h.plan(s)
-	if not _da.has(s["id"]) and h.schiff.get("z", "") == "steht" and not faehre.is_empty():
+	if not _da.has(s["id"]) and h.schiff.get("z", "") == "steht" and h.arche() != null and h.ist_arche():
+		# aus der Arche: oben an der Rampe unter dem Bug
+		var tr := _arche_lage(h)
+		var quer := 0.45 * (int(s["id"]) % 5 - 2)
+		var a: Vector3 = tr * (ARCHE.TUER + Vector3(0, 0, quer))
+		var b: Vector3 = tr * Vector3(14.1, 0, quer * 1.3)
+		f["pos"] = Vector2(a.x, a.z)
+		f["y"] = a.y
+		f["rampe"] = true
+		f["weg"] = PackedVector2Array([Vector2(b.x, b.z)])
+		f["ankunft"] = true
+		f["face"] = -tr.basis.get_euler().y
+	elif not _da.has(s["id"]) and h.schiff.get("z", "") == "steht" and not faehre.is_empty():
 		var r: Node3D = faehre["root"]
 		var a: Vector3 = r.transform * (FA.INNEN + Vector3(0, 0, 0.32 * (int(s["id"]) % 3 - 1)))
 		f["pos"] = Vector2(a.x, a.z)
@@ -388,8 +469,20 @@ func _anfang(h, s: Dictionary, f: Dictionary) -> void:
 
 
 ## Wo die Neuen warten, bis alle draußen sind: im Halbkreis vor der Rampe
+func _arche_lage(h) -> Transform3D:
+	var b = h.arche()
+	var c: Vector2 = b.center_px() / T
+	return Transform3D(Basis(Vector3.UP, -b.dir * PI * 0.5), Vector3(c.x, view._ground_span(c, Vector2(b.size)).y, c.y))
+
+
 func _sammeln(h, id: int) -> Array:
 	var p = world.building_at(h.schiff["ort"])
+	if p.type == "ark":
+		# sechzig Leute: ein weiter Halbkreis in drei Reihen
+		var i2: int = (id * 7) % 20
+		var d2 := Vector2(Data.DIRS[p.dir])
+		var o2: Vector2 = h.davor(p, 1.0) + d2.rotated((i2 / 19.0 - 0.5) * 2.7) * (3.2 + 1.1 * (id % 3))
+		return [o2, h.davor(p, 0.0)]
 	var i: int = (id * 7) % 11
 	var w := (i / 10.0 - 0.5) * 2.4
 	var d := Vector2(Data.DIRS[p.dir])
@@ -433,7 +526,7 @@ func _leute(h, dt: float, night: float) -> void:
 func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: bool) -> bool:
 	var pl: Dictionary
 	if f.get("ankunft", false):
-		if h.schiff.get("z", "") == "steht" and float(h.schiff["t"]) < 4.0 + int(h.schiff["n"]) * h.RAUS + 7.0:
+		if h.schiff.get("z", "") == "steht" and float(h.schiff["t"]) < 4.0 + int(h.schiff["n"]) * h.raus_t() + 7.0:
 			var sa := _sammeln(h, f["id"])
 			pl = {"haus": false, "ort": sa[0], "blick": sa[1]}
 		else:
@@ -491,6 +584,9 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 	f["karre_an"] = s["beruf"] == "fahrt" and h.arbeitszeit() and not f["rampe"] and not f.get("ankunft", false)
 	f["last"] = str(pl.get("last", ""))
 	f["arbeit"] = pl.get("arbeit", false)
+	f["tanzt"] = pl.get("tanzt", false) and f["weg"].is_empty()
+	if pl.get("verirrt", false) and ich.distance_to(pos) < 16.0 and f["wink"] <= 0.0:
+		f["wink"] = 2.2                   # winkt, sobald jemand in Sicht ist
 	f["sitzt"] = pl.get("sitzt", false) and f["weg"].is_empty() and pos.distance_to(pl["ort"]) < 0.55
 	if f["sitzt"]:
 		pos = pos.lerp(pl["ort"], minf(1.0, dt * 6.0))
@@ -654,6 +750,10 @@ func _linie(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
+func h_arche_da() -> bool:
+	return world.heimat != null and world.heimat.schiff.get("z", "") == "steht" and world.heimat.ist_arche() and world.heimat.arche() != null
+
+
 func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var root: Node3D = f["root"]
 	var weg_da: bool = f["drin"] or f.get("im_bus", false)
@@ -670,7 +770,14 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 			f["karre"]["root"].visible = false
 		return
 	var y: float
-	if f["rampe"] and not faehre.is_empty():
+	if f["rampe"] and h_arche_da():
+		var l: Vector3 = _arche_lage(world.heimat).affine_inverse() * Vector3(p.x, 0, p.y)
+		var grund: float = _arche_lage(world.heimat).origin.y
+		var unten: float = ARCHE.RAMPE.x + sqrt(ARCHE.RAMPE_LANG * ARCHE.RAMPE_LANG - ARCHE.RAMPE.y * ARCHE.RAMPE.y)
+		y = grund + lerpf(ARCHE.TUER.y, 0.06, clampf((l.x - ARCHE.RAMPE.x) / (unten - ARCHE.RAMPE.x), 0.0, 1.0))
+		if l.x > unten - 0.1:
+			y = maxf(view.foot.feet(p.x, p.y), grund - 1.0)
+	elif f["rampe"] and not faehre.is_empty():
 		var l: Vector3 = (faehre["root"] as Node3D).transform.affine_inverse() * Vector3(p.x, 0, p.y)
 		var platz_y: float = (faehre["root"] as Node3D).position.y
 		var k := clampf((l.x - FA.RAMPE.x) / -(sqrt(FA.RAMPE_LANG * FA.RAMPE_LANG - FA.RAMPE.y * FA.RAMPE.y)), 0.0, 1.0)
@@ -706,6 +813,8 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	ap.speed_scale = PILOT.cadence(f["v"] / GROSS) * _lib.get_animation(clip).length if geht else (0.8 if schafft else 1.0)
 	ap.advance(f["rest"])
 	_haende(f, schafft)
+	if f.get("tanzt", false) and not geht:
+		_tanzen(f)
 	if f["wink"] > 0.0:
 		f["wink"] -= f["rest"]
 		_winken(f["sk"], clampf(minf(f["wink"], 2.2 - f["wink"]) * 3.5, 0.0, 1.0))
@@ -813,6 +922,18 @@ func _setzen(f: Dictionary) -> void:
 		_dreh(sk, "thigh_" + sd, Vector3(1, 0, 0), clampf(zuviel / maxf(0.05, becken.distance_to(knie)), -0.35, 0.45) * k)
 	f["sitz"] = ab * k
 	root.position += f["sitz"]
+
+
+## Beim Fest: im Takt wippen, Arme und Hüfte mitnehmen
+func _tanzen(f: Dictionary) -> void:
+	var t := Time.get_ticks_msec() * 0.001 * 6.6 + int(f["id"]) * 0.7
+	var root: Node3D = f["root"]
+	root.position.y += 0.035 * absf(sin(t * 0.5))
+	root.rotation.y += 0.34 * sin(t * 0.25)
+	var sk: Skeleton3D = f["sk"]
+	for e in [["l", 1.0], ["r", -1.0]]:
+		_dreh(sk, "upperarm_" + e[0], Vector3(1, 0, 0), -0.75 - 0.35 * sin(t * 0.5 + e[1] * 1.2))
+		_dreh(sk, "lowerarm_" + e[0], Vector3(1, 0, 0), -1.05 - 0.30 * sin(t + e[1]))
 
 
 ## rechten Arm heben und winken (dreht im Raum des Skeletts)

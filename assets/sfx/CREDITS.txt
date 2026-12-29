@@ -23,6 +23,7 @@ freesound.org, einzelne Clips (über ESC-50, https://github.com/karolpiczak/ESC-
 - Bobcat idling 080320.wav – BoilingSand (http://www.freesound.org/people/BoilingSand/sounds/50661/) [CC-BY]
 - outro-dia-mais.wav – galeku (http://www.freesound.org/people/galeku/sounds/74517/) [CC0]
 - Fireworks - explode and fizz.wav – soundmary (http://www.freesound.org/people/soundmary/sounds/117615/) [CC0]
+- Fireworks July 4, 2012 – daveincamas (http://www.freesound.org/people/daveincamas/sounds/160614/) [CC0]
 - A pig grunting, grumbling and falling asleep (France, Limousin) – felix.blume (http://www.freesound.org/people/felix.blume/sounds/158746/) [CC0]
 - chimney fire.wav – reinsamba (http://www.freesound.org/people/reinsamba/sounds/18766/) [CC-BY]
 - Medium Wind – kangaroovindaloo (http://www.freesound.org/people/kangaroovindaloo/sounds/205966/) [CC-BY]

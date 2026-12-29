@@ -12,7 +12,7 @@ const Teile := preload("res://scripts/bau/teile.gd")
 const ORDNER := "user://bauplaene"
 const KOPF := "SFP1:"
 const MAX_TEILE := 4000
-const NICHT := ["ship", "rover", "car"]           # lassen sich nicht in einen Plan aufnehmen
+const NICHT := ["ship", "ark", "rover", "car"]           # lassen sich nicht in einen Plan aufnehmen
 
 
 static func neu(name_ := "") -> Dictionary:

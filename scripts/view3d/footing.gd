@@ -294,7 +294,7 @@ func _zelle(b, x: float, z: float, fuss: float) -> Array:
 	var cz := (c.y + 0.5) * FEIN
 	var grund := land(cx, cz)
 	var stock := 0
-	if absf(fuss - grund) > 0.3:
+	if absf(fuss - grund) > (0.3 if b.type != "ark" else 0.05):      # die lange Rampe der Arche steigt langsam an
 		stock = roundi(fuss * 20.0)
 		grund = stock / 20.0
 	var stufe := STUFE_PLATZ if b.type == "landing_site" else STUFE

@@ -281,6 +281,10 @@ func all_markers() -> Array:
 		out.append([m, false])
 	for m in world.markers:
 		out.append([m, true])
+	var ge = world.heimat.ereig.gesucht() if world.heimat != null else null
+	if ge != null:
+		var we = world.heimat.wer(int(world.heimat.ereig.akt["wer"]))
+		out.append([{"id": -7, "x": floori(ge.x), "y": floori(ge.y), "name": "Letztes Signal: %s" % (we["name"] if we != null else "?"), "note": "", "icon": 4, "col": 3, "by": ""}, true])
 	return out
 
 
@@ -567,6 +571,50 @@ func landung_ende() -> void:
 
 
 var _landebild = null            # heimat/landung.gd
+const ANKUNFT := preload("res://scripts/heimat/ankunft.gd")
+var _ankunft = null              # Film: die Arche landet
+var _ankunft_zu := false         # übersprungen
+
+
+## Zeigt die Landung der Arche, wenn gerade nichts anderes offen ist
+func _arche_film(dt: float) -> void:
+	var t: float = ANKUNFT.rest(world.heimat)
+	if t == INF:
+		_ankunft_zu = false
+	var laeuft: bool = t < ANKUNFT.LANG and t > -ANKUNFT.NACH and not _ankunft_zu
+	if not laeuft:
+		if _ankunft != null:
+			ankunft_ende()
+		return
+	if _ankunft == null:
+		if paused or outro or ui.blocks_input() or t < 2.0:
+			_ankunft_zu = true
+			return
+		ui.close_windows()
+		_ankunft = ANKUNFT.new()
+		_ankunft.main = self
+		add_child(_ankunft)
+	ui.visible = paused
+	_ankunft.kamera(dt)
+
+
+## Hat der Planet gerade seinen Namen bekommen, steht er einmal groß im Bild
+var _planet_name = null
+func _planet_titel() -> void:
+	var n: String = world.heimat.planet
+	if _planet_name == "" and n != "":
+		var t = preload("res://scripts/heimat/taufe.gd").new()
+		t.main = self
+		add_child(t)
+	_planet_name = n
+
+
+func ankunft_ende() -> void:
+	_ankunft_zu = true
+	if _ankunft != null:
+		_ankunft.ende()
+		_ankunft = null
+	ui.visible = true
 
 
 func _landung(dt: float) -> void:
@@ -898,7 +946,7 @@ func _move_player(delta: float) -> void:
 		_ride_tube(delta)
 		return
 	var mv := Vector2.ZERO
-	if not paused and not outro and not landet_noch() and not ui.blocks_input():
+	if not paused and not outro and not landet_noch() and _ankunft == null and not ui.blocks_input():
 		mv = Eingabe.bewegung()
 	mv = view.rotate_input(mv)
 	_sprung(delta)
@@ -1404,7 +1452,7 @@ func _update_suit(delta: float) -> void:
 func mining_time(t: Vector2i) -> float:
 	var b = world.building_at(t)
 	if b != null:
-		return 0.0 if b.type == "ship" else DECON_TIME
+		return 0.0 if b.type in Data.UNANTASTBAR else DECON_TIME
 	var dv: int = world.deco_at(t)
 	if Data.deco_is_busch(dv):
 		return BUSCH_TIME if world.inv_count("brush_cutter") <= 0 else BUSCH_TIME * 0.7
@@ -1785,6 +1833,9 @@ func _process(delta: float) -> void:
 	view.update(delta)
 	if landet_noch():
 		_landung(delta)
+	elif world.heimat != null:
+		_arche_film(delta)
+		_planet_titel()
 	_update_diag(delta)
 	_overlay()
 	ui.jet_anzeige()
@@ -1805,6 +1856,11 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not bereit:
+		return
+	if _ankunft != null and not paused:
+		_ankunft.eingabe(event)
+		if not event is InputEventMouseMotion:
+			get_viewport().set_input_as_handled()
 		return
 	if landet_noch() and not paused and _landebild != null:
 		_landebild.eingabe(event)
@@ -1988,7 +2044,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					selected = ""
 				else:
 					var b = world.building_at(hover_tile)
-					if b != null and b.type != "ship":
+					if b != null and not b.type in Data.UNANTASTBAR:
 						selected = b.type
 						rot = b.dir
 						stil_typ = b.type
@@ -2361,7 +2417,7 @@ func select_item(id: String) -> void:
 		else:
 			kabel.ein()
 		return
-	if not Data.is_building(id) or id == "ship":
+	if not Data.is_building(id) or id in Data.UNANTASTBAR:
 		return
 	kabel.aus()
 	bau.aus()
@@ -2645,7 +2701,7 @@ func save_to(id: String, title: String, auto := false) -> bool:
 		"ship": int(round((ship.progress_frac() if ship != null else 0.0) * 100.0)),
 		"mode": modes.get(world.mode(), world.mode()), "buildings": maxi(world.buildings.size() - 1, 0)}
 	if world.heimat != null:
-		m["heimat"] = [world.heimat.siedler.size(), snappedf(world.heimat.prozent(), 0.1)]
+		m["heimat"] = [world.heimat.siedler.size(), snappedf(world.heimat.prozent(), 0.1), world.heimat.planet]
 	if auto:
 		# im Hintergrund schreiben, damit das Spiel nicht hakt
 		_auto_t = 0.0

@@ -54,7 +54,9 @@ const POLES := {
 }
 ## stehen nur auf dem Erdboden, nicht auf Decken
 const ASSEMBLERS := ["assembler", "assembler_2", "assembler_3"]
-const NUR_BODEN := ["electric_drill_2", "launch_pad", "burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole", "road", "car", "car_park", "bus_stop", "bus_depot", "field", "nursery", "water_works", "air_works", "weather_tower", "park", "market"]
+## Lassen sich weder bauen noch abreißen oder beschädigen
+const UNANTASTBAR := ["ship", "ark"]
+const NUR_BODEN := ["freight_yard", "apartment", "monument", "ferris_wheel", "ark", "electric_drill_2", "launch_pad", "burner_drill", "electric_drill", "pumpjack", "offshore_pump", "wind_turbine", "lightning_rod", "rail_pylon", "rail_station", "truck_station", "drone_port", "hypertube", "hypertube_pylon", "rover", "ship", "big_pole", "road", "car", "car_park", "bus_stop", "bus_depot", "field", "nursery", "water_works", "air_works", "weather_tower", "park", "market"]
 const RAILS := ["rail_pylon", "rail_station"]
 const PIPES := ["pipe", "fluid_tank", "pipe_tunnel", "pipe_riser"]
 ## führen durch die Decke auf ein anderes Stockwerk (bau/schacht.gd)
@@ -976,7 +978,7 @@ func deco_is_tree(v: int) -> bool:
 const BIG := {2: 3, 3: 5, 4: 7, 5: 7}
 const SHIP_BIG := Vector2i(11, 7)
 ## Schon im Maß der Figuren entworfen, wachsen nicht mit
-const WIE_GEBAUT := ["road", "car", "car_park", "bus_stop", "bus_depot", "park", "cafe", "market"]
+const WIE_GEBAUT := ["road", "car", "car_park", "bus_stop", "bus_depot", "park", "cafe", "market", "freight_yard", "apartment", "monument", "ferris_wheel", "ark"]
 var big := false
 var _orig_size := {}
 
@@ -1191,7 +1193,7 @@ const AUSLAUF := ["burner_drill", "electric_drill", "electric_drill_2", "furnace
 
 
 ## Gebäude, in die an allen vier Seiten ein Förderband hineinläuft
-const EINWURF := ["recycler", "supply_depot", "nursery", "water_works", "air_works", "feeder"]
+const EINWURF := ["recycler", "supply_depot", "freight_yard", "nursery", "water_works", "air_works", "feeder"]
 
 
 func is_drill(t: String) -> bool:

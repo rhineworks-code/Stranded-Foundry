@@ -73,10 +73,11 @@ static func haut(x0: float, x1: float, w0: float, w1: float, ab := 0.0, nx := 40
 
 
 static func _farbe(art: String) -> Color:
-	return {"blau": Color(0.06, 0.28, 0.66), "gruen": Color(0.08, 0.42, 0.26)}.get(art, Color(0.06, 0.28, 0.66))
+	return {"blau": Color(0.06, 0.28, 0.66), "gruen": Color(0.04, 0.36, 0.30)}.get(art, Color(0.06, 0.28, 0.66))
 
 
-static func bauen(name := "PIONIER", farbe := "blau") -> Dictionary:
+## gross: die Großraumfähre, mit zweitem Deck, sechs Triebwerken und Frachtgondeln unter dem Bauch
+static func bauen(name := "PIONIER", farbe := "blau", gross := false) -> Dictionary:
 	var r := Node3D.new()
 	var p := {"root": r}
 	var rumpf := Node3D.new()
@@ -151,17 +152,21 @@ static func bauen(name := "PIONIER", farbe := "blau") -> Dictionary:
 		rumpf.add_child(fl)
 		M.add(fl, G.cached("fa_flosse", func(): return G.loft([[Vector3(0, 0, 0), Vector3(0.48, 0, 0), Vector3(0, 0, 0.055), 2.4], [Vector3(-0.16, 0.42, 0), Vector3(0.36, 0, 0), Vector3(0, 0, 0.042), 2.4], [Vector3(-0.32, 0.86, 0), Vector3(0.22, 0, 0), Vector3(0, 0, 0.028), 2.4]], 28)), wei)
 		M.add(fl, G.cached("fa_flosse2", func(): return G.loft([[Vector3(-0.215, 0.58, 0), Vector3(0.32, 0, 0), Vector3(0, 0, 0.044), 2.4], [Vector3(-0.30, 0.80, 0), Vector3(0.250, 0, 0), Vector3(0, 0, 0.036), 2.4]], 28)), ton)
+	if gross:
+		_oberdeck(rumpf, wei, ton, licht)
 	# Dachaufbau
-	P4.sl(rumpf, 1.70, 0.16, 0.86, gr, Vector3(-0.30, 2.38, 0), 0.10, 0.05)
-	P4.vent(rumpf, Vector3(0.56, 2.40, 0), 0.0, 0.50, 0.09, 6)
-	SF.fan(rumpf, Vector3(-0.72, 2.47, 0), 0.24)
-	SF.fan(rumpf, Vector3(-0.12, 2.47, 0), 0.24)
+	if not gross:
+		P4.sl(rumpf, 1.70, 0.16, 0.86, gr, Vector3(-0.30, 2.38, 0), 0.10, 0.05)
+		P4.vent(rumpf, Vector3(0.56, 2.40, 0), 0.0, 0.50, 0.09, 6)
+		SF.fan(rumpf, Vector3(-0.72, 2.47, 0), 0.24)
+		SF.fan(rumpf, Vector3(-0.12, 2.47, 0), 0.24)
 	M.taper(rumpf, [Vector3(0.80, 2.30, 0.34), Vector3(0.70, 2.92, 0.34)], 0.014, [1.8, 0.6], P4.steel())
 	# Triebwerke
 	var strahlen := []
 	var gond := []
-	for i in GONDELN.size():
-		var c: Vector3 = GONDELN[i]
+	var orte: Array = GONDELN + ([Vector3(0.0, 1.82, 1.50), Vector3(0.0, 1.82, -1.50)] if gross else [])
+	for i in orte.size():
+		var c: Vector3 = orte[i]
 		var s := signf(c.z)
 		M.add(rumpf, G.cached("fa_arm%d" % i, func(): return G.loft([[Vector3(c.x, c.y - 0.06, s * 0.92), Vector3(0.34, 0, 0), Vector3(0, 0.13, 0), 3.0], [Vector3(c.x, c.y, s * (absf(c.z) - 0.10)), Vector3(0.20, 0, 0), Vector3(0, 0.09, 0), 3.0]], 24)), gr)
 		var g := Node3D.new()
@@ -240,8 +245,32 @@ static func bauen(name := "PIONIER", farbe := "blau") -> Dictionary:
 		lb.double_sided = false
 		lb.position = Vector3(-0.36, 1.24, s * 1.112)
 		lb.rotation = Vector3(0, 0.0 if s > 0 else PI, 0)
+		if gross:                                 # an den Flanken sitzen Triebwerke: Name vorn unter der Kanzel
+			lb.pixel_size = 0.0023
+			lb.position = Vector3(2.08, 1.10, s * 0.885)
+			lb.rotation.y = 0.30 if s > 0 else PI - 0.30
 		rumpf.add_child(lb)
 	return p
+
+
+static func _oberdeck(r: Node3D, wei: Material, ton: Material, licht: Material) -> void:
+	# zweites Deck: flacher Rücken mit Fensterreihe
+	M.add(r, G.cached("fa_deck2", func(): return G.loft([[Vector3(-1.95, 2.42, 0), Vector3(0, 0.30, 0), Vector3(0, 0, 0.70), 3.6], [Vector3(-1.70, 2.46, 0), Vector3(0, 0.42, 0), Vector3(0, 0, 0.84), 4.0],
+		[Vector3(0.60, 2.44, 0), Vector3(0, 0.42, 0), Vector3(0, 0, 0.84), 4.0], [Vector3(1.35, 2.28, 0), Vector3(0, 0.28, 0), Vector3(0, 0, 0.66), 3.0], [Vector3(1.72, 2.10, 0), Vector3(0, 0.10, 0), Vector3(0, 0, 0.42), 2.6]], 40)), wei)
+	for s in [-1, 1]:
+		for i in 6:
+			var x := -1.52 + i * 0.41
+			M.rbox(r, Vector3(0.32, 0.26, 0.03), P4.dk(), Vector3(x, 2.54, s * 0.826), 0.012)
+			P4.off(M.rbox(r, Vector3(0.25, 0.19, 0.03), licht, Vector3(x, 2.54, s * 0.836), 0.012))
+		P4.sl(r, 2.50, 0.05, 0.03, ton, Vector3(-0.50, 2.74, s * 0.80), 0.01, 0.006)
+	P4.sl(r, 1.30, 0.07, 0.70, P4.hull(), Vector3(-0.70, 2.90, 0), 0.08, 0.02)
+	SF.fan(r, Vector3(-0.95, 2.94, 0), 0.20)
+	SF.fan(r, Vector3(-0.42, 2.94, 0), 0.20)
+	# Frachtgondeln an den Flanken
+	for s in [-1, 1]:
+		for x in [-0.70, 0.70]:
+			M.add(r, G.cached("fa_fracht", func(): return G.loft([[Vector3(-0.50, 0, 0), Vector3(0, 0.12, 0), Vector3(0, 0, 0.10), 2.6], [Vector3(-0.38, 0, 0), Vector3(0, 0.23, 0), Vector3(0, 0, 0.19), 3.2], [Vector3(0.38, 0, 0), Vector3(0, 0.23, 0), Vector3(0, 0, 0.19), 3.2], [Vector3(0.50, 0, 0), Vector3(0, 0.12, 0), Vector3(0, 0, 0.10), 2.6]], 24)), P4.hull(), Vector3(x, 0.86, s * 1.18))
+			P4.sl(r, 0.10, 0.48, 0.40, ton, Vector3(x, 0.86, s * 1.18), 0.03, 0.01)
 
 
 ## schub 0 … 1, schwenk 0 = Strahl nach unten, 1 = nach hinten; bein 0 = draußen, 1 = eingezogen; rampe 0 = zu, 1 = unten

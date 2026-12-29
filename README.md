@@ -55,6 +55,13 @@ ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, 
   - **Busse** aus dem **Busdepot** fahren alle **Haltestellen** eines Netzes ab. Wer weit zu laufen hätte, steigt ein.
   - **Stadtpark, Café und Marktplatz:** Nachmittags ist Feierabend, dann treffen sich dort die Leute.
   - Je mobiler die Siedlung, desto weiter kommen Bauleute, Technik und Fahrer (bis 100 Felder), und der Bonus für deine Maschinen steigt bis 25 %.
+- **Handel mit der Erde:** Vom **Frachthof** pendelt eine Kapsel zu den Frachtern im Orbit. Unter F10, Reiter „Handel“, liegen immer drei Aufträge. Liefere die Waren per Band,
+  Greifarm oder von Hand; ist ein Auftrag vollständig, startet die Kapsel und bringt Credits. Dafür bestellst du Module, Nachschub, Kaffee, Saatgut, ein **Denkmal** oder ein **Riesenrad**.
+- **Feste und Störungen:** Stadtfeste (F10, Reiter „Leben“), Hochzeiten und der Tag der Landung mit Feuerwerk. Dazwischen auch mal eine Grippewelle, eine Trockenheit oder jemand, der sich
+  verlaufen hat: Das letzte Signal steht auf Kompass und Karte, geh hin und bring die Person nach Hause.
+- **Große Schiffe:** Nach den ersten drei Fähren kommen Großraumfähren mit 20 und 30 Menschen. **Wohntürme** haben je 30 Betten.
+- **Die Arche:** Bei 100 % und mit der Forschung „Ruf an die Arche“ landet das größte Schiff der Erde. Es bringt 60 Menschen, einen Wald unter Glas und eigene Wohnungen mit und bleibt für immer.
+  Danach gibst du dem Planeten einen Namen. Weiterspielen kannst du, so lange du willst, bis 200 Menschen hier leben.
 - Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
 
 Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.
@@ -214,7 +221,7 @@ In jedem zweiten Wrackteil steckt ein **Datenkern**. Er schaltet im Forschungsfe
 In den Wrackteilen stecken 14 Einträge der Besatzung. Sie erzählen, was vor dem Absturz geschah, und geben nebenbei Hinweise zum Planeten. **F6** öffnet das Logbuch zum Nachlesen.
 
 ### Erfolge und Fotomodus
-33 Erfolge (**F7**) gelten für alle Spielstände. Im Fotomodus (**F8**) steht die Zeit still, die Kamera fliegt frei; Blickwinkel, Tiefenschärfe, Neigung, Helligkeit und sechs Bildlooks lassen sich einstellen. Die Bilder landen im Bilder-Ordner unter „Stranded Foundry“.
+40 Erfolge (**F7**) gelten für alle Spielstände. Im Fotomodus (**F8**) steht die Zeit still, die Kamera fliegt frei; Blickwinkel, Tiefenschärfe, Neigung, Helligkeit und sechs Bildlooks lassen sich einstellen. Die Bilder landen im Bilder-Ordner unter „Stranded Foundry“.
 
 ## Logistik
 | Förderband | Tempo | Tunnel | Forschung |
@@ -450,8 +457,9 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
 - Brenner-Bohrer (3×3, 5×5 Abbaubereich), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen in drei Stufen mit wählbarem Rezept, alternative Rezepte aus Datenkernen
+- Zweiter Spielmodus „Neue Heimat“: Menschen ansiedeln, den Planeten bewohnbar machen, Stadt mit Straßen und Bussen, Handel mit der Erde, Feste, die Arche
 - Endspiel: Startrampe, Forschungssonden, Raumstation MORGENROT, Forschung ohne Ende
-- Drohnenzentrale (bauen, reparieren, liefern), Signaltechnik (Messfühler, Logikbausteine, Leuchten), 33 Erfolge, Fotomodus
+- Drohnenzentrale (bauen, reparieren, liefern), Signaltechnik (Messfühler, Logikbausteine, Leuchten), 40 Erfolge, Fotomodus
 - Stromnetz: Kohlegenerator, Grünmeiler, Dampf, Wind, Solarmodule, Kernreaktor, vier Mastgrößen, Speicher und Schalter, Unterversorgung verlangsamt Maschinen
 - Tag/Nacht-Zyklus mit leuchtenden Öfen und Feuern, 22 Ziele, Speichern/Laden (F5/F9)
 - Bäume und Felsen (Rechtsklick halten: Holz bzw. Stein), Holz ist Brennstoff
@@ -462,7 +470,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Flüssigkeiten: Wasserpumpe, Rohre, Dampfkessel, Dampfmaschine, Ölpumpe, Raffinerie, Chemiefabrik, Zentrifuge
 - Neue Rohstoffe weiter draußen: Öl, Uran, Xeno-Kristalle (für die letzten AURORA-Teile)
 - Wrackteile der AURORA mit Logbuch der Besatzung (14 Einträge), Material und Bauplänen
-- Geführter Einstieg vom ersten Erz bis zur ersten Montagemaschine, Bord-KI mit 49 gesprochenen Funksprüchen
+- Geführter Einstieg vom ersten Erz bis zur ersten Montagemaschine, Bord-KI mit 64 gesprochenen Funksprüchen
 - Wetter: Regen, Bodennebel, Polarlichter, Sandsturm (schwächt Solar), Gewitter (Blitzableiter!), Meteoritenschauer (bringen Erz)
 - Friedliche Tiere in jeder Landschaft und fünf Partnerarten, die folgen, kämpfen, heilen oder warnen
 - Smog, Alien-Nester und Kreaturen; Mauern, Geschütztürme, Lasertürme; fünf Handwaffen von der Pistole bis zum Raketenwerfer, Raketentürme und Titanmunition

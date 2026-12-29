@@ -44,6 +44,13 @@ const LISTE := [
 	["h_stadt", "stand_p:h_freizeit:20", "Lichterketten, Stände, Tische im Freien.\nLangsam fühlt es sich nach Stadt an.", 5.5],
 	["h_auto", "made:h_auto", "Die ersten Autos rollen.\nBitte erst schauen, dann über die Straße gehen.", 5.0],
 	["h_bus", "made:h_bus", "Die erste Buslinie fährt.\nFahrplanabweichung: null Sekunden.", 5.0],
+	["h_handel", "made:h_handel", "Auftrag erfüllt, Credits gutgeschrieben.\nDie Erde kauft jetzt bei uns ein.", 5.5],
+	["h_kind", "made:h_kind", "Ein neues Lebenszeichen, ganz ohne Schiff.\nDas erste Kind dieses Planeten.", 6.0],
+	["h_50", "bewohner:50", "Fünfzig Menschen.\nIch habe mir alle Namen gemerkt.", 5.0],
+	["h_100", "prozent:100", "100 Prozent. Auf diesem Planeten können\nMenschen leben. Ich habe es dreimal geprüft.", 6.5],
+	["h_arche_an", "arche_an", "Großes Objekt im Anflug. Sehr großes Objekt.\nDas ist die Arche.", 6.0],
+	["h_arche", "arche_da", "Die Arche ist gelandet.\nIhre lange Reise ist zu Ende.", 6.0],
+	["h_name", "made:h_name", "Name gespeichert, auf allen Karten, für immer.\nJetzt hat unser Zuhause einen Namen.", 7.0],
 	["h_boden", "wert:boden:0.25", "Der Boden erholt sich.\nVon hier aus wird das Land grün.", 5.5],
 	["h_wasser", "wert:wasser:0.5", "Die Seen werden klar. Laut Messung\nkann man daraus trinken.", 5.5],
 	["h_helm", "wert:luft:0.5", "Sauerstoff im grünen Bereich.\nIhr könnt die Helme abnehmen.", 6.0],
@@ -61,6 +68,9 @@ const OEFTER := {
 	"h_hunger": ["Die Vorräte sind aufgebraucht.\nUnsere Leute brauchen Essen.", 5.5, 600.0],
 	"h_mangel": ["Im Depot geht etwas zur Neige.\nDie Übersicht zeigt, was fehlt.", 5.5, 900.0],
 	"h_durst": ["Kein Trinkwasser mehr im Depot.\nBitte die Pumpe prüfen.", 5.5, 600.0],
+	"h_vermisst": ["Jemand aus der Siedlung wird vermisst.\nDas letzte Signal ist markiert.", 5.5, 300.0],
+	"h_grippe": ["Erhöhte Temperatur bei mehreren Bewohnern.\nWir brauchen Medizin.", 5.5, 300.0],
+	"h_fest": ["Heute wird gefeiert.\nIch dimme die Alarme ein wenig.", 5.0, 300.0],
 	"vital": ["Vitalwerte kritisch.\nRückzug empfohlen.", 4.5, 240.0],
 }
 
@@ -103,7 +113,9 @@ func wahr(b: String) -> bool:
 		"stand_p": return int(w.produced.get(x, 0)) >= int(b.get_slice(":", 2))
 		"wert": return w.heimat != null and w.heimat.werte[x] >= float(b.get_slice(":", 2))
 		"prozent": return w.heimat != null and w.heimat.prozent() >= float(x)
-		"anflug": return w.heimat != null and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.ANFLUG - w.heimat.SICHTBAR
+		"anflug": return w.heimat != null and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.anflug_t() - w.heimat.sichtbar_t()
+		"arche_an": return w.heimat != null and w.heimat.ist_arche() and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.anflug_t() - w.heimat.sichtbar_t() + 6.0
+		"arche_da": return w.heimat != null and w.heimat.arche() != null and (not w.heimat.ist_arche() or w.heimat.schiff.get("z", "") != "steht" or float(w.heimat.schiff["t"]) > 6.0)
 		"stand": return main.erfolge.stand(x) > 0
 		"made": return int(w.produced.get(x, 0)) > 0
 		"hat": return w.inv_count(x) > 0
@@ -146,6 +158,12 @@ func pruefen(dt: float) -> void:
 	_strom(dt)
 	var h = main.world.heimat
 	if h != null and h.siedler.size() > 0:
+		if h.ereig.laeuft("vermisst"):
+			_oefter("h_vermisst")
+		elif h.ereig.laeuft("grippe"):
+			_oefter("h_grippe")
+		elif h.ereig.fest():
+			_oefter("h_fest")
 		if h.satt < 0.9 and h.rationen() == 0:
 			_oefter("h_hunger")
 		elif h.nass < 0.9 and h.wasser() < 1.0:

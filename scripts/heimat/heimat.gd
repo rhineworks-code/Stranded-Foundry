@@ -33,6 +33,13 @@ const Trupp := preload("res://scripts/heimat/trupp.gd")
 var strassen := preload("res://scripts/heimat/strassen.gd").new()
 var mobil := 0.0                 # so viele der Bewohner kommen mit Auto oder Bus ans Ziel (0 … 1)
 var freizeit := 0.0              # so viele finden nach Feierabend einen Platz
+var handel := preload("res://scripts/heimat/handel.gd").new()
+var ereig := preload("res://scripts/heimat/ereignisse.gd").new()
+var erste_landung := 0.0         # Weltzeit, zu der das erste Schiff aufgesetzt hat
+var neuigkeit := []              # [Text, Weltzeit, gut?] fürs Fenster
+var planet := ""                 # Name, den die Siedler ihrem Planeten gegeben haben
+var arche_ort := []              # [Vector2i, Richtung]: hier landet die Arche
+var arche_ab := -1               # Kennungen darüber kamen mit der Arche
 var trupps: Array = []           # Bau, Technik, Fahrt (Reihenfolge wie Trupp.ARTEN)
 var zuletzt := {}                # Kennung -> wo der letzte Auftrag endete
 var _mitte := Vector2.ZERO
@@ -47,6 +54,8 @@ func setup(w) -> void:
 	world = w
 	raeume.world = w
 	strassen.world = w
+	handel.h = self
+	ereig.h = self
 	for a in Trupp.ARTEN:
 		var t = Trupp.new()
 		t.einrichten(self, a)
@@ -74,10 +83,11 @@ func _listen() -> void:
 		elif D.BETTEN.has(b.type) or b.type == "bed" and raeume.von(b)["ok"]:
 			_haeuser.append(b)
 	_mitte = world.center() if world.ship_ref == null else world.ship_ref.center_px() / T
-	if not _haeuser.is_empty():
+	var kern := _haeuser.filter(func(b): return b.type != "ark")
+	if not kern.is_empty():
 		_mitte = Vector2.ZERO
-		for b in _haeuser:
-			_mitte += b.center_px() / T / _haeuser.size()
+		for b in kern:
+			_mitte += b.center_px() / T / kern.size()
 
 
 func mitte() -> Vector2:
@@ -105,7 +115,7 @@ func betten() -> int:
 
 
 func hat_strom(b) -> bool:
-	return b.type == "bed" or b.power_sat >= 0.5
+	return b.type in ["bed", "ark"] or b.power_sat >= 0.5
 
 
 func ware(id: String) -> int:
@@ -120,8 +130,58 @@ func wasser() -> float:
 	return depots().reduce(func(a, b): return a + b.liter(), 0.0)
 
 
+func wer(id: int) -> Variant:
+	for s in siedler:
+		if s["id"] == id:
+			return s
+	return null
+
+
+## bis zu n Stück aus den Depots nehmen; gibt zurück, wie viel es war
+func entnehmen(item: String, n: int) -> int:
+	var rest := n
+	for b in depots():
+		var g := mini(rest, int(b.waren.get(item, 0)))
+		if g > 0:
+			b.waren[item] -= g
+			rest -= g
+	return n - rest
+
+
+## Das nächste Schiff; nach der Arche kommen weiter Großraumfähren
 func naechstes() -> Dictionary:
-	return D.SCHIFFE[welle] if welle < D.SCHIFFE.size() else {}
+	if welle < D.SCHIFFE.size():
+		return D.SCHIFFE[welle]
+	return D.WEITERE if siedler.size() + int(D.WEITERE["n"]) <= D.VIELE else {}
+
+
+func ist_arche() -> bool:
+	return schiff.get("arche", false) if not schiff.is_empty() else naechstes().get("arche", false)
+
+
+func arche() -> Variant:
+	for b in haeuser():
+		if b.type == "ark":
+			return b
+	return null
+
+
+## Sekunden vom Ruf bis zum Aufsetzen, davon sichtbar, und je Mensch, der aussteigt
+func anflug_t() -> float:
+	return 80.0 if ist_arche() else ANFLUG
+
+
+func sichtbar_t() -> float:
+	return 46.0 if ist_arche() else SICHTBAR
+
+
+func raus_t() -> float:
+	return 0.9 if ist_arche() else (1.5 if naechstes().get("gross", false) else RAUS)
+
+
+## Anteil des Trinkwassers, der aus dem Depot kommen muss
+func trinkt() -> float:
+	return (1.0 if werte["wasser"] < 0.5 else maxf(0.0, 1.0 - werte["wasser"])) * (2.0 if ereig.laeuft("duerre") else 1.0)
 
 
 ## Was das nächste Schiff verlangt: [[Text, erfüllt?, ist, soll], …]
@@ -131,8 +191,8 @@ func bedingungen() -> Array:
 		return []
 	var leute: int = siedler.size() + int(n["n"])
 	var essen := ceili(leute * TAGE_VORRAT)
-	var trinken := leute * LITER * TAGE_VORRAT
-	var bett := betten()
+	var trinken := leute * LITER * TAGE_VORRAT * trinkt()
+	var bett := betten() + (int(D.BETTEN["ark"]) if n.get("arche", false) else 0)
 	var ohne: int = haeuser().filter(func(b): return not hat_strom(b)).size()
 	var l := [
 		["Betten", bett >= leute, bett, leute],
@@ -140,6 +200,16 @@ func bedingungen() -> Array:
 		["Trinkwasser im Depot", wasser() >= trinken, int(wasser()), int(trinken)],
 		["Wohnungen mit Strom", ohne == 0 and bett > 0, haeuser().size() - ohne, maxi(1, haeuser().size())],
 	]
+	if trinken < 1.0:
+		l.remove_at(2)
+	if n.has("tech"):
+		l.push_front(["Forschung „%s“" % D.TECHS[n["tech"]]["name"], world.researched.has(n["tech"]), int(world.researched.has(n["tech"])), 1])
+	if n.has("prozent"):
+		l.push_front(["Planet bewohnbar (%)", prozent() >= float(n["prozent"]) - 0.0001, int(prozent() + 0.0001), int(n["prozent"])])
+	if n.has("freizeit"):
+		l.append(["Freizeitangebot (%)", freizeit >= float(n["freizeit"]), int(freizeit * 100.0), int(n["freizeit"] * 100.0)])
+	if n.has("mobil"):
+		l.append(["Mobilität (%)", mobil >= float(n["mobil"]), int(mobil * 100.0), int(n["mobil"] * 100.0)])
 	for w in n.get("braucht", {}):
 		l.append(["%s im Depot" % Data.item_name(w), ware(w) >= int(n["braucht"][w]), ware(w), int(n["braucht"][w])])
 	return l
@@ -166,10 +236,92 @@ func rufen(p: Vector2i) -> String:
 	var h := hindernis(b)
 	if h != "":
 		return h
-	schiff = {"z": "anflug", "t": 0.0, "ort": b.pos, "n": int(naechstes()["n"]), "raus": 0}
+	if ist_arche() and not Net.is_client():
+		var o := _arche_platz()
+		if o.is_empty():
+			return "Die Arche braucht in der Nähe der Siedlung eine freie, flache Fläche von 29 × 13 Feldern"
+		Net.server_event("heimat_arche", [o[0].x, o[0].y, o[1]])
+	schiff = {"z": "anflug", "t": 0.0, "ort": b.pos, "n": int(naechstes()["n"]), "raus": 0, "arche": naechstes().get("arche", false)}
 	world.on_produced("h_ruf", 1)
 	world.message.emit("Signal gesendet. Die %s ist unterwegs." % naechstes()["name"])
 	return ""
+
+
+## Freie, möglichst flache Fläche am Rand der Siedlung: [Vector2i, Richtung] oder []
+func _arche_platz() -> Array:
+	var kand := []
+	for r in range(24, 124, 5):
+		for k in 28:
+			var c: Vector2 = mitte() + Vector2.from_angle(k * TAU / 28.0) * r
+			for d in 2:
+				var sz := Data.building_size("ark", d)
+				var o := Vector2i((c - Vector2(sz) * 0.5).floor())
+				var lo := INF
+				var hi := -INF
+				var gut := true
+				for y in range(-2, sz.y + 3, 4):
+					for x in range(-2, sz.x + 3, 4):
+						var t := o + Vector2i(x, y)
+						if not _arche_frei(t):
+							gut = false
+							break
+						var hh: float = world.height_at(Vector2(t))
+						lo = minf(lo, hh)
+						hi = maxf(hi, hh)
+					if not gut or hi - lo > 3.0:
+						gut = false
+						break
+				if gut:
+					kand.append([(hi - lo) * 12.0 + r * 0.35, o, d])
+	kand.sort_custom(func(a, b): return a[0] < b[0])
+	for e in kand.slice(0, 60):
+		var sz := Data.building_size("ark", e[2])
+		var gut := true
+		for y in range(-1, sz.y + 1):
+			for x in range(-1, sz.x + 1):
+				gut = gut and _arche_frei(e[1] + Vector2i(x, y))
+			if not gut:
+				break
+		if gut:
+			return [e[1], e[2]]
+	return []
+
+
+func _arche_frei(t: Vector2i) -> bool:
+	return world.slots.has(world.chunk_of(t)) and not world.is_water(t) and not world.is_rock(t) and not world.grid.has(t) and not world.bau.belegt(t)
+
+
+## Die Arche setzt auf und bleibt für immer (actions.gd, „heimat_arche_da“)
+func arche_da() -> void:
+	if arche_ort.is_empty() or arche() != null:
+		return
+	var p: Vector2i = arche_ort[0]
+	# ringsum ein paar Kacheln frei räumen, vor der Rampe etwas mehr
+	var vor: Vector2i = Data.DIRS[arche_ort[1]] * 5
+	world.clear_area(p - Vector2i(3, 3), Data.building_size("ark", arche_ort[1]) + Vector2i(6, 6) + vor)
+	var b = world.place("ark", p, arche_ort[1])
+	if not schiff.is_empty():
+		schiff["z"] = "steht"
+		schiff["t"] = 0.0
+		schiff["ort"] = b.pos
+	arche_ab = nr
+	world.message.emit("Die Arche ist gelandet")
+	if not Net.is_client():
+		world.on_produced("h_arche", 1)
+
+
+## Der Planet bekommt seinen Namen; beim ersten Mal wird das gefeiert
+func taufen(n: String) -> void:
+	n = n.strip_edges().left(24)
+	if n == "" or arche() == null:
+		return
+	var neu := planet == ""
+	planet = n
+	world.message.emit("Dieser Planet heißt ab heute %s" % n)
+	if neu and not Net.is_client():
+		world.on_produced("h_name", 1)
+		ereig.akt = {}
+		ereig.ausloesen("gruendung")
 
 
 ## Tage, die der Vorrat noch reicht
@@ -182,12 +334,15 @@ func simulate(dt: float) -> void:
 	_schiff(dt)
 	for t in trupps:
 		t.tick(dt)
+	handel.bewegen(dt)
 	_sek += dt
 	if _sek < 1.0:
 		return
 	_sek -= 1.0
 	_planet()
 	_stadt()
+	handel.tick()
+	ereig.tick()
 	_versorgen()
 	_wohnen()
 	_melden()
@@ -200,20 +355,30 @@ func _schiff(dt: float) -> void:
 	schiff["t"] += dt
 	var t: float = schiff["t"]
 	var b = world.building_at(schiff["ort"])
-	var platz: bool = b != null and b.type == "landing_site"
+	var platz: bool = b != null and b.type in ["landing_site", "ark"]
+	var gast := ist_arche()
+	var je := raus_t()
 	match schiff["z"]:
 		"anflug":
 			if not platz:
 				schiff = {}
 				world.message.emit("Der Landeplatz ist weg. Das Schiff bleibt im Orbit.")
-			elif t >= ANFLUG:
+			elif t >= anflug_t():
+				if gast:
+					if not Net.is_client():
+						Net.server_event("heimat_arche_da", [])
+					return
 				schiff["z"] = "steht"
 				schiff["t"] = 0.0
 		"steht":
-			while int(schiff["raus"]) < int(schiff["n"]) and t >= 4.0 + int(schiff["raus"]) * RAUS:
+			while int(schiff["raus"]) < int(schiff["n"]) and t >= 4.0 + int(schiff["raus"]) * je:
 				schiff["raus"] += 1
 				_neuer()
-			if t >= 4.0 + int(schiff["n"]) * RAUS + WARTET:
+			if t >= 4.0 + int(schiff["n"]) * je + WARTET:
+				if gast:
+					schiff = {}
+					welle += 1
+					return
 				schiff["z"] = "abflug"
 				schiff["t"] = 0.0
 				welle += 1
@@ -225,6 +390,8 @@ func _schiff(dt: float) -> void:
 
 func _neuer() -> void:
 	nr += 1
+	if erste_landung <= 0.0:
+		erste_landung = world.time
 	var g := RandomNumberGenerator.new()
 	g.seed = hash([world.seed_value, nr])
 	var w := g.randf() < 0.5
@@ -265,7 +432,7 @@ func _versorgen() -> void:
 		var leer: bool = _rest[w] >= 1.0
 		gut[w] = move_toward(gut.get(w, 1.0), 0.0 if leer else 1.0, 1.0 / (240.0 if leer else 60.0))
 		summe += float(e["gewicht"]) * gut[w]
-	var durst := tag * LITER * (1.0 if werte["wasser"] < 0.5 else maxf(0.0, 1.0 - werte["wasser"]))
+	var durst := tag * LITER * trinkt()
 	for b in da:
 		durst -= b.trinken(durst)
 		if durst <= 0.0001:
@@ -282,7 +449,8 @@ func _versorgen() -> void:
 	if n >= D.STADT_AB:
 		var g: float = D.STADT["mobil"] + D.STADT["freizeit"]
 		ziel = (ziel + mobil * D.STADT["mobil"] + freizeit * D.STADT["freizeit"]) / (1.0 + g)
-	stimmung = move_toward(stimmung, ziel, 1.0 / 90.0)
+	ziel += ereig.laune() + (0.10 if world.time < handel.genuss_bis else 0.0) + (0.05 if _denkmal else 0.0)
+	stimmung = move_toward(stimmung, clampf(ziel, 0.0, 1.0), 1.0 / 90.0)
 
 
 func gemuetlich(h) -> float:
@@ -497,7 +665,17 @@ var _plaetze := 0                # Freizeitplätze
 var _angeschlossen := 0          # Gebäude am größten Straßennetz
 var _autos := 0
 var _busse := 0
-var orte_frei: Array = []        # Park, Café, Markt
+var orte_frei: Array = []        # Park, Café, Markt, Riesenrad, Denkmal
+var _denkmal := false
+
+
+## Hier wird gefeiert: am liebsten auf dem Markt, sonst im Park
+func festplatz():
+	for t in ["market", "park", "monument"]:
+		for b in orte_frei:
+			if b.type == t:
+				return b
+	return orte_frei[0] if not orte_frei.is_empty() else null
 
 
 ## Haltestellen mit Straße davor
@@ -511,6 +689,7 @@ func _stadt() -> void:
 	var haupt: int = strassen.hauptnetz()
 	_halte = []
 	orte_frei = []
+	_denkmal = false
 	_plaetze = 0
 	_angeschlossen = 0
 	_autos = 0
@@ -521,7 +700,8 @@ func _stadt() -> void:
 		if b.type == "road" or Data.is_belt(b.type):
 			continue
 		if STADTBAU.D_FREI.has(b.type):
-			if b.type != "cafe" or b.power_sat > 0.3:
+			_denkmal = _denkmal or b.type == "monument"
+			if not b.type in ["cafe", "ferris_wheel"] or b.power_sat > 0.3:
 				orte_frei.append(b)
 				_plaetze += STADTBAU.D_FREI[b.type]
 		if haupt == 0:
@@ -581,14 +761,19 @@ func im_beruf(b: String) -> int:
 	return siedler.reduce(func(a, s): return a + int(s["beruf"] == b), 0)
 
 
+## Kranke und Vermisste arbeiten nicht
+func fehlt(id: int) -> bool:
+	return ereig.krank.has(id) or ereig.laeuft("vermisst") and int(ereig.akt["wer"]) == id
+
+
 ## Der Nachmittag gehört den Leuten, sobald es einen Park, ein Café oder einen Markt gibt
 func feierabend() -> bool:
-	return Settings.day_night and not orte_frei.is_empty() and siedler.size() >= 8 and absf(fmod(world.time, world.DAY_LENGTH) - 172.0) < 66.0
+	return ereig.fest() or Settings.day_night and not orte_frei.is_empty() and siedler.size() >= 8 and absf(fmod(world.time, world.DAY_LENGTH) - 172.0) < 66.0
 
 
 ## Wann jemand zu Hause ist: ohne Freizeitorte mit der Dämmerung, sonst bleiben alle verschieden lange draußen
 func _nachts(id: int) -> bool:
-	if not Settings.day_night:
+	if not Settings.day_night or ereig.fest():
 		return false
 	if orte_frei.is_empty():
 		return world.daylight() < (0.10 if id % 6 == 0 else 0.35)
@@ -621,7 +806,12 @@ func beruf_stellen(b: String, n: int) -> void:
 ## Wirkung der Berufe, die keine Wege haben (0 … Höchstwert), abhängig von der Stimmung
 func wirkung(b: String) -> float:
 	var e: Dictionary = D.BERUFE[b]
-	return snappedf(minf(e.get("max", 0.0), im_beruf(b) * float(e.get("je", 0.0))) * clampf(stimmung * 1.5 - 0.4, 0.0, 1.0), 0.005)
+	return snappedf(minf(e.get("max", 0.0), (im_beruf(b) - ereig.krank.keys().reduce(func(a, i): return a + int(_beruf_von(i) == b), 0)) * float(e.get("je", 0.0))) * clampf(stimmung * 1.5 - 0.4, 0.0, 1.0), 0.005)
+
+
+func _beruf_von(id: int) -> String:
+	var s = wer(id)
+	return s["beruf"] if s != null else "-"
 
 
 func boni() -> Dictionary:
@@ -646,7 +836,11 @@ func satz(s: Dictionary, zufall: int) -> String:
 	var lage := {"hunger": gut["ration"] < 0.6, "durst": nass < 0.6, "obdach": h == null, "dunkel": h != null and not hat_strom(h), "eigen": h != null and h.type == "bed",
 		"clothes": gut["clothes"] < 0.6, "medicine": gut["medicine"] < 0.6, "furniture": gut["furniture"] < 0.6, "nacht": world.daylight() < 0.25, "regen": world.hz.weather in ["rain", "storm"],
 		"helm_auf": not ohne_helm(), "helm_ab": ohne_helm(), "klar": werte["wasser"] > 0.6, "gruen": werte["boden"] > 0.45, "karg": werte["boden"] < 0.2, "baum": baeume > 12, "tiere": not futter.is_empty(),
-		"feierabend": feierabend(), "fahrt": mobil > 0.2, "laufen": siedler.size() >= D.STADT_AB and mobil < 0.2, "langweilig": siedler.size() >= D.STADT_AB and freizeit < 0.3, "": true}
+		"feierabend": feierabend(), "fahrt": mobil > 0.2, "laufen": siedler.size() >= D.STADT_AB and mobil < 0.2, "langweilig": siedler.size() >= D.STADT_AB and freizeit < 0.3, "": true,
+		"fest": ereig.fest() or world.time < ereig.froh_bis and ereig.gefeiert > 0, "krank": false, "vermisst": ereig.laeuft("vermisst"), "duerre": ereig.laeuft("duerre"), "handel": handel.fertig > 0,
+		"kinder": not ereig.kinder.is_empty(), "rad": orte_frei.any(func(b): return b.type == "ferris_wheel"), "arche": arche_ab >= 0 and int(s["id"]) > arche_ab and int(s["id"]) <= arche_ab + 60, "name": planet != ""}
+	if ereig.krank.has(int(s["id"])):
+		return D.SAETZE.filter(func(e): return e[0] == "krank")[0][1]
 	for k in ["hunger", "durst", "dunkel", "obdach"] + (["clothes", "medicine", "furniture"] if posmod(zufall + int(s["id"]), 2) == 0 else []):
 		if lage[k]:
 			return D.SAETZE.filter(func(e): return e[0] == k)[0][1]
@@ -705,7 +899,9 @@ func plan(s: Dictionary) -> Dictionary:
 	var h = haus_von(s)
 	var id: int = s["id"]
 	var nacht := _nachts(id)
-	if h != null and (nacht or world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4):
+	if ereig.laeuft("vermisst") and int(ereig.akt["wer"]) == id:
+		return {"haus": false, "ort": ereig.akt["ort"], "blick": ereig.akt["ort"] + Vector2(1, 0), "verirrt": true}
+	if h != null and (nacht or ereig.krank.has(id) or world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4):
 		if h.type == "bed":
 			return {"haus": true, "bett": true, "ort": h.center_px() / T, "blick": h.center_px() / T}
 		return {"haus": true, "ort": davor(h, 0.3), "blick": h.center_px() / T}
@@ -721,7 +917,7 @@ func plan(s: Dictionary) -> Dictionary:
 	g.seed = hash([id, takt, 77])
 	var daheim: Vector2 = davor(h, 1.2) if h != null else (world.ship_ref.center_px() / T + Vector2(0, 5) if world.ship_ref != null else world.center())
 	# wer einen festen Arbeitsplatz hat, geht dorthin
-	var platz: Array = _platz.get(s["beruf"], [])
+	var platz: Array = _platz.get(s["beruf"], []) if not ereig.fest() else []
 	if not platz.is_empty() and arbeitszeit() and g.randf() < 0.85:
 		var b = platz[posmod(id * 7 + takt / 3, platz.size())]
 		var seite: int = g.randi() % 4
@@ -729,12 +925,17 @@ func plan(s: Dictionary) -> Dictionary:
 		var ort: Vector2 = b.center_px() / T + rv * (Vector2(b.size).dot(rv.abs()) * 0.5 + 0.55) + rv.orthogonal() * g.randf_range(-0.35, 0.35) * b.size.x
 		return {"haus": false, "ort": ort, "blick": b.center_px() / T, "arbeit": true}
 	# Feierabend: in den Park, ins Café oder auf den Markt
-	if not orte_frei.is_empty() and g.randf() < (0.85 if feierabend() else (0.6 if s["beruf"] == "" else 0.25)):
-		var b = orte_frei[g.randi() % orte_frei.size()]
+	if not orte_frei.is_empty() and g.randf() < (0.96 if ereig.fest() else 0.85 if feierabend() else (0.6 if s["beruf"] == "" else 0.25)):
+		var b = festplatz() if ereig.fest() and g.randf() < 0.72 else orte_frei[g.randi() % orte_frei.size()]
 		var sitze: Array = STADTORT.plaetze(b.type)
 		var e: Array = sitze[posmod(id * 5 + takt, sitze.size())]
 		var rv := Vector2(Data.DIRS[b.dir])
 		var m: Vector2 = b.center_px() / T
+		if ereig.fest() and g.randf() < 0.45:
+			# beim Fest stehen und tanzen auch rundherum Leute
+			var w := g.randf() * TAU
+			var rd: float = Vector2(b.size).length() * 0.5 + g.randf_range(0.3, 2.6)
+			return {"haus": false, "ort": m + Vector2.from_angle(w) * rd, "blick": m, "frei": true, "tanzt": g.randf() < 0.5}
 		return {"haus": false, "ort": m + rv * e[0].x + rv.orthogonal() * -e[0].y, "blick": m + rv * e[1].x + rv.orthogonal() * -e[1].y, "sitzt": e[2], "bank": b, "frei": true}
 	if g.randf() < 0.22 or _orte.is_empty():
 		var w := g.randf() * TAU                   # ein paar Schritte ins Grüne
@@ -755,10 +956,11 @@ func plan(s: Dictionary) -> Dictionary:
 
 # ---------------------------------------------------------------- Speichern und Mehrspieler
 func to_dict() -> Dictionary:
-	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1), s["beruf"]]),
+	return {"handel": handel.to_dict(), "ereig": ereig.to_dict(), "erste": snappedf(erste_landung, 0.1), "planet": planet, "arche": [arche_ort[0].x, arche_ort[0].y, arche_ort[1]] if not arche_ort.is_empty() else [], "arche_ab": arche_ab,
+		"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1), s["beruf"]]),
 		"auto": auto, "stadt": [mobil, freizeit], "trupps": trupps.map(func(t): return t.save_state()),
 		"nr": nr, "welle": welle, "werte": werte, "jung": jung.map(func(e): return [e[0].x, e[0].y, e[1], snappedf(e[2], 0.1)]), "baeume": baeume, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
-		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"]}}
+		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"], "arche": schiff.get("arche", false)}}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -770,6 +972,13 @@ func from_dict(d: Dictionary) -> void:
 	for i in trupps.size():
 		trupps[i].load_state(tr[i] if i < tr.size() else {})
 	nr = int(d.get("nr", siedler.size()))
+	handel.from_dict(d.get("handel", {}))
+	ereig.from_dict(d.get("ereig", {}))
+	erste_landung = float(d.get("erste", siedler[0]["seit"] if not siedler.is_empty() else 0.0))
+	planet = str(d.get("planet", ""))
+	var ao: Array = d.get("arche", [])
+	arche_ort = [Vector2i(int(ao[0]), int(ao[1])), int(ao[2])] if ao.size() == 3 else []
+	arche_ab = int(d.get("arche_ab", -1))
 	var sd: Array = d.get("stadt", [0.0, 0.0])
 	mobil = float(sd[0])
 	freizeit = float(sd[1])
@@ -786,7 +995,7 @@ func from_dict(d: Dictionary) -> void:
 	nass = float(d.get("nass", 1.0))
 	stimmung = float(d.get("stimmung", 1.0))
 	var s: Dictionary = d.get("schiff", {})
-	schiff = {} if s.is_empty() else {"z": str(s["z"]), "t": float(s["t"]), "ort": Vector2i(int(s["ort"][0]), int(s["ort"][1])), "n": int(s["n"]), "raus": int(s["raus"])}
+	schiff = {} if s.is_empty() else {"z": str(s["z"]), "t": float(s["t"]), "ort": Vector2i(int(s["ort"][0]), int(s["ort"][1])), "n": int(s["n"]), "raus": int(s["raus"]), "arche": bool(s.get("arche", false))}
 	rev += 1
 
 

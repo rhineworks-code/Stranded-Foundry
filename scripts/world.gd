@@ -108,6 +108,11 @@ const SCRIPTS := {
 	"bio_plant": preload("res://scripts/buildings/bio_plant.gd"),
 	"solar_panel": preload("res://scripts/buildings/solar.gd"),
 	"wind_turbine": preload("res://scripts/buildings/wind.gd"),
+	"freight_yard": preload("res://scripts/buildings/frachthof.gd"),
+	"apartment": preload("res://scripts/buildings/wohnhaus.gd"),
+	"ark": preload("res://scripts/buildings/wohnhaus.gd"),
+	"monument": preload("res://scripts/buildings/stadt.gd"),
+	"ferris_wheel": preload("res://scripts/buildings/stadt.gd"),
 	"ship": preload("res://scripts/buildings/ship.gd"),
 	"pipe": preload("res://scripts/buildings/pipe.gd"),
 	"offshore_pump": preload("res://scripts/buildings/offshore_pump.gd"),
@@ -2039,7 +2044,7 @@ static func geist_schl(e: Array) -> String:
 
 
 func geist_dazu(type: String, p: Vector2i, d: int, s: Dictionary) -> void:
-	if not SCRIPTS.has(type) or type in ["ship", "rover", "car", "container"] or geister.size() >= 4000:
+	if not SCRIPTS.has(type) or type in ["ship", "ark", "rover", "car", "container"] or geister.size() >= 4000:
 		return
 	geister[p] = [type, posmod(d, 4), s]
 	geist_rev += 1

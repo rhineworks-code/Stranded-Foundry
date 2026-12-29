@@ -38,6 +38,11 @@ const ITEMS := {
 	"park": {"name": "Stadtpark", "color": Color(0.32, 0.66, 0.30)},
 	"cafe": {"name": "Café", "color": Color(0.72, 0.40, 0.26)},
 	"market": {"name": "Marktplatz", "color": Color(0.84, 0.52, 0.26)},
+	"freight_yard": {"name": "Frachthof", "color": Color(0.86, 0.46, 0.16)},
+	"apartment": {"name": "Wohnturm", "color": Color(0.70, 0.74, 0.78)},
+	"monument": {"name": "Denkmal der Pioniere", "color": Color(0.74, 0.60, 0.34)},
+	"ferris_wheel": {"name": "Riesenrad", "color": Color(0.88, 0.34, 0.40)},
+	"ark": {"name": "Arche", "color": Color(0.90, 0.92, 0.94)},
 }
 
 const BUILDINGS := {
@@ -64,6 +69,11 @@ const BUILDINGS := {
 	"park": {"size": Vector2i(5, 5), "power": 0.0, "hp": 300.0},
 	"cafe": {"size": Vector2i(4, 4), "power": 60.0, "hp": 700.0},
 	"market": {"size": Vector2i(5, 5), "power": 0.0, "hp": 300.0},
+	"freight_yard": {"size": Vector2i(7, 7), "power": 150.0, "hp": 900.0},
+	"apartment": {"size": Vector2i(7, 7), "power": 220.0, "hp": 3000.0},
+	"monument": {"size": Vector2i(3, 3), "power": 0.0, "hp": 600.0},
+	"ferris_wheel": {"size": Vector2i(5, 9), "power": 90.0, "hp": 900.0},
+	"ark": {"size": Vector2i(29, 13), "power": 0.0},
 }
 
 const RECIPES := {
@@ -102,6 +112,8 @@ const RECIPES := {
 	"park": {"in": {"stone_brick": 30, "wood": 20, "fertilizer": 10, "pipe": 6}, "out": 1, "time": 6.0},
 	"cafe": {"in": {"stone_brick": 40, "wood": 40, "glass": 20, "circuit": 10, "table": 3}, "out": 1, "time": 10.0},
 	"market": {"in": {"wood": 40, "stone_brick": 20, "fiber": 20}, "out": 1, "time": 6.0},
+	"freight_yard": {"in": {"steel_plate": 60, "stone_brick": 100, "advanced_circuit": 10, "copper_cable": 60}, "out": 1, "time": 12.0},
+	"apartment": {"in": {"steel_plate": 120, "stone_brick": 200, "glass": 100, "circuit": 50, "furniture": 20}, "out": 1, "time": 20.0},
 	"field": {"in": {"stone_brick": 12, "pipe": 12, "iron_gear": 6, "circuit": 2}, "out": 1, "time": 4.0},
 	"nursery": {"in": {"iron_plate": 20, "glass": 12, "pipe": 8, "circuit": 5}, "out": 1, "time": 6.0},
 	"feeder": {"in": {"wood": 20, "iron_plate": 6}, "out": 1, "time": 3.0},
@@ -135,13 +147,19 @@ const TECHS := {
 		"desc": "Filterpatronen aus Kohle und Fasern und das Klärwerk am Ufer: Seen und Flüsse werden klar und irgendwann trinkbar."},
 	"air_tech": {"name": "Luftaufbereitung", "tier": 3, "cost": 120, "time": 18.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["water_tech"], "unlocks": ["air_works"],
 		"desc": "Das Luftwerk spaltet Wasser und reichert die Luft mit Sauerstoff an. Ab 50 % kommen alle ohne Helm aus."},
+	"trade_tech": {"name": "Außenhandel", "tier": 3, "cost": 90, "time": 16.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["homes", "landing_tech"], "unlocks": ["freight_yard"],
+		"desc": "Der Frachthof mit eigener Kapsel: Du erfüllst Aufträge der Erde und bestellst dafür, was es hier nicht gibt."},
+	"tower_tech": {"name": "Hochbau", "tier": 3, "cost": 110, "time": 18.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["leisure_tech", "trade_tech"], "unlocks": ["apartment"],
+		"desc": "Wohntürme mit dreißig Betten. Ohne sie wird es eng, wenn die großen Schiffe kommen."},
+	"ark_tech": {"name": "Ruf an die Arche", "tier": 3, "cost": 250, "time": 25.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["weather_tech", "tower_tech"], "unlocks": [],
+		"desc": "Ein Signal, stark genug für das größte Schiff, das Menschen je gebaut haben. Es landet nur auf einem Planeten, der zu 100 % bewohnbar ist."},
 	"weather_tech": {"name": "Wettersteuerung", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["air_tech", "weather_protection"], "unlocks": ["weather_tower"],
 		"desc": "Wettertürme beruhigen die Atmosphäre: erst weniger Sandstürme und Gewitter, am Ende auch keine Meteoriten mehr."},
 }
 
-const CATS := [["Siedlung", ["habitat", "house", "supply_depot", "landing_site", "greenhouse", "bed", "table", "kitchen", "house_plant"]],
+const CATS := [["Siedlung", ["habitat", "house", "apartment", "supply_depot", "landing_site", "freight_yard", "greenhouse", "bed", "table", "kitchen", "house_plant"]],
 	["Versorgung", ["ration", "veg_ration", "grain_ration", "glass", "clothes", "medicine", "furniture"]],
-	["Stadt", ["road", "car", "car_park", "bus", "bus_stop", "bus_depot", "park", "cafe", "market"]],
+	["Stadt", ["road", "car", "car_park", "bus", "bus_stop", "bus_depot", "park", "cafe", "market", "monument", "ferris_wheel"]],
 	["Planet", ["field", "nursery", "feeder", "water_works", "air_works", "weather_tower", "fertilizer", "mulch_fertilizer", "air_filter"]]]
 
 ## Ziele nach den ersten acht, die beide Spielmodi gemeinsam haben (Führung „Erste Schritte“)
@@ -171,8 +189,15 @@ const ZIELE := [
 	{"item": "h_wasser", "count": 25, "text": "Baue ein Klärwerk ans Ufer, gib ihm Filterpatronen und bring das Wasser auf 25 %"},
 	{"item": "h_luft", "count": 50, "text": "Luftwerke brauchen Strom, Wasser und Filterpatronen. Bei 50 % Luft nehmen alle die Helme ab"},
 	{"item": "h_bus", "count": 1, "text": "Erforsche den Nahverkehr: zwei Haltestellen, ein Busdepot und ein Bus darin"},
+	{"item": "h_handel", "count": 1, "text": "Erforsche den Außenhandel, baue einen Frachthof und erfülle den ersten Auftrag der Erde"},
 	{"item": "h_wetter", "count": 30, "text": "Errichte Wettertürme und bring das Wetter auf 30 %"},
+	{"item": "h_siedler", "count": 50, "text": "Zeit für die großen Schiffe: Hol die erste Großraumfähre. Wohntürme bieten je dreißig Betten"},
+	{"item": "h_fest", "count": 1, "text": "Feiert zusammen: Unter [F10] kannst du jederzeit ein Stadtfest ansetzen"},
 	{"item": "h_prozent", "count": 98, "text": "Mach weiter, bis der Planet zu 98 % bewohnbar ist"},
+	{"item": "h_siedler", "count": 80, "text": "Die zweite Großraumfähre wartet: 80 Bewohner"},
+	{"item": "h_prozent", "count": 100, "text": "Die letzten zwei Prozent: Bring Luft, Wasser, Boden, Wetter und Zusammenleben auf 100 %"},
+	{"item": "h_arche", "count": 1, "text": "Erforsche den Ruf an die Arche und hol das letzte große Schiff herunter"},
+	{"item": "h_name", "count": 1, "text": "Dieser Planet braucht einen Namen. Gib ihm einen"},
 ]
 
 ## Schiffe von der Erde, eins nach dem anderen. n = Menschen an Bord
@@ -180,11 +205,17 @@ const SCHIFFE := [
 	{"name": "Pionierfähre", "n": 6, "schrift": "PIONIER"},
 	{"name": "Siedlerfähre", "n": 10, "schrift": "SIEDLER", "braucht": {"clothes": 10}},
 	{"name": "Siedlerfähre", "n": 14, "schrift": "SIEDLER", "braucht": {"clothes": 10, "furniture": 14, "medicine": 10}},
+	{"name": "Großraumfähre", "n": 20, "schrift": "HORIZONT", "gross": true, "braucht": {"clothes": 20, "furniture": 30, "medicine": 20}, "prozent": 96, "freizeit": 0.3},
+	{"name": "Großraumfähre", "n": 30, "schrift": "ZUVERSICHT", "gross": true, "braucht": {"clothes": 30, "furniture": 40, "medicine": 30}, "prozent": 98, "freizeit": 0.4, "mobil": 0.3},
+	{"name": "Arche", "n": 60, "arche": true, "braucht": {"clothes": 40, "furniture": 40, "medicine": 40}, "prozent": 100, "tech": "ark_tech"},
 ]
+## Danach kommen weiter Großraumfähren, bis so viele Menschen hier leben
+const VIELE := 200
+const WEITERE := {"name": "Großraumfähre", "n": 20, "schrift": "HORIZONT", "gross": true, "braucht": {"clothes": 20, "furniture": 30, "medicine": 20}, "freizeit": 0.3}
 
 ## Betten fertiger Häuser und wie gemütlich sie sind (0 … 1). Einzelne Betten zählen nur in einem geschlossenen Haus (raum.gd)
-const BETTEN := {"habitat": 4, "house": 10}
-const GEMUETLICH := {"habitat": 0.55, "house": 0.85}
+const BETTEN := {"habitat": 4, "house": 10, "apartment": 30, "ark": 60}
+const GEMUETLICH := {"habitat": 0.55, "house": 0.85, "apartment": 0.80, "ark": 0.75}
 ## Einrichtung: macht selbst gebaute Häuser gemütlicher
 const EINRICHTUNG := ["table", "kitchen", "house_plant"]
 
@@ -273,6 +304,17 @@ const SAETZE := [
 	["fahrt", "Rechts vor links gilt hier noch nicht. Bisher geht es gut."],
 	["laufen", "Ich laufe morgens eine halbe Stunde zur Arbeit. Ein Bus wäre was."],
 	["langweilig", "Nach der Arbeit sitzen wir herum. Ein Park oder ein Café würde uns guttun."],
+	["fest", "Hast du das Feuerwerk gesehen? Das hatten wir selbst gemischt. Frag nicht, woraus."],
+	["fest", "Tanzt du auch, oder baust du nur?"],
+	["krank", "Mir geht es nicht gut. Der Arzt sagt, ich soll im Bett bleiben."],
+	["vermisst", "Hast du etwas von den Suchtrupps gehört? So lange war noch keiner weg."],
+	["duerre", "Seit Tagen kein Tropfen. Der Boden hat Risse, da passt meine Hand rein."],
+	["handel", "Heute kam Post von der Erde. Echtes Papier!"],
+	["handel", "Die Kapsel vom Frachthof weckt mich jeden Morgen. Aber sie bringt Kaffee, also sei es ihr verziehen."],
+	["kinder", "Im Haus nebenan schreit ein Baby. Das schönste Geräusch seit der Landung."],
+	["rad", "Vom Riesenrad aus sieht man bis zu den Bergen. Und dein ganzes Kabelgewirr."],
+	["arche", "Ich bin auf der Arche geboren. Das hier ist mein erster Boden unter den Füßen."],
+	["name", "Ein eigener Name für den Planeten. Jetzt klingt es nach Zuhause."],
 	["", "Meine Tochter fragt bei jedem Funkspruch, ob es hier Bäume gibt. Und wie es hier Bäume gibt!"],
 	["", "Zu Hause hat keiner geglaubt, dass wir diesen Planeten übersehen haben."],
 	["", "Fünf Prozent fehlen noch. Das klingt nach wenig, oder?"],
@@ -281,3 +323,61 @@ const SAETZE := [
 	["karg", "Ich habe Tomatensamen dabei. Sag Bescheid, wenn der Boden so weit ist."],
 	["fahrt", "Wenn das hier fertig ist, bekommt die Straße vor unserem Haus einen Namen."],
 ]
+
+# ---------------------------------------------------------------- Handel mit der Erde (handel.gd)
+## Aufträge: Absender, Bitte, Ware -> [mindestens, höchstens], ab so vielen erfüllten Aufträgen
+const AUFTRAEGE := [
+	["Exobotanisches Institut", "Wir möchten eure Heilkräuter untersuchen, bevor wir sie anbauen.", {"herb": [20, 40]}, 0],
+	["Orbitalwerft Nordring", "Uns gehen die Bleche aus. Schickt, was ihr entbehren könnt.", {"iron_plate": [150, 300], "copper_plate": [80, 160]}, 0],
+	["Schule am Hafen", "Die dritte Klasse wünscht sich Gemüse von einem anderen Planeten.", {"vegetable": [40, 80]}, 0],
+	["Haus der Raumfahrt", "Wir richten einen Raum über eure Siedlung ein und brauchen Kleidung, die dort getragen wird.", {"clothes": [10, 20], "glass": [20, 40]}, 0],
+	["Werkstatt Lindqvist", "Eure Zahnräder laufen ruhiger als unsere. Bitte mehr davon.", {"iron_gear": [60, 120], "steel_plate": [20, 40]}, 0],
+	["Orbitalwerft Nordring", "Für das nächste Schiff fehlen Rahmen und Steuerungen.", {"steel_plate": [60, 120], "circuit": [60, 120]}, 2],
+	["Klinikverbund Rhein", "Eure Medizin schlägt bei uns besser an als gedacht.", {"medicine": [20, 40]}, 2],
+	["Bäckerei Ostwind", "Brot aus Getreide, das unter zwei Monden gewachsen ist! Wir nehmen jeden Sack.", {"grain": [80, 160]}, 2],
+	["Möbelhaus Halm", "Schnellholz von euch ist hier der letzte Schrei.", {"furniture": [12, 24], "wood": [40, 80]}, 2],
+	["Observatorium Südgrat", "Für das neue Teleskop brauchen wir Glas ohne jede Blase und gute Schaltkreise.", {"glass": [80, 160], "advanced_circuit": [10, 25]}, 4],
+	["Universität der Meere", "Wir vergleichen Forschungsergebnisse. Schickt uns eure Pakete.", {"red_science": [40, 80], "green_science": [30, 60]}, 4],
+	["Orbitalwerft Nordring", "Vier Triebwerke, vier Ausfälle. Habt ihr Motoren übrig?", {"engine_unit": [15, 30], "steel_plate": [60, 100]}, 5],
+	["Netzbetrieb Terra", "Eure Akkus halten doppelt so lange wie unsere.", {"battery": [30, 60], "copper_cable": [100, 200]}, 5],
+	["Institut für Kristallkunde", "Nur ein paar Xeno-Kristalle. Wir versprechen, vorsichtig zu sein.", {"xeno_crystal": [4, 10]}, 6],
+	["Universität der Meere", "Ein Semester Raumfahrtkunde, mit euren Daten.", {"blue_science": [30, 60], "advanced_circuit": [20, 40]}, 7],
+]
+## Wert je Stück in Credits
+const WARENWERT := {"herb": 6.0, "iron_plate": 0.8, "copper_plate": 0.8, "vegetable": 2.5, "clothes": 13.0, "glass": 1.6, "iron_gear": 1.8, "steel_plate": 4.5, "circuit": 3.6, "medicine": 10.0, "grain": 2.0,
+	"furniture": 16.0, "wood": 1.2, "advanced_circuit": 16.0, "red_science": 4.0, "green_science": 7.0, "engine_unit": 12.0, "battery": 12.0, "copper_cable": 0.5, "xeno_crystal": 70.0, "blue_science": 26.0}
+## Bestellliste: Ware ("" = wirkt sofort), Menge, Preis, Text, ab so vielen erfüllten Aufträgen, Kennung der Wirkung
+const KATALOG := [
+	["medicine", 20, 160, "", 0, ""],
+	["clothes", 20, 200, "", 0, ""],
+	["furniture", 20, 260, "", 0, ""],
+	["steel_plate", 100, 320, "", 0, ""],
+	["circuit", 100, 300, "", 0, ""],
+	["advanced_circuit", 40, 460, "", 1, ""],
+	["", 1, 180, "Kaffee, Schokolade und Briefe von zu Hause. Alle sind drei Tage lang besser gelaunt.", 0, "genuss"],
+	["", 1, 260, "Samen von Wildblumen und Klee. Der Boden wird um 4 Punkte besser.", 1, "saat"],
+	["speed_module_2", 2, 420, "", 2, ""],
+	["productivity_module_2", 2, 480, "", 2, ""],
+	["monument", 1, 500, "Sechs Gestalten aus Bronze, für die ersten sechs. Macht alle ein wenig stolz.", 2, ""],
+	["ferris_wheel", 1, 1200, "Zerlegt in vierzig Kisten. Zwanzig Leute finden darin Platz.", 4, ""],
+	["speed_module_3", 1, 900, "", 6, ""],
+	["productivity_module_3", 1, 1000, "", 6, ""],
+]
+const GENUSS := 3.0                # Tage, die eine Lieferung Kaffee und Schokolade wirkt
+const SAAT := 0.04
+
+# ---------------------------------------------------------------- Feste und Störungen (ereignisse.gd)
+## Kennung -> Name, Gewicht bei der Auswahl, ab so vielen Bewohnern, Pause in Tagen, bis es wieder drankommt
+const EREIGNISSE := {
+	"stadtfest": {"name": "Stadtfest", "gewicht": 1.0, "ab": 12, "pause": 6.0, "fest": true, "text": "Die Leute möchten feiern. Zum Fest gibt es für jeden eine Ration extra aus dem Depot."},
+	"landungstag": {"name": "Tag der Landung", "gewicht": 0.0, "ab": 6, "pause": 12.0, "fest": true, "text": "Vor zwölf Tagen kam das erste Schiff. Heute Abend wird gefeiert."},
+	"gruendung": {"name": "Gründungsfest", "gewicht": 0.0, "ab": 1, "pause": 0.0, "fest": true, "text": "Der Planet hat einen Namen. Heute feiern alle, auf beiden Seiten des Funkgeräts."},
+	"hochzeit": {"name": "Hochzeit", "gewicht": 1.2, "ab": 16, "pause": 9.0, "fest": true, "text": "%s und %s heiraten. Alle sind eingeladen, du auch."},
+	"geburt": {"name": "Ein Kind ist geboren", "gewicht": 1.0, "ab": 20, "pause": 7.0, "text": "%s ist heute zur Welt gekommen. Mutter und Kind geht es gut, der Vater braucht noch einen Moment."},
+	"grippe": {"name": "Grippe", "gewicht": 1.1, "ab": 14, "pause": 8.0, "stoerung": true, "text": "%d Leute liegen mit Fieber im Bett. Mit genug Medizin im Depot sind sie bald wieder auf den Beinen, Ärzte helfen."},
+	"vermisst": {"name": "Vermisst", "gewicht": 1.1, "ab": 10, "pause": 9.0, "stoerung": true, "text": "%s ist von einem Spaziergang nicht zurückgekommen. Das letzte Signal ist auf dem Kompass und der Karte markiert."},
+	"duerre": {"name": "Trockenheit", "gewicht": 0.9, "ab": 14, "pause": 10.0, "stoerung": true, "text": "Es ist heiß und trocken. Alle trinken doppelt so viel, bis der Regen kommt."},
+}
+const KINDER := ["Nova", "Luna", "Milo", "Ida", "Juno", "Theo", "Aria", "Leo", "Stella", "Emil", "Runa", "Noah", "Alba", "Kian", "Mina", "Oskar"]
+const PLANETENNAMEN := ["Neuland", "Aurelia", "Terra Nova", "Halvar", "Elysia", "Morgenland", "Solheim", "Amara"]
+

@@ -38,6 +38,11 @@ const LISTE := [
 	["endlos", "Kein Ende in Sicht", "Schließe 10 Endlos-Technologien ab", "assembler_3", 10],
 	["h_schiff", "Willkommen", "Neue Heimat: Empfange die ersten sechs Pioniere", "landing_site", 6],
 	["h_dorf", "Mehr als ein Lager", "Neue Heimat: 30 Bewohner leben auf dem Planeten", "habitat", 30],
+	["h_stadt", "Stadtluft", "Neue Heimat: 80 Bewohner leben auf dem Planeten", "apartment", 80],
+	["h_handel", "Exportschlager", "Neue Heimat: Erfülle 10 Aufträge der Erde", "freight_yard", 10],
+	["h_fest", "Feste soll man feiern", "Neue Heimat: Feiere fünf Feste", "ferris_wheel", 5],
+	["h_gruen", "Wie zu Hause", "Neue Heimat: Mach den Planeten zu 100 % bewohnbar", "nursery", 100],
+	["h_name", "Ein Name auf der Karte", "Neue Heimat: Hol die Arche und gib dem Planeten einen Namen", "ark", 1],
 	["foto", "Schnappschuss", "Mach ein Bild im Fotomodus", "solar_panel", 1],
 ]
 
@@ -105,7 +110,9 @@ func stand(id: String) -> int:
 		"sonde": return int(p.get("probe_start", 0))
 		"station": return int(w.station > 0)
 		"station5": return w.station
-		"h_schiff", "h_dorf": return int(p.get("h_siedler", 0))
+		"h_schiff", "h_dorf", "h_stadt": return int(p.get("h_siedler", 0))
+		"h_handel", "h_fest", "h_name": return int(p.get(id, 0))
+		"h_gruen": return int(p.get("h_prozent", 0))
 		"foto": return int(p.get("foto", 0))
 	return 0
 

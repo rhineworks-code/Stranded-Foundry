@@ -31,6 +31,14 @@ static func plaetze(type: String) -> Array:
 					l.append([Vector2(x, 1.12 * z), Vector2(x, 2.2 * z), false])
 			l.append([Vector2(0.35, 0.1), Vector2(-0.4, 0.0), false])
 			l.append([Vector2(-0.35, 0.0), Vector2(0.4, 0.1), false])
+		"monument":
+			for w in [0.3, 1.5, -0.9, 2.7, -2.1]:
+				l.append([Vector2.from_angle(w) * 1.95, Vector2.ZERO, false])
+		"ferris_wheel":
+			for z in [-3.0, -2.0, -0.9, 0.9, 2.0, 3.0]:
+				l.append([Vector2(2.0 - 0.12 * absf(z), z), Vector2(-1.0, z * 0.4), false])
+			for x in [2.5, 3.1, 3.7]:
+				l.append([Vector2(x, 0.35), Vector2(-1.0, 0.0), false])
 	return l
 
 
@@ -45,6 +53,10 @@ static func begehbar(b, t: Vector2i) -> bool:
 			return maxf(absf(x), y) > 0.6 and minf(absf(x), y) < 1.6
 		"cafe":
 			return x > 0.0
+		"monument":
+			return maxf(absf(x), y) > 1.0
+		"ferris_wheel":
+			return x > 1.0
 		"market":
 			return y < 1.6 or absf(x) < 0.6
 	return false

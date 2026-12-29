@@ -630,7 +630,7 @@ func _platziert(e: Array) -> void:
 
 
 func _entfernt(b, ganz: bool) -> void:
-	if b == null or b.type == "ship":
+	if b == null or b.type in Data.UNANTASTBAR:
 		return
 	if b.type == "container":
 		for l in range(b.ebenen()) if ganz else [b.ebenen() - 1]:

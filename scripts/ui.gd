@@ -1205,7 +1205,7 @@ func _hotbar_drag(i: int) -> Variant:
 
 ## Ziehbare Gegenstände (Inventar / Handwerk): nur Gebäude
 func item_drag(id: String, src: Control) -> Variant:
-	if (not Data.is_building(id) and not Data.WEAPONS.has(id) and id != "copper_cable") or id == "ship":
+	if (not Data.is_building(id) and not Data.WEAPONS.has(id) and id != "copper_cable") or id in Data.UNANTASTBAR:
 		return null
 	_drag_preview(id, src)
 	return {"hb_item": id, "from": -1}
@@ -1900,8 +1900,11 @@ func _build_building_window() -> void:
 	bw_heimat.focus_mode = Control.FOCUS_NONE
 	bw_heimat.custom_minimum_size = Vector2(0, 40)
 	bw_heimat.pressed.connect(func():
+		var wohin: int = 2 if open_b != null and open_b.type == "freight_yard" else 0
 		close_building()
-		toggle_heimat())
+		toggle_heimat()
+		if heimat_win.visible:
+			heimat_win.seite(wohin))
 	v.add_child(bw_heimat)
 	bw_launch = Button.new()
 	bw_launch.text = "▲  AURORA starten!"
@@ -2620,7 +2623,7 @@ func _refresh_building() -> void:
 	if bw_tp.visible:
 		bw_tp.get_child(2).disabled = open_b.mate() == null
 	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired() and main.world.heimat == null
-	bw_heimat.visible = main.world.heimat != null and (open_b.type in ["ship", "supply_depot", "landing_site"] or open_b.type in Data.Heimat.BETTEN)
+	bw_heimat.visible = main.world.heimat != null and (open_b.type in ["ship", "supply_depot", "landing_site", "freight_yard"] or open_b.type in Data.Heimat.BETTEN)
 	bw_sonar.visible = open_b.type == "ship"
 	if bw_sonar.visible:
 		_update_sonar_box()
@@ -3101,7 +3104,7 @@ func refresh(force: bool) -> void:
 		ship_label.text = "AURORA  %d %%" % int(pf * 100)
 		if w.heimat != null:
 			ship_bar.value = w.heimat.prozent() / 100.0
-			ship_label.text = ("Bewohnbar: %.1f %%   ·   %d Bewohner   [F10]" % [w.heimat.prozent(), w.heimat.siedler.size()]).replace(".", ",")
+			ship_label.text = ("Bewohnbar: %.1f %%   ·   %d Bewohner   [F10]" % [w.heimat.prozent(), w.heimat.siedler.size()]).replace(".", ",") if w.heimat.planet == "" else "%s   ·   %d Bewohner   [F10]" % [w.heimat.planet, w.heimat.siedler.size()]
 	if compass_label != null and main.view != null:
 		var hd: String = main.view.heading()
 		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]

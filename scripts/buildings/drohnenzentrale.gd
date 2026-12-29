@@ -239,7 +239,7 @@ func _kabelauftrag() -> bool:
 
 func _pflegeauftrag() -> bool:
 	for b in world.buildings:
-		if b.hp < b.max_hp() * 0.9 and b.hit_t <= 0.0 and b.type != "ship" and not _vergeben("p%s" % b.pos) and in_reichweite(b.center_px() / T):
+		if b.hp < b.max_hp() * 0.9 and b.hit_t <= 0.0 and not b.type in Data.UNANTASTBAR and not _vergeben("p%s" % b.pos) and in_reichweite(b.center_px() / T):
 			_los("pflege", null, b.center_px() / T, b.fuss_y(), {}, [b.pos.x, b.pos.y], "p%s" % b.pos)
 			return true
 	return false

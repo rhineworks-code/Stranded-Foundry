@@ -32,7 +32,7 @@ func leute() -> Array:
 ## wer gerade Zeit hat (Kennungen)
 func frei() -> Array:
 	var weg := fluege.map(func(f): return int(f["wer"]))
-	return leute().filter(func(s): return not int(s["id"]) in weg).map(func(s): return int(s["id"]))
+	return leute().filter(func(s): return not int(s["id"]) in weg and not heimat.fehlt(int(s["id"]))).map(func(s): return int(s["id"]))
 
 
 func daheim() -> int:
@@ -160,7 +160,7 @@ func _pflegeauftrag() -> bool:
 	for k in schritt:
 		_suche = (_suche + 1) % maxi(1, n)
 		var b = world.buildings[_suche]
-		if b.type == "ship" or not in_reichweite(b.center_px() / T):
+		if b.type in Data.UNANTASTBAR or not in_reichweite(b.center_px() / T):
 			continue
 		var c: Vector2 = b.center_px() / T
 		if b.stun > 0.0 and not _vergeben("b%s" % b.pos):

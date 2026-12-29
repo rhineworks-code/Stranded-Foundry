@@ -48,7 +48,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var vn := 0
 			var ve := ""
 			for e in p[0]:
-				if not e is Array or e.size() < 4 or not world.SCRIPTS.has(str(e[0])) or str(e[0]) == "ship":
+				if not e is Array or e.size() < 4 or not world.SCRIPTS.has(str(e[0])) or str(e[0]) in Data.UNANTASTBAR:
 					continue
 				var vr := exec(world, game, "place", e)
 				_dazu(vi, vr.get("inv", {}))
@@ -59,7 +59,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			var wi := {}
 			for e in p[0]:
 				var wb = world.building_at(Vector2i(int(e[0]), int(e[1])))
-				if wb == null or wb.type == "ship":
+				if wb == null or wb.type in Data.UNANTASTBAR:
 					continue
 				var wn: int = wb.ebenen() if a == "weg_viele" and wb.type == "container" else 1
 				for i in wn:
@@ -70,6 +70,38 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var hr: String = world.heimat.rufen(Vector2i(int(p[0]), int(p[1])))
 			return {} if hr == "" else {"err": hr}
+		"heimat_arche":
+			if world.heimat != null:
+				world.heimat.arche_ort = [Vector2i(int(p[0]), int(p[1])), int(p[2])]
+			return {}
+		"heimat_arche_da":
+			if world.heimat != null:
+				world.heimat.arche_da()
+			return {}
+		"heimat_name":
+			if world.heimat != null:
+				world.heimat.taufen(str(p[0]))
+			return {}
+		"heimat_ereignis":
+			if world.heimat != null and p[0] is Dictionary:
+				world.heimat.ereig.starten(p[0])
+			return {}
+		"heimat_fest":
+			if world.heimat == null:
+				return {}
+			var hf: String = world.heimat.ereig.hindernis_fest()
+			if hf == "" and not Net.is_client():
+				world.heimat.ereig.ausloesen("stadtfest")
+			return {} if hf == "" else {"err": hf}
+		"heimat_order":
+			if world.heimat == null:
+				return {}
+			var ho: String = world.heimat.handel.bestellen(int(p[0]))
+			return {} if ho == "" else {"err": ho}
+		"heimat_ablehnen":
+			if world.heimat != null:
+				world.heimat.handel.ablehnen(int(p[0]))
+			return {}
 		"heimat_setzling":
 			if world.heimat != null:
 				world.heimat.setzling(Vector2i(int(p[0]), int(p[1])), int(p[2]))
@@ -271,7 +303,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {}
 		"remove":
 			var b = world.building_at(Vector2i(p[0], p[1]))
-			if b == null or b.type == "ship":
+			if b == null or b.type in Data.UNANTASTBAR:
 				return {}
 			return {"inv": world.remove(b)}
 		"deco":
@@ -417,7 +449,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {}
 		"destroy":
 			var b = world.building_at(Vector2i(p[0], p[1]))
-			if b == null or b.type == "ship":
+			if b == null or b.type in Data.UNANTASTBAR:
 				return {}
 			if b.type != "rover":
 				world.geist_dazu(b.type, b.pos, b.dir, b.alles_einstellung())      # zum Wiederaufbau vormerken
@@ -553,7 +585,7 @@ static func prepay(a: String, p: Array) -> Dictionary:
 		"viele":
 			var su := {}
 			for e in p[0]:
-				if e is Array and e.size() >= 4 and Data.buildings.has(str(e[0])) and str(e[0]) != "ship":
+				if e is Array and e.size() >= 4 and Data.buildings.has(str(e[0])) and not str(e[0]) in Data.UNANTASTBAR:
 					su[e[0]] = int(su.get(e[0], 0)) - 1
 			return su
 		"bau":

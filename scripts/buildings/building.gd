@@ -40,7 +40,7 @@ var hit_t := 0.0     # kürzlich getroffen – keine Selbstreparatur
 func max_hp() -> float:
 	if Data.buildings.has(type) and Data.buildings[type].has("hp"):
 		return float(Data.buildings[type]["hp"])
-	return 80.0 + 60.0 * size.x * size.y if type != "ship" else 0.0
+	return 80.0 + 60.0 * size.x * size.y if not type in Data.UNANTASTBAR else 0.0
 
 
 func armor() -> float:
