@@ -140,7 +140,7 @@ func _sidebar() -> Control:
 
 
 func _draw_legend(c: Control) -> void:
-	var it := [["AURORA", Color(0.25, 0.65, 1.0)], ["Wrackteil", Color(1.0, 0.85, 0.2)], ["Nest", Color(0.9, 0.15, 0.15)], ["Gebäude", Color(0.78, 0.82, 0.88)],
+	var it := [[Data.schiff, Color(0.25, 0.65, 1.0)], ["Wrackteil", Color(1.0, 0.85, 0.2)], ["Nest", Color(0.9, 0.15, 0.15)], ["Gebäude", Color(0.78, 0.82, 0.88)],
 		["Eisen", Data.RES_COLOR[1]], ["Kupfer", Data.RES_COLOR[2]], ["Kohle", Color(0.1, 0.1, 0.1)], ["Stein", Data.RES_COLOR[4]], ["Öl", Color(0.55, 0.2, 0.6)], ["Uran", Data.RES_COLOR[6]],
 		["Wasser", Color(0.12, 0.25, 0.33)], ["Fels", Color(0.35, 0.33, 0.31)]]
 	for i in it.size():
@@ -792,7 +792,7 @@ func _draw_top() -> void:
 		var tex: Texture2D = Gfx.icon("ship")
 		var sz := clampf(zoom * 11.0, 30.0, 110.0)
 		top.draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false)
-		_label(top, p - Vector2(0, sz * 0.30), "AURORA", 12, Color(0.65, 0.85, 1.0))
+		_label(top, p - Vector2(0, sz * 0.30), Data.schiff, 12, Color(0.65, 0.85, 1.0))
 	for st in w.fernorte:
 		var p := w2s(st.center())
 		if area.has_point(p):

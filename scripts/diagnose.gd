@@ -70,6 +70,12 @@ static func of(b) -> Dictionary:
 			elif not b.strom:
 				r = _r("power", "Die Startrampe hat keinen Strom")
 		"lab": r = _lab(b, w)
+		"supply_depot":
+			var leute: int = w.heimat.siedler.size() if w.heimat != null else 0
+			if b.liter() < 1.0:
+				r = _r("setup" if b.fnets.is_empty() else "missing", "Kein Rohr angeschlossen – Trinkwasser fehlt" if b.fnets.is_empty() else "Es fehlt Trinkwasser – Rohr zur Pumpe prüfen", "water")
+			elif leute > 0 and b.rationen == 0:
+				r = _r("missing", "Es fehlen Nahrungsrationen", "ration")
 		"boiler":
 			if float(b.fluids.get("water", 0.0)) < 1.0:
 				r = _r("missing", "Es fehlt Wasser – Rohr zur Pumpe prüfen", "water")

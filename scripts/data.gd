@@ -305,7 +305,7 @@ const HAND_SMELT := {
 }
 
 # Handwerks-Kategorien (Reiter im Handwerk)
-const CRAFT_CATS := [
+var CRAFT_CATS := [
 	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
 	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
@@ -1040,8 +1040,53 @@ func building_size(id: String, dir: int) -> Vector2i:
 
 var tech_of := {}   # Rezept -> Technologie, die es freischaltet
 
+const Heimat := preload("res://scripts/heimat/daten.gd")
+var heimat := false                  # läuft gerade eine Welt im Modus „Neue Heimat“?
+var schiff := "AURORA"               # Name des eigenen Schiffs
+var ziele: Array = GOALS
+
+
+## Inhalte des Spielmodus „Neue Heimat“ ein- oder ausblenden
+func heimat_setzen(an: bool) -> void:
+	if an == heimat:
+		return
+	heimat = an
+	schiff = "HELIOS" if an else "AURORA"
+	items["ship"]["name"] = "Raumfähre " + schiff
+	for c in CRAFT_CATS:
+		if c[0] in ["AURORA", "Raumfahrt"]:
+			c[0] = "Raumfahrt" if an else "AURORA"
+	ziele = GOALS.slice(0, Heimat.GEMEINSAM) + Heimat.ZIELE if an else GOALS
+	for k in Heimat.RECIPES:
+		if an:
+			recipes[k] = Heimat.RECIPES[k].duplicate(true)
+		else:
+			recipes.erase(k)
+	for t in Heimat.TECHS:
+		if an:
+			TECHS[t] = Heimat.TECHS[t].duplicate(true)
+		else:
+			TECHS.erase(t)
+		for r in Heimat.TECHS[t]["unlocks"]:
+			if an:
+				tech_of[r] = t
+			else:
+				tech_of.erase(r)
+	for c in Heimat.CATS:
+		if an:
+			CRAFT_CATS.insert(CRAFT_CATS.size() - 1, c)
+		else:
+			CRAFT_CATS.erase(c)
+
+
+## Gehört der Gegenstand in die laufende Welt? Sachen aus „Neue Heimat“ tauchen sonst nirgends auf
+func gibt_es(id: String) -> bool:
+	return heimat or not Heimat.ITEMS.has(id)
+
 
 func _ready() -> void:
+	items.merge(Heimat.ITEMS.duplicate(true))
+	buildings.merge(Heimat.BUILDINGS.duplicate(true))
 	for k in FLAT_BELTS + TUNNELS + VERTICALS + ["teleport_belt", "belt_lift"]:
 		_belts[k] = true
 	for k in EXTRA_RECIPES:
@@ -1133,6 +1178,10 @@ func is_inserter(t: String) -> bool:
 ## Maschinen, die ihre Teile vorne selbst auf ein Förderband legen (building.gd, push_to_belt)
 const AUSLAUF := ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3",
 	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]
+
+
+## Gebäude, in die an allen vier Seiten ein Förderband hineinläuft
+const EINWURF := ["recycler", "supply_depot"]
 
 
 func is_drill(t: String) -> bool:

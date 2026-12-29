@@ -223,6 +223,14 @@ static func _make(b: B, id: String) -> void:
 				b.put(G.blob(Vector3.ONE * (0.050 - 0.003 * (i % 3)), 12, 0.02, 1.0, 150 + i), Color(0.50, 0.76, 0.98) if i % 2 == 0 else Color(0.80, 0.92, 1.0), GLOW if i % 3 == 0 else GLOSS, Vector3(cos(a) * r, 0.048 + (0.060 if i == 0 else 0.0), sin(a) * r))
 			for i in 3:
 				b.put(G.crystal(0.012, 0.085, 160 + i), Color(0.85, 0.96, 1.0), GLOSS, Vector3(cos(i * 2.1) * 0.03, 0.13, sin(i * 2.1) * 0.03), Vector3(sin(i * 2.1) * 0.5, 0, -cos(i * 2.1) * 0.5))
+		"ration":
+			# versiegelte Schale mit Banderole und zwei Riegeln obenauf
+			b.put(_slab(0.27, 0.075, 0.20, 0.035, 0.012, 0.012), Color(0.80, 0.82, 0.83), GLOSS, Vector3(0, 0.040, 0), Vector3(PI, 0, 0))
+			b.put(_slab(0.285, 0.012, 0.215, 0.038, 0.005), Color(0.90, 0.92, 0.92), GLOSS, Vector3(0, 0.080, 0))
+			b.put(_slab(0.105, 0.100, 0.222, 0.010, 0.006), Color(0.93, 0.50, 0.10), MATT, Vector3(-0.055, 0.044, 0))
+			b.put(G.blob(Vector3(0.028, 0.006, 0.050), 10, 0.0, 1.0, 1), Color(0.16, 0.50, 0.14), MATT, Vector3(-0.055, 0.096, 0), Vector3(0, 0.5, 0))
+			for q in [0, 1]:
+				b.put(_slab(0.050, 0.030, 0.165, 0.012, 0.010), Color(0.20, 0.46, 0.24) if q == 0 else Color(0.62, 0.14, 0.24), GLOSS, Vector3(0.040 + q * 0.058, 0.101, 0.004), Vector3(0, 0.10 - q * 0.16, 0))
 		"titanium_plate": _plate(b, Color(0.80, 0.80, 0.92))
 		"titanium_armor":
 			# Brustpanzer aus gewölbten Platten

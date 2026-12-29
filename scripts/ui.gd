@@ -84,6 +84,7 @@ var victory_stats: Label
 var settings_panel: PanelContainer
 var ship_bar: ProgressBar
 var ship_label: Label
+var bw_heimat: Button
 var bw_launch: Button
 var bw_sonar: VBoxContainer
 var bw_sonar_lbl: Label
@@ -113,6 +114,7 @@ var plan_win                 # Baupläne [F2]
 var fern_win                 # Fernverkehr [F4]
 var erf_win                  # Erfolge [F7]
 var log_win                  # Logbuch [F6]
+var heimat_win               # Neue Heimat [F10]
 var buch_win                 # Rezeptbuch [F3]
 var craft_such: LineEdit     # Suche im Handwerk
 var tier_win                 # Partner-Fenster und Tafel (tiere/fenster.gd)
@@ -196,6 +198,10 @@ func _ready() -> void:
 	erf_win.main = main
 	erf_win.visible = false
 	_center(erf_win)
+	heimat_win = preload("res://scripts/heimat/heimat_win.gd").new()
+	heimat_win.main = main
+	heimat_win.visible = false
+	_center(heimat_win)
 	log_win = preload("res://scripts/logbuch_window.gd").new()
 	log_win.main = main
 	log_win.ui = self
@@ -331,7 +337,7 @@ func set_crosshair(on: bool) -> void:
 func pointer_needed() -> bool:
 	if blocks_input():
 		return true
-	if fern_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
+	if fern_win.visible or heimat_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible:
 		return true
 	if menu_panel.visible or victory_panel.visible:
 		return true
@@ -1624,6 +1630,13 @@ func toggle_logbuch() -> void:
 	Sfx.play("ui_open" if log_win.visible else "ui_close")
 
 
+func toggle_heimat() -> void:
+	if main.world.heimat == null:
+		return
+	heimat_win.umschalten()
+	Sfx.play("ui_open" if heimat_win.visible else "ui_close")
+
+
 func toggle_erfolge() -> void:
 	if erf_win.visible:
 		erf_win.visible = false
@@ -1882,6 +1895,14 @@ func _build_building_window() -> void:
 			fh.add_child(fb)
 		bw_fern.add_child(fh)
 	v.add_child(bw_fern)
+	bw_heimat = Button.new()
+	bw_heimat.text = "Neue Heimat: Bewohner und Schiffe  [F10]"
+	bw_heimat.focus_mode = Control.FOCUS_NONE
+	bw_heimat.custom_minimum_size = Vector2(0, 40)
+	bw_heimat.pressed.connect(func():
+		close_building()
+		toggle_heimat())
+	v.add_child(bw_heimat)
 	bw_launch = Button.new()
 	bw_launch.text = "▲  AURORA starten!"
 	bw_launch.focus_mode = Control.FOCUS_NONE
@@ -1955,7 +1976,7 @@ func close_windows() -> bool:
 		else:
 			map_win.close()
 		return true
-	var any: bool = fern_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
+	var any: bool = fern_win.visible or heimat_win.visible or plan_win.visible or buch_win.visible or erf_win.visible or inv_window.visible or bwin.visible or help_panel.visible or story_panel.visible or settings_panel.visible or research_win.visible or stats_win.visible or problem_win.visible or bau_win.visible or tier_win.fenster.visible or (_schild != null and _schild.visible)
 	if task_win != null and task_win.visible:
 		any = true
 		task_win.visible = false
@@ -1968,6 +1989,7 @@ func close_windows() -> bool:
 	bau_win.visible = false
 	plan_win.visible = false
 	erf_win.visible = false
+	heimat_win.visible = false
 	buch_win.visible = false
 	fern_win.visible = false
 	tier_win.fenster.visible = false
@@ -2283,7 +2305,7 @@ func _update_sonar_box() -> void:
 	if mk2 > 0:
 		t += " (davon %d Mk2)" % mk2
 	t += " · %s" % ("%d unterwegs" % out if out > 0 else "alle bereit")
-	t += "\nSucht im Umkreis von %d Feldern um die AURORA nach Bodenschätzen. Gefundenes bleibt auf der Karte." % int(sv.KINDS["mk2" if mk2 > 0 else "mk1"]["range"])
+	t += "\nSucht im Umkreis von %d Feldern um die %s nach Bodenschätzen. Gefundenes bleibt auf der Karte." % [int(sv.KINDS["mk2" if mk2 > 0 else "mk1"]["range"]), Data.schiff]
 	bw_sonar_lbl.text = t
 	var idle: int = sv.bots.size() - out
 	bw_sonar_go.text = ("Umgebung erkunden  [J]" if idle > 0 else "Alle zurückrufen  [J]")
@@ -2451,7 +2473,7 @@ func _modul_box() -> void:
 func _status(b) -> Array:
 	if b.type == "ship":
 		if b.is_repaired():
-			return ["✔ Startbereit", Color(0.45, 1.0, 0.45)]
+			return ["✔ Gelandet" if main.world.heimat != null else "✔ Startbereit", Color(0.45, 1.0, 0.45)]
 		return ["Beschädigt – %d %% repariert" % int(b.progress_frac() * 100), Color(1, 0.6, 0.3)]
 	var r: Dictionary = Diagnose.of(b)
 	if not r.is_empty():
@@ -2597,7 +2619,8 @@ func _refresh_building() -> void:
 		bw_ht.get_child(2).disabled = open_b.mates().is_empty()
 	if bw_tp.visible:
 		bw_tp.get_child(2).disabled = open_b.mate() == null
-	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired()
+	bw_launch.visible = open_b.type == "ship" and open_b.is_repaired() and main.world.heimat == null
+	bw_heimat.visible = main.world.heimat != null and (open_b.type in ["ship", "supply_depot", "landing_site"] or open_b.type in Data.Heimat.BETTEN)
 	bw_sonar.visible = open_b.type == "ship"
 	if bw_sonar.visible:
 		_update_sonar_box()
@@ -2671,7 +2694,7 @@ func _pad_kurz() -> String:
 
 
 func _hilfe_text() -> String:
-	return "Repariere deine Raumfähre AURORA mit den Rohstoffen dieses Planeten.\n\nSTEUERUNG\n" + (_hilfe_pad() if Eingabe.pad else HILFE_TASTEN) + "\n\n" + HILFE
+	return ("Mach diesen Planeten zur neuen Heimat: Baue Industrie und Wohnungen und empfange die Schiffe von der Erde." if Data.heimat else "Repariere deine Raumfähre AURORA mit den Rohstoffen dieses Planeten.") + "\n\nSTEUERUNG\n" + (_hilfe_pad() if Eingabe.pad else HILFE_TASTEN) + "\n\n" + (HILFE.replace("   5. Montagemaschinen stellen die komplexen Schiffsteile her.\n   6. Bring alle Teile zur AURORA (anklicken oder per Greifarm).", HILFE_HEIMAT) if Data.heimat else HILFE)
 
 
 func _hilfe_pad() -> String:
@@ -2721,6 +2744,9 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [C]  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
    [F5]  Speichern   ·   [F9]  Laden
    Alle Tasten lassen sich unter Einstellungen → Tasten ändern. Ein Controller wird von selbst erkannt."""
+
+const HILFE_HEIMAT := """   5. Erforsche den Siedlungsbau: Wohnmodule bieten Betten, das Versorgungsdepot verteilt Wasser und Rationen.
+   6. Der Landeplatz ruft die Schiffe von der Erde. Was sie brauchen, steht im Fenster „Neue Heimat“ [F10]."""
 
 const HILFE := """ERSTE SCHRITTE
    Die Karte links führt dich durch den Anfang. Ausgeschaltet? Unter Einstellungen → Spiel lässt sie sich wieder einschalten.
@@ -2860,14 +2886,14 @@ func _build_help() -> void:
 
 
 func _build_story() -> void:
-	var w := _window("Tag 1 auf dem Planeten", false)
+	var w := _window("Willkommen in der neuen Heimat" if Data.heimat else "Tag 1 auf dem Planeten", false)
 	story_panel = w[0]
 	story_panel.visible = false
 	var v: VBoxContainer = w[1]
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	var ic := TextureRect.new()
-	ic.texture = Gfx.story["ship_wreck"]
+	ic.texture = Gfx.icon("habitat") if Data.heimat else Gfx.story["ship_wreck"]
 	ic.custom_minimum_size = Vector2(240, 160)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -2876,6 +2902,9 @@ func _build_story() -> void:
 	l.custom_minimum_size = Vector2(420, 0)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
 	l.text = "Der Asteroidenhagel hat mein Schiff zerfetzt. Die Notlandung habe ich überlebt – das Schiff kaum.\n\nDie Bordsysteme melden, was für den Rückflug fehlt:\n" + _repair_list() + "\n\nDieser Planet ist reich an Erzen. Mit etwas Geschick kann ich hier alles herstellen, was ich brauche."
+	if Data.heimat:
+		l.text = "Zweimal ist die Suche nach einer zweiten Erde an diesem Planeten vorbeigeflogen. Erst das Notsignal der AURORA hat uns hergeführt.\n\n95 Prozent wie zu Hause. Fünf Prozent fehlen: atembare Luft, sauberes Wasser, fruchtbarer Boden, ruhiges Wetter und Frieden mit den Tieren.\n\nDie HELIOS ist die Vorhut. Bau eine Industrie auf, schaffe Platz zum Wohnen und hol die Menschen her. Sie werden dir helfen."
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	v.add_child(h)
 	var hint := Label.new()
@@ -3048,11 +3077,11 @@ func refresh(force: bool) -> void:
 		shield_bar.value = main.shield_hp / sm if sm > 0.0 else 0.0
 	fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	# Ziel
-	if w.goals_done < Data.GOALS.size():
-		var g: Dictionary = Data.GOALS[w.goals_done]
+	if w.goals_done < Data.ziele.size():
+		var g: Dictionary = Data.ziele[w.goals_done]
 		var have: int = w.produced.get(g["item"], 0)
-		goal_title.text = "ZIEL %d / %d" % [w.goals_done + 1, Data.GOALS.size()]
-		goal_label.text = "%s\n%d / %d" % [g["text"], mini(have, int(g["count"])), int(g["count"])]
+		goal_title.text = "ZIEL %d / %d" % [w.goals_done + 1, Data.ziele.size()]
+		goal_label.text = "%s\n%d / %d" % [g["text"].replace("AURORA", Data.schiff), mini(have, int(g["count"])), int(g["count"])]
 		goal_bar.value = clampf(float(have) / float(g["count"]), 0.0, 1.0)
 	else:
 		goal_title.text = "ALLE ZIELE ERREICHT"
@@ -3070,6 +3099,9 @@ func refresh(force: bool) -> void:
 		var pf: float = main.ship.progress_frac()
 		ship_bar.value = pf
 		ship_label.text = "AURORA  %d %%" % int(pf * 100)
+		if w.heimat != null:
+			ship_bar.value = w.heimat.prozent() / 100.0
+			ship_label.text = ("Bewohnbar: %.1f %%   ·   %d Bewohner   [F10]" % [w.heimat.prozent(), w.heimat.siedler.size()]).replace(".", ",")
 	if compass_label != null and main.view != null:
 		var hd: String = main.view.heading()
 		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]

@@ -117,7 +117,7 @@ func oeffnen(id := "") -> void:
 	visible = true
 	if _knoepfe.is_empty():
 		for k in Data.items:
-			if k == "ship":
+			if k == "ship" or not Data.gibt_es(k):
 				continue
 			var b: Button = ui.slot(k, 0, 46, false)
 			b.pressed.connect(func(): zeige(k))

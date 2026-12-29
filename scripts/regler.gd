@@ -236,7 +236,7 @@ func _auswahl(e: Dictionary) -> void:
 	roll.add_child(g)
 	var l: Array = e.get("aus", [])
 	if l.is_empty():
-		l = Data.items.keys().filter(func(i): return not Data.FLUIDS.has(i))
+		l = Data.items.keys().filter(func(i): return not Data.FLUIDS.has(i) and Data.gibt_es(i))
 		# was es schon gibt zuerst
 		var w = b.world
 		var da := func(i): return w.produced.get(i, 0) > 0 or w.inv_count(i) > 0

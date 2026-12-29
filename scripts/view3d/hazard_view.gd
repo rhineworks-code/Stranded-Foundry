@@ -204,7 +204,7 @@ func _update_bots(dt: float, center: Vector2, vr: float) -> void:
 		body.position.y = 1.1 + sin(_t * 2.6 + id) * 0.08 + (0.0 if b["state"] != "idle" else -0.35)
 		body.rotation.z = clampf(vel.length() * 0.04, 0.0, 0.3)
 		n["lamp"].emission_energy_multiplier = (6.0 if int(_t * (6.0 if scanning else 1.5)) % 2 == 0 else 0.4)
-		root.visible = Vector2(nv.x, nv.z).distance_to(center) < vr + 20.0
+		root.visible = Vector2(nv.x, nv.z).distance_to(center) < vr + 20.0 and not view.main.landet_noch()
 	for id in bot_nodes.keys():
 		if not seen.has(id):
 			bot_nodes[id]["root"].queue_free()

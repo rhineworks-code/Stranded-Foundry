@@ -463,12 +463,12 @@ func _ring_auf(art: String) -> void:
 				ring_n = i
 		return
 	var multi: bool = Net.is_multi()
-	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["copper_cable", "Kabel ziehen", KEY_C], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["log", "Logbuch", KEY_F6], ["pokal", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
+	for z in [["lab", "Forschung", KEY_T], ["bau", "Hallen bauen", KEY_Y], ["copper_cable", "Kabel ziehen", KEY_C], ["plan", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["log", "Logbuch", KEY_F6], ["pokal", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["habitat", "Neue Heimat", KEY_F10], ["pistol", "Waffe wechseln", KEY_U], ["rover", "Rover", KEY_B], ["tier", "Partner", -1], ["sonar", "Sonar-Roboter", KEY_J],
 			["marker", "Marker setzen", KEY_K], ["ping", "Ping für alle", KEY_N], ["chat", "Nachricht", KEY_ENTER], ["dach", "Dächer ein/aus", KEY_X], ["statistik", "Statistik", KEY_G], ["stoerung", "Störungen", KEY_O], ["aufgaben", "Aufgaben", KEY_L], ["hilfe", "Hilfe", KEY_F1]]:
-		if not multi and z[0] in ["ping", "chat"]:
+		if not multi and z[0] in ["ping", "chat"] or z[0] == "habitat" and main.world.heimat == null:
 			continue
 		var k: int = z[2]
-		ring_liste.append({"zeichen": z[0], "bild": Gfx.icon(z[0]) if z[0] in ["lab", "pistol", "rover", "copper_cable"] else null, "text": z[1], "tu": (func(): ui.tier_win.umschalten()) if k < 0 else (func(): _taste(k))})
+		ring_liste.append({"zeichen": z[0], "bild": Gfx.icon(z[0]) if z[0] in ["lab", "pistol", "rover", "copper_cable", "habitat"] else null, "text": z[1], "tu": (func(): ui.tier_win.umschalten()) if k < 0 else (func(): _taste(k))})
 
 
 func _ring_wahl() -> void:

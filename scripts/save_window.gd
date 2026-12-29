@@ -134,7 +134,7 @@ func _row(m: Dictionary) -> Control:
 		if m.has("ship"):
 			var s2 := Label.new()
 			s2.theme_type_variation = "Small"
-			s2.text = "AURORA %d %%  ·  %s  ·  %d Gebäude" % [int(m["ship"]), str(m.get("mode", "")), int(m.get("buildings", 0))]
+			s2.text = ("Neue Heimat: %.1f %%, %d Bewohner" % [m["heimat"][1], int(m["heimat"][0])] if m.has("heimat") else "AURORA %d %%" % int(m["ship"])) + "  ·  %s  ·  %d Gebäude" % [str(m.get("mode", "")), int(m.get("buildings", 0))]
 			info.add_child(s2)
 	var acts := VBoxContainer.new()
 	acts.add_theme_constant_override("separation", 4)

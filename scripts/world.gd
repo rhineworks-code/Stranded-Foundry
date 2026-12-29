@@ -39,6 +39,9 @@ const SCRIPTS := {
 	"express_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
 	"hyper_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
 	"container": preload("res://scripts/buildings/container.gd"),
+	"habitat": preload("res://scripts/buildings/wohnhaus.gd"),
+	"supply_depot": preload("res://scripts/buildings/versorgung.gd"),
+	"landing_site": preload("res://scripts/buildings/landeplatz.gd"),
 	"teleport_belt": preload("res://scripts/buildings/teleport.gd"),
 	"hypertube": preload("res://scripts/buildings/hypertube.gd"),
 	"hypertube_pylon": preload("res://scripts/buildings/hypertube.gd"),
@@ -234,6 +237,7 @@ const START_SURVEY_R := 26.0            # Bordscanner der AURORA: Umkreis der Ab
 var sv = null                           # Sonar-Roboter (survey.gd)
 var bau = null                          # Hallenteile (bau/bauwerk.gd)
 var tiere = null                        # freundliche Tiere und Partner (tiere/tiere.gd)
+var heimat = null                       # Bewohner und Schiffe im Modus „Neue Heimat“ (heimat/heimat.gd), sonst null
 # Speicher: Jeder erzeugte Chunk bekommt einen Platz (slot); alle Felder je Kachel liegen dort als Block von
 # 256 Werten hintereinander. Platz 0 ist der leere Chunk für alles, was es noch nicht gibt.
 var slots := {}                         # Chunk -> Platz
@@ -285,6 +289,11 @@ func _ready() -> void:
 # ================= Kartengenerierung (chunkweise, bei endless ohne Rand) =================
 func _set_size() -> void:
 	gen = int(opts.get("gen", 2))
+	Data.heimat_setzen(opts.get("spiel", "") == "heimat")
+	heimat = null
+	if Data.heimat:
+		heimat = preload("res://scripts/heimat/heimat.gd").new()
+		heimat.setup(self)
 	endless = bool(opts.get("endless", false)) and gen >= 2
 	W = 768 if gen < 2 else int(MAP_SIZE2.get(opts.get("map", "large"), 2432))
 	CW = W / CHUNK
@@ -962,7 +971,7 @@ func _commit(q: Dictionary, d: Dictionary) -> void:
 					hz.cave_loot(lp, _hash(lp.x, lp.y, 71) % 1000)
 	if gen >= 2:
 		var sw := scrap_pos()
-		if chunk_of(sw) == c:
+		if chunk_of(sw) == c and heimat == null:
 			hz.start_scrap(sw)
 	hz.apply_meteors(c)
 	cstate[s] = 1
@@ -2124,8 +2133,8 @@ func stat_series(item: String, n: int, per: int) -> PackedFloat32Array:
 
 
 func _check_goals() -> void:
-	while goals_done < Data.GOALS.size():
-		var g: Dictionary = Data.GOALS[goals_done]
+	while goals_done < Data.ziele.size():
+		var g: Dictionary = Data.ziele[goals_done]
 		if produced.get(g["item"], 0) >= int(g["count"]):
 			goals_done += 1
 			goal_reached.emit(g["text"])
@@ -2172,6 +2181,8 @@ func _recalc_bonuses() -> void:
 	for i in mini(station, Data.STATION.size()):
 		for k in Data.STATION[i]["bonus"]:
 			bonuses[k] = bonuses.get(k, 0.0) + Data.STATION[i]["bonus"][k]
+	if heimat != null:
+		bonuses["tempo"] = bonuses.get("tempo", 0.0) + heimat.bonus()
 	for b in buildings:
 		if b.modul_plaetze() > 0:
 			b.modul_neu()
@@ -2198,7 +2209,7 @@ func alt_freischalten(id: String) -> bool:
 
 
 func ship_bonus() -> float:
-	if ship_ref != null and ship_ref.progress_frac() >= 0.5:
+	if heimat == null and ship_ref != null and ship_ref.progress_frac() >= 0.5:
 		return 0.2
 	return 0.0
 
@@ -2365,6 +2376,8 @@ func simulate(dt: float) -> void:
 	sig.simulate(dt)
 	hz.simulate(dt, not Net.is_client())
 	fern.simulate(dt)
+	if heimat != null:
+		heimat.simulate(dt)
 	if not Net.is_client():
 		tiere.simulate(dt)
 
@@ -2464,7 +2477,7 @@ func to_dict() -> Dictionary:
 		"bau": bau.to_dict(),
 		"tiere": tiere.to_dict(),
 		"fern": fern.to_dict(),
-	}
+	}.merged({"heimat": heimat.to_dict()} if heimat != null else {})
 
 
 func clear_buildings() -> void:
@@ -2615,6 +2628,8 @@ func from_dict(d: Dictionary) -> bool:
 	clear_buildings()
 	var o: Dictionary = d.get("opts", {})
 	opts = {"mode": str(o.get("mode", "normal")), "map": str(o.get("map", "large")), "res": str(o.get("res", "normal")), "gen": int(o.get("gen", 1)), "aura": int(o.get("aura", 99)), "seen_bio": int(o.get("seen_bio", 0)), "endless": bool(o.get("endless", false))}
+	if o.get("spiel", "") == "heimat":
+		opts["spiel"] = "heimat"
 	_set_size()
 	var st: Dictionary
 	alt_chunks = {}
@@ -2646,6 +2661,8 @@ func from_dict(d: Dictionary) -> bool:
 	bau.from_dict(d.get("bau", {}))
 	tiere.from_dict(d.get("tiere", {}))
 	fern.from_dict(d.get("fern", {}))
+	if heimat != null:
+		heimat.from_dict(d.get("heimat", {}))
 	_load_queue = stored.keys()
 	var mid := center() / CHUNK
 	_load_queue.sort_custom(func(u, v): return Vector2(u).distance_squared_to(mid) > Vector2(v).distance_squared_to(mid))

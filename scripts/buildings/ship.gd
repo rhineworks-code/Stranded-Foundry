@@ -5,11 +5,15 @@ extends "res://scripts/buildings/building.gd"
 var delivered := {}
 var launching := false
 var launch_t := 0.0
+const LANDUNG := 15.0
+
+
+var landet := -1.0         # Modus „Neue Heimat“: Sekunden seit Beginn der Landung (-1 = steht)
 
 
 func _init_building() -> void:
 	for r in Data.REPAIR:
-		delivered[r[0]] = 0
+		delivered[r[0]] = 0 if world == null or world.heimat == null else int(r[1])      # dort landet es heil
 
 
 func need(item: String) -> int:
@@ -57,6 +61,8 @@ func tick(dt: float) -> void:
 	anim += dt
 	if launching:
 		launch_t += dt
+	if landet >= 0.0:
+		landet = landet + dt if landet < LANDUNG else -1.0
 
 
 ## Kameraziel in 3D (folgt dem startenden Schiff)
@@ -81,6 +87,8 @@ func ui_slots() -> Array:
 
 
 func info() -> String:
+	if world.heimat != null:
+		return "Unser Zuhause, bis es ein besseres gibt. Der Scanner hat die Umgebung schon erfasst."
 	if is_repaired():
 		return "Alle Systeme repariert. Bereit zum Start!"
 	var s := "Reparaturfortschritt: %d%%\nBenötigt:" % int(progress_frac() * 100)
@@ -93,10 +101,11 @@ func info() -> String:
 
 
 func save_state() -> Dictionary:
-	return {"delivered": delivered}
+	return {"delivered": delivered} if landet < 0.0 else {"delivered": delivered, "landet": snappedf(landet, 0.01)}
 
 
 func load_state(d: Dictionary) -> void:
+	landet = float(d.get("landet", -1.0)) if landet < 0.0 or not d.has("landet") else landet
 	var dd: Dictionary = d.get("delivered", {})
 	for k in dd:
 		delivered[str(k)] = int(dd[k])

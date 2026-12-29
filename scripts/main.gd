@@ -70,6 +70,7 @@ var bereit := false            # Welt und Ansicht stehen; vorher läuft hinter d
 
 
 func _ready() -> void:
+	Data.heimat_setzen(Settings.heimat_kommt())
 	bau.main = self
 	planer.main = self
 	kabel.main = self
@@ -101,7 +102,7 @@ func _ready() -> void:
 	add_child(console)
 	ui.console = console
 	leistung_zeigen()
-	world.goal_reached.connect(func(t): ui.toast("Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
+	world.goal_reached.connect(func(t): ui.toast("Ziel erreicht: " + t.replace("AURORA", Data.schiff), Color(0.55, 1.0, 0.55)))
 	world.message.connect(func(t): ui.toast(t, Color(1, 0.9, 0.6)))
 	Net.failed.connect(_on_net_failed)
 	Net.chat_msg.connect(func(from, text, col): ui.add_chat(from, text, col))
@@ -119,7 +120,8 @@ func _ready() -> void:
 			await new_game()             # Stand fehlt oder ist beschädigt: lieber eine neue Welt als gar keine
 	else:
 		await new_game()
-		ui.show_story_start()
+		if not landet_noch():
+			ui.show_story_start()
 	await _aufbauen()
 	if host_err != "":
 		ui.toast(host_err, Color(1, 0.5, 0.4))
@@ -368,7 +370,7 @@ func hurt(dmg: float) -> void:
 		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
 		player_prev = player_pos
 		view_center = player_pos
-		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …", Color(1, 0.45, 0.4))
+		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …".replace("AURORA", Data.schiff), Color(1, 0.45, 0.4))
 
 
 func heal(n: float) -> void:
@@ -515,6 +517,9 @@ func new_game() -> void:
 	var o: Dictionary = Settings.new_opts
 	var mp := str(o.get("map", "endless"))
 	world.opts = {"mode": o.get("mode", "normal"), "map": "large" if mp == "endless" else mp, "res": o.get("res", "normal"), "gen": int(o.get("gen", 5)), "aura": 0, "endless": mp == "endless"}
+	if o.get("spiel", "") == "heimat":
+		world.opts["spiel"] = "heimat"
+		world.opts["aura"] = 1               # kein Wrackteil neben dem Schiff
 	var sd := int(o.get("seed", 0))
 	await Lade.schritt("Gelände, Berge und Rohstoffe", 0.46)
 	await world.generate(sd if sd != 0 else randi())
@@ -540,8 +545,37 @@ func new_game() -> void:
 	zoom = zoom_target
 	view.yaw = 0.0
 	view.yaw_target = 0.0
+	if world.heimat != null and Settings.show_intro:
+		ship.landet = 0.0
 	view.on_new_world()
 	ui.on_new_world()
+
+
+## Läuft gerade die Landung der HELIOS (Modus „Neue Heimat“)? Die Spielfigur sitzt so lange im Schiff
+func landet_noch() -> bool:
+	return ship != null and ship.landet >= 0.0
+
+
+## Landung überspringen oder beenden: aussteigen und loslegen
+func landung_ende() -> void:
+	ship.landet = -1.0
+	if _landebild != null:
+		_landebild.ende()
+		_landebild = null
+	ui.visible = true
+	ui.show_story_start()
+
+
+var _landebild = null            # heimat/landung.gd
+
+
+func _landung(dt: float) -> void:
+	if _landebild == null:
+		_landebild = preload("res://scripts/heimat/landung.gd").new()
+		_landebild.main = self
+		add_child(_landebild)
+	ui.visible = paused
+	_landebild.kamera(dt)
 
 
 func _ensure_ship() -> void:
@@ -864,7 +898,7 @@ func _move_player(delta: float) -> void:
 		_ride_tube(delta)
 		return
 	var mv := Vector2.ZERO
-	if not paused and not outro and not ui.blocks_input():
+	if not paused and not outro and not landet_noch() and not ui.blocks_input():
 		mv = Eingabe.bewegung()
 	mv = view.rotate_input(mv)
 	_sprung(delta)
@@ -1403,7 +1437,7 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 	if b != null and b.type == "ship":
 		if not ship_warned:
 			ship_warned = true
-			ui.toast("Die Raumfähre AURORA kann nicht abgerissen werden – du willst ja nach Hause!", Color(1, 0.7, 0.4))
+			ui.toast("Die Raumfähre %s kann nicht abgerissen werden%s" % [Data.schiff, "" if world.heimat != null else " – du willst ja nach Hause!"], Color(1, 0.7, 0.4))
 		return
 	var mt := mining_time(t)
 	if mt <= 0.0:
@@ -1714,6 +1748,12 @@ func _process(delta: float) -> void:
 		outro_t += delta
 		if outro_t > 7.5 and not ui.victory_visible():
 			ui.show_victory()
+	if landet_noch():
+		target = ship.center_px() + Vector2(0, T)
+		if ship.landet > ship.LANDUNG - 0.2:
+			landung_ende()
+			target = player_vis()
+			view_center = target
 	view_center = view_center.lerp(target, minf(1.0, delta * 8.0))
 	var gh: float = foot_vis()
 	_view_h = gh if absf(gh - _view_h) > 3.0 else lerpf(_view_h, gh, minf(1.0, get_process_delta_time() * 5.0))
@@ -1723,6 +1763,8 @@ func _process(delta: float) -> void:
 	view.dist = 39.0 / zoom if not view.fp else 30.0
 	_update_fp_mouse()
 	view.update(delta)
+	if landet_noch():
+		_landung(delta)
 	_update_diag(delta)
 	_overlay()
 	ui.jet_anzeige()
@@ -1743,6 +1785,11 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not bereit:
+		return
+	if landet_noch() and not paused and _landebild != null:
+		_landebild.eingabe(event)
+		if not event is InputEventMouseMotion:
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and not event.pressed:
 		match event.button_index:
@@ -1892,6 +1939,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.toggle_logbuch()
 			KEY_F7:
 				ui.toggle_erfolge()
+			KEY_F10:
+				ui.toggle_heimat()
 			KEY_F8:
 				foto.umschalten()
 			KEY_Q when not view.fp:
@@ -2547,6 +2596,8 @@ func save_to(id: String, title: String, auto := false) -> bool:
 	var m := {"name": title, "kind": "auto" if auto else "manual", "play": int(play_time),
 		"ship": int(round((ship.progress_frac() if ship != null else 0.0) * 100.0)),
 		"mode": modes.get(world.mode(), world.mode()), "buildings": maxi(world.buildings.size() - 1, 0)}
+	if world.heimat != null:
+		m["heimat"] = [world.heimat.siedler.size(), snappedf(world.heimat.prozent(), 0.1)]
 	if auto:
 		# im Hintergrund schreiben, damit das Spiel nicht hakt
 		_auto_t = 0.0
@@ -2606,6 +2657,9 @@ func load_game(id := "") -> void:
 		ui.toast("Kein Spielstand vorhanden", Color(1, 0.6, 0.4))
 		return
 	var imSpiel := bereit
+	if imSpiel and Saves.meta(id).has("heimat") != Data.heimat:
+		Settings.continue_game(id)              # anderer Spielmodus: Oberfläche neu aufbauen
+		return
 	if imSpiel and Lade.an:
 		await Lade.zeigen("Spielstand wird geladen …")
 		bereit = false
@@ -2672,7 +2726,7 @@ func request_launch() -> void:
 
 
 func launch_ship() -> void:
-	if ship == null or not ship.is_repaired():
+	if ship == null or not ship.is_repaired() or world.heimat != null:
 		return
 	ui.close_windows()
 	selected = ""
@@ -3010,7 +3064,7 @@ func _ghost(hb) -> void:
 			for o in (sta.tueren(gd if q == 1 else (gd + 2) % 4).map(func(t): return (Vector2(world.unten(t)) + Vector2(0.5, 0.5)) * T) if sta != null else [ctr + d * (maxf(s.x, s.y) * 0.5 + 0.5) * (1.0 if q == 1 else -1.0) * T]):
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "supply_depot", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))

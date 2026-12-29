@@ -71,6 +71,8 @@ func _ready() -> void:
 func _new_world(seed_v: int) -> void:
 	world.clear_buildings()
 	world.opts = {"mode": _env("FG_MODE", "normal"), "map": "large" if _env("FG_MAP", "endless") == "endless" else _env("FG_MAP", "endless"), "res": _env("FG_RESOURCES", "normal"), "gen": 5, "endless": _env("FG_MAP", "endless") == "endless"}
+	if _env("FG_SPIEL", "") == "heimat":
+		world.opts["spiel"] = "heimat"
 	world.generate(seed_v if seed_v != 0 else randi())
 	world.time = 30.0
 	world.inventory = {}
@@ -198,11 +200,11 @@ func status() -> Dictionary:
 		"aurora_percent": int(ship.progress_frac() * 100.0) if ship != null else 0,
 		"research": Data.TECHS[world.current_research]["name"] if world.current_research != "" else "",
 		"researched": world.researched.size(), "techs": Data.TECHS.size(),
-		"goals_done": world.goals_done, "goals": Data.GOALS.size(),
+		"goals_done": world.goals_done, "goals": Data.ziele.size(),
 		"buildings": world.buildings.size(), "day_time": "%02d:%02d" % [int(day * 24.0), int(fmod(day * 1440.0, 60.0))],
 		"mode": world.mode(), "weather": world.hz.WEATHER_NAMES[world.hz.weather], "evolution_percent": int(world.hz.evolution * 100.0),
 		"creatures": world.hz.creatures.size(), "nests": world.hz.nests.size(), "wrecks_opened": world.hz.wrecks_opened.size(),
-	}
+	}.merged({"heimat": {"prozent": snappedf(world.heimat.prozent(), 0.1), "bewohner": world.heimat.siedler.size()}} if world.heimat != null else {})
 
 
 func _poll_http() -> void:
@@ -263,14 +265,14 @@ ul{list-style:none;padding:0;margin:0}li{padding:8px 0;border-bottom:1px solid #
 <h1>%s</h1><div class="sub">Stranded-Foundry-Server · Laufzeit %dh %02dm · Spielzeit %s Uhr</div>
 <div class="grid">
 <div class="card"><div class="k">Spieler online</div><div class="v">%d / %d</div></div>
-<div class="card"><div class="k">AURORA repariert</div><div class="v">%d %%</div><div class="bar"><i style="width:%d%%"></i></div></div>
+<div class="card"><div class="k">%s</div><div class="v">%s</div><div class="bar"><i style="width:%d%%"></i></div></div>
 <div class="card"><div class="k">Forschung</div><div class="v">%d / %d</div><div class="k">%s</div></div>
 <div class="card"><div class="k">Ziele · Gebäude</div><div class="v">%d / %d · %d</div></div>
 <div class="card"><div class="k">Wetter · Modus</div><div class="v">%s</div><div class="k">%s</div></div>
 <div class="card"><div class="k">Kreaturen (Evolution %d %%)</div><div class="v">%d unterwegs · %d Nester</div></div>
 </div><div class="card"><div class="k">Online</div><ul>%s</ul></div></main></body></html>""" % [
 		str(st["server"]).xml_escape(), str(st["server"]).xml_escape(), up / 3600, (up / 60) % 60, st["day_time"],
-		st["players"].size(), st["max_players"], st["aurora_percent"], st["aurora_percent"],
+		st["players"].size(), st["max_players"], "Bewohnbar" if st.has("heimat") else "AURORA repariert", "%.1f %% · %d Bewohner" % [st["heimat"]["prozent"], st["heimat"]["bewohner"]] if st.has("heimat") else "%d %%" % st["aurora_percent"], st["heimat"]["prozent"] if st.has("heimat") else st["aurora_percent"],
 		st["researched"], st["techs"], (("läuft: " + str(st["research"])) if st["research"] != "" else "keine aktiv").xml_escape(),
 		st["goals_done"], st["goals"], st["buildings"], st["weather"], {"peaceful": "Friedlich", "normal": "Normal", "survival": "Überleben"}.get(st["mode"], ""),
 		st["evolution_percent"], st["creatures"], st["nests"], rows]

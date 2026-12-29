@@ -58,6 +58,7 @@ var terrain_mat: ShaderMaterial
 
 var stv = null                 # Raumstation am Himmel
 var drv = null                 # Baudrohnen
+var hmv = null                 # Fähren und Bewohner im Modus „Neue Heimat“
 var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
 var bnodes := {}               # Gebäude -> Teile-Dictionary
@@ -213,6 +214,9 @@ func setup(p_main) -> void:
 	fernv = preload("res://scripts/view3d/fern_view.gd").new()
 	add_child(fernv)
 	fernv.setup(self, world, main)
+	hmv = preload("res://scripts/heimat/heimat_view.gd").new()
+	add_child(hmv)
+	hmv.setup(self, world, main)
 	drv = preload("res://scripts/view3d/drohnen_view.gd").new()
 	add_child(drv)
 	drv.setup(self, world)
@@ -284,6 +288,7 @@ func on_new_world() -> void:
 	lv.on_new_world()
 	tv.on_new_world()
 	fernv.on_new_world()
+	hmv.on_new_world()
 	drv.on_new_world()
 	stv.on_new_world()
 	bv.on_new_world()
@@ -1267,9 +1272,9 @@ func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
 	var h := snappedf(sp.y - sp.x + 0.14, 0.05)
 	var mi := MeshInstance3D.new()
 	var laenge := sz if dir % 2 == 0 else Vector2(sz.y, sz.x)
-	if type in Data.AUSLAUF or type == "recycler" or (type == "container" and int(laenge.y) == 3):      # mit Aussparungen für die Bänder
+	if type in Data.AUSLAUF or type in Data.EINWURF or (type == "container" and int(laenge.y) == 3):      # mit Aussparungen für die Bänder
 		var kz := 0.0 if int(laenge.y) % 2 == 1 else -0.5
-		var art: Array = {"container": [LAGER.BAND, 5], "recycler": [P5.EINLAUF, 15]}.get(type, [P4.AUS_LANG, 1])
+		var art: Array = {"container": [LAGER.BAND, 5], "recycler": [P5.EINLAUF, 15], "supply_depot": [P5.EINLAUF, 15]}.get(type, [P4.AUS_LANG, 1])
 		mi.mesh = MeshGen.cached("fund_%d_%d_%.2f" % [art[1], int(laenge.x), h], func(): return MeshGen.platte(Vector3(laenge.x - 0.03, h, laenge.y - 0.03), 0.04, 0.03, art[0] - 0.015, 0.505, kz, art[1]))
 		mi.rotation.y = -dir * PI * 0.5
 	else:
@@ -1798,6 +1803,7 @@ func update(dt: float) -> void:
 	S3.puls(night)
 	tv.update(fp and not main.tube.is_empty())
 	fernv.update(dt, night)
+	hmv.update(dt, night)
 	if not world.zentralen.is_empty():
 		drv.update(dt, center, vr)
 	# Spielfigur
@@ -1805,7 +1811,7 @@ func update(dt: float) -> void:
 	var pv: Vector2 = main.player_vis()
 	pr.position = Vector3(pv.x / T, main.foot_vis(), pv.y / T)
 	pr.rotation.y = -main.facing
-	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0)
+	pr.visible = not (main.outro and main.ship != null and main.ship.launch_t > 1.0) and not main.landet_noch()
 	_update_rover_vis(player_p, main.riding, pr, dt, night)
 	_update_remote_players(dt, night)
 	Models.update_player(player_p, {"moving": main.moving, "mining": main.is_mining, "mine": main.mining_anim, "night": night, "wpn": "" if main.riding or main._swimming or not main.tube.is_empty() else main.weapon,

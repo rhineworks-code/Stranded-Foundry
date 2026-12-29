@@ -178,7 +178,7 @@ func _fuellen() -> void:
 		_titel.text = "Geschafft"
 		for z in _zeilen:
 			z[0].visible = false
-		_hilfe.text = "Eisen, Strom, Forschung, die erste Maschine: Ab hier baust du die Fabrik, wie du willst. Die Ziele oben rechts zeigen den Weg bis zum Start der AURORA. Hilfe gibt es mit [F1]."
+		_hilfe.text = "Eisen, Strom, Forschung, die erste Maschine: Ab hier baust du die Fabrik, wie du willst. Die Ziele oben rechts zeigen den Weg bis %s. Hilfe gibt es mit [F1]." % ("zum ersten Schiff von der Erde" if Data.heimat else "zum Start der AURORA")
 		_rand.visible = true
 		size = Vector2.ZERO
 		return

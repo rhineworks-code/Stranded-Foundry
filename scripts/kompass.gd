@@ -52,7 +52,7 @@ func ziele() -> Array:
 	var out := []
 	if main.ship != null:
 		var s: Vector2 = main.ship.center_px() / T
-		out.append([peilung(me, s), me.distance_to(s), "aurora", AURORA, "AURORA", null, true])
+		out.append([peilung(me, s), me.distance_to(s), "aurora", AURORA, Data.schiff, null, true])
 	for e in main.all_markers():
 		var m: Dictionary = e[0]
 		var p := Vector2(m["x"] + 0.5, m["y"] + 0.5)

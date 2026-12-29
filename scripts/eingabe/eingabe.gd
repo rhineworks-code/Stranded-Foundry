@@ -29,7 +29,7 @@ const TASTEN := [
 	["sonar", "Sonar-Roboter", KEY_J], ["ansicht", "Ich-Ansicht", KEY_V], ["daecher", "Dächer ausblenden", KEY_X],
 	["dreh_l", "Karte links drehen", KEY_Q], ["dreh_r", "Karte rechts drehen", KEY_E], ["stoerung", "Störungen", KEY_O], ["statistik", "Statistik", KEY_G],
 	["aufgaben", "Aufgaben", KEY_L], ["marker", "Marker setzen", KEY_K], ["ping", "Ping für Mitspieler", KEY_N],
-	["planer", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["logbuch", "Logbuch", KEY_F6], ["erfolge", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["abrissfeld", "Fläche abreißen", KEY_DELETE],
+	["planer", "Baupläne", KEY_F2], ["buch", "Rezeptbuch", KEY_F3], ["fern", "Fernverkehr", KEY_F4], ["logbuch", "Logbuch", KEY_F6], ["erfolge", "Erfolge", KEY_F7], ["foto", "Fotomodus", KEY_F8], ["heimat", "Neue Heimat (Bewohner)", KEY_F10], ["abrissfeld", "Fläche abreißen", KEY_DELETE],
 	["hilfe", "Hilfe", KEY_F1], ["sichern", "Schnellspeichern", KEY_F5], ["laden", "Schnellladen", KEY_F9],
 ]
 

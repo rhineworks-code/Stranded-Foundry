@@ -65,6 +65,11 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				for i in wn:
 					_dazu(wi, world.remove(wb))
 			return {"inv": wi}
+		"heimat_ruf":
+			if world.heimat == null:
+				return {}
+			var hr: String = world.heimat.rufen(Vector2i(int(p[0]), int(p[1])))
+			return {} if hr == "" else {"err": hr}
 		"stil":
 			# Einstellungen eines anderen Gebäudes übernehmen
 			var sb = world.building_at(Vector2i(p[0], p[1]))
@@ -427,14 +432,14 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {}
 		"bots_recall":
 			world.sv.recall_all()
-			world.message.emit("Sonar-Roboter kehren zur AURORA zurück")
+			world.message.emit("Sonar-Roboter kehren zur %s zurück" % Data.schiff)
 			return {}
 		"bot_add":
 			var it := str(p[0])
 			for k in world.sv.KINDS:
 				if world.sv.KINDS[k]["item"] == it:
 					world.sv.add_bot(k)
-					world.message.emit(world.sv.KINDS[k]["name"] + " an Bord der AURORA")
+					world.message.emit(world.sv.KINDS[k]["name"] + " an Bord der " + Data.schiff)
 					return {}
 			return {"inv": {it: 1}}
 		"weather":

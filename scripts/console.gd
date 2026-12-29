@@ -211,6 +211,8 @@ func find_item(q: String) -> String:
 	var exact := []
 	var part := []
 	for id in Data.items:
+		if not Data.gibt_es(id):
+			continue
 		var n: String = str(Data.items[id]["name"]).to_lower()
 		var idn: String = str(id).replace("_", " ")
 		if idn == q or n == q:

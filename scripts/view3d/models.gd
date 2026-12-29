@@ -10,6 +10,8 @@ const P4 := preload("res://scripts/view3d/pack4.gd")
 const P5 := preload("res://scripts/view3d/pack5.gd")
 const P6 := preload("res://scripts/view3d/pack6.gd")
 const P7 := preload("res://scripts/view3d/pack7.gd")
+const P8 := preload("res://scripts/view3d/pack8.gd")
+const SCHIFF := preload("res://scripts/view3d/schiff3d.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
 const S3 := preload("res://scripts/view3d/strom3d.gd")
@@ -82,7 +84,7 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 		if type in Data.AUSLAUF:
 			var gr: Vector2i = b.size if b != null else Data.buildings[type]["size"]
 			P4.kerbe_an(gr.x * 0.5, vis_scale(type, b).x, 0.0 if gr.x % 2 == 1 else -0.5)
-		elif type == "recycler":
+		elif type in Data.EINWURF:
 			P4.kerbe_an(Data.building_size(type, 0).x * 0.5, vis_scale(type).x, 0.0, P5.EINLAUF, 15)
 		var neu := _build(type, b)
 		if type in Data.AUSLAUF:
@@ -110,6 +112,9 @@ static func _build(type: String, b = null) -> Dictionary:
 		return p
 	if type in P7.TYPES:
 		P7.build(type, root, p)
+		return p
+	if type in P8.TYPES:
+		P8.build(type, root, p)
 		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
@@ -344,6 +349,13 @@ static var _gold_mat: StandardMaterial3D = null
 
 
 static func _ship(r: Node3D, p: Dictionary) -> void:
+	if Data.heimat:                          # die HELIOS steht heil auf dem Fahrwerk
+		SCHIFF.bauen(r, p)
+		var leer := Node3D.new()
+		leer.visible = false
+		r.add_child(leer)
+		p["wreck"] = {"root": leer}
+		return
 	AUR.build(r, p)
 	# Verbrannter Boden
 	var sc := PlaneMesh.new()
@@ -380,6 +392,14 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 
 
 static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:
+	if p.has("strahlen"):
+		if s.landet >= 0.0:
+			p["hoch"] = SCHIFF.anflug(p, clampf(s.landet / SCHIFF.DAUER, 0.0, 1.0))
+		elif not p.get("steht", false):
+			p["steht"] = true
+			p["hoch"] = 0.0
+			SCHIFF.flug(p, 0.0, 0.0)
+		return
 	var f: float = s.progress_frac()
 	var dmg := 1.0 - f
 	var body: Node3D = p["body"]
@@ -461,6 +481,8 @@ static func _fam(type: String) -> int:
 		return 5
 	if type in P6.TYPES:
 		return 6
+	if type in P8.TYPES:
+		return 8
 	return 7 if type in P7.TYPES else 0
 
 
@@ -479,6 +501,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 		P7.update(p, b, dt, night)
 	elif fam == 5:
 		P5.update(p, b, dt, night)
+		return
+	if fam == 8:
+		P8.update(p, b, dt, night)
 		return
 	if b.type == "pole":
 		p["mast"].rotation.y = b.blick + b.dir * PI * 0.5

@@ -166,7 +166,7 @@ func _covered(t: Vector2i, r: float) -> bool:
 
 func _done_message(b: Dictionary) -> void:
 	if busy() <= 1:
-		world.message.emit("%s: Umkreis von %d Feldern um die AURORA ist erkundet – mehr Reichweite mit dem Sonar-Roboter Mk2." % [KINDS[b["kind"]]["name"], int(KINDS[b["kind"]]["range"])] if b["kind"] == "mk1" else "Sonar-Roboter: Umkreis vollständig erkundet.")
+		world.message.emit("%s: Umkreis von %d Feldern um die %s ist erkundet – mehr Reichweite mit dem Sonar-Roboter Mk2." % [KINDS[b["kind"]]["name"], int(KINDS[b["kind"]]["range"]), Data.schiff] if b["kind"] == "mk1" else "Sonar-Roboter: Umkreis vollständig erkundet.")
 
 
 ## Ping ausführen (Einzelspiel, Server und Clients über Actions "survey")

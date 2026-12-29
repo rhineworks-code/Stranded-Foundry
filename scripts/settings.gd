@@ -341,7 +341,7 @@ func has_save() -> bool:
 
 func start_new_game() -> void:
 	launch_mode = "new"
-	if show_intro:
+	if show_intro and new_opts.get("spiel", "") != "heimat":         # dort landet man heil, gleich in der Spielwelt
 		Lade.wechsel("res://intro.tscn", "Der Flug wird vorbereitet …")
 	else:
 		Lade.wechsel("res://main.tscn", "Neue Welt …")
@@ -356,3 +356,12 @@ func continue_game(id := "") -> void:
 func to_menu() -> void:
 	get_tree().paused = false
 	Lade.wechsel("res://menu.tscn", "Zurück zum Hauptmenü …")
+
+
+## Startet jetzt eine Welt im Modus „Neue Heimat“? Die Oberfläche richtet sich beim Aufbau danach
+func heimat_kommt() -> bool:
+	if Net.is_client():
+		return Net.welcome_world.get("opts", {}).get("spiel", "") == "heimat"
+	if launch_mode == "load" and has_save():
+		return Saves.meta(load_id if load_id != "" else Saves.latest()).has("heimat")
+	return new_opts.get("spiel", "") == "heimat"

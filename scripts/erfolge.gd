@@ -18,7 +18,7 @@ const LISTE := [
 	["wrack", "Spurensuche", "Durchsuche 10 Wrackteile der AURORA", "hull_plate", 10],
 	["alt", "Neue Wege", "Schalte alle alternativen Rezepte frei", "data_core", 12],
 	["partner", "Beste Freunde", "Gewinne ein Tier als Partner", "berry", 1],
-	["weit", "Weltenbummler", "Entferne dich 2 km von der AURORA", "rover", 1000],
+	["weit", "Weltenbummler", "Entferne dich 2 km von deinem Schiff", "rover", 1000],
 	["jetpack", "Schwerelos", "Lege ein Jetpack der Stufe 3 an", "jetpack_3", 1],
 	["rohr", "Rohrpost", "Reise durch eine Hypertube", "hypertube", 1],
 	["zug", "Freie Fahrt", "Lass einen Zug nach Fahrplan fahren", "rail_train", 1],
@@ -36,6 +36,8 @@ const LISTE := [
 	["station", "Fuß im All", "Bringe das erste Modul der MORGENROT in den Orbit", "launch_pad", 1],
 	["station5", "Morgenrot", "Vollende die Raumstation", "star_science", 5],
 	["endlos", "Kein Ende in Sicht", "Schließe 10 Endlos-Technologien ab", "assembler_3", 10],
+	["h_schiff", "Willkommen", "Neue Heimat: Empfange die ersten sechs Pioniere", "landing_site", 6],
+	["h_dorf", "Mehr als ein Lager", "Neue Heimat: 30 Bewohner leben auf dem Planeten", "habitat", 30],
 	["foto", "Schnappschuss", "Mach ein Bild im Fotomodus", "solar_panel", 1],
 ]
 
@@ -103,6 +105,7 @@ func stand(id: String) -> int:
 		"sonde": return int(p.get("probe_start", 0))
 		"station": return int(w.station > 0)
 		"station5": return w.station
+		"h_schiff", "h_dorf": return int(p.get("h_siedler", 0))
 		"foto": return int(p.get("foto", 0))
 	return 0
 

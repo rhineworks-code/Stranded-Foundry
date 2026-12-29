@@ -30,6 +30,12 @@ const LISTE := [
 	["partner", "stand:partner", "Ungewöhnlich.\nDieses Tier scheint dir zu vertrauen.", 5.5],
 	["log", "stand:wrack", "Ein Eintrag aus unserem Logbuch.\nIch lege ihn im Archiv ab.", 5.5],
 	["log_alle", "log_alle", "Das war der letzte Eintrag unserer Besatzung.\nIch hebe sie alle auf.", 6.5],
+	["h_da", "heimat_da", "Landung abgeschlossen. 95 Prozent wie die Erde.\nUm den Rest kümmern wir uns.", 6.5],
+	["h_modul", "bau:habitat", "Das erste Wohnmodul steht.\nBald wohnt hier jemand.", 5.0],
+	["h_platz", "bau:landing_site", "Landeplatz bereit. Wenn Betten, Essen und Wasser reichen,\nkannst du das erste Schiff rufen.", 7.0],
+	["h_ruf", "made:h_ruf", "Signal gesendet.\nAnkunft in gut einer Minute.", 5.0],
+	["h_anflug", "anflug", "Da kommen sie.\nBitte den Landeplatz freihalten.", 5.0],
+	["h_leute", "bewohner:6", "Sechs neue Lebenszeichen.\nWillkommen zu Hause.", 5.5],
 	["angriff", "nah:", "Bewegung erkannt. Die Abgase haben\ndie Nester aufgescheucht.", 6.0],
 	["speier", "nah:spitter", "Neue Art erkannt.\nSie verspritzt Säure. Abstand halten.", 5.5],
 	["schwirrer", "nah:wasp", "Flugfähige Wesen im Anflug.\nMauern halten sie nicht auf.", 5.5],
@@ -38,8 +44,13 @@ const LISTE := [
 ## kommen öfter: Kennung -> [Text, Sekunden, Mindestabstand in Sekunden]
 const OEFTER := {
 	"stromaus": ["Stromausfall. Der Verbrauch\nliegt über der Leistung.", 5.5, 900.0],
+	"h_hunger": ["Die Vorräte sind aufgebraucht.\nUnsere Leute brauchen Essen.", 5.5, 600.0],
+	"h_durst": ["Kein Trinkwasser mehr im Depot.\nBitte die Pumpe prüfen.", 5.5, 600.0],
 	"vital": ["Vitalwerte kritisch.\nRückzug empfohlen.", 4.5, 240.0],
 }
+
+## passen nicht zu „Neue Heimat“, dort ist das Schiff heil
+const NUR_AURORA := ["stahl", "huelle", "schiff50", "schiff100", "start", "station5"]
 
 var main = null
 var aura = null
@@ -61,7 +72,7 @@ func on_new_world() -> void:
 	_i = -1
 	_fuehrung = main.ui.einstieg.an()
 	for e in LISTE:
-		if wahr(e[1]):
+		if wahr(e[1]) or main.world.heimat != null and e[0] in NUR_AURORA:
 			gesagt[e[0]] = true
 
 
@@ -72,6 +83,9 @@ func wahr(b: String) -> bool:
 	match art:
 		"ziel": return w.goals_done >= int(x)
 		"fuehrung_ende": return w.goals_done > main.ui.einstieg.LETZTES or main.ui.einstieg._montage
+		"heimat_da": return w.heimat != null and not main.landet_noch()
+		"bewohner": return w.heimat != null and w.heimat.siedler.size() >= int(x)
+		"anflug": return w.heimat != null and w.heimat.schiff.get("z", "") == "anflug" and float(w.heimat.schiff["t"]) > w.heimat.ANFLUG - w.heimat.SICHTBAR
 		"stand": return main.erfolge.stand(x) > 0
 		"made": return int(w.produced.get(x, 0)) > 0
 		"hat": return w.inv_count(x) > 0
@@ -112,6 +126,12 @@ func pruefen(dt: float) -> void:
 		aura.say("aura_" + e[0], e[2], e[3])
 	_fuehrung = fuehrt
 	_strom(dt)
+	var h = main.world.heimat
+	if h != null and h.siedler.size() > 0:
+		if h.satt < 0.9 and h.rationen() == 0:
+			_oefter("h_hunger")
+		elif h.nass < 0.9 and h.wasser() < 1.0:
+			_oefter("h_durst")
 	if main.player_hp < main.MAX_HP * 0.3 and main.player_hp > 0.0:
 		_oefter("vital")
 

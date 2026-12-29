@@ -26,12 +26,25 @@ Eigener Server: siehe [SERVER.md](SERVER.md) – Image `ghcr.io/rhineworks-code/
 
 *(Früher „FactoryGame“ – alte Spielstände werden beim ersten Start automatisch übernommen.)*
 
+## Zwei Spielmodi
+**Bruchlandung:** Die AURORA ist abgestürzt. Du baust eine Fabrik, reparierst das Schiff und fliegst nach Hause (und danach weiter mit Sonden und Raumstation).
+
+**Neue Heimat:** Du landest mit der HELIOS auf einem Planeten, der zu 95 % der Erde gleicht. Was fehlt, sind saubere Luft, trinkbares Wasser,
+fruchtbarer Boden, ruhiges Wetter und Frieden mit den Tieren. Du baust Industrie, Wohnmodule und ein Versorgungsdepot auf, errichtest einen Landeplatz und rufst die
+ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, wie es den Bewohnern geht und was das nächste Schiff verlangt.
+- **Wohnmodul:** vier Betten, braucht Strom.
+- **Versorgungsdepot:** nimmt an allen vier Seiten Nahrungsrationen vom Band an, Wasser kommt über ein Rohr. Ein Mensch braucht je Tag eine Ration und 12 Liter.
+- **Landeplatz:** anklicken und das Schiff rufen, sobald Betten, Essen und Wasser für alle reichen.
+- Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
+
+Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.
+
 ## Einstieg
 Ein neues Spiel beginnt mit der Karte **„Erste Schritte“** in der linken Spalte. Sie führt in kleinen Schritten vom ersten Eisenerz bis zur ersten
 Montagemaschine, zeigt in der Welt, wo etwas hingehört, und rahmt in Leiste, Handwerk, Forschung und Gebäudefenstern ein, was gerade gebraucht wird.
 Fehlt Material, steht dabei, wie viel und woher es kommt. „Überspringen“ schaltet die Führung ab, unter Einstellungen → Spiel kommt sie wieder.
 
-Die Bord-KI AURA spricht zu allen wichtigen Ereignissen: erste Maschinen, Forschung, Reparatur, Start, Sonde, Raumstation, neue Gegner, Stromausfall.
+Die Bord-KI AURA spricht zu allen wichtigen Ereignissen: erste Maschinen, Forschung, Reparatur, Start, Sonde, Raumstation, neue Gegner, Stromausfall, und in „Neue Heimat“ zu Landung, Siedlung und Schiffen.
 
 ## Bodenschätze & Sonar-Roboter
 Erze, Öl, Uran und Alien-Kristall liegen verborgen unter der Erde. Nur rund um die Absturzstelle hat der Bordscanner

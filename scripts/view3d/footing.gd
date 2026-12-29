@@ -159,6 +159,7 @@ func _near_rocks(x: float, z: float, r: float) -> Array:
 # ---------------------------------------------------------------- Gebäude: ihre sichtbare Form versperrt den Weg und trägt
 const FEIN := 0.1                # Rasterweite, mit der die Form abgetastet wird
 const STUFE := 0.24              # so hohe Sockel und Fundamente nimmt die Figur im Gehen
+const STUFE_PLATZ := 0.95        # der Landeplatz steht am Hang höher; dort steigt man trotzdem hinauf
 const KOPF := 0.92               # Körpergröße: was darüber hängt, stört nicht
 const SCHMAL := 0.61             # zwischen Maschinen macht sich die Figur schmal (gut 50 cm breit)
 const RINGE := [Vector2.ZERO, Vector2(0.5, 0.0), Vector2(0.0, 0.5), Vector2(-0.5, 0.0), Vector2(0.0, -0.5),
@@ -296,6 +297,8 @@ func _zelle(b, x: float, z: float, fuss: float) -> Array:
 	if absf(fuss - grund) > 0.3:
 		stock = roundi(fuss * 20.0)
 		grund = stock / 20.0
+	var stufe := STUFE_PLATZ if b.type == "landing_site" else STUFE
+	var kopf := maxf(KOPF, stufe + 0.35)
 	var key := Vector3i(c.x, c.y, stock)
 	var zs: Dictionary = g["zellen"]
 	if not zs.has(key):
@@ -306,11 +309,11 @@ func _zelle(b, x: float, z: float, fuss: float) -> Array:
 		for i in 4:
 			var px := cx + (0.025 if i % 2 == 0 else -0.025)
 			var pz := cz + (0.025 if i < 2 else -0.025)
-			if _belegt(g["teile"], px, pz, grund + STUFE, grund + KOPF):
+			if _belegt(g["teile"], px, pz, grund + stufe, grund + kopf):
 				zu = true
 				break
-			tritt = maxf(tritt, _flaeche(g["teile"], px, pz, grund + STUFE))
-		zs[key] = [zu or _blech(g["teile"], cx, cz, grund + STUFE, grund + KOPF), tritt]
+			tritt = maxf(tritt, _flaeche(g["teile"], px, pz, grund + stufe))
+		zs[key] = [zu or _blech(g["teile"], cx, cz, grund + stufe, grund + kopf), tritt]
 	return zs[key]
 
 
@@ -326,6 +329,8 @@ func im_weg(x: float, z: float, r: float, fuss: float) -> bool:
 			var pz := z + o.y * r
 			for b in world.alle_an(Vector2i(floori(px), floori(pz))):
 				if _fest(b) and versperrt(b, px, pz, fuss):
+					return true
+				if b.type == "landing_site" and view.hmv.im_weg(px, pz):
 					return true
 	var t := Vector2i(floori(x), floori(z))
 	for dy in range(-1, 2):

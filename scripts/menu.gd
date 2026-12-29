@@ -260,6 +260,8 @@ var new_host := false
 var opt_mode: OptionButton
 var opt_map: OptionButton
 var opt_res: OptionButton
+var opt_spiel: OptionButton
+var spiel_desc: Label
 var new_seed: LineEdit
 var new_desc: Label
 var new_title: Label
@@ -268,6 +270,11 @@ const MODE_DESC := {
 	"peaceful": "Ganz in Ruhe bauen: keine Kreaturen, harmloses Wetter.",
 	"normal": "Kreaturen werden erst durch Smog aggressiv, Wetter mit Meteoriten und Gewittern.",
 	"survival": "Wenig Startausrüstung, Schmelzen von Hand dauert doppelt so lange, aggressive Kreaturen, heftigeres Wetter.",
+}
+const SPIELE := [["", "Bruchlandung"], ["heimat", "Neue Heimat"]]
+const SPIEL_DESC := {
+	"": "Die AURORA ist abgestürzt. Baue eine Fabrik, repariere das Schiff und flieg nach Hause.",
+	"heimat": "Ein übersehener Planet, zu 95 % wie die Erde. Du landest heil als Vorhut: Baue Industrie und Wohnungen, empfange Schiffe von der Erde und mach den Planeten Prozent für Prozent bewohnbar.",
 }
 const MAPS := [["endless", "Endlos"], ["small", "Insel, klein (2 × 2 km)"], ["medium", "Insel, mittel (3,4 × 3,4 km)"], ["large", "Insel, groß (4,7 × 4,7 km)"]]
 const RESS := [["low", "Wenig"], ["normal", "Normal"], ["high", "Viel"]]
@@ -304,7 +311,14 @@ func _build_new() -> void:
 	new_title.add_theme_font_size_override("font_size", 22)
 	v.add_child(new_title)
 	var o: Dictionary = Settings.new_opts
-	opt_mode = _option(v, "Spielmodus", MODES, o.get("mode", "normal"))
+	opt_spiel = _option(v, "Spielmodus", SPIELE, o.get("spiel", ""))
+	opt_spiel.item_selected.connect(func(_i): _upd_desc())
+	spiel_desc = Label.new()
+	spiel_desc.theme_type_variation = "Small"
+	spiel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	spiel_desc.custom_minimum_size = Vector2(440, 62)
+	v.add_child(spiel_desc)
+	opt_mode = _option(v, "Schwierigkeit", MODES, o.get("mode", "normal"))
 	new_desc = Label.new()
 	new_desc.theme_type_variation = "Small"
 	new_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -342,6 +356,7 @@ func _build_new() -> void:
 
 
 func _upd_desc() -> void:
+	spiel_desc.text = SPIEL_DESC[SPIELE[opt_spiel.selected][0]]
 	new_desc.text = MODE_DESC[MODES[opt_mode.selected][0]]
 
 
@@ -357,7 +372,7 @@ func _start_new() -> void:
 	if new_seed.text.strip_edges() != "":
 		sd = int(new_seed.text) if new_seed.text.is_valid_int() else new_seed.text.hash()
 	Settings.new_opts = {"mode": MODES[opt_mode.selected][0], "map": MAPS[opt_map.selected][0],
-		"res": RESS[opt_res.selected][0], "seed": sd, "v": 2}
+		"res": RESS[opt_res.selected][0], "seed": sd, "v": 2, "spiel": SPIELE[opt_spiel.selected][0]}
 	Settings.save_settings()
 	if new_host:
 		_mp_host(false)

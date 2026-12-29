@@ -7,7 +7,7 @@ const POOL := 20
 const LOOPS := ["amb_wind", "amb_birds", "amb_night", "amb_rain", "amb_storm", "loop_furnace", "loop_fire", "loop_burner_drill",
 	"loop_electric_drill", "loop_assembler", "loop_belt", "loop_generator", "loop_lab", "loop_engine",
 	"loop_pump", "loop_chem", "loop_centrifuge", "loop_steam", "loop_electric", "loop_tube", "loop_jet", "loop_wind_turbine", "loop_shredder",
-	"loop_schwirrer", "loop_drohne", "amb_cave", "amb_ice", "amb_lava", "amb_shroom"]
+	"loop_schwirrer", "loop_drohne", "loop_schub", "amb_cave", "amb_ice", "amb_lava", "amb_shroom"]
 
 var streams := {}
 var pool: Array[AudioStreamPlayer] = []

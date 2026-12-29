@@ -6,7 +6,7 @@ import sys, os
 import numpy as np, soundfile as sf, sherpa_onnx, pyworld as pw
 from scipy.signal import butter, sosfilt, fftconvolve
 
-# Name: (Text, Tempo). „Wüh-sste“ (mit einem s klingt es wie „Wüschte“), „Wulkahn“, „Labohr“, „Not-Schtrohm“ und „aahtembahr“ stehen so da, damit die Stimme sie
+# Name: (Text, Tempo). „Wüh-sste“ (mit einem s klingt es wie „Wüschte“), „Wulkahn“, „Labohr“, „Mohdul“, „Not-Schtrohm“ und „aahtembahr“ stehen so da, damit die Stimme sie
 # richtig ausspricht. Ob ein Satz stimmt, zeigt am besten eine Lauterkennung (allosaurus), normale Spracherkennung überhört das.
 # Statt eines Texts geht auch eine Liste [(Sprache, Text), …], z. B. für englische Namen.
 LINES = {
@@ -58,6 +58,15 @@ LINES = {
     "aura_speier": ("Neue Art erkannt. Sie verspritzt Säure. Abstand halten.", 0.91),
     "aura_schwirrer": ("Flugfähige Wesen im Anflug. Mauern halten sie nicht auf.", 0.91),
     "aura_titan": ("Achtung. Etwas sehr Großes kommt auf uns zu.", 0.88),
+    # Neue Heimat
+    "aura_h_da": ("Landung abgeschlossen. Fünfundneunzig Prozent wie die Erde. Um den Rest kümmern wir uns.", 0.88),
+    "aura_h_modul": ("Das erste Wohn-Mohdul steht. Bald wohnt hier jemand.", 0.88),
+    "aura_h_platz": ("Landeplatz bereit. Wenn Betten, Essen und Wasser reichen, kannst du das erste Schiff rufen.", 0.90),
+    "aura_h_ruf": ("Signal gesendet. Ankunft in gut einer Minute.", 0.90),
+    "aura_h_anflug": ("Da kommen sie. Bitte den Landeplatz freihalten.", 0.88),
+    "aura_h_leute": ("Sechs neue Lebenszeichen. Willkommen zu Hause.", 0.85),
+    "aura_h_hunger": ("Die Vorräte sind aufgebraucht. Unsere Leute brauchen Essen.", 0.90),
+    "aura_h_durst": ("Kein Trinkwasser mehr im Depot. Bitte die Pumpe prüfen.", 0.90),
     "aura_stromaus": ("Stromausfall. Der Verbrauch liegt über der Leistung.", 0.91),
     "aura_vital": ("Vitalwerte kritisch. Rückzug empfohlen.", 0.92),
 }

@@ -26,10 +26,10 @@ static func hull_mesh() -> Mesh:
 	return _mesh("aurora.glb", "Rumpf")
 
 
-static func hull_mat(wreck := false) -> ShaderMaterial:
+static func hull_mat(wreck := false, art := "schiff") -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = HullShader
-	var n := "wrack" if wreck else "schiff"
+	var n := "wrack" if wreck else art
 	m.set_shader_parameter("farbe", load(DIR + n + "_farbe.png"))
 	m.set_shader_parameter("normale", load(DIR + n + "_normal.png"))
 	m.set_shader_parameter("orm", load(DIR + n + "_orm.png"))
@@ -71,8 +71,8 @@ static func _add(parent: Node3D, m: Mesh, mat: Material, nm := "") -> MeshInstan
 
 
 # ---------------------------------------------------------------- heiles Schiff
-static func build(r: Node3D, p: Dictionary) -> void:
-	var hull := hull_mat()
+static func build(r: Node3D, p: Dictionary, art := "schiff") -> void:
+	var hull := hull_mat(false, art)
 	p["hull_mat"] = hull
 	var body := Node3D.new()
 	body.position = Vector3(0, 0.85, 0)

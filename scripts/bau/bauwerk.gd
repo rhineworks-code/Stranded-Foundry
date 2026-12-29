@@ -244,7 +244,7 @@ func check(p: Dictionary) -> String:
 				return ft
 			var b = world.building_at(t)
 			if b != null and b.type == "ship":
-				return "Hier liegt die AURORA"
+				return "Hier steht die HELIOS" if Data.heimat else "Hier liegt die AURORA"
 		for m in world.alle_an(t):
 			if m.type in Data.SCHACHT and m.fertig() and d["art"] != "schraeg" and z > m.fuss_y() + 0.1 and z < m.fuss_y() + m.hoehe_oben() + 0.9 and not (d["art"] == "platte" and absf(top_at(p, 0, 0) - m.fuss_y() - m.hoehe_oben()) < 0.04):
 				return "Hier führt durch: %s" % Data.item_name(m.type)

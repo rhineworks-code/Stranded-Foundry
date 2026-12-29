@@ -268,7 +268,7 @@ func _erz() -> void:
 
 func _sonar() -> void:
 	var s = main.ship
-	_dazu("Sonar-Roboter losschicken", "[J] schickt ihn los, von überall. Er deckt Kupfer, Kohle und Stein rund um die AURORA auf. Was er findet, steht auf der Karte [M].", false, {} if s == null else _z(_mitte(s), "AURORA", "anklicken oder [J]", 3.0))
+	_dazu("Sonar-Roboter losschicken", "[J] schickt ihn los, von überall. Er deckt Kupfer, Kohle und Stein rund um die %s auf. Was er findet, steht auf der Karte [M]." % Data.schiff, false, {} if s == null else _z(_mitte(s), Data.schiff, "anklicken oder [J]", 3.0))
 
 
 func _platten(rt: int, name_: String, platte: String, ziel: int) -> void:

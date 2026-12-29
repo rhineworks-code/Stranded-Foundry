@@ -58,6 +58,7 @@ drohne_*, rampe_*, sonde_*, kabel_*, strom_*, kamera, erfolg, log), zusätzlich 
 - Heavy Frogs – unfa (http://www.freesound.org/people/unfa/sounds/154793/) [CC-BY]
 
 Springen und Jetpack (jump_*, land_*, jet_start, loop_jet): aus den Aufnahmen oben neu geschnitten (tools/build_jetpack.py)
+Schiffe in „Neue Heimat“ (loop_schub): aus launch geschnitten (tools/build_heimat.py)
 
 Stimme der Bord-KI (aura_*): Sprachsynthese Supertonic 3 (Supertone Inc.), tools/gen_aura_voice.py
 

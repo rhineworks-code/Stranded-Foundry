@@ -11,7 +11,16 @@ const BREIT := preload("res://assets/fonts/Michroma-Regular.ttf")
 const ORDNER := "res://assets/lade/"
 const BILDER := [
 	["aurora", "ABSTURZSTELLE"], ["halle", "PRODUKTIONSHALLE"], ["eis", "EISREGION"], ["vulkan", "VULKANGEBIET"],
-	["pilz", "PILZWALD"], ["wueste", "WÜSTE"], ["fabrik", "GRASLAND"],
+	["pilz", "PILZWALD"], ["wueste", "WÜSTE"], ["fabrik", "GRASLAND"], ["heimat", "NEUE HEIMAT"],
+]
+## nur im Modus „Neue Heimat“, dort fallen die Tipps zur AURORA weg
+const TIPPS_HEIMAT := [
+	"Jedes Wohnmodul hat vier Betten. Ohne Strom bleibt es darin dunkel und kalt.",
+	"Ein Schiff kommt erst, wenn Essen und Wasser für alle zwei Tage reichen. [F10] zeigt, was noch fehlt.",
+	"Das Versorgungsdepot nimmt an allen vier Seiten Rationen vom Förderband an. Wasser kommt über ein Rohr.",
+	"Zufriedene Bewohner packen mit an: Jeder macht deine Maschinen ein kleines Stück schneller.",
+	"Bleib bei den Bewohnern stehen, dann erzählen sie dir, was sie beschäftigt.",
+	"Nachts und bei Sturm sind alle in ihren Häusern. Am Licht in den Fenstern siehst du, wo jemand wohnt.",
 ]
 const TIPPS := [
 	"Mit [Y] baust du Hallen. Eine Fertighalle ziehst du in einem Zug auf und tauschst danach einzelne Teile.",
@@ -85,7 +94,6 @@ var _blende_ziel := 0.0
 var _bild_t := 0.0
 var _tipp_t := 0.0
 var _bi := 0
-var _ti := 0
 var _folge_b: Array = []
 var _folge_t: Array = []
 
@@ -250,7 +258,8 @@ func _process(dt: float) -> void:
 
 func _naechstes_bild() -> void:
 	if _folge_b.is_empty():
-		_folge_b = range(BILDER.size()).filter(func(i): return ResourceLoader.exists(ORDNER + BILDER[i][0] + ".jpg"))
+		var weg := "aurora" if Settings.heimat_kommt() else "heimat"
+		_folge_b = range(BILDER.size()).filter(func(i): return BILDER[i][0] != weg and ResourceLoader.exists(ORDNER + BILDER[i][0] + ".jpg"))
 		_folge_b.shuffle()
 		if _folge_b.size() > 1 and _folge_b[-1] == _bi:
 			_folge_b.push_front(_folge_b.pop_back())
@@ -269,10 +278,12 @@ func _naechstes_bild() -> void:
 
 func _naechster_tipp() -> void:
 	if _folge_t.is_empty():
-		_folge_t = range(TIPPS.size())
+		var hm: bool = Settings.heimat_kommt()
+		_folge_t = TIPPS.filter(func(t): return not hm or not "der AURORA" in t or "Wrackteilen" in t)
+		if hm:
+			_folge_t += TIPPS_HEIMAT + TIPPS_HEIMAT
 		_folge_t.shuffle()
-	_ti = _folge_t.pop_back()
-	tipp.text = TIPPS[_ti]
+	tipp.text = (_folge_t.pop_back() as String).replace("Richtung AURORA", "Richtung dein Schiff")
 	_tipp_t = 0.0
 
 

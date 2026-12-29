@@ -45,6 +45,7 @@ ENV FG_PORT=24600 \
     FG_HTTP_PORT=8080 \
     FG_DATA_DIR=/data \
     FG_SEED=0 \
+    FG_SPIEL=classic \
     FG_MODE=normal \
     FG_MAP=endless \
     FG_RESOURCES=normal

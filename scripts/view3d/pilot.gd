@@ -18,8 +18,8 @@ static var _clips := {}                    # Szene -> Name -> {anim, rot, pos, l
 
 
 # ---------------------------------------------------------------- Werkstoffe
-static func suit(tint := Color(0, 0, 0, 0), arm := false) -> ShaderMaterial:
-	var key := ("arm" if arm else "suit") + tint.to_html()
+static func suit(tint := Color(0, 0, 0, 0), arm := false, stoff := 0.0) -> ShaderMaterial:
+	var key := ("arm" if arm else "suit") + tint.to_html() + str(stoff)
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://scripts/view3d/pilot_arm.gdshader" if arm else "res://scripts/view3d/pilot.gdshader")
@@ -31,6 +31,7 @@ static func suit(tint := Color(0, 0, 0, 0), arm := false) -> ShaderMaterial:
 			var l := tint.srgb_to_linear()
 			m.set_shader_parameter("tint", Vector3(l.r, l.g, l.b))
 			m.set_shader_parameter("tint_on", 1.0)
+			m.set_shader_parameter("stoff", stoff)
 		_mats[key] = m
 	return _mats[key]
 
@@ -83,14 +84,14 @@ static func xray(p: Dictionary, on: bool, col := Color(0.45, 0.90, 1.0)) -> void
 		mi.material_overlay = m
 
 
-static func _dress(n: Node3D, tint: Color, arm := false) -> Array:
+static func _dress(n: Node3D, tint: Color, arm := false, stoff := 0.0) -> Array:
 	var out := []
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		out.append(mi)
 		for i in mi.mesh.get_surface_count():
 			var sm := mi.mesh.surface_get_material(i)
 			var nm: String = sm.resource_name.trim_prefix("P_") if sm != null else "Pilot"
-			mi.set_surface_override_material(i, suit(tint, arm) if nm == "Pilot" else _special(nm))
+			mi.set_surface_override_material(i, suit(tint, arm, stoff) if nm == "Pilot" else _special(nm))
 	return out
 
 
