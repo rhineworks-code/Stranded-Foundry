@@ -269,16 +269,12 @@ static func _rampe(r: Node3D) -> Node3D:
 	return ra
 
 
-static func rampe_winkel(k: float) -> float:
-	return lerpf(PI * 0.5 + 0.04, -asin(clampf((RAMPE.y - 0.04) / RAMPE_LANG, 0.0, 1.0)), k)
-
-
 ## Gebäude „ark“: steht fest, Rampe unten
 static func gelandet(r: Node3D, p: Dictionary) -> void:
 	rumpf(r, p)
 	p["beine"] = _beine(r)
 	var ra := _rampe(r)
-	ra.rotation.z = rampe_winkel(1.0)
+	ra.rotation.z = -asin(clampf((RAMPE.y - 0.04) / RAMPE_LANG, 0.0, 1.0))
 	p["rampe"] = ra
 	p["light"] = M.light(r, Vector3(11.6, 2.6, 0), Color(1.0, 0.88, 0.70), 9.0)
 	p["garten"] = M.light(r, Vector3(-6.0, 8.8, 0), Color(1.0, 0.90, 0.66), 9.0)
@@ -306,7 +302,9 @@ static func fliegend() -> Dictionary:
 	p["rumpf"] = ru
 	rumpf(ru, p)
 	p["beine"] = _beine(ru, true)
-	p["rampe"] = _rampe(ru)
+	# im Flug ist die Schleuse zu, die Rampe liegt innen
+	P4.sl(ru, 0.10, 1.76, 3.60, P4.hull(), Vector3(9.70, 1.84, 0), 0.06, 0.03)
+	M.rbox(ru, Vector3(0.03, 1.60, 0.05), P4.dk(), Vector3(9.755, 1.84, 0), 0.006)
 	var st := []
 	for i in GONDELN.size():
 		var mi := MeshInstance3D.new()
@@ -340,7 +338,6 @@ static func stellen(p: Dictionary, schub: float, bein: float, boden: float, nigh
 		p["heiss"][i].emission_energy_multiplier = 3.0 * schub
 	for b in p["beine"]:
 		b.position.y = 1.9 * bein
-	p["rampe"].rotation.z = rampe_winkel(0.0)
 	p["licht"].light_energy = schub * 4.0 * clampf(1.0 - boden / 30.0, 0.0, 1.0)
 	for m in p["fenster"]:
 		m.set_shader_parameter("an", 0.12 + 0.95 * night)
