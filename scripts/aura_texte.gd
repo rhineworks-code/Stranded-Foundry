@@ -35,6 +35,9 @@ const LISTE := [
 	["h_platz", "bau:landing_site", "Landeplatz bereit. Wenn Betten, Essen und Wasser reichen,\nkannst du das erste Schiff rufen.", 7.0],
 	["h_ruf", "made:h_ruf", "Signal gesendet.\nAnkunft in gut einer Minute.", 5.0],
 	["h_anflug", "anflug", "Da kommen sie.\nBitte den Landeplatz freihalten.", 5.0],
+	["h_ernte", "made:vegetable", "Erste Ernte. Frisches Gemüse,\ngewachsen unter einer fremden Sonne.", 6.0],
+	["h_haus", "made:h_zimmer", "Vier Wände, ein Dach und ein Bett.\nSo fängt eine Stadt an.", 5.5],
+	["h_dorf", "bewohner:30", "Dreißig Menschen. Das ist kein Lager mehr,\ndas ist ein Dorf.", 6.0],
 	["h_leute", "bewohner:6", "Sechs neue Lebenszeichen.\nWillkommen zu Hause.", 5.5],
 	["angriff", "nah:", "Bewegung erkannt. Die Abgase haben\ndie Nester aufgescheucht.", 6.0],
 	["speier", "nah:spitter", "Neue Art erkannt.\nSie verspritzt Säure. Abstand halten.", 5.5],
@@ -45,6 +48,7 @@ const LISTE := [
 const OEFTER := {
 	"stromaus": ["Stromausfall. Der Verbrauch\nliegt über der Leistung.", 5.5, 900.0],
 	"h_hunger": ["Die Vorräte sind aufgebraucht.\nUnsere Leute brauchen Essen.", 5.5, 600.0],
+	"h_mangel": ["Im Depot geht etwas zur Neige.\nDie Übersicht zeigt, was fehlt.", 5.5, 900.0],
 	"h_durst": ["Kein Trinkwasser mehr im Depot.\nBitte die Pumpe prüfen.", 5.5, 600.0],
 	"vital": ["Vitalwerte kritisch.\nRückzug empfohlen.", 4.5, 240.0],
 }
@@ -132,6 +136,8 @@ func pruefen(dt: float) -> void:
 			_oefter("h_hunger")
 		elif h.nass < 0.9 and h.wasser() < 1.0:
 			_oefter("h_durst")
+		elif h.gut.values().min() < 0.8:
+			_oefter("h_mangel")
 	if main.player_hp < main.MAX_HP * 0.3 and main.player_hp > 0.0:
 		_oefter("vital")
 

@@ -163,8 +163,18 @@ func auffrischen() -> void:
 		_lage.text = "Noch lebt hier niemand außer dir. Baue Wohnmodule und ein Versorgungsdepot, dann rufst du über den Landeplatz das erste Schiff."
 		_lage.modulate = Color(0.80, 0.85, 0.88)
 	else:
-		_lage.text = "%d Bewohner, %d Betten.  Stimmung: %s (%d %%)\nVorrat: %d Rationen (%.1f Tage), %d Liter Wasser.\nZufriedene Bewohner packen mit an: Deine Maschinen laufen %.1f %% schneller." % [
-			n, h.betten(), "sehr gut" if h.stimmung > 0.85 else ("gut" if h.stimmung > 0.65 else ("mäßig" if h.stimmung > 0.4 else "schlecht")), int(h.stimmung * 100), h.rationen(), h.tage(), int(h.wasser()), h.bonus() * 100.0]
+		var fehlt: Array = D.BEDARF.keys().filter(func(w): return h.gut.get(w, 1.0) < 0.9).map(func(w): return D.BEDARF[w]["name"])
+		if h.nass < 0.9:
+			fehlt.append("Wasser")
+		_lage.text = "%d Bewohner, %d Betten.  Stimmung: %s (%d %%)\nVorrat: %d Rationen (%.1f Tage), %d Liter Wasser." % [
+			n, h.betten(), "sehr gut" if h.stimmung > 0.85 else ("gut" if h.stimmung > 0.65 else ("mäßig" if h.stimmung > 0.4 else "schlecht")), int(h.stimmung * 100), h.rationen(), h.tage(), int(h.wasser())]
+		if n >= int(D.BEDARF["clothes"]["ab"]):
+			_lage.text += "\nKleidung: %d" % h.ware("clothes")
+		if n >= int(D.BEDARF["medicine"]["ab"]):
+			_lage.text += "  ·  Medizin: %d  ·  Möbel: %d" % [h.ware("medicine"), h.ware("furniture")]
+		if not fehlt.is_empty():
+			_lage.text += "\nEs fehlt: " + ", ".join(fehlt)
+		_lage.text += "\nZufriedene Bewohner packen mit an: Deine Maschinen laufen %.1f %% schneller." % (h.bonus() * 100.0)
 		_lage.modulate = Color.WHITE if h.stimmung > 0.5 else FEHLT
 	_schiff(h)
 	var sig := str(h.rev, h.siedler.size())

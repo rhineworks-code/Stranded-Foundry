@@ -40,6 +40,12 @@ const SCRIPTS := {
 	"hyper_vertical_belt": preload("res://scripts/buildings/vertical.gd"),
 	"container": preload("res://scripts/buildings/container.gd"),
 	"habitat": preload("res://scripts/buildings/wohnhaus.gd"),
+	"greenhouse": preload("res://scripts/buildings/assembler.gd"),
+	"house": preload("res://scripts/buildings/wohnhaus.gd"),
+	"bed": preload("res://scripts/buildings/moebel.gd"),
+	"table": preload("res://scripts/buildings/moebel.gd"),
+	"kitchen": preload("res://scripts/buildings/moebel.gd"),
+	"house_plant": preload("res://scripts/buildings/moebel.gd"),
 	"supply_depot": preload("res://scripts/buildings/versorgung.gd"),
 	"landing_site": preload("res://scripts/buildings/landeplatz.gd"),
 	"teleport_belt": preload("res://scripts/buildings/teleport.gd"),
@@ -2678,6 +2684,12 @@ func from_dict(d: Dictionary) -> bool:
 	for k in d.get("produced", {}):
 		produced[str(k)] = int(d["produced"][k])
 	goals_done = int(d.get("goals_done", 0))
+	if heimat != null:
+		# neue Ziele in der Mitte der Liste nicht überspringen (Stände von vor dem Gewächshaus)
+		for i in mini(goals_done, Data.ziele.size()):
+			if int(produced.get(Data.ziele[i]["item"], 0)) < int(Data.ziele[i]["count"]):
+				goals_done = i
+				break
 	reset_research()
 	if d.has("hotbar"):
 		var hb: Array = d["hotbar"]

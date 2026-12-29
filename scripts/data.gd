@@ -775,11 +775,19 @@ func machine_recipes(machine: String) -> Array:
 		for id in CRAFT_ORDER:
 			if recipes.has(id) and not recipes[id].has("machine") and not HAND_SMELT.has(id):
 				r.append(id)
+		if heimat:
+			r += Heimat.RECIPES.keys().filter(func(q): return not Heimat.RECIPES[q].has("machine"))
 		return r + ALT.keys()
 	for id in MACHINE_RECIPES:
 		if MACHINE_RECIPES[id]["machine"] == machine:
 			r.append(id)
+	if heimat:
+		r += Heimat.RECIPES.keys().filter(func(q): return Heimat.RECIPES[q].get("machine", "") == machine)
 	return r
+
+
+## Maschinen, an denen man ein Rezept wählt
+const REZEPTER := ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse"]
 
 
 ## Was kommt bei einem Rezept heraus? (die Kennung selbst, außer bei weiteren Rezepten für denselben Gegenstand)
@@ -1177,7 +1185,7 @@ func is_inserter(t: String) -> bool:
 
 ## Maschinen, die ihre Teile vorne selbst auf ein Förderband legen (building.gd, push_to_belt)
 const AUSLAUF := ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3",
-	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press"]
+	"launch_pad", "chemical_plant", "centrifuge", "shredder", "bale_press", "greenhouse"]
 
 
 ## Gebäude, in die an allen vier Seiten ein Förderband hineinläuft

@@ -11,6 +11,7 @@ const P5 := preload("res://scripts/view3d/pack5.gd")
 const P6 := preload("res://scripts/view3d/pack6.gd")
 const P7 := preload("res://scripts/view3d/pack7.gd")
 const P8 := preload("res://scripts/view3d/pack8.gd")
+const P9 := preload("res://scripts/view3d/pack9.gd")
 const SCHIFF := preload("res://scripts/view3d/schiff3d.gd")
 const IT := preload("res://scripts/view3d/items3d.gd")
 const LAGER := preload("res://scripts/view3d/lager3d.gd")
@@ -115,6 +116,9 @@ static func _build(type: String, b = null) -> Dictionary:
 		return p
 	if type in P8.TYPES:
 		P8.build(type, root, p)
+		return p
+	if type in P9.TYPES:
+		P9.build(type, root, p)
 		return p
 	if type in P4.TYPES:
 		var al := ARM_L1 * (2.05 if type == "long_inserter" else 1.0)
@@ -483,6 +487,8 @@ static func _fam(type: String) -> int:
 		return 6
 	if type in P8.TYPES:
 		return 8
+	if type in P9.TYPES:
+		return 9
 	return 7 if type in P7.TYPES else 0
 
 
@@ -504,6 +510,9 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 		return
 	if fam == 8:
 		P8.update(p, b, dt, night)
+		return
+	if fam == 9:
+		P9.update(p, b, dt, night)
 		return
 	if b.type == "pole":
 		p["mast"].rotation.y = b.blick + b.dir * PI * 0.5

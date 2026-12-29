@@ -59,6 +59,9 @@ static func kasten(r: Node3D, pos: Vector3, lang: float, quer := false) -> void:
 static func wohnmodul(r: Node3D, p: Dictionary) -> void:
 	P4.base(r, 2.94, 2.94, 0.10)
 	var licht := M.emissive_unique(WARM, 0.5)
+	licht.albedo_color = Color(0.13, 0.18, 0.22)          # bei Tag dunkles Glas, nachts warmes Licht
+	licht.metallic = 0.35
+	licht.roughness = 0.08
 	p["fenster"] = licht
 	# Kapsel entlang Z
 	var k := Node3D.new()
@@ -238,13 +241,13 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			var da: bool = b.world.heimat != null and not b.world.heimat.bewohner(b).is_empty() if int(p.get("n_t", 0)) <= 0 else p["da"]
 			p["n_t"] = 30 if int(p.get("n_t", 0)) <= 0 else int(p["n_t"]) - 1
 			p["da"] = da
-			var ziel := an * ((0.35 + 2.4 * night) if da else 0.25 + 0.5 * night)
+			var ziel := an * night * (2.6 if da else 0.6)
 			p["hell"] = move_toward(float(p.get("hell", 0.0)), ziel, dt * 1.5)
 			p["fenster"].emission_energy_multiplier = p["hell"]
 			p["light"].light_energy = an * night * (1.6 if da else 0.6)
 		"supply_depot":
 			p["wasser"].scale.y = maxf(0.02, b.liter() / b.WASSER_MAX)
-			var n := ceili(b.rationen / 50.0)
+			var n := ceili((b.rationen + 3 * (b.waren["clothes"] + b.waren["medicine"] + b.waren["furniture"])) / 50.0)
 			for i in p["kisten"].size():
 				p["kisten"][i].visible = i < n
 			p["glow_mat"].emission_energy_multiplier = 2.2 * an

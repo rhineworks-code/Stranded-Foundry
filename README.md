@@ -35,6 +35,10 @@ ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, 
 - **Wohnmodul:** vier Betten, braucht Strom.
 - **Versorgungsdepot:** nimmt an allen vier Seiten Nahrungsrationen vom Band an, Wasser kommt über ein Rohr. Ein Mensch braucht je Tag eine Ration und 12 Liter.
 - **Landeplatz:** anklicken und das Schiff rufen, sobald Betten, Essen und Wasser für alle reichen.
+- **Gewächshaus:** Gemüse (für Rationen), Fasern (für Kleidung), Heilkräuter (für Medizin) oder Schnellholz (für Möbel). Braucht nur Wasser und Strom.
+- **Bedarf:** Ab 7 Bewohnern gehört Kleidung ins Depot, ab 17 auch Medizin und Möbel. Was fehlt, drückt auf die Stimmung.
+- **Wohnhaus** mit zehn Betten, oder **eigene Häuser** aus Hallenteilen: ringsum Wände, eine Tür, ein Dach und Betten darin (je 5 Felder). Tisch, Küchenzeile und
+  Pflanzen machen sie gemütlicher. Die Bewohner ziehen von selbst in das schönste freie Bett.
 - Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
 
 Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.

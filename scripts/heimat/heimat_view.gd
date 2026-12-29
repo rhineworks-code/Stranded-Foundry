@@ -206,6 +206,14 @@ func _figur(s: Dictionary) -> Dictionary:
 	return f
 
 
+## Liegt gerade jemand in diesem Bett? (pack9.gd zeigt dann die Decke mit einer Schlafenden)
+func schlaeft(b) -> bool:
+	for f in leute.values():
+		if f["drin"] and f.get("bett") == b.pos:
+			return true
+	return false
+
+
 ## Neu aus der Fähre? Dann oben in der Schleuse beginnen
 func _anfang(h, s: Dictionary, f: Dictionary) -> void:
 	var pl: Dictionary = h.plan(s)
@@ -285,11 +293,16 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 			f["plan_t"] = 0.4 + randf() * 0.2
 		pl = f["plan"]
 	var pos: Vector2 = f["pos"]
+	f["bett"] = s["haus"]
 	if f["drin"]:
 		if pl["haus"]:
 			return gesucht
-		f["drin"] = false                 # aus der Tür kommen
-		f["pos"] = pl["ort"] if h.haus_von(s) == null else h.davor(h.haus_von(s), 0.1)
+		f["drin"] = false                 # aus der Tür kommen oder aufstehen
+		var haus = h.haus_von(s)
+		if haus != null and haus.type == "bed":
+			f["pos"] = weg.netz.get_point_position(weg.netz.get_closest_point(haus.center_px() / T)) if weg.netz != null else pl["ort"]
+		else:
+			f["pos"] = pl["ort"] if haus == null else h.davor(haus, 0.1)
 		pos = f["pos"]
 		f["y"] = INF
 	if not f.has("netz") and weg.netz != null:

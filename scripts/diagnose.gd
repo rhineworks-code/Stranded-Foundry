@@ -63,7 +63,7 @@ static func of(b) -> Dictionary:
 	match b.type:
 		"burner_drill", "electric_drill", "electric_drill_2": r = _drill(b)
 		"furnace", "electric_furnace", "electric_furnace_2", "shredder", "bale_press": r = _furnace(b)
-		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter": r = _assembler(b)
+		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse": r = _assembler(b)
 		"launch_pad":
 			if b.z == "bereit" and b.hindernis() != "" and b.strom:
 				r = _r("missing", b.hindernis(), "probe" if b.auftrag == 0 else "")
@@ -275,7 +275,7 @@ static func _never(t, item: String) -> bool:
 			return t.nur != "" and t.nur != item
 		"container":
 			return not t.passt(0, item)
-		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter":
+		"assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse":
 			return t.recipe == "" or not Data.recipes[t.recipe]["in"].has(item)
 		"bio_plant":
 			return not item in Data.PLANT_FUEL or (t.fuel > 0 and t.fuel_item != item)

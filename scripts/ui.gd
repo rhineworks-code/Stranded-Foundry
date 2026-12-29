@@ -1778,7 +1778,7 @@ func _build_building_window() -> void:
 	bw_recipes_box.add_child(rp)
 	v.add_child(bw_recipes_box)
 	var all_r: Array = Data.machine_recipes("assembler")
-	for m in ["oil_refinery", "chemical_plant", "centrifuge", "fermenter"]:
+	for m in ["oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse"]:
 		all_r += Data.machine_recipes(m)
 	for rid in all_r:
 		var b := slot(Data.recipe_icon(rid), 0, 42, false)
@@ -1937,7 +1937,7 @@ func _build_building_window() -> void:
 	root.add_child(bwin)
 
 
-const RECIPE_MACHINES := ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"]
+const RECIPE_MACHINES := Data.REZEPTER
 
 
 func open_building(b) -> void:

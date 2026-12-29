@@ -45,7 +45,27 @@ func _offen(a: Vector2i, b: Vector2i) -> bool:
 	if world.bau.edges.is_empty():
 		return true
 	var w = world.bau.blocks(a, b)
-	return w == null or _teile.get_teil(w["k"]).get("bau", "") in ["tuer", "tor"]
+	if w == null:
+		return true
+	var d: Dictionary = _teile.get_teil(w["k"])
+	if not d.get("bau", "") in ["tuer", "tor"]:
+		return false
+	# nur dort, wo die Tür wirklich ist
+	var m := _tuer_mitte(w, d)
+	var auf: Array = d["auf"]
+	var ab: float = absf(a.y + 0.5 - m.y) if a.x != b.x else absf(a.x + 0.5 - m.x)
+	return ab < maxf(0.6, (float(auf[1]) - float(auf[0])) * 0.5)
+
+
+## Mitte der Türöffnung in der Welt
+func _tuer_mitte(p: Dictionary, d: Dictionary) -> Vector2:
+	var auf: Array = d["auf"]
+	var g := float(d["g"].x)
+	var s := (float(auf[0]) + float(auf[1])) * 0.5
+	if p.has("s"):
+		s = g - s
+	var l := s - g * 0.5
+	return world.bau.center_of(p) + [Vector2(l, 0), Vector2(0, l), Vector2(-l, 0), Vector2(0, -l)][int(p["r"]) % 4]
 
 
 func schritt(dt: float) -> void:
@@ -74,7 +94,7 @@ func _beginnen() -> void:
 	var r := Rect2()
 	var da := false
 	for b in world.buildings:
-		if b.type in ["habitat", "supply_depot", "landing_site", "ship"] or world.heimat.D.BETTEN.has(b.type):
+		if b.type in ["supply_depot", "landing_site", "ship", "bed", "greenhouse"] or world.heimat.D.BETTEN.has(b.type):
 			var k := Rect2(b.center_px() / 32.0, Vector2.ZERO)
 			r = k if not da else r.merge(k)
 			da = true
@@ -130,4 +150,16 @@ func suchen(a: Vector2, b: Vector2) -> PackedVector2Array:
 	if von < 0 or zu < 0:
 		return PackedVector2Array()
 	var w := netz.get_point_path(von, zu, true)
-	return w
+	if world.bau.edges.is_empty():
+		return w
+	# Türen mittig nehmen
+	var out := PackedVector2Array()
+	for i in w.size():
+		if i > 0:
+			var p = world.bau.blocks(Vector2i(w[i - 1].floor()), Vector2i(w[i].floor()))
+			if p != null:
+				var d: Dictionary = _teile.get_teil(p["k"])
+				if d.has("auf"):
+					out.append(_tuer_mitte(p, d))
+		out.append(w[i])
+	return out

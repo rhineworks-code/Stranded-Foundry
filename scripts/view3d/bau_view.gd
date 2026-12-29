@@ -353,6 +353,10 @@ func _leute() -> Array:
 			if id != Net.my_id():
 				var q: Vector2 = Net.players[id]["pos"] / T
 				out.append([Vector3(q.x, world.height_at(q), q.y), 2.6 if Net.players[id].get("riding", false) else 1.5])
+	if view.hmv != null:
+		for f in view.hmv.leute.values():
+			if not f["drin"] and f["y"] != INF:
+				out.append([Vector3(f["pos"].x, f["y"], f["pos"].y), 1.1])
 	return out
 
 

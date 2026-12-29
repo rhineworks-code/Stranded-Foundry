@@ -20,17 +20,25 @@ var nr := 0                      # bisher vergebene Kennungen
 var welle := 0                   # so viele Schiffe sind schon gelandet
 var schiff := {}                 # {"z": anflug | steht | abflug, "t", "ort": Vector2i des Landeplatzes, "n", "raus"}
 var werte := {"luft": 0.0, "wasser": 0.0, "boden": 0.0, "wetter": 0.0, "leben": 0.0}      # je 0 … 1, zusammen die fehlenden 5 %
-var satt := 1.0                  # 0 … 1, sinkt ohne Essen
+var gut := {"ration": 1.0, "clothes": 1.0, "medicine": 1.0, "furniture": 1.0}      # Ware -> 0 … 1, sinkt, wenn sie fehlt
 var nass := 1.0                  # dasselbe für Wasser
+var satt: float:
+	get:
+		return gut["ration"]
 var stimmung := 1.0
 var rev := 0                     # zählt hoch, wenn Leute kommen oder umziehen
-var _hunger := 0.0               # angefangene Mahlzeit
+var _rest := {}                  # Ware -> angefangener Bedarf
+var raeume = preload("res://scripts/heimat/raum.gd").new()      # selbst gebaute Häuser
+var _l_rev := -1
+var _depots: Array = []
+var _haeuser: Array = []
 var _sek := 0.0
 var _bonus := 0.0
 
 
 func setup(w) -> void:
 	world = w
+	raeume.world = w
 
 
 # ---------------------------------------------------------------- Zahlen
@@ -41,20 +49,49 @@ func prozent() -> float:
 	return s
 
 
+## Häuser und Depots neu zusammensuchen, wenn gebaut wurde
+func _listen() -> void:
+	if _l_rev == world.rev_bau():
+		return
+	_l_rev = world.rev_bau()
+	_depots = []
+	_haeuser = []
+	for b in world.buildings:
+		if b.type == "supply_depot":
+			_depots.append(b)
+		elif D.BETTEN.has(b.type) or b.type == "bed" and raeume.von(b)["ok"]:
+			_haeuser.append(b)
+
+
 func depots() -> Array:
-	return world.buildings.filter(func(b): return b.type == "supply_depot")
+	_listen()
+	return _depots
 
 
+## alles, worin jemand schlafen kann: fertige Häuser und Betten in selbst gebauten
 func haeuser() -> Array:
-	return world.buildings.filter(func(b): return D.BETTEN.has(b.type))
+	_listen()
+	return _haeuser
+
+
+func betten_in(b) -> int:
+	return int(D.BETTEN.get(b.type, 1))
 
 
 func betten() -> int:
-	return haeuser().reduce(func(a, b): return a + int(D.BETTEN[b.type]), 0)
+	return haeuser().reduce(func(a, b): return a + betten_in(b), 0)
+
+
+func hat_strom(b) -> bool:
+	return b.type == "bed" or b.power_sat >= 0.5
+
+
+func ware(id: String) -> int:
+	return depots().reduce(func(a, b): return a + int(b.waren.get(id, 0)), 0)
 
 
 func rationen() -> int:
-	return depots().reduce(func(a, b): return a + b.rationen, 0)
+	return ware("ration")
 
 
 func wasser() -> float:
@@ -74,13 +111,16 @@ func bedingungen() -> Array:
 	var essen := ceili(leute * TAGE_VORRAT)
 	var trinken := leute * LITER * TAGE_VORRAT
 	var bett := betten()
-	var ohne: int = haeuser().filter(func(b): return b.power_sat < 0.5).size()
-	return [
+	var ohne: int = haeuser().filter(func(b): return not hat_strom(b)).size()
+	var l := [
 		["Betten", bett >= leute, bett, leute],
 		["Nahrungsrationen im Depot", rationen() >= essen, rationen(), essen],
 		["Trinkwasser im Depot", wasser() >= trinken, int(wasser()), int(trinken)],
 		["Wohnungen mit Strom", ohne == 0 and bett > 0, haeuser().size() - ohne, maxi(1, haeuser().size())],
 	]
+	for w in n.get("braucht", {}):
+		l.append(["%s im Depot" % Data.item_name(w), ware(w) >= int(n["braucht"][w]), ware(w), int(n["braucht"][w])])
+	return l
 
 
 ## Kann der Landeplatz b ein Schiff rufen? "" = ja
@@ -173,45 +213,61 @@ func _neuer() -> void:
 		world.on_produced("h_siedler", 1)
 
 
-## je Sekunde: essen und trinken, Stimmung
+## je Sekunde: essen, trinken und alles andere aus dem Depot, dazu die Stimmung
 func _versorgen() -> void:
 	var n := siedler.size()
 	if n == 0:
 		return
 	var tag: float = n / float(world.DAY_LENGTH)
 	var da := depots()
-	_hunger += tag
-	while _hunger >= 1.0:
-		var gab := false
-		for b in da:
-			if b.rationen > 0:
-				b.rationen -= 1
-				gab = true
+	var summe := 0.0
+	for w in D.BEDARF:
+		var e: Dictionary = D.BEDARF[w]
+		if n < int(e["ab"]):
+			gut[w] = 1.0
+			summe += e["gewicht"]
+			continue
+		_rest[w] = float(_rest.get(w, 0.0)) + tag * float(e["je"])
+		while _rest[w] >= 1.0:
+			var gab := false
+			for b in da:
+				if int(b.waren.get(w, 0)) > 0:
+					b.waren[w] -= 1
+					gab = true
+					break
+			if not gab:
+				_rest[w] = 1.0
 				break
-		if not gab:
-			_hunger = 1.0
-			break
-		_hunger -= 1.0
-	satt = move_toward(satt, 0.0 if _hunger >= 1.0 else 1.0, 1.0 / 240.0 if _hunger >= 1.0 else 1.0 / 60.0)
+			_rest[w] -= 1.0
+		var leer: bool = _rest[w] >= 1.0
+		gut[w] = move_toward(gut.get(w, 1.0), 0.0 if leer else 1.0, 1.0 / (240.0 if leer else 60.0))
+		summe += float(e["gewicht"]) * gut[w]
 	var durst := tag * LITER
 	for b in da:
 		durst -= b.trinken(durst)
 		if durst <= 0.0001:
 			break
 	nass = move_toward(nass, 0.0 if durst > 0.0001 else 1.0, 1.0 / 180.0 if durst > 0.0001 else 1.0 / 60.0)
-	var hell := 0
+	# Wohnen: ein Bett mit Licht, und mit der Zeit darf es auch gemütlich sein
+	var soll := 0.5 if n < 17 else 0.65
+	var wohnen := 0.0
 	for s in siedler:
 		var h = haus_von(s)
-		hell += int(h != null and h.power_sat >= 0.5)
-	var ziel := 0.35 * satt + 0.35 * nass + 0.30 * float(hell) / n
+		if h != null and hat_strom(h):
+			wohnen += minf(1.0, gemuetlich(h) / soll)
+	var ziel := summe + 0.26 * nass + 0.23 * wohnen / n
 	stimmung = move_toward(stimmung, ziel, 1.0 / 90.0)
+
+
+func gemuetlich(h) -> float:
+	return raeume.von(h)["gemuetlich"] if h.type == "bed" else float(D.GEMUETLICH.get(h.type, 0.5))
 
 
 func haus_von(s: Dictionary):
 	if s["haus"] == null:
 		return null
 	var b = world.building_at(s["haus"])
-	return b if b != null and D.BETTEN.has(b.type) and b.pos == s["haus"] else null
+	return b if b != null and b.pos == s["haus"] and (D.BETTEN.has(b.type) or b.type == "bed" and raeume.von(b)["ok"]) else null
 
 
 func bewohner(b) -> Array:
@@ -222,7 +278,7 @@ func bewohner(b) -> Array:
 func _wohnen() -> void:
 	var frei := {}
 	for b in haeuser():
-		frei[b.pos] = int(D.BETTEN[b.type])
+		frei[b.pos] = betten_in(b)
 	for s in siedler:
 		if s["haus"] != null:
 			if int(frei.get(s["haus"], 0)) > 0:
@@ -230,22 +286,42 @@ func _wohnen() -> void:
 			else:
 				s["haus"] = null
 				rev += 1
+	# die gemütlichsten Betten zuerst
+	var l := []
+	for b in haeuser():
+		if frei[b.pos] > 0:
+			l.append([gemuetlich(b), b.pos])
+	if l.is_empty():
+		return
+	l.sort_custom(func(x, y): return x[0] > y[0])
 	for s in siedler:
 		if s["haus"] != null:
 			continue
-		for p in frei:
-			if frei[p] > 0:
-				frei[p] -= 1
-				s["haus"] = p
+		for e in l:
+			if frei[e[1]] > 0:
+				frei[e[1]] -= 1
+				s["haus"] = e[1]
 				rev += 1
 				break
+	# ab und zu zieht jemand aus einem Modul in etwas Schöneres um
+	if int(world.time) % 12 != 0:
+		return
+	for e in l:
+		if frei[e[1]] <= 0:
+			continue
+		for s in siedler:
+			var h = haus_von(s)
+			if h != null and gemuetlich(h) < e[0] - 0.2:
+				s["haus"] = e[1]
+				rev += 1
+				return
 
 
 ## Stände, an denen die Ziele hängen: Höchstwerte in world.produced
 func _melden() -> void:
 	if Net.is_client():
 		return
-	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0]]:
+	for e in [["h_betten", betten()], ["h_vorrat", rationen() if wasser() >= 50.0 else 0], ["h_zimmer", haeuser().filter(func(b): return b.type == "bed").size()]]:
 		if int(e[1]) > int(world.produced.get(e[0], 0)):
 			world.produced[e[0]] = int(e[1])
 			world._check_goals()
@@ -259,8 +335,9 @@ func bonus() -> float:
 ## Ein Satz, der zur Lage passt
 func satz(s: Dictionary, zufall: int) -> String:
 	var h = haus_von(s)
-	var lage := {"hunger": satt < 0.6, "durst": nass < 0.6, "obdach": h == null, "dunkel": h != null and h.power_sat < 0.5, "nacht": world.daylight() < 0.25, "regen": world.hz.weather in ["rain", "storm"], "": true}
-	for k in ["hunger", "durst", "dunkel", "obdach"]:
+	var lage := {"hunger": gut["ration"] < 0.6, "durst": nass < 0.6, "obdach": h == null, "dunkel": h != null and not hat_strom(h), "eigen": h != null and h.type == "bed",
+		"clothes": gut["clothes"] < 0.6, "medicine": gut["medicine"] < 0.6, "furniture": gut["furniture"] < 0.6, "nacht": world.daylight() < 0.25, "regen": world.hz.weather in ["rain", "storm"], "": true}
+	for k in ["hunger", "durst", "dunkel", "obdach"] + (["clothes", "medicine", "furniture"] if posmod(zufall + int(s["id"]), 2) == 0 else []):
 		if lage[k]:
 			return D.SAETZE.filter(func(e): return e[0] == k)[0][1]
 	var l: Array = D.SAETZE.filter(func(e): return lage.get(e[0], false))
@@ -301,6 +378,8 @@ func _orte_neu() -> void:
 			g = 2.0
 		elif D.BETTEN.has(b.type):
 			g = 0.7
+		elif b.type in D.EINRICHTUNG or b.type == "greenhouse":
+			g = 1.0
 		elif b.size.x >= 2 and not Data.is_belt(b.type) and b.power_kw > 0.0:
 			g = 0.8
 		if g > 0.0:
@@ -314,6 +393,8 @@ func plan(s: Dictionary) -> Dictionary:
 	var id: int = s["id"]
 	var nacht: bool = Settings.day_night and world.daylight() < (0.10 if id % 6 == 0 else 0.35)
 	if h != null and (nacht or world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4):
+		if h.type == "bed":
+			return {"haus": true, "bett": true, "ort": h.center_px() / T, "blick": h.center_px() / T}
 		return {"haus": true, "ort": davor(h, 0.3), "blick": h.center_px() / T}
 	if _orte_rev != world.rev_bau():
 		_orte_neu()
@@ -341,7 +422,7 @@ func plan(s: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------- Speichern und Mehrspieler
 func to_dict() -> Dictionary:
 	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1)]),
-		"nr": nr, "welle": welle, "werte": werte, "satt": snappedf(satt, 0.001), "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "hunger": snappedf(_hunger, 0.001),
+		"nr": nr, "welle": welle, "werte": werte, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
 		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"]}}
 
 
@@ -353,10 +434,13 @@ func from_dict(d: Dictionary) -> void:
 	welle = int(d.get("welle", 0))
 	for k in werte:
 		werte[k] = clampf(float(d.get("werte", {}).get(k, 0.0)), 0.0, 1.0)
-	satt = float(d.get("satt", 1.0))
+	gut = {}
+	_rest = {}
+	for w in D.BEDARF:
+		gut[w] = float(d.get("gut", {}).get(w, d.get("satt", 1.0) if w == "ration" else 1.0))
+		_rest[w] = float(d.get("rest", {}).get(w, d.get("hunger", 0.0) if w == "ration" else 0.0))
 	nass = float(d.get("nass", 1.0))
 	stimmung = float(d.get("stimmung", 1.0))
-	_hunger = float(d.get("hunger", 0.0))
 	var s: Dictionary = d.get("schiff", {})
 	schiff = {} if s.is_empty() else {"z": str(s["z"]), "t": float(s["t"]), "ort": Vector2i(int(s["ort"][0]), int(s["ort"][1])), "n": int(s["n"]), "raus": int(s["raus"])}
 	rev += 1

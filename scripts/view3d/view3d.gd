@@ -1946,6 +1946,8 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	var weit: float = (p["kachel"] as Vector2).distance_to(center)
 	if not schiff and weit >= vr:
 		return
+	if b.type == "bed":
+		p["wer"] = hmv.schlaeft
 	Models.update(p, b, dt, night)
 	S3.update(p, b)
 	if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:

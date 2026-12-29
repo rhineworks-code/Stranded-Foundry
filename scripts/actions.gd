@@ -336,7 +336,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			return {"inv": {ang[0]: ang[1]}}
 		"recipe":
 			var b = world.building_at(Vector2i(p[0], p[1]))
-			if b == null or not b.type in ["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "fermenter"] or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
+			if b == null or not b.type in Data.REZEPTER or b.recipe == p[2] or not str(p[2]) in Data.machine_recipes(b.type):
 				return {}
 			return {"inv": b.set_recipe(p[2])}
 		"research":

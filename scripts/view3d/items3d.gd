@@ -231,6 +231,64 @@ static func _make(b: B, id: String) -> void:
 			b.put(G.blob(Vector3(0.028, 0.006, 0.050), 10, 0.0, 1.0, 1), Color(0.16, 0.50, 0.14), MATT, Vector3(-0.055, 0.096, 0), Vector3(0, 0.5, 0))
 			for q in [0, 1]:
 				b.put(_slab(0.050, 0.030, 0.165, 0.012, 0.010), Color(0.20, 0.46, 0.24) if q == 0 else Color(0.62, 0.14, 0.24), GLOSS, Vector3(0.040 + q * 0.058, 0.101, 0.004), Vector3(0, 0.10 - q * 0.16, 0))
+		"vegetable":
+			# Bund Möhren mit Grün und eine Tomate
+			for i in 4:
+				var q := i - 1.5
+				b.put(G.cached("i_moehre", func(): return G.tube_x([[-0.115, 0.002, 0.002], [-0.10, 0.008, 0.008], [-0.03, 0.021, 0.021], [0.05, 0.029, 0.029], [0.068, 0.026, 0.026], [0.074, 0.010, 0.010]], 14)), Color(0.93, 0.42, 0.08) if i % 2 == 0 else Color(0.86, 0.34, 0.06), GLOSS, Vector3(-0.015, 0.032 + (0.034 if i in [1, 2] else 0.0), q * 0.052), Vector3(0, q * 0.10, 0))
+				for k in 3:
+					b.put(G.blob(Vector3(0.050, 0.008, 0.016), 6, 0.3, 1.0, i + k), Color(0.18, 0.50, 0.14), MATT, Vector3(0.105, 0.040 + 0.018 * k + (0.030 if i in [1, 2] else 0.0), q * 0.052 + (k - 1) * 0.014), Vector3(0, q * 0.2 + (k - 1) * 0.3, 0.15 * k))
+			b.put(G.blob(Vector3(0.052, 0.046, 0.052), 12, 0.03, 1.0, 3), Color(0.82, 0.12, 0.07), GLOSS, Vector3(-0.065, 0.120, 0.012))
+			b.put(G.blob(Vector3(0.020, 0.005, 0.020), 6, 0.5, 2.0, 4), Color(0.16, 0.42, 0.12), MATT, Vector3(-0.065, 0.166, 0.012))
+		"fiber":
+			# drei gebundene Faserstränge
+			for i in 3:
+				var o := Vector3(0, 0.042 + (0.066 if i == 2 else 0.0), (i - 0.5) * 0.090 if i < 2 else 0.0)
+				b.put(G.cached("i_strang", func(): return G.tube_x([[-0.135, 0.030, 0.026], [-0.10, 0.044, 0.038], [-0.03, 0.036, 0.033], [0.0, 0.031, 0.029], [0.03, 0.036, 0.033], [0.10, 0.044, 0.038], [0.135, 0.030, 0.026]], 16)), Color(0.86, 0.80, 0.62).darkened(0.06 * i), MATT, o)
+				b.put(_tor(0.034, 0.007), Color(0.30, 0.46, 0.22), MATT, o, Vector3(0, 0, PI * 0.5))
+		"herb":
+			# Kräuterstrauß mit Blüten, unten gebunden
+			for i in 11:
+				var a := i * 2.4
+				var r := 0.012 + 0.0075 * i
+				var o := Vector3(cos(a) * r, 0.155 + 0.05 * cos(i * 1.7), sin(a) * r)
+				b.put(_cyl(0.004, 0.005, 0.15), Color(0.26, 0.48, 0.22), MATT, Vector3(cos(a) * r * 0.6, 0.085, sin(a) * r * 0.6), Vector3(sin(a) * 0.35, 0, -cos(a) * 0.35))
+				b.put(G.blob(Vector3(0.026, 0.042, 0.026), 7, 0.35, 1.8, 40 + i), Color(0.24, 0.52, 0.30) if i % 3 != 0 else Color(0.54, 0.36, 0.84), MATT, o)
+			b.put(_tor(0.030, 0.009), Color(0.76, 0.62, 0.38), MATT, Vector3(0, 0.060, 0))
+		"glass":
+			# aufrecht stehende Scheiben in einem Holzgestell
+			b.put(_slab(0.24, 0.022, 0.20, 0.010, 0.005), Color(0.42, 0.28, 0.16), MATT, Vector3(0, 0.012, 0))
+			for i in 4:
+				b.put(_slab(0.215, 0.190, 0.010, 0.006, 0.003), Color(0.52, 0.80, 0.84) if i % 2 == 0 else Color(0.66, 0.90, 0.92), GLOSS, Vector3(0, 0.115, -0.060 + i * 0.040), Vector3(0.10, 0, 0))
+			for q in [-1.0, 1.0]:
+				b.put(_rbox(0.014, 0.10, 0.19, 0.004), Color(0.42, 0.28, 0.16), MATT, Vector3(0.115 * q, 0.060, 0))
+		"clothes":
+			# gefalteter Stapel: Hose, Pullover, Mütze
+			b.put(_slab(0.24, 0.045, 0.19, 0.040, 0.018), Color(0.14, 0.20, 0.32), MATT, Vector3(0, 0.024, 0))
+			b.put(_slab(0.235, 0.050, 0.185, 0.045, 0.020), Color(0.24, 0.46, 0.74), MATT, Vector3(0.003, 0.070, 0), Vector3(0, 0.05, 0))
+			b.put(_slab(0.225, 0.050, 0.180, 0.045, 0.020), Color(0.86, 0.82, 0.72), MATT, Vector3(-0.003, 0.118, 0.002), Vector3(0, -0.06, 0))
+			b.put(_tor(0.036, 0.008), Color(0.70, 0.64, 0.54), MATT, Vector3(-0.02, 0.144, 0.045))
+			b.put(G.blob(Vector3(0.062, 0.036, 0.062), 12, 0.02, 1.0, 5), Color(0.80, 0.26, 0.14), MATT, Vector3(0.045, 0.165, -0.025))
+			b.put(G.blob(Vector3(0.018, 0.016, 0.018), 8, 0.2, 2.0, 6), Color(0.92, 0.90, 0.84), MATT, Vector3(0.045, 0.206, -0.025))
+		"medicine":
+			# Koffer mit rotem Kreuz und zwei Fläschchen
+			b.put(_slab(0.25, 0.15, 0.13, 0.030, 0.014), Color(0.90, 0.91, 0.91), GLOSS, Vector3(-0.005, 0.078, -0.035))
+			b.put(_rbox(0.076, 0.024, 0.006, 0.002), Color(0.84, 0.10, 0.10), MATT, Vector3(-0.005, 0.082, 0.031))
+			b.put(_rbox(0.024, 0.076, 0.006, 0.002), Color(0.84, 0.10, 0.10), MATT, Vector3(-0.005, 0.082, 0.031))
+			b.put(_tor(0.034, 0.007), dk, GLOSS, Vector3(-0.005, 0.160, -0.035), Vector3(PI * 0.5, 0, 0))
+			for q in [0, 1]:
+				b.put(_cyl(0.026, 0.026, 0.070), Color(0.62, 0.32, 0.08) if q == 0 else Color(0.16, 0.46, 0.50), GLOSS, Vector3(0.055 + q * 0.058, 0.036, 0.075))
+				b.put(_cyl(0.017, 0.017, 0.022), Color(0.92, 0.92, 0.90), MATT, Vector3(0.055 + q * 0.058, 0.082, 0.075))
+		"furniture":
+			# Stuhl auf zwei Brettern
+			var ho := Color(0.62, 0.40, 0.20)
+			b.put(_rbox(0.15, 0.018, 0.15, 0.006), ho, MATT, Vector3(0, 0.125, 0))
+			b.put(_slab(0.135, 0.022, 0.135, 0.020, 0.008), Color(0.18, 0.40, 0.46), MATT, Vector3(0, 0.143, 0))
+			for q in [-1.0, 1.0]:
+				b.put(_rbox(0.016, 0.125, 0.016, 0.004), ho.darkened(0.2), MATT, Vector3(0.062, 0.062, 0.062 * q))
+				b.put(_rbox(0.016, 0.290, 0.016, 0.004), ho.darkened(0.2), MATT, Vector3(-0.066, 0.145, 0.062 * q))
+			for i in 3:
+				b.put(_rbox(0.012, 0.024, 0.13, 0.004), ho, MATT, Vector3(-0.066, 0.185 + i * 0.042, 0))
 		"titanium_plate": _plate(b, Color(0.80, 0.80, 0.92))
 		"titanium_armor":
 			# Brustpanzer aus gewölbten Platten

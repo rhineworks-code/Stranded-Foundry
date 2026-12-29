@@ -19,7 +19,7 @@ func _init_building() -> void:
 
 
 func has_fluids() -> bool:
-	return type in ["oil_refinery", "chemical_plant", "fermenter"]
+	return type in ["oil_refinery", "chemical_plant", "fermenter", "greenhouse"]
 
 
 func fluid_inputs() -> Array:
