@@ -436,3 +436,43 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			var l: float = night * (0.25 if p["da"] else 1.0)
 			p["lampen"].emission_energy_multiplier = l * 2.4
 			p["light"].light_energy = l * 1.1
+
+
+# ---------------------------------------------------------------- Lastkarren der Fahrer
+## Elektrokarren zum Mitfahren: hinten steht jemand, vorn liegt die Ladung. 1 Einheit = 1 Kachel, Fahrtrichtung +X
+static func karre() -> Dictionary:
+	var r := Node3D.new()
+	var p := {"root": r}
+	var wei := P8.weiss()
+	P4.sl(r, 1.20, 0.07, 0.50, P4.dk(), Vector3(0.05, 0.135, 0), 0.08, 0.02)
+	P4.sl(r, 0.70, 0.04, 0.46, P4.yel(), Vector3(0.28, 0.19, 0), 0.05, 0.015)
+	P4.sl(r, 0.32, 0.03, 0.42, P4.hose(), Vector3(-0.38, 0.185, 0), 0.05, 0.01)
+	# Technikkasten mit Lenksäule
+	P4.sl(r, 0.14, 0.26, 0.42, wei, Vector3(-0.145, 0.29, 0), 0.05, 0.03)
+	P4.sl(r, 0.145, 0.04, 0.425, P8.blau(), Vector3(-0.145, 0.35, 0), 0.05, 0.01)
+	M.tube(r, [Vector3(-0.15, 0.40, 0), Vector3(-0.185, 0.60, 0)], 0.016, P4.steel())
+	M.tube(r, [Vector3(-0.215, 0.60, -0.16), Vector3(-0.185, 0.61, -0.10), Vector3(-0.185, 0.61, 0.10), Vector3(-0.215, 0.60, 0.16)], 0.013, P4.hose(), 0.04)
+	P4.off(P4.sl(r, 0.012, 0.05, 0.09, M.emissive(P4.CYAN, 1.6), Vector3(-0.198, 0.55, 0), 0.01, 0.003, Vector3(0, 0, 0.2)))
+	# Bordkante vorn und Lichter
+	M.tube(r, [Vector3(0.62, 0.19, -0.23), Vector3(0.62, 0.33, -0.23), Vector3(0.62, 0.33, 0.23), Vector3(0.62, 0.19, 0.23)], 0.012, P4.steel(), 0.04)
+	for s in [-1, 1]:
+		P4.off(P4.cy(r, 0.028, 0.028, 0.02, M.emissive(Color(0.95, 0.97, 1.0), 2.4), Vector3(0.655, 0.145, s * 0.17), Z90))
+		P4.off(M.rbox(r, Vector3(0.012, 0.03, 0.05), M.emissive(Color(1.0, 0.12, 0.08), 2.0), Vector3(-0.552, 0.145, s * 0.18), 0.004))
+	var raeder := []
+	for x in [-0.36, 0.44]:
+		for s in [-1, 1]:
+			var n := Node3D.new()
+			n.position = Vector3(x, 0.095, s * 0.245)
+			r.add_child(n)
+			P4.cy(n, 0.095, 0.095, 0.07, P4.hose(), Vector3.ZERO, X90)
+			P4.cy(n, 0.055, 0.055, 0.075, P4.steel(), Vector3.ZERO, X90)
+			for k in 3:
+				M.rbox(n, Vector3(0.09, 0.014, 0.078), P4.dk(), Vector3.ZERO, 0.003, Vector3(0, 0, k * PI / 3.0))
+			raeder.append(n)
+	p["raeder"] = raeder
+	var l := Node3D.new()
+	l.position = Vector3(0.28, 0.21, 0)
+	r.add_child(l)
+	p["last"] = l
+	p["ware"] = ""
+	return p

@@ -148,7 +148,7 @@ func tick(dt: float) -> void:
 	working = true
 	anim += dt * power_sat
 	var rec: Dictionary = Data.recipes[recipe]
-	progress += dt * speed * m_tempo * power_sat / float(rec["time"])
+	progress += dt * speed * m_tempo * power_sat * (1.0 + world.bonus("garten") if type == "greenhouse" else 1.0) / float(rec["time"])
 	if progress >= 1.0:
 		progress = minf(progress - 1.0, 0.99)      # Rest mitnehmen, sonst geht bei schnellen Rezepten Tempo verloren
 		for k in rec["in"]:

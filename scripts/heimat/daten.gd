@@ -86,6 +86,7 @@ const ZIELE := [
 	{"item": "research_greenhouse_tech", "count": 1, "text": "Beeren sammeln reicht nicht für alle: Erforsche Gewächshäuser"},
 	{"item": "vegetable", "count": 40, "text": "Baue ein Gewächshaus, gib ihm Wasser und Strom und ernte 40 Gemüse"},
 	{"item": "clothes", "count": 10, "text": "Erforsche Kleidung und Medizin, lass Fasern wachsen und nähe zehnmal Kleidung"},
+	{"item": "h_beruf", "count": 1, "text": "Deine Leute packen mit an: Teile unter [F10] ihre Berufe ein"},
 	{"item": "h_siedler", "count": 16, "text": "Mehr Betten, Kleidung und Vorrat ins Depot: Hol das zweite Schiff mit zehn Menschen"},
 	{"item": "research_homes", "count": 1, "text": "Die Module werden eng. Erforsche den Wohnungsbau"},
 	{"item": "h_zimmer", "count": 2, "text": "Baue ein eigenes Haus aus Hallenteilen [Y]: Boden, Wände, eine Tür, ein Dach und zwei Betten darin"},
@@ -112,6 +113,18 @@ const BEDARF := {
 	"medicine": {"je": 0.1, "ab": 17, "lager": 100, "name": "Medizin", "gewicht": 0.09},
 	"furniture": {"je": 0.08, "ab": 17, "lager": 100, "name": "Möbel", "gewicht": 0.07},
 }
+
+## Berufe der Bewohner. je/max: Wirkung je Kopf und höchstens (nur wo es keine Wege gibt)
+const BERUFE := {
+	"bau": {"name": "Bauleute", "icon": "stone_brick", "text": "Bauen, was du mit Blaupausen oder vorgemerkten Teilen planst. Material holen sie aus Kisten und Containern."},
+	"technik": {"name": "Technik", "icon": "iron_gear", "text": "Reparieren Schäden, starten vom Blitz getroffene Maschinen neu und füllen Kohle oder Holz nach."},
+	"fahrt": {"name": "Fahrer", "icon": "truck", "text": "Bringen Rationen, Kleidung, Medizin und Möbel mit dem Lastkarren aus Kisten und Montagemaschinen ins Depot."},
+	"garten": {"name": "Gärtner", "icon": "vegetable", "text": "Pflegen die Gewächshäuser: je Kopf 15 % schnellere Ernte, höchstens 90 %.", "je": 0.15, "max": 0.9},
+	"forschung": {"name": "Forscher", "icon": "lab", "text": "Arbeiten in den Laboren: je Kopf 8 % schnellere Forschung, höchstens 80 %.", "je": 0.08, "max": 0.8},
+	"arzt": {"name": "Ärzte", "icon": "medicine", "text": "Halten alle gesund: weniger Medizin, bessere Stimmung, und wer verletzt ist, wird in ihrer Nähe schnell wieder fit.", "je": 0.25, "max": 0.5},
+}
+## So verteilen sich Neue von selbst, bis du die Berufe zum ersten Mal selbst einteilst
+const AUTO := ["bau", "technik", "fahrt", "garten", "forschung", "bau", "arzt", "garten", "fahrt", "technik", "", "forschung", "bau", "", ""]
 
 ## Was an 100 % fehlt: je ein Prozent. Kennung, Name, worum es geht
 const WERTE := [

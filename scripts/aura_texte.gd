@@ -35,6 +35,7 @@ const LISTE := [
 	["h_platz", "bau:landing_site", "Landeplatz bereit. Wenn Betten, Essen und Wasser reichen,\nkannst du das erste Schiff rufen.", 7.0],
 	["h_ruf", "made:h_ruf", "Signal gesendet.\nAnkunft in gut einer Minute.", 5.0],
 	["h_anflug", "anflug", "Da kommen sie.\nBitte den Landeplatz freihalten.", 5.0],
+	["h_beruf", "made:h_beruf", "Verstanden.\nIch gebe die Einteilung weiter.", 4.5],
 	["h_ernte", "made:vegetable", "Erste Ernte. Frisches Gemüse,\ngewachsen unter einer fremden Sonne.", 6.0],
 	["h_haus", "made:h_zimmer", "Vier Wände, ein Dach und ein Bett.\nSo fängt eine Stadt an.", 5.5],
 	["h_dorf", "bewohner:30", "Dreißig Menschen. Das ist kein Lager mehr,\ndas ist ein Dorf.", 6.0],

@@ -2188,7 +2188,9 @@ func _recalc_bonuses() -> void:
 		for k in Data.STATION[i]["bonus"]:
 			bonuses[k] = bonuses.get(k, 0.0) + Data.STATION[i]["bonus"][k]
 	if heimat != null:
-		bonuses["tempo"] = bonuses.get("tempo", 0.0) + heimat.bonus()
+		var hb: Dictionary = heimat.boni()
+		for k in hb:
+			bonuses[k] = bonuses.get(k, 0.0) + hb[k]
 	for b in buildings:
 		if b.modul_plaetze() > 0:
 			b.modul_neu()
@@ -2358,7 +2360,7 @@ func hotbar_set(i: int, id: String) -> void:
 func simulate(dt: float) -> void:
 	time += dt
 	tick_no += 1
-	_research_speed = 1.0 + bonus("research") + ship_bonus()
+	_research_speed = (1.0 + bonus("research") + ship_bonus()) * (1.0 + bonus("labor"))
 	if belts_dirty:
 		belts_dirty = false
 		for b in buildings:

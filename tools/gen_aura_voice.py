@@ -65,6 +65,7 @@ LINES = {
     "aura_h_ruf": ("Signal gesendet. Ankunft in gut einer Minute.", 0.90),
     "aura_h_anflug": ("Da kommen sie. Bitte den Landeplatz freihalten.", 0.88),
     "aura_h_leute": ("Sechs neue Lebenszeichen. Willkommen zu Hause.", 0.85),
+    "aura_h_beruf": ("Verstanden. Ich gebe die Einteilung weiter.", 0.90),
     "aura_h_ernte": ("Erste Ernte. Frisches Gemüse, gewachsen unter einer fremden Sonne.", 0.88),
     "aura_h_haus": ("Vier Wände, ein Dach und ein Bett. So fängt eine Stadt an.", 0.87),
     "aura_h_dorf": ("Dreißig Menschen. Das ist kein Lager mehr, das ist ein Dorf.", 0.86),

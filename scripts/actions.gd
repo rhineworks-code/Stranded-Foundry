@@ -70,6 +70,10 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var hr: String = world.heimat.rufen(Vector2i(int(p[0]), int(p[1])))
 			return {} if hr == "" else {"err": hr}
+		"heimat_beruf":
+			if world.heimat != null:
+				world.heimat.beruf_stellen(str(p[0]), int(p[1]))
+			return {}
 		"stil":
 			# Einstellungen eines anderen Gebäudes übernehmen
 			var sb = world.building_at(Vector2i(p[0], p[1]))
@@ -459,16 +463,18 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				world.hz.krater_weg(Vector2i(int(e[0]), int(e[1])))
 			return {}
 		"bd_los":
-			var hb = world.building_at(Vector2i(p[0], p[1]))
-			if hb != null and hb.type == "drone_hub":
+			var hb = _zentrale(world, p)
+			if hb != null and hb.type == "trupp":
+				hb.ev_los_wer(p)
+			elif hb != null and hb.type == "drone_hub":
 				hb.ev_los(str(p[2]), p[3], p[4], float(p[5]), p[6], p[7], str(p[8]))
 			return {}
 		"bd_da":
-			var hd = world.building_at(Vector2i(p[0], p[1]))
-			if hd == null or hd.type != "drone_hub":
+			var hd = _zentrale(world, p)
+			if hd == null or not hd.type in ["drone_hub", "trupp"]:
 				return {}
 			var f: Dictionary = hd.ev_da(int(p[2]))
-			if f.is_empty():
+			if f.is_empty() or hd.type == "trupp" and hd.angekommen(f):
 				return {}
 			var ok := true
 			match f["a"]:
@@ -517,6 +523,13 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				game.launch_ship()
 			return {}
 	return {}
+
+
+## Drohnenzentrale an einer Kachel oder ein Arbeitstrupp der Bewohner (heimat/trupp.gd)
+static func _zentrale(world, p: Array):
+	if int(p[0]) == -999999:
+		return world.heimat.trupps[int(p[1])] if world.heimat != null else null
+	return world.building_at(Vector2i(int(p[0]), int(p[1])))
 
 
 static func _dazu(d: Dictionary, was: Dictionary) -> void:

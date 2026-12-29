@@ -39,6 +39,8 @@ ersten Schiffe von der Erde. **F10** zeigt, wie bewohnbar der Planet schon ist, 
 - **Bedarf:** Ab 7 Bewohnern gehört Kleidung ins Depot, ab 17 auch Medizin und Möbel. Was fehlt, drückt auf die Stimmung.
 - **Wohnhaus** mit zehn Betten, oder **eigene Häuser** aus Hallenteilen: ringsum Wände, eine Tür, ein Dach und Betten darin (je 5 Felder). Tisch, Küchenzeile und
   Pflanzen machen sie gemütlicher. Die Bewohner ziehen von selbst in das schönste freie Bett.
+- **Berufe** ([F10] → Berufe): Bauleute setzen Blaupausen und Vorgemerktes um, Technik repariert, hilft nach Blitzschlag und füllt Brennstoff nach, Fahrer bringen Waren mit
+  dem Lastkarren ins Depot. Gärtner beschleunigen Gewächshäuser, Forscher die Labore, Ärzte sparen Medizin und versorgen auch dich. Gearbeitet wird tagsüber, bis 55 Felder um die Siedlung.
 - Zufriedene Bewohner packen mit an: Alle Maschinen laufen je Kopf 0,5 % schneller (bis 15 %).
 
 Den Modus wählst du im Menü bei „Neues Spiel“, auf dem Server mit `FG_SPIEL=heimat`.

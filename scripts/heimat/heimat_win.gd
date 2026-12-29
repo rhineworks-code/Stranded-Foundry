@@ -18,6 +18,9 @@ var _ruf_text: Label
 var _leute: GridContainer
 var _leute_kopf: Label
 var _sig := "-"
+var _seiten: Array = []
+var _berufe := {}                # Beruf -> {"n", "stand", "mehr", "weniger"}
+var _frei: Label
 
 
 func _ready() -> void:
@@ -36,9 +39,26 @@ func _ready() -> void:
 	x.pressed.connect(func(): visible = false)
 	kopf.add_child(x)
 	v.add_child(kopf)
+	var reiter := HBoxContainer.new()
+	reiter.add_theme_constant_override("separation", 6)
+	v.add_child(reiter)
+	var gr := ButtonGroup.new()
+	for i in 2:
+		var b := Button.new()
+		b.text = ["Übersicht", "Berufe"][i]
+		b.toggle_mode = true
+		b.button_group = gr
+		b.button_pressed = i == 0
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(150, 34)
+		b.pressed.connect(func(): _seite(i))
+		reiter.add_child(b)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 26)
 	v.add_child(h)
+	_seiten = [h, _berufe_bauen()]
+	v.add_child(_seiten[1])
+	_seiten[1].visible = false
 	# links: der Planet
 	var l := VBoxContainer.new()
 	l.add_theme_constant_override("separation", 9)
@@ -100,6 +120,100 @@ func _ready() -> void:
 	sc.add_child(_leute)
 
 
+func _seite(i: int) -> void:
+	for k in _seiten.size():
+		_seiten[k].visible = k == i
+	reset_size()
+	_t = 0.0
+
+
+## Zweite Seite: wer macht was
+func _berufe_bauen() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.custom_minimum_size = Vector2(896, 0)
+	_frei = _text("", 16)
+	v.add_child(_frei)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 10)
+	v.add_child(g)
+	for id in D.BERUFE:
+		var e: Dictionary = D.BERUFE[id]
+		var p := PanelContainer.new()
+		p.custom_minimum_size = Vector2(442, 118)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.10, 0.12, 0.14, 0.75)
+		sb.set_corner_radius_all(6)
+		sb.set_content_margin_all(11)
+		p.add_theme_stylebox_override("panel", sb)
+		g.add_child(p)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		p.add_child(h)
+		var ic := TextureRect.new()
+		ic.texture = Gfx.icon(e["icon"])
+		ic.custom_minimum_size = Vector2(52, 52)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		h.add_child(ic)
+		var m := VBoxContainer.new()
+		m.add_theme_constant_override("separation", 3)
+		m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(m)
+		m.add_child(_text(e["name"], 17))
+		m.add_child(_text(e["text"], 12, "Small", 240))
+		var st := _text("", 13)
+		st.modulate = BLAU
+		m.add_child(st)
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4)
+		r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(r)
+		var d := {"stand": st}
+		for z in [-1, 1]:
+			var b := Button.new()
+			b.text = "−" if z < 0 else "+"
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(34, 34)
+			b.pressed.connect(func():
+				Net.request("heimat_beruf", [id, z])
+				_t = 0.0)
+			r.add_child(b)
+			d["weniger" if z < 0 else "mehr"] = b
+			if z < 0:
+				var n := _text("0", 20)
+				n.custom_minimum_size = Vector2(32, 0)
+				n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				r.add_child(n)
+				d["n"] = n
+		_berufe[id] = d
+	return v
+
+
+func _berufe_zeigen(h) -> void:
+	var frei: int = h.im_beruf("")
+	_frei.text = ("%d Bewohner, %d davon ohne Beruf." % [h.siedler.size(), frei]) if not h.siedler.is_empty() else "Noch lebt hier niemand. Mit dem ersten Schiff kommen sechs Leute, die mit anpacken."
+	if not h.siedler.is_empty() and not h.arbeitszeit():
+		_frei.text += "  Gerade ruht die Arbeit: Es ist Nacht, stürmt oder die Stimmung ist zu schlecht."
+	for id in _berufe:
+		var d: Dictionary = _berufe[id]
+		var n: int = h.im_beruf(id)
+		d["n"].text = str(n)
+		d["mehr"].disabled = frei == 0
+		d["weniger"].disabled = n == 0
+		var t := ""
+		if D.BERUFE[id].has("je"):
+			t = "Wirkung: %d %%" % roundi(h.wirkung(id) * 100.0) if n > 0 else ""
+		else:
+			for tr in h.trupps:
+				if tr.art == id and n > 0:
+					t = "%d von %d unterwegs  ·  %d Aufträge erledigt" % [tr.fluege.size(), n, tr.fertig_n]
+		d["stand"].text = t
+
+
 func _text(t: String, gr := 14, art := "", breit := 0) -> Label:
 	var l := Label.new()
 	l.text = t
@@ -158,6 +272,7 @@ func auffrischen() -> void:
 		_werte[i][1].text = "%d %%" % int(w * 100.0)
 		_werte[i][1].modulate = GUT if w >= 1.0 else Color(0.75, 0.80, 0.84)
 	_ring.queue_redraw()
+	_berufe_zeigen(h)
 	var n: int = h.siedler.size()
 	if n == 0:
 		_lage.text = "Noch lebt hier niemand außer dir. Baue Wohnmodule und ein Versorgungsdepot, dann rufst du über den Landeplatz das erste Schiff."
@@ -184,7 +299,7 @@ func auffrischen() -> void:
 		for c in _leute.get_children():
 			c.queue_free()
 		for s in h.siedler:
-			_leute.add_child(_text("● " + s["name"], 14, "", 218))
+			_leute.add_child(_text("%s%s" % [s["name"], "  ·  " + D.BERUFE[s["beruf"]]["name"] if s["beruf"] != "" else ""], 14, "", 218))
 
 
 func _schiff(h) -> void:

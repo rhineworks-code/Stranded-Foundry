@@ -11,6 +11,8 @@ const T := 32.0
 const GROSS := 0.5               # Maßstab wie die Spielfigur
 const FIGUREN := 36              # so viele Bewohner werden höchstens gezeichnet, die nächsten zuerst
 const ANZUG := [Color(0.16, 0.36, 0.70), Color(0.12, 0.46, 0.34), Color(0.72, 0.42, 0.10), Color(0.52, 0.20, 0.44), Color(0.62, 0.16, 0.14), Color(0.10, 0.44, 0.56), Color(0.58, 0.56, 0.20)]
+const P9 := preload("res://scripts/view3d/pack9.gd")
+const I3 := preload("res://scripts/view3d/items3d.gd")
 const RAMPE_AUS := -3.75         # hier (Maß der Fähre) stehen alle wieder auf dem Boden
 
 static var _lib: AnimationLibrary
@@ -44,7 +46,7 @@ func setup(v, w, m) -> void:
 
 func on_new_world() -> void:
 	for id in leute:
-		leute[id]["root"].queue_free()
+		_weg(leute[id])
 	leute = {}
 	if not faehre.is_empty():
 		faehre["root"].queue_free()
@@ -58,6 +60,12 @@ func on_new_world() -> void:
 	if world.heimat != null:
 		for s in world.heimat.siedler:
 			_da[s["id"]] = true
+
+
+func _weg(f: Dictionary) -> void:
+	f["root"].queue_free()
+	if f.has("karre"):
+		f["karre"]["root"].queue_free()
 
 
 func update(dt: float, night: float) -> void:
@@ -166,7 +174,7 @@ static func bewegungen(inst: Node) -> AnimationPlayer:
 	var ap: AnimationPlayer = inst.find_children("*", "AnimationPlayer", true, false)[0]
 	if _lib == null:
 		_lib = AnimationLibrary.new()
-		for n in ["idle", "walk", "sit", "mine"]:
+		for n in ["idle", "walk", "run", "mine"]:
 			var a: Animation = ap.get_animation(n).duplicate()
 			a.loop_mode = Animation.LOOP_LINEAR
 			_lib.add_animation(n, a)
@@ -203,6 +211,11 @@ func _figur(s: Dictionary) -> Dictionary:
 	f["wink"] = 0.0
 	f["gruss"] = randf_range(0.0, 8.0)
 	f["steht"] = 0.0
+	f["beruf"] = s["beruf"]
+	f["karre_an"] = false
+	f["last"] = ""
+	f["arbeit"] = false
+	f["nah_dran"] = false
 	return f
 
 
@@ -273,7 +286,7 @@ func _leute(h, dt: float, night: float) -> void:
 		_zeichnen(f, dt, kam, night)
 	for id in leute.keys():
 		if not da.has(id):
-			leute[id]["root"].queue_free()
+			_weg(leute[id])
 			leute.erase(id)
 
 
@@ -290,7 +303,7 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 		f["plan_t"] = float(f.get("plan_t", 0.0)) - dt
 		if f["plan_t"] <= 0.0 or not f.has("plan"):
 			f["plan"] = h.plan(s)
-			f["plan_t"] = 0.4 + randf() * 0.2
+			f["plan_t"] = 0.2 if f["plan"].get("auftrag", false) else 0.4 + randf() * 0.2
 		pl = f["plan"]
 	var pos: Vector2 = f["pos"]
 	f["bett"] = s["haus"]
@@ -317,11 +330,28 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 	if not f["rampe"] and not gesucht and f["such"] <= 0.0 and (f["ziel"] as Vector2).distance_to(pl["ort"]) > 0.3:
 		if weg.netz != null:
 			f["ziel"] = pl["ort"]
-			f["weg"] = _glatt(weg.suchen(pos, pl["ort"]), pos, pl["ort"], pl["haus"])
-			f["such"] = 1.0 + randf()
+			var wg := weg.suchen(pos, pl["ort"])
+			if pl.has("nah"):
+				while wg.size() > 1 and wg[-2].distance_to(pl["ort"]) < float(pl["nah"]):
+					wg.remove_at(wg.size() - 1)
+			f["weg"] = _glatt(wg, pos, pl["ort"] if not pl.has("nah") else Vector2.INF, pl["haus"])
+			f["such"] = 0.3 if pl.get("auftrag", false) else 1.0 + randf()
 			f["steht"] = 0.0
 			gesucht = true
 	var tempo := 0.62 + 0.16 * fposmod(f["id"] * 0.618, 1.0)
+	f["beruf"] = s["beruf"]
+	f["karre_an"] = s["beruf"] == "fahrt" and h.arbeitszeit() and not f["rampe"] and not f.get("ankunft", false)
+	f["last"] = str(pl.get("last", ""))
+	f["arbeit"] = pl.get("arbeit", false)
+	f["nah_dran"] = f["weg"].is_empty() and pos.distance_to(pl["ort"]) < float(pl.get("nah", 0.9)) + 1.9
+	if pl.get("auftrag", false):
+		# im Auftrag: so schnell, dass die Zeit gerade reicht
+		var rest := pos.distance_to(f["weg"][0]) if not f["weg"].is_empty() else 0.0
+		for k in range(1, f["weg"].size()):
+			rest += f["weg"][k].distance_to(f["weg"][k - 1])
+		tempo = clampf(rest / maxf(0.4, float(pl["frist"])), 1.2, 3.2) if f["karre_an"] else clampf(rest / maxf(0.4, float(pl["frist"])), 0.8, 1.7)
+	elif f["karre_an"]:
+		tempo = 1.3
 	var soll := 0.0
 	var w: PackedVector2Array = f["weg"]
 	var spricht: bool = _spricht == f["id"] and _sagt > 0.0
@@ -333,7 +363,7 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 			if f["rampe"] and w.is_empty():
 				f["rampe"] = false
 		else:
-			f["face"] = rotate_toward(f["face"], d.angle(), dt * 5.0)
+			f["face"] = rotate_toward(f["face"], d.angle(), dt * (3.6 if f["karre_an"] else 5.0))
 			soll = tempo * clampf(1.1 - absf(angle_difference(f["face"], d.angle())) * 0.8, 0.12, 1.0)
 			if d.length() < 0.6 and w.size() == 1:
 				soll *= 0.7
@@ -354,13 +384,13 @@ func _laufen(h, s: Dictionary, f: Dictionary, dt: float, ich: Vector2, gesucht: 
 			f["drin"] = true
 			return gesucht
 	var blick := INF
-	if spricht or (w.is_empty() and pos.distance_to(ich) < 3.2):
+	if spricht or (w.is_empty() and pos.distance_to(ich) < 3.2 and not f["arbeit"]):
 		blick = (ich - pos).angle()
 	elif w.is_empty():
 		blick = ((pl["blick"] as Vector2) - pos).angle() if pos.distance_to(pl["blick"]) > 0.3 else f["face"]
 	if blick != INF:
 		f["face"] = rotate_toward(f["face"], blick, dt * 3.5)
-	f["v"] = move_toward(f["v"], soll, dt * 2.2)
+	f["v"] = move_toward(f["v"], soll, dt * (2.8 if f["karre_an"] else 2.2))
 	pos += Vector2.from_angle(f["face"]) * f["v"] * dt
 	f["pos"] = pos
 	return gesucht
@@ -408,12 +438,16 @@ func _linie(a: Vector2, b: Vector2) -> bool:
 func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var root: Node3D = f["root"]
 	root.visible = not f["drin"]
+	if f.has("karre"):
+		f["karre"]["root"].visible = f["karre_an"] and not f["drin"]
 	if f["drin"]:
 		return
 	var p: Vector2 = f["pos"]
 	var fern := Vector2(kam.x, kam.z).distance_to(p)
 	if fern > 95.0:
 		root.visible = false
+		if f.has("karre"):
+			f["karre"]["root"].visible = false
 		return
 	var y: float
 	if f["rampe"] and not faehre.is_empty():
@@ -432,6 +466,7 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	var v := Vector3(p.x, f["y"], p.y)
 	root.position = v
 	root.rotation.y = -f["face"]
+	_karre(f, dt, v)
 	# Bewegung: nah in jedem Bild, sonst seltener, außerhalb des Bildes gar nicht
 	f["rest"] += dt
 	if not view.im_bild(v, Vector3(0.5, 1.0, 0.5), 1.0):
@@ -439,13 +474,15 @@ func _zeichnen(f: Dictionary, dt: float, kam: Vector3, _night: float) -> void:
 	if fern > 16.0 and (Engine.get_process_frames() + int(f["id"])) % (2 if fern < 34.0 else 4) != 0:
 		return
 	var ap: AnimationPlayer = f["ap"]
-	var geht: bool = f["v"] > 0.06
-	var clip := "walk" if geht else "idle"
+	var geht: bool = f["v"] > 0.06 and not f["karre_an"]
+	var schafft: bool = f["arbeit"] and not geht and f["nah_dran"] and f["beruf"] in ["bau", "technik", "garten"]
+	var clip := ("run" if f["v"] > 1.35 else "walk") if geht else ("mine" if schafft else "idle")
 	if f["clip"] != clip:
 		f["clip"] = clip
 		ap.play("s/" + clip, 0.28)
-	ap.speed_scale = PILOT.cadence(f["v"] / GROSS) * _lib.get_animation("walk").length if geht else 1.0
+	ap.speed_scale = PILOT.cadence(f["v"] / GROSS) * _lib.get_animation(clip).length if geht else (0.8 if schafft else 1.0)
 	ap.advance(f["rest"])
+	_haende(f, schafft)
 	if f["wink"] > 0.0:
 		f["wink"] -= f["rest"]
 		_winken(f["sk"], clampf(minf(f["wink"], 2.2 - f["wink"]) * 3.5, 0.0, 1.0))
@@ -458,6 +495,69 @@ func _hoehe(p: Vector2, bisher: float, fern: float) -> float:
 	if fern < 40.0 and world.building_at(Vector2i(p.floor())) != null:
 		y = maxf(y, view.foot.sockel(p.x, p.y, bisher if bisher != INF else y))
 	return y
+
+
+## Lastkarren der Fahrer: rollt unter der Figur mit und zeigt die Ladung
+func _karre(f: Dictionary, dt: float, v: Vector3) -> void:
+	if not f["karre_an"]:
+		return
+	if not f.has("karre"):
+		f["karre"] = P9.karre()
+		add_child(f["karre"]["root"])
+	var k: Dictionary = f["karre"]
+	var kr: Node3D = k["root"]
+	kr.visible = true
+	var vor := Vector3(cos(f["face"]), 0, sin(f["face"]))
+	kr.position = v + vor * 0.38
+	kr.rotation.y = -f["face"]
+	(f["root"] as Node3D).position = v + Vector3(0, 0.20, 0)
+	for n in k["raeder"]:
+		n.rotation.z -= f["v"] * dt / 0.095
+	if k["ware"] != f["last"]:
+		k["ware"] = f["last"]
+		for c in k["last"].get_children():
+			c.queue_free()
+		if f["last"] != "":
+			for i in 5:
+				var mi := MeshInstance3D.new()
+				mi.mesh = I3.mesh(f["last"])
+				mi.scale = Vector3.ONE * 0.85
+				mi.position = Vector3([-0.17, 0.12, -0.16, 0.13, -0.02][i], 0.0 if i < 4 else 0.13, [-0.11, -0.10, 0.11, 0.12, 0.0][i])
+				mi.rotation.y = i * 1.3
+				k["last"].add_child(mi)
+
+
+## Was jemand in den Händen hält: Werkzeug bei der Arbeit, sonst die Last vor dem Bauch
+func _haende(f: Dictionary, schafft: bool) -> void:
+	var werkzeug: bool = schafft and f["beruf"] != "garten"
+	if werkzeug and not f.has("hacke"):
+		f["hacke"] = PILOT.pickaxe()
+		PILOT._attach(f["sk"], "tool").add_child(f["hacke"])
+	if f.has("hacke"):
+		f["hacke"].visible = werkzeug
+	if schafft and f["beruf"] == "technik" and view.hv != null:
+		f["funke"] = float(f.get("funke", 0.0)) - f["rest"]
+		if f["funke"] <= 0.0:
+			f["funke"] = randf_range(0.35, 0.9)
+			var vor := Vector3(cos(f["face"]), 0, sin(f["face"]))
+			view.hv.chips((f["root"] as Node3D).position + vor * 0.45 + Vector3(0, 0.45, 0), -vor * 0.6, Color(1.0, 0.72, 0.25), "stein")
+	var traegt: bool = f["last"] != "" and not f["karre_an"]
+	if traegt or f["karre_an"]:
+		for sd in ["l", "r"]:
+			_dreh(f["sk"], "upperarm_" + sd, Vector3(1, 0, 0), -0.45 if traegt else -0.55)
+			_dreh(f["sk"], "lowerarm_" + sd, Vector3(1, 0, 0), -0.90 if traegt else -0.70)
+	if traegt and str(f.get("trage", "")) != f["last"]:
+		if f.has("trage_n"):
+			f["trage_n"].queue_free()
+		var mi := MeshInstance3D.new()
+		mi.mesh = I3.mesh(f["last"])
+		mi.position = Vector3(0.40, 0.98, 0)
+		mi.scale = Vector3.ONE * 1.7
+		f["root"].add_child(mi)
+		f["trage_n"] = mi
+		f["trage"] = f["last"]
+	if f.has("trage_n"):
+		f["trage_n"].visible = traegt
 
 
 ## rechten Arm heben und winken (dreht im Raum des Skeletts)
@@ -505,9 +605,21 @@ func _blase_bauen() -> void:
 	main.ui.root.move_child(_blase, 0)
 
 
+## Eine Ärztin in der Nähe versorgt verletzte Spieler
+func _heilen(dt: float) -> void:
+	if main.player_hp <= 0.0 or main.player_hp >= main.MAX_HP:
+		return
+	var ich: Vector2 = main.player_vis() / T
+	for f in leute.values():
+		if f["beruf"] == "arzt" and not f["drin"] and (f["pos"] as Vector2).distance_to(ich) < 6.0:
+			main.player_hp = minf(main.MAX_HP, main.player_hp + dt * 4.0)
+			return
+
+
 func _reden(h, dt: float) -> void:
 	if _blase == null:
 		_blase_bauen()
+	_heilen(dt)
 	_sagt -= dt
 	_rufe -= dt
 	var ich: Vector2 = main.player_vis() / T

@@ -29,16 +29,24 @@ var stimmung := 1.0
 var rev := 0                     # zählt hoch, wenn Leute kommen oder umziehen
 var _rest := {}                  # Ware -> angefangener Bedarf
 var raeume = preload("res://scripts/heimat/raum.gd").new()      # selbst gebaute Häuser
+const Trupp := preload("res://scripts/heimat/trupp.gd")
+var trupps: Array = []           # Bau, Technik, Fahrt (Reihenfolge wie Trupp.ARTEN)
+var zuletzt := {}                # Kennung -> wo der letzte Auftrag endete
+var _mitte := Vector2.ZERO
 var _l_rev := -1
 var _depots: Array = []
 var _haeuser: Array = []
 var _sek := 0.0
-var _bonus := 0.0
+var _bonus := {}
 
 
 func setup(w) -> void:
 	world = w
 	raeume.world = w
+	for a in Trupp.ARTEN:
+		var t = Trupp.new()
+		t.einrichten(self, a)
+		trupps.append(t)
 
 
 # ---------------------------------------------------------------- Zahlen
@@ -61,6 +69,16 @@ func _listen() -> void:
 			_depots.append(b)
 		elif D.BETTEN.has(b.type) or b.type == "bed" and raeume.von(b)["ok"]:
 			_haeuser.append(b)
+	_mitte = world.center() if world.ship_ref == null else world.ship_ref.center_px() / T
+	if not _haeuser.is_empty():
+		_mitte = Vector2.ZERO
+		for b in _haeuser:
+			_mitte += b.center_px() / T / _haeuser.size()
+
+
+func mitte() -> Vector2:
+	_listen()
+	return _mitte
 
 
 func depots() -> Array:
@@ -158,6 +176,8 @@ func tage() -> float:
 # ---------------------------------------------------------------- Ablauf
 func simulate(dt: float) -> void:
 	_schiff(dt)
+	for t in trupps:
+		t.tick(dt)
 	_sek += dt
 	if _sek < 1.0:
 		return
@@ -165,10 +185,7 @@ func simulate(dt: float) -> void:
 	_versorgen()
 	_wohnen()
 	_melden()
-	var bo := snappedf(bonus(), 0.005)
-	if bo != _bonus:
-		_bonus = bo
-		world._recalc_bonuses()
+	_boni_neu()
 
 
 func _schiff(dt: float) -> void:
@@ -206,7 +223,7 @@ func _neuer() -> void:
 	g.seed = hash([world.seed_value, nr])
 	var w := g.randf() < 0.5
 	var vor: Array = D.NAMEN_W if w else D.NAMEN_M
-	siedler.append({"id": nr, "name": "%s %s" % [vor[g.randi() % vor.size()], D.NACHNAMEN[g.randi() % D.NACHNAMEN.size()]], "w": w, "haus": null, "seit": world.time})
+	siedler.append({"id": nr, "name": "%s %s" % [vor[g.randi() % vor.size()], D.NACHNAMEN[g.randi() % D.NACHNAMEN.size()]], "w": w, "haus": null, "seit": world.time, "beruf": D.AUTO[(nr - 1) % D.AUTO.size()] if auto else ""})
 	rev += 1
 	_wohnen()
 	if not Net.is_client():
@@ -227,7 +244,7 @@ func _versorgen() -> void:
 			gut[w] = 1.0
 			summe += e["gewicht"]
 			continue
-		_rest[w] = float(_rest.get(w, 0.0)) + tag * float(e["je"])
+		_rest[w] = float(_rest.get(w, 0.0)) + tag * float(e["je"]) * (1.0 - wirkung("arzt") if w == "medicine" else 1.0)
 		while _rest[w] >= 1.0:
 			var gab := false
 			for b in da:
@@ -255,7 +272,7 @@ func _versorgen() -> void:
 		var h = haus_von(s)
 		if h != null and hat_strom(h):
 			wohnen += minf(1.0, gemuetlich(h) / soll)
-	var ziel := summe + 0.26 * nass + 0.23 * wohnen / n
+	var ziel := minf(1.0, summe + 0.26 * nass + 0.23 * wohnen / n + 0.1 * wirkung("arzt"))
 	stimmung = move_toward(stimmung, ziel, 1.0 / 90.0)
 
 
@@ -327,6 +344,63 @@ func _melden() -> void:
 			world._check_goals()
 
 
+# ---------------------------------------------------------------- Berufe
+var auto := true                 # Neue bekommen gleich einen Beruf
+
+
+## Wo jemand ungefähr ist: am Ort des letzten Auftrags oder dort, wo der Tagesplan ihn hinschickt
+func wo(id: int) -> Vector2:
+	var z: Array = zuletzt.get(id, [])
+	if not z.is_empty() and absf(world.time - float(z[1])) < 12.0:
+		return z[0]
+	for s in siedler:
+		if int(s["id"]) == id:
+			return plan(s)["ort"]
+	return mitte()
+
+
+func im_beruf(b: String) -> int:
+	return siedler.reduce(func(a, s): return a + int(s["beruf"] == b), 0)
+
+
+## Tagsüber wird gearbeitet, solange die Leute nicht völlig bedient sind
+func arbeitszeit() -> bool:
+	return (not Settings.day_night or world.daylight() > 0.3) and stimmung > 0.3 and not (world.hz.weather in ["sandstorm", "storm"] and world.hz.weather_k > 0.4)
+
+
+## n Leute mehr oder weniger in einem Beruf. Wer frei ist, fängt an; sind alle vergeben, passiert nichts
+func beruf_stellen(b: String, n: int) -> void:
+	if not D.BERUFE.has(b):
+		return
+	for i in absi(n):
+		var l: Array = siedler.filter(func(s): return s["beruf"] == ("" if n > 0 else b))
+		if l.is_empty():
+			break
+		l[0 if n > 0 else -1]["beruf"] = b if n > 0 else ""
+		if n > 0:
+			world.on_produced("h_beruf", 1)
+	auto = false
+	rev += 1
+	_boni_neu()
+
+
+## Wirkung der Berufe, die keine Wege haben (0 … Höchstwert), abhängig von der Stimmung
+func wirkung(b: String) -> float:
+	var e: Dictionary = D.BERUFE[b]
+	return snappedf(minf(e.get("max", 0.0), im_beruf(b) * float(e.get("je", 0.0))) * clampf(stimmung * 1.5 - 0.4, 0.0, 1.0), 0.005)
+
+
+func boni() -> Dictionary:
+	return {"tempo": bonus(), "garten": wirkung("garten"), "labor": wirkung("forschung")}
+
+
+func _boni_neu() -> void:
+	var b := boni()
+	if b != _bonus:
+		_bonus = b
+		world._recalc_bonuses()
+
+
 ## Zufriedene Bewohner packen mit an: je Kopf 0,5 % schneller, höchstens 15 %
 func bonus() -> float:
 	return snappedf(minf(0.15, siedler.size() * 0.005) * clampf(stimmung * 1.6 - 0.6, 0.0, 1.0), 0.005)
@@ -348,6 +422,7 @@ func satz(s: Dictionary, zufall: int) -> String:
 const WEILE := 44.0              # so lange bleibt jemand bei einer Sache, in Sekunden
 var _orte: Array = []            # [Gebäude, Gewicht]
 var _orte_rev := -1
+var _platz := {}                 # Beruf -> feste Arbeitsplätze
 
 
 ## Stelle vor einem Gebäude (Kacheln), quer = seitlich versetzt
@@ -359,6 +434,8 @@ func davor(b, ab := 0.7, quer := 0.0) -> Vector2:
 func _orte_neu() -> void:
 	_orte_rev = world.rev_bau()
 	_orte = []
+	_platz = {"garten": world.buildings.filter(func(b): return b.type == "greenhouse"), "forschung": world.buildings.filter(func(b): return b.type == "lab"),
+		"arzt": depots() + haeuser().filter(func(b): return b.type != "bed")}
 	var mitte := Vector2.ZERO
 	var n := 0
 	for b in haeuser():
@@ -398,10 +475,23 @@ func plan(s: Dictionary) -> Dictionary:
 		return {"haus": true, "ort": davor(h, 0.3), "blick": h.center_px() / T}
 	if _orte_rev != world.rev_bau():
 		_orte_neu()
+	for t in trupps:
+		if t.art == s["beruf"]:
+			var lg: Array = t.lage(id)
+			if not lg.is_empty():
+				return {"haus": false, "ort": lg[0], "blick": lg[0], "arbeit": lg[1], "last": lg[2], "frist": lg[3], "nah": lg[4], "auftrag": true}
 	var takt := int(floor(world.time / WEILE + id * 0.381))
 	var g := RandomNumberGenerator.new()
 	g.seed = hash([id, takt, 77])
 	var daheim: Vector2 = davor(h, 1.2) if h != null else (world.ship_ref.center_px() / T + Vector2(0, 5) if world.ship_ref != null else world.center())
+	# wer einen festen Arbeitsplatz hat, geht dorthin
+	var platz: Array = _platz.get(s["beruf"], [])
+	if not platz.is_empty() and arbeitszeit() and g.randf() < 0.85:
+		var b = platz[posmod(id * 7 + takt / 3, platz.size())]
+		var seite: int = g.randi() % 4
+		var rv := Vector2(Data.DIRS[seite])
+		var ort: Vector2 = b.center_px() / T + rv * (Vector2(b.size).dot(rv.abs()) * 0.5 + 0.55) + rv.orthogonal() * g.randf_range(-0.35, 0.35) * b.size.x
+		return {"haus": false, "ort": ort, "blick": b.center_px() / T, "arbeit": true}
 	if g.randf() < 0.22 or _orte.is_empty():
 		var w := g.randf() * TAU                   # ein paar Schritte ins Grüne
 		var ort := daheim + Vector2(cos(w), sin(w)) * g.randf_range(3.0, 9.0)
@@ -421,7 +511,8 @@ func plan(s: Dictionary) -> Dictionary:
 
 # ---------------------------------------------------------------- Speichern und Mehrspieler
 func to_dict() -> Dictionary:
-	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1)]),
+	return {"leute": siedler.map(func(s): return [s["id"], s["name"], int(s["w"]), [s["haus"].x, s["haus"].y] if s["haus"] != null else [], snappedf(s["seit"], 0.1), s["beruf"]]),
+		"auto": auto, "trupps": trupps.map(func(t): return t.save_state()),
 		"nr": nr, "welle": welle, "werte": werte, "gut": gut, "nass": snappedf(nass, 0.001), "stimmung": snappedf(stimmung, 0.001), "rest": _rest,
 		"schiff": {} if schiff.is_empty() else {"z": schiff["z"], "t": snappedf(schiff["t"], 0.01), "ort": [schiff["ort"].x, schiff["ort"].y], "n": schiff["n"], "raus": schiff["raus"]}}
 
@@ -429,7 +520,11 @@ func to_dict() -> Dictionary:
 func from_dict(d: Dictionary) -> void:
 	siedler = []
 	for e in d.get("leute", []):
-		siedler.append({"id": int(e[0]), "name": str(e[1]), "w": int(e[2]) == 1, "haus": Vector2i(int(e[3][0]), int(e[3][1])) if e[3].size() == 2 else null, "seit": float(e[4])})
+		siedler.append({"id": int(e[0]), "name": str(e[1]), "w": int(e[2]) == 1, "haus": Vector2i(int(e[3][0]), int(e[3][1])) if e[3].size() == 2 else null, "seit": float(e[4]), "beruf": str(e[5]) if e.size() > 5 else D.AUTO[siedler.size() % D.AUTO.size()]})
+	auto = bool(d.get("auto", true))
+	var tr: Array = d.get("trupps", [])
+	for i in trupps.size():
+		trupps[i].load_state(tr[i] if i < tr.size() else {})
 	nr = int(d.get("nr", siedler.size()))
 	welle = int(d.get("welle", 0))
 	for k in werte:
