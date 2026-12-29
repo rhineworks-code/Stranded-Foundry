@@ -306,25 +306,57 @@ const HAND_SMELT := {
 	"stone_brick": {"in": {"stone": 2}, "out": 1, "time": 2.5},
 }
 
-# Handwerks-Kategorien (Reiter im Handwerk)
-var CRAFT_CATS := [
-	["Grundstoffe", ["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable", "circuit", "pipe", "plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"]],
-	["Logistik", ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
-		"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "chest", "container", "hypertube", "hypertube_pylon"]],
-	["Fernverkehr", ["truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone"]],
-	["Greifarme", ["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"]],
-	["Produktion", ["burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3", "shredder", "bale_press", "fermenter", "recycler", "lab", "radar", "drone_hub", "build_drone"]],
-	["Signale", ["sensor", "logic_unit", "signal_lamp", "power_switch"]],
-	["Strom", ["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator", "generator", "bio_plant", "wind_turbine", "solar_panel", "boiler", "steam_engine", "nuclear_reactor", "steam_turbine", "fuel_rod"]],
-	["Verteidigung", ["pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket", "wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod"]],
-	["Ausrüstung", ["brush_cutter", "survey_bot", "survey_bot_mk2", "rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"]],
-	["Flüssigkeiten", ["pipe", "pipe_tunnel", "pipe_riser", "fluid_tank", "offshore_pump", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge"]],
-	["Forschung", ["red_science", "green_science", "blue_science"]],
-	["Module", ["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]],
-	["Bauteile", ["battery", "engine_unit", "advanced_circuit", "processing_unit"]],
-	["AURORA", ["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"]],
-	["Orbit", ["launch_pad", "probe"]],
+# Gruppen im Handwerk und Reihenfolge im Inventar: [Name, Symbol, Zeilen]. Verwandtes steht in einer Zeile nebeneinander,
+# von einfach nach gut. CRAFT_CATS entsteht daraus: [Name, alle Gegenstände, Zeilen, Symbol]
+const GRUPPEN := [
+	["Logistik", "belt", [
+		["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter"],
+		["underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt"],
+		["burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter"],
+		["chest", "container", "pipe", "pipe_tunnel", "pipe_riser", "fluid_tank", "offshore_pump"],
+		["truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "hypertube", "hypertube_pylon"]]],
+	["Produktion", "assembler", [
+		["burner_drill", "electric_drill", "electric_drill_2", "pumpjack", "furnace", "electric_furnace", "electric_furnace_2"],
+		["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "shredder", "bale_press", "fermenter", "recycler"],
+		["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator"],
+		["generator", "boiler", "steam_engine", "bio_plant", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod"],
+		["lab", "radar", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp"],
+		["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]]],
+	["Bauteile", "circuit", [
+		["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable"],
+		["circuit", "advanced_circuit", "processing_unit", "battery", "engine_unit"],
+		["plastic_bar", "sulfur", "solid_fuel", "enriched_uranium"],
+		["red_science", "green_science", "blue_science"]]],
+	["Ausrüstung", "machine_gun", [
+		["pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket"],
+		["wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod"],
+		["jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "titanium_armor", "night_vision", "reach_module"],
+		["brush_cutter", "survey_bot", "survey_bot_mk2", "rover"]]],
+	["AURORA", "ship", [
+		["hull_plate", "heat_shield", "rocket_fuel", "thruster", "power_cell", "nav_computer"],
+		["launch_pad", "probe"]]],
 ]
+var CRAFT_CATS: Array = GRUPPEN.map(gruppe)
+var _rang := {}
+
+
+static func gruppe(g: Array) -> Array:
+	var alle := []
+	for z in g[2]:
+		alle.append_array(z)
+	return [g[0], alle, g[2], g[1]]
+
+
+## Reihenfolge im Inventar: erst Gebäude und Technik nach Gruppen, vor den Bauteilen die Rohstoffe
+func rang(id: String) -> int:
+	if _rang.is_empty():
+		for i in CRAFT_CATS.size():
+			for j in CRAFT_CATS[i][1].size():
+				var k: String = CRAFT_CATS[i][1][j]
+				if not _rang.has(k):
+					_rang[k] = i * 1000 + 300 + j
+	return _rang.get(id, 2000 + items.keys().find(id))
+
 
 # Forschung, Module, Logistik (werden unten an recipes angehängt)
 const EXTRA_RECIPES := {
@@ -1039,6 +1071,16 @@ func versatz(id: String, dir: int, alt := Vector2i.ZERO) -> Vector2i:
 	return front(Vector2i.ZERO, alt if alt != Vector2i.ZERO else frueher(id, dir), dir) - front(Vector2i.ZERO, building_size(id, dir), dir)
 
 
+## Größe in heutigen Welten, auch wenn gerade eine alte läuft
+func gross_size(id: String) -> Vector2i:
+	var s := orig_size(id)
+	if id == "burner_drill":
+		return Vector2i(3, 3)
+	if is_drill(id) or id == "container" or id in WIE_GEBAUT or s == Vector2i.ONE:
+		return s
+	return Vector2i(BIG[s.x], BIG[s.y])
+
+
 func orig_size(id: String) -> Vector2i:
 	return _orig_size.get(id, buildings[id]["size"])
 
@@ -1084,11 +1126,11 @@ func heimat_setzen(an: bool) -> void:
 				tech_of[r] = t
 			else:
 				tech_of.erase(r)
-	for c in Heimat.CATS:
-		if an:
-			CRAFT_CATS.insert(CRAFT_CATS.size() - 1, c)
-		else:
-			CRAFT_CATS.erase(c)
+	if an:
+		CRAFT_CATS.insert(CRAFT_CATS.size() - 1, gruppe(Heimat.GRUPPE))
+	else:
+		CRAFT_CATS = CRAFT_CATS.filter(func(c): return c[0] != Heimat.GRUPPE[0])
+	_rang = {}
 
 
 ## Gehört der Gegenstand in die laufende Welt? Sachen aus „Neue Heimat“ tauchen sonst nirgends auf

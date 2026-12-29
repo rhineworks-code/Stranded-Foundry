@@ -131,7 +131,14 @@ static func waehlbar(k: Control) -> bool:
 	return k.has_meta("pad_klick")
 
 
+## Elemente, die seit dem letzten Sammeln gelöscht wurden (etwa die Felder eines aufgefrischten Inventars), fallen weg
+func _gueltig() -> void:
+	if not liste.all(func(a): return is_instance_valid(a["c"])):
+		liste = liste.filter(func(a): return is_instance_valid(a["c"]))
+
+
 func _eintrag(c: Control) -> Dictionary:
+	_gueltig()
 	for a in liste:
 		if a["c"] == c:
 			return a
@@ -264,6 +271,7 @@ func _punkt(c: Control) -> Vector2:
 
 ## untere Kante des Fensters, in dem der Rahmen steht
 func unterkante() -> float:
+	_gueltig()
 	var q: Node = ziel if ziel != null and is_instance_valid(ziel) else null
 	var u := 0.0
 	while q != null:
@@ -414,6 +422,7 @@ static func option(o: OptionButton, um: int) -> void:
 
 # ---------------------------------------------------------------- Knöpfe
 func knopf(k: int, an: bool) -> void:
+	_gueltig()
 	if karte:
 		_karte_knopf(k, an)
 		return
@@ -552,6 +561,13 @@ func _reiter(um: int, ui) -> void:
 	e.maus(p, MOUSE_BUTTON_LEFT, false)
 	_setze(b)
 	_neu = 0.05
+	if wahl == "handwerk":
+		# gleich auf das erste Rezept der Gruppe
+		for k in 3:
+			await get_tree().process_frame
+		if ziel == b and ui != null and not ui.craft_rows.is_empty():
+			_neu = 0.0
+			_setze(ui.craft_rows[0]["btns"][0])
 
 
 # ---------------------------------------------------------------- große Karte
@@ -609,6 +625,7 @@ func _karte_knopf(k: int, an: bool) -> void:
 
 # ---------------------------------------------------------------- Knopfhilfen
 func hilfen() -> Array:
+	_gueltig()
 	var A: String = e.zeichen(JOY_BUTTON_A)
 	var B: String = e.zeichen(JOY_BUTTON_B)
 	var X: String = e.zeichen(JOY_BUTTON_X)
@@ -626,6 +643,9 @@ func hilfen() -> Array:
 	elif ziel is OptionButton:
 		o.append([A, "nächster Wert"])
 		o.append([X, "voriger Wert"])
+	elif ziel.has_meta("rezept"):
+		o.append([A, "herstellen"])
+		o.append([X, "5 Stück"])
 	else:
 		o.append([A, "auswählen"])
 	if ziel.has_meta("pad_item"):

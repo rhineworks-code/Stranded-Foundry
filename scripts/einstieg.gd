@@ -346,7 +346,7 @@ func _forschung() -> void:
 	var units: int = int(w.research_units.get("automation", 0))
 	var rest: int = maxi(0, int(Data.TECHS["automation"]["cost"]) - units - im_labor)
 	var f := fehlt("red_science")
-	_dazu("Rote Pakete herstellen", ("%d fehlen noch. Im Handwerk [Tab] unter „Forschung“: rotes Paket aus Kupferplatte und Zahnrad." % rest) if f == "" else "Für das nächste Paket fehlen: %s." % f, _n("red_science") > 0 or rest == 0, {}, "bau:red_science" if f == "" else "")
+	_dazu("Rote Pakete herstellen", ("%d fehlen noch. Im Handwerk [Tab] unter „Bauteile“: rotes Paket aus Kupferplatte und Zahnrad." % rest) if f == "" else "Für das nächste Paket fehlen: %s." % f, _n("red_science") > 0 or rest == 0, {}, "bau:red_science" if f == "" else "")
 	_dazu("Pakete ins Labor legen", "Klick das Labor an und leg die roten Pakete hinein.", rest == 0, {} if l == null else _z(_mitte(l), "LABOR", "anklicken und Pakete einlegen", 2.4, l, "pakete"))
 	_dazu("Abwarten", "Das Labor arbeitet, solange es Strom und Pakete hat. Zeit, Holz und Kohle nachzulegen.", false)
 

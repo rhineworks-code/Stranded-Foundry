@@ -119,6 +119,100 @@ static func auslauf_mesh(tier: int, lang := AUS_LANG, ein := false) -> ArrayMesh
 		return m)
 
 
+## Alles aus dem Modell schneiden, was in den Schacht des Auslaufbands ragt (nach kerbe_an, vor auslauf). Die Schnittkanten
+## liegen hinter den schwarzen Wänden der Haube. Bewegliche Teile bleiben, wie sie sind
+static func freischneiden(p: Dictionary) -> void:
+	var k: float = kerbe["k"]
+	var a := Vector3(float(kerbe["kante"]) - (AUS_LANG - 0.035) / k, 0.0, float(kerbe["z"]) - 0.50 / k)
+	var b := Vector3(float(kerbe["kante"]) + 0.02 / k, 0.52 / k, float(kerbe["z"]) + 0.50 / k)
+	var fest := {}
+	for n in p:
+		if n != "root" and p[n] is Node3D and not p[n] is GeometryInstance3D:
+			fest[p[n]] = true
+	_schneiden(p["root"], Transform3D(), AABB(a, b - a), fest)
+
+
+static func _schneiden(n: Node, xf: Transform3D, box: AABB, fest: Dictionary) -> void:
+	for c in n.get_children():
+		if not c is Node3D or fest.has(c):
+			continue
+		var t: Transform3D = xf * c.transform
+		if c is MeshInstance3D and c.mesh != null and box.intersects(t * c.get_aabb()):
+			var neu := _ausgeschnitten(c.mesh, t, box)
+			if neu != null:
+				c.mesh = neu
+		_schneiden(c, t, box, fest)
+
+
+static func _ausgeschnitten(m: Mesh, xf: Transform3D, box: AABB) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var etwas := false
+	var e := box.end
+	for s in m.get_surface_count():
+		var a: Array = m.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var w: PackedVector3Array = xf * v
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var nor: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		var col: PackedColorArray = a[Mesh.ARRAY_COLOR] if a[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var neu := PackedInt32Array()
+		for i in range(0, ix.size() - 2, 3):
+			var q := [w[ix[i]], w[ix[i + 1]], w[ix[i + 2]]]
+			var lo: Vector3 = q[0].min(q[1]).min(q[2])
+			var hi: Vector3 = q[0].max(q[1]).max(q[2])
+			if lo.x >= e.x or lo.y >= e.y or lo.z >= e.z or hi.x <= box.position.x or hi.y <= box.position.y or hi.z <= box.position.z:
+				neu.append_array(PackedInt32Array([ix[i], ix[i + 1], ix[i + 2]]))
+				continue
+			etwas = true
+			# Ebene für Ebene: was außen liegt, bleibt; der Rest wandert weiter
+			var rest := [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]      # Anteile an den drei Ecken
+			for eb in 6:
+				var ach := eb / 2
+				var gr: float = box.position[ach] if eb % 2 == 0 else e[ach]
+				var vz := 1.0 if eb % 2 == 0 else -1.0
+				var innen := []
+				var aussen := []
+				for j in rest.size():
+					var u: Vector3 = rest[j]
+					var u2: Vector3 = rest[(j + 1) % rest.size()]
+					var d: float = ((q[0] * u.x + q[1] * u.y + q[2] * u.z)[ach] - gr) * vz
+					var d2: float = ((q[0] * u2.x + q[1] * u2.y + q[2] * u2.z)[ach] - gr) * vz
+					(innen if d >= 0.0 else aussen).append(u)
+					if (d >= 0.0) != (d2 >= 0.0):
+						var sch := u.lerp(u2, d / (d - d2))
+						innen.append(sch)
+						aussen.append(sch)
+				if aussen.size() >= 3:
+					var basis := v.size()
+					for u: Vector3 in aussen:
+						v.append(v[ix[i]] * u.x + v[ix[i + 1]] * u.y + v[ix[i + 2]] * u.z)
+						nor.append((nor[ix[i]] * u.x + nor[ix[i + 1]] * u.y + nor[ix[i + 2]] * u.z).normalized())
+						if not uv.is_empty():
+							uv.append(uv[ix[i]] * u.x + uv[ix[i + 1]] * u.y + uv[ix[i + 2]] * u.z)
+						if not col.is_empty():
+							col.append(col[ix[i]] * u.x + col[ix[i + 1]] * u.y + col[ix[i + 2]] * u.z)
+					for j in range(1, aussen.size() - 1):
+						neu.append_array(PackedInt32Array([basis, basis + j, basis + j + 1]))
+				rest = innen
+				if rest.size() < 3:
+					break
+		if neu.is_empty():
+			neu = PackedInt32Array([0, 0, 0])
+		var r := []
+		r.resize(Mesh.ARRAY_MAX)
+		r[Mesh.ARRAY_VERTEX] = v
+		r[Mesh.ARRAY_NORMAL] = nor
+		if not uv.is_empty():
+			r[Mesh.ARRAY_TEX_UV] = uv
+		if not col.is_empty():
+			r[Mesh.ARRAY_COLOR] = col
+		r[Mesh.ARRAY_INDEX] = neu
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, r)
+		out.surface_set_material(s, m.surface_get_material(s))
+	return out if etwas else null
+
+
 ## Auslaufband mit Haube anbauen (nach kerbe_an). vor: sichtbares Bandstück vor der Haube
 static func auslauf(r: Node3D, p: Dictionary, vor := AUS_VOR) -> void:
 	var o := Node3D.new()

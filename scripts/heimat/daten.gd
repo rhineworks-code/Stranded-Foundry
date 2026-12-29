@@ -157,10 +157,13 @@ const TECHS := {
 		"desc": "Wettertürme beruhigen die Atmosphäre: erst weniger Sandstürme und Gewitter, am Ende auch keine Meteoriten mehr."},
 }
 
-const CATS := [["Siedlung", ["habitat", "house", "apartment", "supply_depot", "landing_site", "freight_yard", "greenhouse", "bed", "table", "kitchen", "house_plant"]],
-	["Versorgung", ["ration", "veg_ration", "grain_ration", "glass", "clothes", "medicine", "furniture"]],
-	["Stadt", ["road", "car", "car_park", "bus", "bus_stop", "bus_depot", "park", "cafe", "market", "monument", "ferris_wheel"]],
-	["Planet", ["field", "nursery", "feeder", "water_works", "air_works", "weather_tower", "fertilizer", "mulch_fertilizer", "air_filter"]]]
+const GRUPPE := ["Siedlung", "house", [
+	["habitat", "house", "apartment", "supply_depot", "landing_site", "freight_yard", "greenhouse"],
+	["road", "car", "car_park", "bus", "bus_stop", "bus_depot"],
+	["park", "cafe", "market", "monument", "ferris_wheel", "bed", "table", "kitchen", "house_plant"],
+	["field", "nursery", "feeder", "water_works", "air_works", "weather_tower"],
+	["ration", "veg_ration", "grain_ration", "glass", "clothes", "medicine", "furniture"],
+	["fertilizer", "mulch_fertilizer", "air_filter"]]]
 
 ## Ziele nach den ersten acht, die beide Spielmodi gemeinsam haben (Führung „Erste Schritte“)
 const GEMEINSAM := 8

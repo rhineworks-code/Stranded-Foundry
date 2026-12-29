@@ -92,10 +92,11 @@ static func build(type: String, b = null, form := "") -> Dictionary:
 			P4.kerbe_an(Data.building_size(type, 0).x * 0.5, vis_scale(type).x, 0.0, P5.EINLAUF, 15)
 		var neu := _build(type, b)
 		if type in Data.AUSLAUF:
+			P4.freischneiden(neu)
 			P4.auslauf(neu["root"], neu, 0.22 if Data.is_assembler(type) and not type in ["chemical_plant", "centrifuge"] else P4.AUS_VOR)
 		P4.kerbe = {}
 		if S3.hat(type) and not OHNE_LAMPE:
-			S3.dran(neu, type, vis_scale(type, b), not type in S3.OHNE)
+			S3.dran(neu, type, vis_scale(type, b), not type in S3.OHNE, (b.size.x if b.dir % 2 == 0 else b.size.y) if b != null else Data.buildings[type]["size"].x)
 		BK.store(key, neu)
 	var p := BK.instance(key)
 	p["root"].scale = vis_scale(type, b)

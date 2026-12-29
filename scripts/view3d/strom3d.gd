@@ -25,6 +25,16 @@ static func mass(type: String) -> float:
 	return KLEIN if Data.building_size(type, 0) == Vector2i.ONE else GROSS
 
 
+## Die Orte sind an den Modellen in heutiger Größe gemessen. In Welten mit früheren Maßen (und bei alten Bohrern)
+## sind die Modelle kleiner oder größer, dann wandern Lampe und Buchsen im selben Verhältnis mit
+static func verhaeltnis(type: String, breite: int) -> float:
+	if Data.orig_size(type) == Vector2i.ONE or type in Data.WIE_GEBAUT:
+		return 1.0
+	if Data.is_drill(type):
+		return float(breite) / float(Data.gross_size(type).x)
+	return 1.0 if Data.big else float(Data.orig_size(type).x) / float(Data.gross_size(type).x)
+
+
 static func farbe(b) -> Color:
 	return FARBEN[b.world.power.licht(b)]
 
@@ -52,11 +62,12 @@ static func _stoffe() -> void:
 
 
 ## An ein frisch gebautes Modell setzen; k = Maßstab des ganzen Modells
-static func dran(p: Dictionary, type: String, k: Vector3, lampe: bool) -> void:
+static func dran(p: Dictionary, type: String, k: Vector3, lampe: bool, breite: int) -> void:
 	_stoffe()
-	var o: Vector3 = Orte.LAMPE[type]
+	var v := verhaeltnis(type, breite)
+	var o: Vector3 = Orte.LAMPE[type] * v
 	var n := Node3D.new()
-	var s := mass(type)
+	var s := mass(type) * lerpf(v, 1.0, 0.35)
 	n.position = o / k
 	n.scale = Vector3.ONE * s / k
 	p["root"].add_child(n)
@@ -116,7 +127,12 @@ static func puls(nacht: float) -> void:
 
 ## Kabelanschluss einer Maschine in Kacheln (ohne Bodenhöhe)
 static func punkt(b) -> Vector3:
-	return dreh(Orte.LAMPE.get(b.type, Vector3(0, 0.5, 0)), b.dir) + Vector3(0, KABEL_Y * mass(b.type), 0)
+	var v := verhaeltnis(b.type, _breite(b))
+	return dreh(Orte.LAMPE.get(b.type, Vector3(0, 0.5, 0)) * v, b.dir) + Vector3(0, KABEL_Y * mass(b.type) * lerpf(v, 1.0, 0.35), 0)
+
+
+static func _breite(b) -> int:
+	return b.size.x if b.dir % 2 == 0 else b.size.y
 
 
 static func dreh(v: Vector3, d: int) -> Vector3:
@@ -130,4 +146,5 @@ static func rand(b, seite: int, ab: Vector2) -> Vector3:
 	var l := dreh(Vector3(ab.x, 0, ab.y), -b.dir)
 	var reihe: Array = Orte.RAND[b.type][posmod(seite - b.dir, 4)]
 	var laengs: float = l.z if posmod(seite - b.dir, 4) % 2 == 0 else l.x
-	return dreh(reihe[clampi(floori(laengs + reihe.size() * 0.5), 0, reihe.size() - 1)], b.dir)
+	var v := verhaeltnis(b.type, _breite(b))
+	return dreh(reihe[clampi(floori(laengs / v + reihe.size() * 0.5), 0, reihe.size() - 1)] * v, b.dir)

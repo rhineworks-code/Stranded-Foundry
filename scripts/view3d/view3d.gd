@@ -6,6 +6,7 @@ const MeshGen := preload("res://scripts/view3d/meshgen.gd")
 const M := preload("res://scripts/view3d/mat.gd")
 const Models := preload("res://scripts/view3d/models.gd")
 const S3 := preload("res://scripts/view3d/strom3d.gd")
+const TREFFER := preload("res://scripts/view3d/treffer.gd")
 const Nature := preload("res://scripts/view3d/nature.gd")
 const TerrainShader := preload("res://scripts/view3d/terrain3d.gdshader")
 const P4 := preload("res://scripts/view3d/pack4.gd")
@@ -2803,6 +2804,24 @@ func _turm_hit(ro: Vector3, rn: Vector3, weit: float) -> Vector2:
 		ziel_etage = world.etage(b.pos)
 		ziel_ebene = clampi(int((q.y - y) / Data.CONT_H), 0, b.ebenen() - 1) if b.type == "container" else 0
 	return out
+
+
+## Gebäude unter dem Mauszeiger oder Fadenkreuz, auch wenn nur Dach, Turm oder Schornstein getroffen ist.
+## mp: schon ermittelter Punkt in der Welt (Pixel). Liefert die Kachel oder null
+func gebaeude_an(mp: Vector2, t: Vector2i) -> Variant:
+	var m := get_viewport().get_visible_rect().size * 0.5 if fp else get_viewport().get_mouse_position()
+	var ro := cam.project_ray_origin(m) - position
+	var rn := cam.project_ray_normal(m)
+	var g := mp / T
+	var unten = world.building_at(t)
+	if unten != null and ("rev" in unten or fp):
+		return null                      # Stapel und die Ich-Ansicht sind schon genau
+	var weit := 40.0 if fp and fp_leer else ro.distance_to(Vector3(g.x, world.et_y(t) if world.etage(t) != 0 else gy(g.x, g.y), g.y))
+	var h := TREFFER.strahl(self, ro, rn, weit, unten)
+	if h.is_empty():
+		return null
+	fp_leer = false
+	return TREFFER.kachel(h[0], h[1])
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:

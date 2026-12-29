@@ -365,7 +365,7 @@ func slot(item: String, count: int, sz := 46, show_count := true) -> Button:
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if item != "":
-		b.icon = Gfx.icon(item)
+		b.icon = Gfx.icon(Data.recipes.get(item, {}).get("icon", item))
 		b.tooltip_text = Data.item_name(item)
 		if Data.MODULE.has(item):
 			b.tooltip_text += "\n%s\nFür Produktionsgebäude: im Fenster des Gebäudes einsetzen" % Data.modul_text(Data.MODULE[item])
@@ -429,8 +429,18 @@ func _center(p: Control) -> void:
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	cc.grow_vertical = Control.GROW_DIRECTION_BOTH
 	cc.add_child(p)
 	root.add_child(cc)
+	# Fenster, die bei großer Anzeige nicht ins Bild passen, werden entsprechend kleiner gezeigt
+	var passt := func():
+		if p.size.x > 1.0 and root.size.x > 100.0:
+			var m := minf(1.0, minf((root.size.x - 16.0) / p.size.x, (root.size.y - 16.0) / p.size.y))
+			cc.pivot_offset = cc.size * 0.5
+			cc.scale = Vector2(m, m)
+	p.resized.connect(passt)
+	cc.resized.connect(passt)
 
 
 # ======================================================================
@@ -572,6 +582,8 @@ func _build_minimap() -> void:
 	ship_label = Label.new()
 	ship_label.theme_type_variation = "Title"
 	ship_label.add_theme_font_size_override("font_size", 14)
+	ship_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ship_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(ship_label)
 	v.add_child(sh)
 	ship_bar = ProgressBar.new()
@@ -1316,69 +1328,90 @@ func _refresh_hotbar() -> void:
 # ======================================================================
 # Inventar & Handwerk
 # ======================================================================
+const PLATZ := 42                 # Kantenlänge der Felder in Inventar und Handwerk
+const SPALTEN := 10
+
 func _build_inventory() -> void:
 	var w := _window("Inventar & Handwerk")
 	inv_window = w[0]
 	inv_window.visible = false
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", 12)
 	w[1].add_child(body)
-	# Inventar
+	var breit := SPALTEN * PLATZ + (SPALTEN - 1) * 2
+	# Links: alles, was man bei sich hat, dazu der Raumanzug
 	var lv := VBoxContainer.new()
-	var lt := Label.new()
-	lt.text = "Inventar"
-	lt.theme_type_variation = "Title"
-	lt.add_theme_font_size_override("font_size", 15)
-	lv.add_child(lt)
+	lv.add_theme_constant_override("separation", 6)
 	var lp := PanelContainer.new()
 	lp.theme_type_variation = "Inner"
-	lp.custom_minimum_size = Vector2(0, 300)
+	lp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var ls := ScrollContainer.new()
+	ls.custom_minimum_size = Vector2(breit + 10, 0)
+	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	inv_grid = GridContainer.new()
-	inv_grid.columns = 9
-	inv_grid.add_theme_constant_override("h_separation", 3)
-	inv_grid.add_theme_constant_override("v_separation", 3)
-	lp.add_child(inv_grid)
+	inv_grid.columns = SPALTEN
+	inv_grid.add_theme_constant_override("h_separation", 2)
+	inv_grid.add_theme_constant_override("v_separation", 2)
+	ls.add_child(inv_grid)
+	lp.add_child(ls)
 	lv.add_child(lp)
-	var hint := Label.new()
-	hint.theme_type_variation = "Small"
-	hint.text = "Klick auf Gebäude: in die Hand nehmen  ·  Ziehen: in die Schnellleiste\nKlick auf Anzugmodul: anlegen"
-	lv.add_child(hint)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 2)
 	var st := Label.new()
-	st.text = "Raumanzug"
+	st.text = "Raumanzug "
 	st.theme_type_variation = "Title"
 	st.add_theme_font_size_override("font_size", 15)
-	lv.add_child(st)
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 4)
+	sh.add_child(st)
 	suit_slots = []
 	for i in Data.SUIT_SLOTS:
-		var b := slot("", 0, 46, false)
+		var b := slot("", 0, PLATZ, false)
 		var idx := i
 		b.pressed.connect(func(): main.unequip(idx); refresh(true))
 		sh.add_child(b)
 		suit_slots.append(b)
 	suit_info = Label.new()
 	suit_info.theme_type_variation = "Small"
-	suit_info.custom_minimum_size = Vector2(150, 0)
-	suit_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	suit_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	suit_info.clip_text = true
 	sh.add_child(suit_info)
 	lv.add_child(sh)
 	body.add_child(lv)
-	# Handwerk: Reiter + Liste mit Zutaten und Knöpfen
+	# Rechts: Gruppen, darunter die Rezepte als Felder und unten das gewählte Rezept
 	var rv := VBoxContainer.new()
-	rv.custom_minimum_size = Vector2(500, 0)
-	var rt := Label.new()
-	rt.text = "Handwerk"
-	rt.theme_type_variation = "Title"
-	rt.add_theme_font_size_override("font_size", 15)
+	rv.add_theme_constant_override("separation", 6)
+	rv.custom_minimum_size = Vector2(breit + 14, 0)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	rv.add_child(tabs)
+	craft_tab_btns = []
+	for i in Data.CRAFT_CATS.size():
+		var tb := Button.new()
+		tb.toggle_mode = true
+		tb.icon = Gfx.icon(Data.CRAFT_CATS[i][3])
+		tb.expand_icon = true
+		tb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tb.tooltip_text = Data.CRAFT_CATS[i][0]
+		tb.custom_minimum_size = Vector2(0, 50)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.set_meta("pad_reiter", "handwerk")
+		tb.focus_mode = Control.FOCUS_NONE
+		var ci := i
+		tb.pressed.connect(func():
+			craft_such.text = ""
+			_show_craft_cat(ci))
+		tabs.add_child(tb)
+		craft_tab_btns.append(tb)
 	var rk := HBoxContainer.new()
-	rk.add_theme_constant_override("separation", 8)
-	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rk.add_child(rt)
+	rk.add_theme_constant_override("separation", 6)
+	craft_titel = Label.new()
+	craft_titel.theme_type_variation = "Title"
+	craft_titel.add_theme_font_size_override("font_size", 15)
+	craft_titel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rk.add_child(craft_titel)
 	craft_such = LineEdit.new()
 	craft_such.placeholder_text = "Suchen …"
 	craft_such.clear_button_enabled = true
-	craft_such.custom_minimum_size = Vector2(190, 30)
+	craft_such.custom_minimum_size = Vector2(170, 30)
 	craft_such.text_changed.connect(func(_x): _show_craft_cat(craft_cat))
 	craft_such.text_submitted.connect(func(_x): craft_such.release_focus())
 	rk.add_child(craft_such)
@@ -1389,44 +1422,20 @@ func _build_inventory() -> void:
 	rb.pressed.connect(func(): toggle_buch(""))
 	rk.add_child(rb)
 	rv.add_child(rk)
-	var tabs := HFlowContainer.new()
-	tabs.add_theme_constant_override("h_separation", 3)
-	tabs.add_theme_constant_override("v_separation", 3)
-	rv.add_child(tabs)
-	craft_tab_btns = []
-	for i in Data.CRAFT_CATS.size():
-		var tb := Button.new()
-		tb.text = Data.CRAFT_CATS[i][0]
-		tb.toggle_mode = true
-		tb.set_meta("pad_reiter", "handwerk")
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.add_theme_font_size_override("font_size", 13)
-		var ci := i
-		tb.pressed.connect(func():
-			craft_such.text = ""
-			_show_craft_cat(ci))
-		tabs.add_child(tb)
-		craft_tab_btns.append(tb)
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(500, 300)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var rp := PanelContainer.new()
 	rp.theme_type_variation = "Inner"
-	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rp.custom_minimum_size = Vector2(0, 6 * (PLATZ + 5) + 12)
 	craft_list = VBoxContainer.new()
-	craft_list.add_theme_constant_override("separation", 3)
-	craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	craft_list.add_theme_constant_override("separation", 5)
 	rp.add_child(craft_list)
-	sc.add_child(rp)
-	rv.add_child(sc)
+	rv.add_child(rp)
+	craft_info = PanelContainer.new()
+	craft_info.theme_type_variation = "Inner"
+	craft_info.custom_minimum_size = Vector2(0, 128)
+	rv.add_child(craft_info)
 	_show_craft_cat(0)
-	var ql := Label.new()
-	ql.text = "Warteschlange"
-	ql.theme_type_variation = "Small"
-	rv.add_child(ql)
 	queue_box = HBoxContainer.new()
-	queue_box.custom_minimum_size = Vector2(0, 36)
+	queue_box.custom_minimum_size = Vector2(0, 34)
 	queue_box.add_theme_constant_override("separation", 2)
 	rv.add_child(queue_box)
 	queue_bar = ProgressBar.new()
@@ -1437,6 +1446,28 @@ func _build_inventory() -> void:
 	body.add_child(rv)
 	inv_window.position = Vector2(12, 110)
 	root.add_child(inv_window)
+	inv_window.minimum_size_changed.connect(func(): inv_window.reset_size.call_deferred())
+	inv_window.resized.connect(_inventar_platz)
+	inv_window.visibility_changed.connect(_inventar_platz)
+	root.resized.connect(_inventar_platz)
+
+
+## Das Fenster passt bei jeder Anzeigegröße ganz ins Bild und lässt die Schnellleiste frei
+func _inventar_platz() -> void:
+	var g := inv_window.size
+	var frei := root.size - Vector2(24, 12 + 80)
+	if g.x < 1.0 or frei.y < 100.0:
+		return
+	var m := minf(1.0, minf(frei.x / g.x, frei.y / g.y))
+	inv_window.scale = Vector2(m, m)
+	inv_window.position = Vector2(12, clampf(12.0 + frei.y - g.y * m, 12.0, 110.0))
+
+
+var craft_titel: Label
+var craft_info: PanelContainer        # Zutaten und Knöpfe des gezeigten Rezepts
+var _rez_wahl := ""                   # zuletzt angeklickt, bleibt stehen
+var _rez_maus := ""                   # unter dem Mauszeiger
+var _rez_da := ""                     # gerade gezeigt
 
 
 func _show_craft_cat(i: int) -> void:
@@ -1446,95 +1477,158 @@ func _show_craft_cat(i: int) -> void:
 	for ch in craft_list.get_children():
 		ch.queue_free()
 	craft_rows = []
+	_rez_maus = ""
 	var such := craft_such.text.strip_edges().to_lower()
-	var zeigen: Array = Data.CRAFT_CATS[i][1]
+	var zeilen: Array = Data.CRAFT_CATS[i][2]
+	craft_titel.text = Data.CRAFT_CATS[i][0]
 	if such != "":
-		# Suche über alle Reiter
-		zeigen = []
+		# Suche über alle Gruppen
+		var alle := []
 		for c in Data.CRAFT_CATS:
 			for rid in c[1]:
-				if such in Data.item_name(rid).to_lower() and not rid in zeigen and zeigen.size() < 40:
-					zeigen.append(rid)
+				if Data.recipes.has(rid) and such in Data.item_name(rid).to_lower() and not rid in alle and alle.size() < SPALTEN * 6:
+					alle.append(rid)
+		zeilen = []
+		for k in range(0, alle.size(), SPALTEN):
+			zeilen.append(alle.slice(k, k + SPALTEN))
+		craft_titel.text = "%d gefunden" % alle.size()
 		for tb in craft_tab_btns:
 			tb.set_pressed_no_signal(false)
-	for rid in zeigen:
-		craft_rows.append(_craft_row(rid))
+	for z in zeilen:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 2)
+		craft_list.add_child(h)
+		for rid in z:
+			if not Data.recipes.has(rid):
+				continue               # gibt es nur im Handel
+			var e := _craft_feld(rid)
+			h.add_child(e["btns"][0])
+			craft_rows.append(e)
+	if craft_rows.all(func(e): return e["rid"] != _rez_wahl):
+		_rez_wahl = craft_rows[0]["rid"] if not craft_rows.is_empty() else ""
 	if main != null:
 		_refresh_craft_rows()
 
 
-## Eine Zeile: Symbol · Name · Zutaten (vorhanden/benötigt) · Zeit · [1] [5] [Max]
-func _craft_row(rid: String) -> Dictionary:
-	var rec: Dictionary = Data.recipes[rid]
-	var row := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.035)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	row.add_theme_stylebox_override("panel", sb)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	row.add_child(h)
-	var ic := slot(rid, 0, 40, false)
-	ic.pressed.connect(func(): main.craft(rid, 1); refresh(true))
-	_nachschlagen(ic, rid)
+## Ein Rezept als Feld: Klick stellt eins her, Rechtsklick fünf, Umschalt + Klick so viele wie möglich
+func _craft_feld(rid: String) -> Dictionary:
+	var b := slot(rid, 0, PLATZ, false)
+	b.tooltip_text = ""
+	b.set_meta("rezept", rid)
+	b.pressed.connect(func(): _rezept_klick(rid, 100 if Input.is_key_pressed(KEY_SHIFT) else 1))
+	b.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			_rezept_klick(rid, 5))
+	b.mouse_entered.connect(func(): _rez_maus = rid; _rezept_zeigen())
+	b.mouse_exited.connect(func():
+		if _rez_maus == rid:
+			_rez_maus = ""
+			_rezept_zeigen())
 	if Data.is_building(rid):
-		ic.set_drag_forwarding(func(_p): return item_drag(rid, ic), Callable(), Callable())
-	var lk := _lock_icon(Vector2(23, 1))
-	ic.add_child(lk)
-	h.add_child(ic)
-	var mid := VBoxContainer.new()
-	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.add_theme_constant_override("separation", 1)
-	h.add_child(mid)
+		b.set_meta("pad_item", rid)
+		b.set_drag_forwarding(func(_p): return item_drag(rid, b), Callable(), Callable())
+	var lk := _lock_icon(Vector2(PLATZ - 18, 2))
+	b.add_child(lk)
+	return {"rid": rid, "btns": [b], "lock": lk}
+
+
+func _rezept_klick(rid: String, n: int) -> void:
+	_rez_wahl = rid
+	if main.world.is_unlocked(rid) and Data.hand_craftable(rid):
+		main.craft(rid, n)
+	refresh(true)
+
+
+func _rezept_zeigen() -> void:
+	var rid := _rez_maus if _rez_maus != "" else _rez_wahl
+	if main == null or main.world == null:
+		return
+	_rez_da = rid
+	for ch in craft_info.get_children():
+		ch.queue_free()
+	if rid == "":
+		return
+	var w = main.world
+	var rec: Dictionary = Data.recipes[rid]
+	var unl: bool = w.is_unlocked(rid)
+	var hand: bool = Data.hand_craftable(rid)
+	var ok: bool = unl and hand and main.can_craft(rid)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	craft_info.add_child(v)
+	var k := HBoxContainer.new()
+	k.add_theme_constant_override("separation", 6)
+	v.add_child(k)
 	var nm := Label.new()
 	nm.text = Data.item_name(rid) + ((" ×%d" % rec["out"]) if int(rec["out"]) > 1 else "")
-	nm.add_theme_font_size_override("font_size", 14)
-	mid.add_child(nm)
-	var ingb := HBoxContainer.new()
-	ingb.add_theme_constant_override("separation", 6)
-	mid.add_child(ingb)
-	var ings := []
-	for k in rec["in"]:
+	nm.add_theme_font_size_override("font_size", 16)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	k.add_child(nm)
+	for n in [1, 5, -1, 0]:
+		var b := Button.new()
+		b.text = {1: "1", 5: "5", -1: "Max", 0: "?"}[n]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(36, 28)
+		if n == 0:
+			b.tooltip_text = "Im Rezeptbuch nachschlagen"
+			b.pressed.connect(func(): toggle_buch(rid))
+		else:
+			b.tooltip_text = {1: "Klick auf das Feld", 5: "Rechtsklick auf das Feld", -1: "Umschalt + Klick auf das Feld"}[n]
+			b.disabled = not ok
+			b.pressed.connect(func(): _rezept_klick(rid, n if n > 0 else 100))
+		k.add_child(b)
+	var z := HFlowContainer.new()
+	z.add_theme_constant_override("h_separation", 10)
+	z.add_theme_constant_override("v_separation", 2)
+	v.add_child(z)
+	for q in rec["in"]:
 		var ih := HBoxContainer.new()
-		ih.add_theme_constant_override("separation", 1)
+		ih.add_theme_constant_override("separation", 3)
 		var t := TextureRect.new()
-		t.texture = Gfx.icon(k)
-		t.custom_minimum_size = Vector2(18, 18)
+		t.texture = Gfx.icon(q)
+		t.custom_minimum_size = Vector2(26, 26)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.tooltip_text = Data.item_name(k)
+		t.tooltip_text = Data.item_name(q)
 		t.mouse_filter = Control.MOUSE_FILTER_PASS
 		ih.add_child(t)
 		var l := Label.new()
-		l.add_theme_font_size_override("font_size", 12)
+		var have: int = w.inv_count(q)
+		l.text = "%s/%d" % [_fmt(have), int(rec["in"][q])]
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55) if have >= int(rec["in"][q]) else Color(1.0, 0.55, 0.45))
 		ih.add_child(l)
-		ingb.add_child(ih)
-		ings.append([k, int(rec["in"][k]), l])
+		z.add_child(ih)
 	var tl := Label.new()
-	tl.theme_type_variation = "Small"
-	tl.text = "%.1f s" % rec["time"]
-	ingb.add_child(tl)
+	tl.text = ("%.1f s" % rec["time"]).replace(".", ",")
+	tl.add_theme_font_size_override("font_size", 14)
+	tl.add_theme_color_override("font_color", Color(0.75, 0.73, 0.7))
+	z.add_child(tl)
 	var note := Label.new()
 	note.theme_type_variation = "Small"
-	note.add_theme_font_size_override("font_size", 11)
-	mid.add_child(note)
-	var btns := []
-	for n in [1, 5, -1]:
-		var b := Button.new()
-		b.text = "Max" if n < 0 else str(n)
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(42 if n < 0 else 34, 30)
-		b.add_theme_font_size_override("font_size", 13)
-		var cnt: int = n if n > 0 else 100
-		b.pressed.connect(func(): main.craft(rid, cnt); refresh(true))
-		h.add_child(b)
-		btns.append(b)
-	craft_list.add_child(row)
-	return {"rid": rid, "row": row, "ings": ings, "btns": btns, "note": note, "lock": lk, "name": nm}
+	note.add_theme_font_size_override("font_size", 14)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD
+	note.custom_minimum_size = Vector2(SPALTEN * PLATZ, 0)
+	v.add_child(note)
+	if not unl:
+		note.text = "Benötigt Forschung: " + Data.TECHS[Data.tech_for(rid)]["name"]
+		note.add_theme_color_override("font_color", Color(1, 0.7, 0.4))
+	elif not hand:
+		note.text = "Nur in der %s herstellbar" % Data.item_name(rec.get("machine", "assembler"))
+		if rec.has("fin"):
+			var fl := []
+			for f in rec["fin"]:
+				fl.append("%d %s" % [int(rec["fin"][f]), Data.fluid_name(f)])
+			note.text += " (braucht " + ", ".join(fl) + ")"
+	elif Data.HAND_SMELT.has(rid):
+		note.text = "Von Hand geschmolzen – im Steinofen geht es schneller"
+	elif not ok:
+		note.text = "Es fehlt Material. Zwischenprodukte stellst du automatisch mit her."
+	elif Data.MODULE.has(rid):
+		note.text = Data.modul_text(Data.MODULE[rid])
+	elif Data.SUIT_MODULES.has(rid):
+		note.text = Data.SUIT_MODULES[rid]
 
 
 func _refresh_craft_rows() -> void:
@@ -1542,38 +1636,11 @@ func _refresh_craft_rows() -> void:
 	for e in craft_rows:
 		var rid: String = e["rid"]
 		var unl: bool = w.is_unlocked(rid)
-		var hand: bool = Data.hand_craftable(rid)
-		var ok: bool = unl and hand and main.can_craft(rid)
-		for ing in e["ings"]:
-			var have: int = w.inv_count(ing[0])
-			var l: Label = ing[2]
-			l.text = "%s/%d" % [_fmt(have), ing[1]]
-			l.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55) if have >= ing[1] else Color(1.0, 0.55, 0.45))
+		var ok: bool = unl and Data.hand_craftable(rid) and main.can_craft(rid)
 		e["lock"].visible = not unl
-		var note: Label = e["note"]
-		if not unl:
-			note.text = "Benötigt Forschung: " + Data.TECHS[Data.tech_for(rid)]["name"]
-			note.add_theme_color_override("font_color", Color(1, 0.7, 0.4))
-		elif not hand:
-			note.text = "Nur in der %s herstellbar" % Data.item_name(Data.recipes[rid].get("machine", "assembler"))
-			if Data.recipes[rid].has("fin"):
-				var fl := []
-				for f in Data.recipes[rid]["fin"]:
-					fl.append("%d %s" % [int(Data.recipes[rid]["fin"][f]), Data.fluid_name(f)])
-				note.text += " (braucht " + ", ".join(fl) + ")"
-			note.add_theme_color_override("font_color", Color(0.75, 0.75, 0.8))
-		elif Data.HAND_SMELT.has(rid):
-			note.text = "Von Hand geschmolzen – im Steinofen geht es schneller"
-			note.add_theme_color_override("font_color", Color(0.75, 0.73, 0.7))
-		elif not ok:
-			note.text = "Fehlendes Material (Zwischenprodukte werden automatisch mit hergestellt)"
-			note.add_theme_color_override("font_color", Color(0.75, 0.73, 0.7))
-		else:
-			note.text = ""
-		note.visible = note.text != ""
-		for b in e["btns"]:
-			b.disabled = not ok
-		e["row"].modulate = Color.WHITE if (unl and hand) else Color(0.65, 0.63, 0.6, 0.85)
+		var b: Button = e["btns"][0]
+		b.modulate = Color.WHITE if ok else (Color(1, 1, 1, 0.72) if unl else Color(0.75, 0.73, 0.7, 0.5))
+	_rezept_zeigen()
 
 
 func _lock_icon(pos: Vector2) -> TextureRect:
@@ -2728,6 +2795,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [R]  Gebäude drehen   ·   [P]  Ablegen, Gebäude unter der Maus kopieren
    Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
    [Tab]  Inventar & Handwerk   ·   [T]  Forschung   ·   [G]  Statistik   ·   [Esc]  Menü
+   Im Handwerk: Klick auf ein Rezept stellt 1 her   ·   Rechtsklick 5   ·   Umschalt + Klick so viele wie möglich
    [M]  Große Karte mit Markern   ·   Umschalt + [M]  Minikarte ein/aus
    [Leertaste] halten  nächstes Erz, nächsten Baum abbauen
    [Leertaste] tippen  springen · mit einem Jetpack in der Luft weiter halten: fliegen
@@ -2912,6 +2980,8 @@ func _build_story() -> void:
 	v.add_child(h)
 	var hint := Label.new()
 	hint.theme_type_variation = "Small"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD
+	hint.custom_minimum_size = Vector2(860, 0)
 	var hs := func(_p = false): hint.text = _pad_kurz() if Eingabe.pad else "Laufen: [W] [A] [S] [D]  ·  Abbauen: [Leertaste] halten  ·  Springen: [Leertaste] tippen  ·  Aufheben: [F]  ·  Ansicht drehen: [Q] [E]  ·  Forschung: [T]  ·  Inventar & Handwerk: [Tab]  ·  Hallen: [Y]  ·  Hilfe: [F1]"
 	hs.call()
 	Eingabe.geraet.connect(hs)
@@ -3104,7 +3174,7 @@ func refresh(force: bool) -> void:
 		ship_label.text = "AURORA  %d %%" % int(pf * 100)
 		if w.heimat != null:
 			ship_bar.value = w.heimat.prozent() / 100.0
-			ship_label.text = ("Bewohnbar: %.1f %%   ·   %d Bewohner   [F10]" % [w.heimat.prozent(), w.heimat.siedler.size()]).replace(".", ",") if w.heimat.planet == "" else "%s   ·   %d Bewohner   [F10]" % [w.heimat.planet, w.heimat.siedler.size()]
+			ship_label.text = "%s\n%d Bewohner  [F10]" % [("Bewohnbar: %.1f %%" % w.heimat.prozent()).replace(".", ",") if w.heimat.planet == "" else w.heimat.planet, w.heimat.siedler.size()]
 	if compass_label != null and main.view != null:
 		var hd: String = main.view.heading()
 		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]
@@ -3147,16 +3217,17 @@ func _refresh_inventory(force: bool) -> void:
 			suit_slots[i].tooltip_text = ("%s – %s\nKlick: ablegen" % [Data.item_name(m), Data.SUIT_MODULES[m]]) if m != "" else "Freier Modulplatz"
 			if m != "":
 				effects.append(Data.SUIT_MODULES[m].split(":")[0])
-		suit_info.text = "\n".join(effects) if not effects.is_empty() else "Keine Module angelegt"
+		suit_info.text = (" " + ", ".join(effects)) if not effects.is_empty() else " Keine Module angelegt"
+		suit_info.tooltip_text = "\n".join(effects)
 		inv_sig = sig
 		for ch in inv_grid.get_children():
 			ch.queue_free()
 		var n := 0
-		for k in Data.items:
+		var da: Array = Data.items.keys().filter(func(q): return w.inv_count(q) > 0)
+		da.sort_custom(func(q, r): return Data.rang(q) < Data.rang(r))
+		for k in da:
 			var c: int = w.inv_count(k)
-			if c <= 0:
-				continue
-			var b := slot(k, c, 46)
+			var b := slot(k, c, PLATZ)
 			if Data.is_building(k) or Data.WEAPONS.has(k) or k == "copper_cable":
 				b.set_meta("pad_item", k)
 			if Data.is_building(k) or k == "copper_cable":
@@ -3176,8 +3247,8 @@ func _refresh_inventory(force: bool) -> void:
 			b.set_meta("id", k)
 			inv_grid.add_child(b)
 			n += 1
-		while n < 35:
-			var e := slot("", 0, 46)
+		while n < SPALTEN * 9 or n % SPALTEN != 0:
+			var e := slot("", 0, PLATZ)
 			e.disabled = true
 			inv_grid.add_child(e)
 			n += 1

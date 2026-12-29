@@ -46,6 +46,8 @@ var mine_item := ""       # zuletzt abgebauter Rohstoff
 var mine_count := 0       # davon in dieser Abbau-Serie gesammelt
 var mine_idle := 0.0
 var mine_progress := 0.0
+var _fertig := []              # gerade abgebaut: [Kachel, Gebäude oder null, Art der Pflanze]; hält den Balken an
+var _erz_dauer := 0.6          # bis zum nächsten Aufprall der Spitzhacke
 var craft_queue: Array = []
 var paused := false
 var hover_tile := Vector2i.ZERO
@@ -687,12 +689,14 @@ func _physics_process(delta: float) -> void:
 			mine_progress = 0.0
 	else:
 		mine_progress = 0.0
+		_fertig = []
 	if is_mining:
 		if mine_pause > 0.3:
 			mining_anim = MINE_START     # erster Schlag beginnt immer mit dem Anheben
 		mine_pause = 0.0
 		var ph0 := fmod(mining_anim * 1.6, TAU)
-		mining_anim += delta * MINE_RATE
+		var erz: bool = world.building_at(mine_tile) == null and world.deco_at(mine_tile) == world.NO_DECO
+		mining_anim += delta * (TAU / 1.6 / MINE_TIME if erz else MINE_RATE)
 		var ph1 := fmod(mining_anim * 1.6, TAU)
 		if (ph0 < PI * 1.5 and ph1 >= PI * 1.5) or (ph1 < ph0 and ph0 < PI * 1.5):
 			_hit_sound(mine_tile)
@@ -1496,11 +1500,25 @@ func _space_target() -> Vector2i:
 	return best
 
 
+## Richtung unter dem Mauszeiger: daran zeigt sich, ob die Maus seit dem letzten Abriss weitergezogen wurde
+func _blickrichtung() -> Vector3:
+	var vp := get_viewport()
+	return view.cam.project_ray_normal(vp.get_visible_rect().size * 0.5 if view.fp else vp.get_mouse_position())
+
+
 func _handle_mining(delta: float, t: Vector2i) -> void:
 	if t != mine_tile:
 		mine_tile = t
 		mine_progress = 0.0
 	var b = world.building_at(t)
+	# Nach einem Abriss läuft der Balken nicht gleich noch einmal los: Erst muss das Alte wirklich weg sein, und
+	# was darunter zum Vorschein kommt, braucht einen neuen Druck auf die Taste
+	if not _fertig.is_empty():
+		if _fertig[1] != null and (b == null or t != _fertig[0] and _blickrichtung().dot(_fertig[3]) > 0.99996) or t == _fertig[0] and (b == _fertig[1] if _fertig[1] != null else world.deco_at(t) == _fertig[2]):
+			mine_progress = 0.0
+			return
+		if t != _fertig[0] or b != null or _fertig[1] == null:
+			_fertig = []
 	if b != null and b.type == "ship":
 		if not ship_warned:
 			ship_warned = true
@@ -1519,11 +1537,23 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 	is_mining = b == null
 	if is_mining:
 		facing = lerp_angle(facing, (center - player_pos).angle(), minf(1.0, delta * 16.0))
-	mine_progress += delta / mt
+	if b == null and world.deco_at(t) == world.NO_DECO:
+		# Erz: der Balken ist genau beim Aufprall der Spitzhacke voll
+		if mine_progress <= 0.0:
+			if mine_pause > 0.3:
+				mining_anim = MINE_START
+				mine_pause = 0.0
+			var rest := fposmod(0.75 - mining_anim * 1.6 / TAU, 1.0)
+			_erz_dauer = mt * (rest if rest > 0.25 else rest + 1.0)
+		mine_progress += delta / _erz_dauer
+	else:
+		mine_progress += delta / mt
 	if mine_progress < 1.0:
 		return
 	mine_progress = 0.0
 	if b != null:
+		if b.type != "container" or b.ebenen() <= 1:
+			_fertig = [t, b, 0, _blickrichtung()]
 		if b == ui.open_b and not (b.type == "container" and b.ebenen() > 1):
 			ui.close_building()
 		if b.pos == last_belt_pos:
@@ -1533,6 +1563,7 @@ func _handle_mining(delta: float, t: Vector2i) -> void:
 		return
 	var dv: int = world.deco_at(t)
 	if dv != world.NO_DECO:
+		_fertig = [t, null, dv, _blickrichtung()]
 		var got: Dictionary = Data.deco_yield(dv)
 		if Data.deco_is_busch(dv):
 			var r: float = preload("res://scripts/actions.gd").SENSE_R if world.inv_count("brush_cutter") > 0 else 0.0
@@ -1848,6 +1879,10 @@ func _process(delta: float) -> void:
 	ui.bau_leiste.auffrischen()
 	var mp: Vector2 = mouse_world()
 	hover_tile = kachel_bei(mp)
+	if selected == "" and not bau.an() and not planer.an() and (view.fp or Eingabe.ziel.x < 0.0) and not Eingabe.ueber_ui(get_viewport()):
+		var gt: Variant = view.gebaeude_an(mp, hover_tile)
+		if gt != null:
+			hover_tile = gt
 	if lmb and selected != "" and not paused and hover_tile != last_place:
 		_place_drag(_ghost_pos())
 	elif lmb and _stil_zug and not paused:
