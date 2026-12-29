@@ -454,7 +454,7 @@ Empfindlichkeit, Totzone, Vibration, Zielhilfe und die Belegung stehen unter Ein
 - Hauptmenü mit Einstellungen, Intro-Sequenz, Abspann beim Start des Schiffs
 - Spielfigur (WASD): Abbauen nur in der Nähe (ca. 3 Kacheln), Bauen bis 10 Kacheln Entfernung
 - Zufällig erzeugte, endlose Welt mit Seen, Bergen, Höhlen, Landschaften und Erzfeldern
-- Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten
+- Handabbau, Handwerk mit automatischem Herstellen von Zwischenprodukten; laufende Aufträge lassen sich abbrechen (Klick auf den Auftrag), das Material kommt zurück
 - Förderbänder in vier Stufen (Ziehen zum Verlegen, Seiteneinspeisung), Teleportbänder, sechs Greifarme, Kisten, stapelbare Lagercontainer mit Vertikalbändern
 - Brenner-Bohrer (3×3, 5×5 Abbaubereich), Elektro-Bohrer (3×3, 7×7 Abbaubereich), Steinöfen und Elektroöfen (Eisen, Kupfer, Ziegel, Stahl)
 - Montagemaschinen in drei Stufen mit wählbarem Rezept, alternative Rezepte aus Datenkernen

@@ -2673,6 +2673,17 @@ func craft(rid: String, times: int) -> void:
 		var inv_try := inv.duplicate()
 		var plan_try := []
 		if _plan(rid, inv_try, plan_try, 0):
+			# Was dieses Stück unterm Strich kostet (minus: Zwischenprodukte, die übrig bleiben), für das Abbrechen
+			var netto := {}
+			for k in inv.keys() + inv_try.keys():
+				var n: int = int(inv.get(k, 0)) - int(inv_try.get(k, 0)) + (int(Data.recipes[rid]["out"]) if k == rid else 0)
+				if n != 0:
+					netto[k] = n
+			_stueck += 1
+			for e in plan_try:
+				e["stueck"] = _stueck
+				e["fuer"] = rid
+			plan_try.back()["netto"] = netto
 			inv = inv_try
 			plan.append_array(plan_try)
 			made += 1
@@ -2686,6 +2697,48 @@ func craft(rid: String, times: int) -> void:
 		inv.erase(rid)
 	world.inventory = inv
 	craft_queue.append_array(plan)
+
+
+var _stueck := 0               # laufende Nummer: alle Schritte für ein bestelltes Stück gehören zusammen
+
+
+## Warteschlange zum Anzeigen: aufeinanderfolgende gleiche Bestellungen als [Gegenstand, [Nummern der Stücke]]
+func auftraege() -> Array:
+	var l := []
+	for e in craft_queue:
+		if l.is_empty() or l.back()[0] != e["fuer"]:
+			l.append([e["fuer"], [e["stueck"]]])
+		elif l.back()[1].back() != e["stueck"]:
+			l.back()[1].append(e["stueck"])
+	return l
+
+
+## Die letzten n Stücke eines Auftrags abbrechen, das Material kommt zurück
+func abbrechen(i: int, rid: String, n: int) -> void:
+	var l := auftraege()
+	if i >= l.size() or l[i][0] != rid:
+		return                         # inzwischen fertig geworden
+	var weg: Array = l[i][1].slice(maxi(0, l[i][1].size() - n))
+	weg.reverse()
+	for s in weg:
+		_erstatten(s, world.inventory)
+	craft_queue = craft_queue.filter(func(e): return not e["stueck"] in weg)
+	Sfx.play("ui_close", 0.6)
+	ui.toast("Abgebrochen: %d × %s – Material zurück" % [weg.size() * int(Data.recipes[rid]["out"]), Data.item_name(rid)], Color(0.85, 0.85, 0.8))
+
+
+func _erstatten(stueck: int, inv: Dictionary) -> void:
+	for e in craft_queue:
+		if e["stueck"] != stueck or not e.has("netto"):
+			continue
+		var z: Dictionary = e["netto"]
+		# Übrig gebliebene Zwischenprodukte sind schon verbraucht: dann gibt es die Zutaten des letzten Schritts zurück
+		if z.keys().any(func(k): return int(z[k]) < 0 and int(inv.get(k, 0)) < -int(z[k])):
+			z = Data.recipes[e["rid"]]["in"]
+		for k in z:
+			inv[k] = int(inv.get(k, 0)) + int(z[k])
+			if inv[k] <= 0:
+				inv.erase(k)
 
 
 func _plan(rid: String, inv: Dictionary, plan: Array, depth: int) -> bool:
@@ -2735,6 +2788,17 @@ func save_to(id: String, title: String, auto := false) -> bool:
 		ui.toast("Im Mehrspieler speichert der Server", Color(1, 0.8, 0.5))
 		return false
 	var d: Dictionary = world.to_dict()
+	if not craft_queue.is_empty():
+		# laufende Aufträge stehen nicht im Spielstand, ihr Material schon
+		var inv: Dictionary = world.inventory.duplicate()
+		var st := {}
+		for e in craft_queue:
+			st[e["stueck"]] = true
+		var l := st.keys()
+		l.reverse()
+		for s in l:
+			_erstatten(s, inv)
+		d["inventory"] = inv
 	if Net.mode == Net.HOST:
 		d["players"] = Net.save_players()
 	d["player_x"] = player_pos.x

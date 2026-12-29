@@ -643,6 +643,9 @@ func hilfen() -> Array:
 	elif ziel is OptionButton:
 		o.append([A, "nächster Wert"])
 		o.append([X, "voriger Wert"])
+	elif ziel.has_meta("auftrag"):
+		o.append([A, "1 abbrechen"])
+		o.append([X, "5 abbrechen"])
 	elif ziel.has_meta("rezept"):
 		o.append([A, "herstellen"])
 		o.append([X, "5 Stück"])

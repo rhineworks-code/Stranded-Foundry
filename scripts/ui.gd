@@ -50,6 +50,7 @@ var craft_cat := 0
 var craft_rows: Array = []
 var queue_box: HBoxContainer
 var queue_bar: ProgressBar
+var queue_text: Label
 var queue_sig := ""
 # Gebäudefenster
 var bwin: PanelContainer
@@ -1434,6 +1435,10 @@ func _build_inventory() -> void:
 	craft_info.custom_minimum_size = Vector2(0, 128)
 	rv.add_child(craft_info)
 	_show_craft_cat(0)
+	queue_text = Label.new()
+	queue_text.theme_type_variation = "Small"
+	queue_text.add_theme_font_size_override("font_size", 13)
+	rv.add_child(queue_text)
 	queue_box = HBoxContainer.new()
 	queue_box.custom_minimum_size = Vector2(0, 34)
 	queue_box.add_theme_constant_override("separation", 2)
@@ -1530,6 +1535,38 @@ func _craft_feld(rid: String) -> Dictionary:
 	var lk := _lock_icon(Vector2(PLATZ - 18, 2))
 	b.add_child(lk)
 	return {"rid": rid, "btns": [b], "lock": lk}
+
+
+## Ein Auftrag in der Warteschlange: Klick bricht eins ab, Rechtsklick fünf, Umschalt + Klick alle
+func _auftrag_feld(i: int, rid: String) -> Button:
+	var b := slot(rid, 1, 34)
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.tooltip_text = "%s\nKlick: 1 abbrechen   Rechtsklick: 5   Umschalt + Klick: alle\nDas Material kommt zurück" % Data.item_name(rid)
+	b.set_meta("auftrag", rid)
+	b.pressed.connect(func(): _abbrechen(i, rid, 100000 if Input.is_key_pressed(KEY_SHIFT) else 1))
+	b.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			_abbrechen(i, rid, 5))
+	var x := Label.new()
+	x.text = "×"
+	x.add_theme_font_size_override("font_size", 26)
+	x.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
+	x.add_theme_color_override("font_outline_color", Color.BLACK)
+	x.add_theme_constant_override("outline_size", 6)
+	x.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	x.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	x.visible = false
+	b.add_child(x)
+	b.mouse_entered.connect(func(): x.visible = true)
+	b.mouse_exited.connect(func(): x.visible = false)
+	return b
+
+
+func _abbrechen(i: int, rid: String, n: int) -> void:
+	main.abbrechen(i, rid, n)
+	refresh.call_deferred(true)
 
 
 func _rezept_klick(rid: String, n: int) -> void:
@@ -2795,7 +2832,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [R]  Gebäude drehen   ·   [P]  Ablegen, Gebäude unter der Maus kopieren
    Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
    [Tab]  Inventar & Handwerk   ·   [T]  Forschung   ·   [G]  Statistik   ·   [Esc]  Menü
-   Im Handwerk: Klick auf ein Rezept stellt 1 her   ·   Rechtsklick 5   ·   Umschalt + Klick so viele wie möglich
+   Im Handwerk: Klick auf ein Rezept stellt 1 her   ·   Rechtsklick 5   ·   Umschalt + Klick so viele wie möglich   ·   Klick auf einen laufenden Auftrag bricht ihn ab
    [M]  Große Karte mit Markern   ·   Umschalt + [M]  Minikarte ein/aus
    [Leertaste] halten  nächstes Erz, nächsten Baum abbauen
    [Leertaste] tippen  springen · mit einem Jetpack in der Luft weiter halten: fliegen
@@ -3260,19 +3297,21 @@ func _refresh_inventory(force: bool) -> void:
 		_refresh_craft_rows()
 	# Warteschlange
 	var q: Array = main.craft_queue
+	var auf: Array = main.auftraege()
 	var qsig := "-"
-	for e in q:
-		qsig += str(e["rid"]) + ","
+	for e in auf:
+		qsig += str(e[0]) + ","
 	if qsig != queue_sig:
 		queue_sig = qsig
 		for ch in queue_box.get_children():
 			ch.queue_free()
-		var shown := 0
-		for e in q:
-			if shown >= 12:
-				break
-			queue_box.add_child(slot(e["rid"], 0, 34, false))
-			shown += 1
+			queue_box.remove_child(ch)
+		for i in mini(auf.size(), 12):
+			queue_box.add_child(_auftrag_feld(i, auf[i][0]))
+		queue_text.text = "" if auf.is_empty() else ("Controller: auf einen Auftrag gehen, um ihn abzubrechen" if Eingabe.pad else "In Arbeit – abbrechen: Klick 1 · Rechtsklick 5 · Umschalt + Klick alle")
+	for i in queue_box.get_child_count():
+		var qn: int = auf[i][1].size() * int(Data.recipes[auf[i][0]]["out"])
+		queue_box.get_child(i).get_node("Count").text = _fmt(qn)
 	if q.is_empty():
 		queue_bar.value = 0.0
 	else:
