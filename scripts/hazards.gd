@@ -128,7 +128,7 @@ func gen_chunk(c: Vector2i) -> void:
 		if dn > min_d and hn % 100 < chance:
 			# weiter draußen sind die Nester größer und zäher
 			var lv: float = minf(world.far_level(Vector2(pn)), 12.0)
-			var full := 500.0 * (1.0 + 0.3 * lv)
+			var full := 300.0 * (1.0 + 0.3 * lv)
 			_try_feature("nest", pn, Vector2i(3, 3), {"hp": full, "max": full, "lvl": lv, "anger": 0.0})
 			var old = _nest_saved.get(pn)
 			if old != null and nests.has(pn):
@@ -302,6 +302,13 @@ func _pollution_step(dt: float, authority: bool) -> void:
 		nxt[c] = maxf(0.0, nxt.get(c, 0.0) - spread * n - absorb - v * 0.002 * step)
 	pollution = nxt
 	refresh_hot()
+	# Nester erholen sich erst, wenn eine Weile niemand mehr auf sie schießt (auch bei Mitspielern, für die Anzeige)
+	for p in nests:
+		var ne: Dictionary = nests[p]
+		if float(ne.get("ruhe", 0.0)) > 0.0:
+			ne["ruhe"] = float(ne["ruhe"]) - step
+		elif ne["hp"] < ne["max"]:
+			ne["hp"] = minf(ne["max"], float(ne["hp"]) + step * 2.0)
 	if not authority or not hostile():
 		return
 	# Evolution & Nester
@@ -309,9 +316,6 @@ func _pollution_step(dt: float, authority: bool) -> void:
 	evolution = minf(1.0, evolution + (0.000012 + total * 0.0000004) * step * mode_mult())
 	for p in nests:
 		var nd: Dictionary = nests[p]
-		var full: float = nd["max"]
-		if nd["hp"] < full:
-			nd["hp"] = minf(full, float(nd["hp"]) + step * 2.0)
 		var c: Vector2i = world.chunk_of(p)
 		var pv: float = pollution.get(c, 0.0)
 		if pv > 0.05:
@@ -619,11 +623,18 @@ func hit_creature(id: int, dmg: float) -> bool:
 	return false
 
 
+const NEST_RUHE := 15.0         # so lange nach dem letzten Treffer wächst nichts nach
+
 func hit_nest(p: Vector2i, dmg: float) -> void:
 	if not nests.has(p):
 		return
 	var nd: Dictionary = nests[p]
 	nd["hp"] = float(nd["hp"]) - dmg
+	nd["ruhe"] = NEST_RUHE
+	fx.emit("nest_hit", Vector2(p) * T + Vector2(48, 48), p)
+	if Net.is_client():
+		nd["hp"] = maxf(1.0, nd["hp"])         # wann es zerstört ist, sagt der Server
+		return
 	nd["anger"] = float(nd["anger"]) + dmg * 0.05
 	if float(nd["hp"]) <= 0.0:
 		Net.server_event("nest_dead", [p.x, p.y])
@@ -661,7 +672,7 @@ func nearest_enemy(from: Vector2, range_px: float, with_nests := true) -> Dictio
 
 ## Schaden an einem Gegner (nur auf dem Server bzw. im Einzelspiel wirksam)
 func damage_enemy(e: Dictionary, dmg: float) -> void:
-	if Net.is_client() or e.is_empty():
+	if e.is_empty() or (Net.is_client() and e["kind"] == "creature"):
 		return
 	if e["kind"] == "creature":
 		hit_creature(int(e["id"]), dmg)

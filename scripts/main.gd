@@ -486,6 +486,7 @@ func _combat(delta: float) -> void:
 	_wpn_cd -= delta
 	_ammo_hint_t -= delta
 	weapon_kick = maxf(0.0, weapon_kick - delta * 9.0)
+	_weit_hint_t = maxf(0.0, _weit_hint_t - delta)
 	for k in akku:
 		akku[k] = minf(float(Data.WEAPONS[k]["akku"]), float(akku[k]) + delta * float(Data.WEAPONS[k]["laden"]))
 	if weapon != "" and world.inv_count(weapon) <= 0:
@@ -2318,6 +2319,9 @@ func munition_text(id: String) -> String:
 	return "%s: %d" % [Data.item_name(w["mun"]), world.inv_count(w["mun"]) + (world.inv_count("titan_ammo") if w["mun"] == "ammo" else 0)]
 
 
+var _weit_hint_t := 0.0
+
+
 func _fire_weapon() -> void:
 	if _wpn_cd > 0.0:
 		return
@@ -2370,6 +2374,11 @@ func _fire_weapon() -> void:
 			treffer.append(["c", int(hit["id"]), dmg] if hit["kind"] == "creature" else ["n", hit["id"].x, hit["id"].y, dmg])
 		view.fx_shot(muzzle + d * T * 0.6, end, w.has("akku"), y0)
 	Net.request("schuss", [mun, treffer, rakete])
+	if treffer.is_empty() and not view.fp and _weit_hint_t <= 0.0 and aim.distance_to(muzzle) > rng:
+		var f: Array = world.hz.feature_at(Vector2i((aim / T).floor()))
+		if not f.is_empty() and f[0] == "nest":
+			_weit_hint_t = 4.0
+			ui.toast("Zu weit weg – %s reicht %d Felder weit. Geh näher an das Nest heran." % [Data.item_name(weapon), int(w["range"])], Color(1, 0.75, 0.4))
 	weapon_kick = 1.0
 	Eingabe.ruckeln(0.35, (0.55 if weapon == "pistol" else 0.35) + float(w.get("kraft", 0.0)) * 0.4, 0.07 + 0.08 * float(w.get("kraft", 0.0)))
 	Sfx.play({"laser_rifle": "lasergewehr", "rocket_launcher": "rakete", "shotgun": "schrot"}.get(weapon, "shot"), {"pistol": 0.55, "shotgun": 0.9, "rocket_launcher": 1.0}.get(weapon, 0.45), 0.12)
@@ -2391,10 +2400,10 @@ func _ray_enemy(from: Vector2, dir: Vector2, rng: float) -> Dictionary:
 		var np := Vector2(p) * T + Vector2(48, 48)
 		var rel2 := np - from
 		var t2 := rel2.dot(dir)
-		if t2 < 0.0 or t2 > bt:
+		if t2 < 0.0 or t2 - T * 1.5 > bt:          # der Rand zählt, nicht die Mitte
 			continue
 		if (rel2 - dir * t2).length() <= T * 1.7:
-			bt = t2
+			bt = minf(bt, t2)
 			best = {"kind": "nest", "id": p, "pos": from + dir * maxf(0.0, t2 - T)}
 	return best
 

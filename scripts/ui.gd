@@ -3317,7 +3317,8 @@ func _update_tip() -> void:
 			txt = "Wrackteil der AURORA\nLinksklick: durchsuchen"
 		else:
 			var nd: Dictionary = w.hz.nests.get(f[1], {})
-			txt = "Alien-Nest  (%d %%)\nMit Munition in Reichweite wird automatisch geschossen" % int(100.0 * float(nd.get("hp", 0.0)) / float(nd.get("max", 500.0)))
+			txt = "Alien-Nest  (%d %%)\n%s" % [ceili(100.0 * float(nd.get("hp", 0.0)) / float(nd.get("max", 300.0))),
+				"Linksklick halten: schießen, bis es platzt" if main.weapon != "" else "Zerstören: Waffe ziehen und Linksklick halten"]
 	elif w.etage(t) != 0:
 		pass
 	elif w.is_water(t):

@@ -77,6 +77,7 @@ func update(dt: float, night: float, center: Vector2, vr: float) -> void:
 	for p in nest_nodes:
 		var g: StandardMaterial3D = nest_nodes[p].get_meta("glow")
 		var nd: Dictionary = hz.nests[p]
+		_nest_balken(p, nd, dt)
 		g.emission_energy_multiplier = 1.2 + 0.8 * sin(_t * 2.0 + p.x) + clampf(float(nd["anger"]) / 40.0, 0.0, 1.0) * 2.0
 	for p in wreck_nodes:
 		var lm: StandardMaterial3D = wreck_nodes[p].get_meta("lamp")
@@ -538,6 +539,61 @@ func chips(pos: Vector3, weg: Vector3, col: Color, art: String) -> void:
 		fx.append({"node": _burst(pos, Color(1.0, 0.78, 0.42), 9, 0.018, 2.2, -5.0), "life": 0.6, "kind": "burst"})
 
 
+# ---------------------------------------------------------------- Treffer an Nestern
+const BALKEN := preload("res://scripts/view3d/balken.gdshader")
+var _nest_laut := 0.0
+
+
+## Schleim spritzt, das Nest zuckt und glüht auf, dazu ein nasses Geräusch
+func _nest_treffer(p: Vector2i) -> void:
+	if not nest_nodes.has(p):
+		return
+	var n: Node3D = nest_nodes[p]
+	if float(n.get_meta("zuck", 0.0)) > 0.8:
+		return                         # mehrere Kugeln auf einmal: ein Spritzer reicht
+	n.set_meta("zuck", 1.0)
+	n.set_meta("balken_t", 6.0)
+	var w := randf() * TAU
+	var o := n.position + Vector3(cos(w) * 0.6, randf_range(0.7, 1.4), sin(w) * 0.6)
+	fx.append({"node": _burst(o, Color(0.75, 0.95, 0.25), 16, 0.16, 3.6, -9.0), "life": 0.8, "kind": "burst"})
+	fx.append({"node": _burst(o, Color(1.0, 0.35, 0.12), 8, 0.3, 1.6), "life": 0.8, "kind": "burst"})
+	if _t - _nest_laut > 0.22:
+		_nest_laut = _t
+		Sfx.play_at("speier_spuck", Vector2(n.position.x, n.position.z) * T, 0.6, 0.2)
+
+
+## Lebensbalken über dem Nest, solange es beschossen wird, und das Zucken nach einem Treffer
+func _nest_balken(p: Vector2i, nd: Dictionary, dt: float) -> void:
+	var n: Node3D = nest_nodes[p]
+	var z := float(n.get_meta("zuck", 0.0))
+	if z > 0.0:
+		z = maxf(0.0, z - dt * 5.0)
+		n.set_meta("zuck", z)
+		n.scale = Vector3(1.0 + 0.07 * z, 1.0 - 0.10 * z, 1.0 + 0.07 * z)
+	var t := float(n.get_meta("balken_t", 0.0))
+	if t <= 0.0:
+		return
+	t -= dt
+	n.set_meta("balken_t", t)
+	var b: MeshInstance3D = n.get_meta("balken") if n.has_meta("balken") else null
+	if b == null:
+		b = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(2.6, 0.24)
+		b.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = BALKEN
+		m.render_priority = 20
+		b.material_override = m
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b.position = Vector3(0, 2.9, 0)
+		n.add_child(b)
+		n.set_meta("balken", b)
+	b.visible = t > 0.0
+	b.material_override.set_shader_parameter("anteil", clampf(float(nd["hp"]) / float(nd["max"]), 0.0, 1.0))
+	b.material_override.set_shader_parameter("deck", clampf(t, 0.0, 1.0))
+
+
 func _smoke_burst(pos: Vector3, n: int, scale: float) -> CPUParticles3D:
 	var p := M.particles(self, pos, "smoke")
 	p.one_shot = true
@@ -566,6 +622,8 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 			var l := M.light(self, p3 + Vector3(0, 1.2, 0), Color(1.0, 0.55, 0.2), 8.0 * big)
 			fx.append({"node": l, "life": 0.6, "max": 0.6, "kind": "light", "e": 5.0})
 			Sfx.play_at("blast", pos, 1.0, 0.1)
+		"nest_hit":
+			_nest_treffer(extra)
 		"sonar":
 			_sonar(pos, float(extra))
 		"creature_die":
