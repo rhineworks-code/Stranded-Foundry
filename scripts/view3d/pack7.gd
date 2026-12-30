@@ -13,8 +13,8 @@ const X90 := P4.X90
 const Z90 := P4.Z90
 const BLAU := Color(0.25, 0.55, 1.0)
 
-const TYPES := ["assembler_2", "assembler_3", "electric_drill_2", "launch_pad", "drone_hub", "sensor", "logic_unit", "signal_lamp", "missile_turret"]
-const HOCH := {"assembler_2": 3.3, "assembler_3": 3.0, "electric_drill_2": 2.9, "launch_pad": 5.6, "drone_hub": 3.3, "sensor": 1.7, "logic_unit": 1.3, "signal_lamp": 2.0, "missile_turret": 2.6}
+const TYPES := ["assembler_2", "assembler_3", "electric_drill_2", "launch_pad", "drone_hub", "service_station", "sensor", "logic_unit", "signal_lamp", "missile_turret"]
+const HOCH := {"assembler_2": 3.3, "assembler_3": 3.0, "electric_drill_2": 2.9, "launch_pad": 5.6, "drone_hub": 3.3, "service_station": 2.5, "sensor": 1.7, "logic_unit": 1.3, "signal_lamp": 2.0, "missile_turret": 2.6}
 const RAMPE_Y := 0.62            # Höhe des Starttischs
 
 
@@ -25,6 +25,7 @@ static func build(type: String, r: Node3D, p: Dictionary) -> void:
 		"electric_drill_2": laserbohrer(r, p)
 		"launch_pad": rampe(r, p)
 		"drone_hub": zentrale(r, p)
+		"service_station": wartung(r, p)
 		"sensor": fuehler(r, p)
 		"logic_unit": logik(r, p)
 		"signal_lamp": leuchte(r, p)
@@ -293,9 +294,87 @@ static func zentrale(r: Node3D, p: Dictionary) -> void:
 	p["lamp"] = l
 
 
+const WART_Y := 1.34            # Höhe der Landeplätze auf dem Dach der Wartungsstation
+
+## Wartungsstation: flache Werkhalle mit zwei Landeplätzen auf dem Dach, davor Tanks mit Reiniger und Schmierstoff
+## und ein Werkzeugarm; das Zahnrad an der Stirnseite dreht sich im Betrieb
+static func wartung(r: Node3D, p: Dictionary) -> void:
+	var tuerkis := Color(0.20, 0.85, 0.90)
+	var lack := M.paint(Color(0.05, 0.30, 0.34), 0.36)
+	F.plate(r, 2.94, 2.94, 0.12)
+	P4.sl(r, 1.56, 0.92, 2.56, P4.light_hull(), Vector3(-0.56, 0.62, 0), 0.24, 0.06, Vector3.ZERO, 0.03)
+	P4.sl(r, 1.60, 0.10, 2.60, lack, Vector3(-0.56, 0.30, 0), 0.25, 0.02)
+	P4.off(P4.sl(r, 1.575, 0.022, 2.575, M.emissive(tuerkis, 2.0), Vector3(-0.56, 0.90, 0), 0.245, 0.004))
+	P4.sl(r, 1.40, 0.14, 2.40, P4.dk(), Vector3(-0.56, 1.13, 0), 0.20, 0.04)
+	# Landeplätze mit Drohnen
+	var plaetze := []
+	for z in [-0.62, 0.62]:
+		M.turned(r, "p7_wl", [[0.0, 0.0], [0.44, 0.0], [0.46, 0.03], [0.42, 0.09], [0.0, 0.09]], P4.hull(), Vector3(-0.55, 1.19, z))
+		P4.off(M.ring(r, 0.36, 0.012, M.emissive(tuerkis, 2.4), Vector3(-0.55, 1.283, z)))
+		for k in 4:
+			var a := k * PI * 0.5 + PI * 0.25
+			P4.off(P4.sl(r, 0.10, 0.012, 0.03, M.emissive(ORANGE, 2.0), Vector3(-0.55 + cos(a) * 0.24, 1.282, z + sin(a) * 0.24), 0.01, 0.003, Vector3(0, -a, 0)))
+		var d := Node3D.new()
+		d.position = Vector3(-0.55, WART_Y - 0.02, z)
+		r.add_child(d)
+		pflegedrohne(d, {})
+		plaetze.append(d)
+	p["plaetze"] = plaetze
+	# Rolltor und Zahnrad an der Stirnseite
+	P4.sl(r, 0.05, 0.56, 0.86, P4.dk(), Vector3(0.23, 0.44, -0.66), 0.03, 0.015)
+	for i in 6:
+		P4.sl(r, 0.03, 0.065, 0.78, P4.steel(), Vector3(0.258, 0.22 + i * 0.085, -0.66), 0.01, 0.008)
+	P4.off(P4.sl(r, 0.02, 0.025, 0.80, M.emissive(ORANGE, 2.2), Vector3(0.262, 0.745, -0.66), 0.006, 0.004))
+	var rad := Node3D.new()
+	rad.position = Vector3(0.27, 0.60, 0.42)
+	r.add_child(rad)
+	M.ring(rad, 0.205, 0.040, P4.steel(), Vector3.ZERO, Z90)
+	P4.cy(rad, 0.075, 0.075, 0.07, P4.dk(), Vector3.ZERO, Z90)
+	for k in 8:
+		var a := k * TAU / 8.0
+		M.rbox(rad, Vector3(0.055, 0.075, 0.080), P4.steel(), Vector3(0, cos(a) * 0.262, sin(a) * 0.262), 0.012, Vector3(a, 0, 0))
+	for k in 4:
+		var a := k * TAU / 4.0
+		M.rbox(rad, Vector3(0.030, 0.16, 0.040), P4.steel(), Vector3(0, cos(a) * 0.13, sin(a) * 0.13), 0.008, Vector3(a, 0, 0))
+	P4.off(M.ring(r, 0.325, 0.010, M.emissive(tuerkis, 2.4), Vector3(0.246, 0.60, 0.42), Z90))
+	p["spin"] = rad
+	# Tanks: Reiniger und Schmierstoff
+	for e in [[-1.06, Color(0.10, 0.62, 0.78)], [-0.50, Color(0.92, 0.58, 0.08)]]:
+		M.turned(r, "p7_wt", [[0.0, 0.0], [0.20, 0.0], [0.23, 0.04], [0.23, 0.74], [0.19, 0.84], [0.08, 0.89], [0.0, 0.89]], P4.light_hull(), Vector3(1.02, 0.12, e[0]))
+		M.ring(r, 0.234, 0.022, M.paint(e[1], 0.32), Vector3(1.02, 0.34, e[0]))
+		M.ring(r, 0.234, 0.022, M.paint(e[1], 0.32), Vector3(1.02, 0.78, e[0]))
+		P4.off(P4.sl(r, 0.02, 0.32, 0.05, M.emissive(e[1], 1.7), Vector3(1.248, 0.56, e[0]), 0.008, 0.006))
+		P4.cy(r, 0.05, 0.06, 0.07, P4.dk(), Vector3(1.02, 1.03, e[0]))
+		M.tube(r, [Vector3(1.02, 1.05, e[0]), Vector3(1.02, 1.17, e[0]), Vector3(0.34, 1.17, e[0] * 0.8), Vector3(0.16, 1.02, e[0] * 0.8)], 0.028, P4.steel(), 0.08)
+	# Werkzeugarm
+	var ar := Node3D.new()
+	ar.position = Vector3(0.88, 0.12, 0.62)
+	r.add_child(ar)
+	P4.arm(ar, Vector3.ZERO, -0.5, 0.72)
+	p["arm"] = ar
+	P4.sl(r, 0.40, 0.06, 0.40, P4.dk(), Vector3(1.12, 0.15, 1.14), 0.05, 0.02)
+	P4.cy(r, 0.10, 0.10, 0.16, P4.yel(), Vector3(1.12, 0.26, 1.14))
+	P4.console(r, Vector3(0.52, 0.12, 1.20), PI * 0.12, 0.62)
+	for s in [-1, 1]:
+		P4.vent(r, Vector3(-0.56, 0.62, s * 1.285), 0.0 if s > 0 else PI, 0.70, 0.26, 7)
+	var l := M.emissive_unique(Color(0.3, 1.0, 0.4), 2.5)
+	P4.cy(r, 0.018, 0.022, 0.46, P4.dk(), Vector3(-1.10, 1.42, 0))
+	P4.off(M.sphere(r, 0.045, l, Vector3(-1.10, 1.68, 0)))
+	p["lamp"] = l
+
+
+## Pflegedrohne: Bauform der Baudrohne in Weiß und Petrol, mit Tank auf dem Rücken und Sprühkopf vorn
+static func pflegedrohne(r: Node3D, p: Dictionary) -> void:
+	baudrohne(r, p, Color(0.05, 0.42, 0.47))
+	P4.cy(r, 0.055, 0.055, 0.17, P4.light_hull(), Vector3(-0.03, 0.315, 0), X90)
+	P4.off(M.ring(r, 0.057, 0.008, M.emissive(Color(0.20, 0.85, 0.90), 2.2), Vector3(-0.03, 0.315, 0), X90))
+	M.taper(r, [Vector3(0.12, 0.13, 0), Vector3(0.20, 0.07, 0), Vector3(0.23, 0.01, 0)], 0.018, [1.2, 1.0, 1.3], P4.steel())
+	P4.cy(r, 0.040, 0.022, 0.035, P4.dk(), Vector3(0.235, -0.005, 0), Vector3(0, 0, 0.5))
+
+
 ## Kleine Baudrohne, etwa 0,6 Kacheln breit; p bekommt Rotoren und Greifer
-static func baudrohne(r: Node3D, p: Dictionary) -> void:
-	P4.sl(r, 0.30, 0.13, 0.24, M.paint(Color(0.95, 0.60, 0.06), 0.35), Vector3(0, 0.17, 0), 0.07, 0.04)
+static func baudrohne(r: Node3D, p: Dictionary, lack := Color(0.95, 0.60, 0.06)) -> void:
+	P4.sl(r, 0.30, 0.13, 0.24, M.paint(lack, 0.35), Vector3(0, 0.17, 0), 0.07, 0.04)
 	P4.sl(r, 0.18, 0.05, 0.18, P4.dk(), Vector3(-0.02, 0.255, 0), 0.05, 0.02)
 	P4.off(M.sphere(r, 0.035, M.emissive(CYAN, 2.6), Vector3(0.155, 0.18, 0)))
 	var ro := []
@@ -473,6 +552,13 @@ static func update(p: Dictionary, b, dt: float, night: float) -> void:
 			p["lamp"].emission = S3.farbe(b)
 			for k in p["plaetze"].size():
 				p["plaetze"][k].visible = k < b.daheim()
+		"service_station":
+			if b.working:
+				p["spin"].rotation.x += dt * 1.5
+				p["arm"].rotation.y = sin(p["spin"].rotation.x * 0.7) * 0.55
+			p["lamp"].emission = S3.farbe(b)
+			for k in p["plaetze"].size():
+				p["plaetze"][k].visible = not b.unterwegs(k)
 		"sensor", "logic_unit", "signal_lamp":
 			var an: bool = b.an()
 			var m: StandardMaterial3D = p["signal"]

@@ -2695,6 +2695,9 @@ func _refresh_building() -> void:
 	if has_prog:
 		bw_bar.value = open_b.progress
 	bw_info.text = open_b.info_at(bw_ebene) if ist_c else open_b.info()
+	var zu: String = open_b.zustand_text()
+	if zu != "":
+		bw_info.text += ("\n" if bw_info.text != "" and not bw_info.text.ends_with("\n") else "") + zu
 	for k in open_b.pause:
 		bw_info.text += "\nNachschub pausiert: %s, noch %d s" % [Data.item_name(k), ceili(open_b.pause[k])]
 	bw_strom.visible = main.world.Kabel.strom(open_b)

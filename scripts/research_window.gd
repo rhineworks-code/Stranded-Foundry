@@ -487,7 +487,7 @@ func _eta(id: String) -> String:
 	var rate := 0.0
 	for l in labs:
 		if l.working:
-			rate += l.speed_factor() / float(Data.TECHS[id]["time"])
+			rate += l.speed_factor() * l.zustand_tempo() / float(Data.TECHS[id]["time"])
 	if rate <= 0.0:
 		return ""
 	var left: float = float(Data.TECHS[id]["cost"] - main.world.research_units.get(id, 0)) / rate

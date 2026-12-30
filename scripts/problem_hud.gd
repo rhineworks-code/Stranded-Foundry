@@ -83,7 +83,7 @@ func badge(p: Vector2, r: Dictionary, k: float, pulse: float) -> void:
 	var item: String = r["item"]
 	if kind in ["power", "weak"]:
 		_blitz(p, k, col)
-	elif kind == "damage":
+	elif kind in ["damage", "worn"]:
 		_schluessel(p, k, col)
 	elif item != "" and Gfx.icon(item) != null:
 		draw_texture_rect(Gfx.icon(item), Rect2(p - Vector2(17, 17) * k, Vector2(34, 34) * k), false, Color(1, 1, 1, 0.55 if kind == "missing" else 1.0))

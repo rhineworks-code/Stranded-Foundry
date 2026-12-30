@@ -61,6 +61,7 @@ var terrain_mat: ShaderMaterial
 
 var stv = null                 # Raumstation am Himmel
 var drv = null                 # Baudrohnen
+var wav = null                 # Pflegedrohnen der Wartungsstationen
 var hmv = null                 # Fähren und Bewohner im Modus „Neue Heimat“
 var fernv = null               # Magnetbahn, Transporter, Drohnen
 var tv = null                  # Röhren der Hypertube
@@ -219,6 +220,9 @@ func setup(p_main) -> void:
 	drv = preload("res://scripts/view3d/drohnen_view.gd").new()
 	add_child(drv)
 	drv.setup(self, world)
+	wav = preload("res://scripts/view3d/wartung_view.gd").new()
+	add_child(wav)
+	wav.setup(self, world)
 	stv = preload("res://scripts/view3d/station_view.gd").new()
 	add_child(stv)
 	stv.setup(self, world)
@@ -289,6 +293,7 @@ func on_new_world() -> void:
 	fernv.on_new_world()
 	hmv.on_new_world()
 	drv.on_new_world()
+	wav.on_new_world()
 	stv.on_new_world()
 	bv.on_new_world()
 	tt.on_new_world()
@@ -2026,6 +2031,8 @@ func update(dt: float) -> void:
 	hmv.update(dt, night)
 	if not world.zentralen.is_empty():
 		drv.update(dt, center, vr)
+	if not world.wartungen.is_empty():
+		wav.update(dt, center, vr)
 	# Spielfigur
 	var pr: Node3D = player_p["root"]
 	var pv: Vector2 = main.player_vis()

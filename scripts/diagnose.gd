@@ -14,6 +14,7 @@ const KINDS := {
 	"missing": [Color(1.0, 0.82, 0.25), 6, 4.0],      # Zutat fehlt
 	"weak": [Color(1.0, 0.72, 0.25), 7, 3.0],         # zu wenig Strom
 	"full": [Color(0.42, 0.74, 1.0), 8, 6.0],         # Ausgang staut sich
+	"worn": [Color(0.86, 0.58, 0.34), 9, 0.0],        # abgenutzt, läuft langsamer
 }
 const FUELED := ["burner_drill", "furnace", "generator", "burner_inserter", "boiler"]
 
@@ -166,6 +167,8 @@ static func of(b) -> Dictionary:
 					r = _r(vs[0], vs[1], str(b.items[0]["item"]) if vs[0] == "full" else "")
 	if r.is_empty() and b.is_consumer() and b.wants_power() and b.power_sat < 0.6:
 		return _r("weak", "Zu wenig Strom (%d %%) – läuft langsamer" % int(b.power_sat * 100))
+	if r.is_empty() and b.matt():
+		return _r("worn", "Abgenutzt – arbeitet 25 % langsamer. Eine Wartungsstation hilft")
 	return r
 
 
@@ -339,6 +342,8 @@ func update(dt: float, now: float) -> void:
 		_i += 1
 		if Data.is_flat_belt(b.type) and b.type != "teleport_belt" and b.hp >= b.full_hp * 0.5 and b.stun <= 0.0:
 			continue
+		if b.matt():
+			_matt_n += 1
 		var r := of(b)
 		if r.is_empty():
 			continue
@@ -347,7 +352,23 @@ func update(dt: float, now: float) -> void:
 		_next[b] = r
 
 
+var _matt_n := 0
+var _matt_alt := 0               # davon hat der Spieler schon erfahren
+var _matt_t := -9999.0
+
+## Meldung, sobald Maschinen abgenutzt sind; höchstens alle zehn Minuten und nur, wenn es mehr geworden sind
+func _matt_melden(now: float) -> void:
+	var n := _matt_n
+	_matt_n = 0
+	if n > _matt_alt and now - _matt_t > 600.0:
+		_matt_t = now
+		_matt_alt = n
+		main.world.message.emit("%s abgenutzt und %s 25 %% langsamer. Eine Wartungsstation macht sie wieder fit." % (["1 Maschine ist", "arbeitet"] if n == 1 else ["%d Maschinen sind" % n, "arbeiten"]))
+	_matt_alt = mini(_matt_alt, n)
+
+
 func _finish(now: float) -> void:
+	_matt_melden(now)
 	known = _next
 	_next = {}
 	shown = []
@@ -361,6 +382,9 @@ func clear() -> void:
 	_next = {}
 	shown = []
 	_i = 0
+	_matt_n = 0
+	_matt_alt = 0
+	_matt_t = -9999.0
 
 
 ## Störungen zusammengefasst: [{"type", "kind", "item", "text", "list": [Gebäude, ...]}, ...], Dringendes zuerst

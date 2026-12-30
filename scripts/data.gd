@@ -166,6 +166,7 @@ var items := {
 	"launch_pad": {"name": "Startrampe", "color": Color(0.8, 0.82, 0.86)},
 	"probe": {"name": "Forschungssonde", "color": Color(0.9, 0.9, 0.95)},
 	"star_science": {"name": "Sternen-Forschungspaket", "color": Color(1.0, 0.85, 0.35)},
+	"service_station": {"name": "Wartungsstation", "color": Color(0.35, 0.75, 0.85)},
 	"drone_hub": {"name": "Drohnenzentrale", "color": Color(0.95, 0.65, 0.2)},
 	"build_drone": {"name": "Baudrohne", "color": Color(0.95, 0.75, 0.3)},
 	"sensor": {"name": "Messfühler", "color": Color(0.4, 0.95, 0.6)},
@@ -260,6 +261,7 @@ var recipes := {
 	"electric_drill_2": {"in": {"electric_drill": 1, "titanium_plate": 8, "advanced_circuit": 6, "battery": 4}, "out": 1, "time": 5.0},
 	"launch_pad": {"in": {"steel_plate": 200, "stone_brick": 300, "titanium_plate": 60, "processing_unit": 10, "pipe": 100}, "out": 1, "time": 30.0},
 	"probe": {"in": {"rocket_fuel": 8, "hull_plate": 8, "processing_unit": 2, "battery": 5}, "out": 1, "time": 20.0, "hand": false},
+	"service_station": {"in": {"steel_plate": 10, "iron_gear": 15, "circuit": 10, "pipe": 6}, "out": 1, "time": 4.0},
 	"drone_hub": {"in": {"steel_plate": 20, "advanced_circuit": 8, "battery": 8, "iron_gear": 20}, "out": 1, "time": 6.0},
 	"build_drone": {"in": {"engine_unit": 2, "battery": 2, "circuit": 8, "steel_plate": 2}, "out": 1, "time": 4.0},
 	"sensor": {"in": {"circuit": 3, "copper_cable": 4, "iron_plate": 2}, "out": 1, "time": 1.0},
@@ -320,7 +322,7 @@ const GRUPPEN := [
 		["assembler", "assembler_2", "assembler_3", "oil_refinery", "chemical_plant", "centrifuge", "shredder", "bale_press", "fermenter", "recycler"],
 		["pole", "medium_pole", "big_pole", "substation", "power_switch", "accumulator"],
 		["generator", "boiler", "steam_engine", "bio_plant", "wind_turbine", "solar_panel", "nuclear_reactor", "steam_turbine", "fuel_rod"],
-		["lab", "radar", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp"],
+		["lab", "radar", "service_station", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp"],
 		["speed_module", "speed_module_2", "speed_module_3", "efficiency_module", "efficiency_module_2", "efficiency_module_3", "productivity_module", "productivity_module_2", "productivity_module_3"]]],
 	["Bauteile", "circuit", [
 		["iron_plate", "copper_plate", "stone_brick", "iron_gear", "copper_cable"],
@@ -537,6 +539,7 @@ var TECHS := {
 	"weapon_damage_2": {"name": "Waffenschaden 2", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["weapon_damage_1", "space_science"], "unlocks": [], "bonus": {"waffen": 0.35}, "desc": "Weitere +35 % Schaden aller Handwaffen und Türme."},
 	"laser_weapons": {"name": "Lasergewehr", "tier": 3, "cost": 150, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["laser_tech", "weapons_2", "space_science"], "unlocks": ["laser_rifle"], "desc": "Schießt weit und genau, braucht keine Munition und lädt sich von selbst wieder auf."},
 	"rocketry": {"name": "Raketentechnik", "tier": 3, "cost": 180, "time": 20.0, "packs": ["red_science", "green_science", "blue_science"], "pre": ["weapons_2", "space_science"], "unlocks": ["rocket", "rocket_launcher", "missile_turret"], "desc": "Raketenwerfer und Raketenturm treffen alles im Umkreis von drei Feldern. Der Turm reicht 24 Felder weit."},
+	"maintenance": {"name": "Wartung", "tier": 2, "cost": 40, "time": 10.0, "packs": ["red_science", "green_science"], "pre": ["logistic_science", "steel_processing"], "unlocks": ["service_station"], "desc": "Eine Wartungsstation schickt Pflegedrohnen zu abgenutzten Maschinen im Umkreis von 48 Feldern. Sie braucht nur Strom."},
 	"build_drones": {"name": "Baudrohnen", "tier": 2, "cost": 120, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["batteries", "engines", "advanced_electronics"], "unlocks": ["drone_hub", "build_drone"], "desc": "Eine Drohnenzentrale baut im Umkreis von 40 Feldern alles, was vorgemerkt ist, repariert Schäden und bringt dir Teile aus deinen Lagern."},
 	"circuit_logic": {"name": "Signaltechnik", "tier": 2, "cost": 50, "time": 15.0, "packs": ["red_science", "green_science"], "pre": ["automation", "logistic_science"], "unlocks": ["sensor", "logic_unit", "signal_lamp"], "desc": "Messfühler lesen Lager, Tanks, Speicher und Bänder aus und senden den Wert auf einem Kanal. Jede Maschine lässt sich über einen Kanal ein- und ausschalten."},
 	# ---------- Stufe 4 ----------
@@ -598,6 +601,7 @@ var buildings := {
 	"assembler_3": {"size": Vector2i(3, 3), "power": 750.0, "speed": 3.0},
 	"electric_drill_2": {"size": Vector2i(3, 3), "power": 270.0, "speed": 1.5},
 	"launch_pad": {"size": Vector2i(5, 5), "power": 900.0, "hp": 2500.0},
+	"service_station": {"size": Vector2i(3, 3), "power": 150.0, "hp": 400.0},
 	"drone_hub": {"size": Vector2i(3, 3), "power": 200.0, "hp": 600.0},
 	"sensor": {"size": Vector2i(1, 1), "power": 2.0},
 	"logic_unit": {"size": Vector2i(1, 1), "power": 2.0},
@@ -675,7 +679,7 @@ const HOTBAR := ["belt", "burner_inserter", "burner_drill", "furnace", "chest", 
 # Reihenfolge im Handwerksmenü
 const CRAFT_ORDER := ["belt", "fast_belt", "express_belt", "hyper_belt", "splitter", "fast_splitter", "express_splitter", "hyper_splitter",
 	"underground_belt", "fast_underground_belt", "express_underground_belt", "hyper_underground_belt", "vertical_belt", "fast_vertical_belt", "express_vertical_belt", "hyper_vertical_belt", "belt_lift", "teleport_belt", "hypertube", "hypertube_pylon", "truck_station", "truck", "rail_pylon", "rail_station", "rail_train", "rail_wagon", "drone_port", "cargo_drone", "radar",
-	"pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket", "wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp",
+	"pistol", "machine_gun", "shotgun", "laser_rifle", "rocket_launcher", "ammo", "titan_ammo", "rocket", "wall", "gun_turret", "laser_turret", "missile_turret", "lightning_rod", "service_station", "drone_hub", "build_drone", "sensor", "logic_unit", "signal_lamp",
 	"rover", "jetpack", "jetpack_2", "jetpack_3", "exoskeleton", "shield_module", "night_vision", "reach_module",
 	"offshore_pump", "boiler", "steam_engine", "pumpjack", "oil_refinery", "chemical_plant", "centrifuge", "burner_inserter", "inserter", "long_inserter", "fast_inserter", "bulk_inserter", "stack_inserter",
 	"burner_drill", "electric_drill", "electric_drill_2", "furnace", "electric_furnace", "electric_furnace_2", "assembler", "assembler_2", "assembler_3", "recycler", "lab", "chest", "container",
@@ -714,6 +718,11 @@ const MODULE := {
 	"productivity_module_3": {"art": "gratis", "stufe": 3, "gratis": 0.15, "tempo": -0.12, "strom": 0.80},
 }
 const MODUL_FARBE := {"tempo": Color(0.25, 0.62, 1.0), "effizienz": Color(0.30, 1.0, 0.38), "gratis": Color(1.0, 0.42, 0.14)}
+# Maschinen, die abgenutzt langsamer arbeiten (dazu alle Greifarme). Kraftwerke bleiben außen vor, damit nicht das ganze
+# Netz einbricht.
+const VERSCHLEISS := {"burner_drill": 1, "electric_drill": 1, "electric_drill_2": 1, "furnace": 1, "electric_furnace": 1, "electric_furnace_2": 1,
+	"assembler": 1, "assembler_2": 1, "assembler_3": 1, "lab": 1, "pumpjack": 1, "oil_refinery": 1, "chemical_plant": 1, "centrifuge": 1,
+	"shredder": 1, "bale_press": 1, "fermenter": 1, "recycler": 1}
 const MODUL_PLAETZE := {"burner_drill": 1, "electric_drill": 3, "electric_drill_2": 4, "assembler_2": 4, "assembler_3": 5, "furnace": 1, "electric_furnace": 2, "electric_furnace_2": 3, "assembler": 3, "lab": 3, "pumpjack": 2, "oil_refinery": 3,
 	"chemical_plant": 3, "centrifuge": 3, "shredder": 2, "bale_press": 2, "fermenter": 2}
 

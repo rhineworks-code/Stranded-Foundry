@@ -267,6 +267,20 @@ var spot := {}                 # aus der Störungsliste gezeigte Maschine: {"b",
 
 
 ## Wegweiser und Rahmen zu einer Maschine zeigen
+## Umkreis einer Wartungsstation; Maschinen, die Pflege brauchen, sind umrandet
+func _wartungskreis(ctr: Vector2, st) -> void:
+	var r: float = world.SCRIPTS["service_station"].RADIUS * T
+	view.ov_ring(ctr, r, Color(0.45, 0.9, 1.0, 0.55))
+	var n := 0
+	for b in world.buildings:
+		if n < 80 and b.nutzt and b.wear >= world.SCRIPTS["service_station"].AB and b.center_px().distance_to(ctr) <= r:
+			view.ov_geb(b, 3, Color(0.95, 0.62, 0.35, 0.9) if b.matt() else Color(0.55, 0.85, 0.95, 0.7))
+			n += 1
+	if st == null:
+		for s in world.wartungen:
+			view.ov_ring(s.center_px(), r, Color(0.45, 0.9, 1.0, 0.25))
+
+
 func show_spot(b, text: String) -> void:
 	spot = {"b": b, "name": Data.item_name(b.type), "text": text, "t": 30.0}
 	ui.toast("%s: %s" % [spot["name"], text], Color(1.0, 0.85, 0.4))
@@ -3132,6 +3146,8 @@ func _overlay() -> void:
 		view.ov_frame(Rect2(Vector2(world.unten(hover_tile) * T), Vector2(T, T)), Color(1, 1, 1, 0.55), 0.04)
 	if ui.open_b != null:
 		view.ov_geb(ui.open_b, 3, Color(0.4, 0.9, 1.0, 0.95))
+		if ui.open_b.type == "service_station":
+			_wartungskreis(ui.open_b.center_px(), ui.open_b)
 	_teleport_overlay(hb)
 	note = ""
 	if selected != "" and not over_ui:
@@ -3371,7 +3387,7 @@ func _ghost(hb) -> void:
 			for o in (sta.tueren(gd if q == 1 else (gd + 2) % 4).map(func(t): return (Vector2(world.unten(t)) + Vector2(0.5, 0.5)) * T) if sta != null else [ctr + d * (maxf(s.x, s.y) * 0.5 + 0.5) * (1.0 if q == 1 else -1.0) * T]):
 				view.ov_frame(Rect2(o - Vector2(14, 14), Vector2(28, 28)), Color(1.0, 0.8, 0.25, 0.9) if q == 1 else Color(0.4, 0.7, 1.0, 0.9), 0.05)
 				view.ov_arrow(o, d, 0.55, Color(1.0, 0.8, 0.25, 0.95) if q == 1 else Color(0.45, 0.75, 1.0, 0.95))
-	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "supply_depot", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "chest", "container", "gun_turret", "laser_turret"]:
+	if not Data.is_pole(selected) and not selected in ["pipe", "pipe_riser", "fluid_tank", "accumulator", "recycler", "supply_depot", "rail_pylon", "rail_station", "drone_port", "wall", "lightning_rod", "solar_panel", "wind_turbine", "lab", "radar", "service_station", "chest", "container", "gun_turret", "laser_turret"]:
 		# Richtungspfeil: zeigt, wohin Band/Maschine ausgibt
 		var al: float = 0.75 if s == Vector2i(1, 1) else minf(s.x, s.y) * 0.55
 		view.ov_arrow(ctr, d, al, Color(1.0, 0.92, 0.35, 0.95))
@@ -3387,6 +3403,8 @@ func _ghost(hb) -> void:
 	if Data.is_drill(selected):
 		var ar := Rect2i(u, s).grow(Data.drill_ring(selected))
 		view.ov_frame(Rect2(Vector2(ar.position * T), Vector2(ar.size * T)), Color(1, 0.85, 0.3, 0.8), 0.05)
+	if selected == "service_station":
+		_wartungskreis(ctr, null)
 	if selected == "radar":
 		view.ov_ring(ctr, 7.0 * 16.0 * T, Color(0.5, 0.9, 1.0, 0.5))
 	if Data.is_tunnel(selected):

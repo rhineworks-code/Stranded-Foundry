@@ -405,6 +405,11 @@ Messfühler, Logikbausteine und Signalleuchten sprechen auf 26 Kanälen (A bis Z
 ### Drohnenzentrale
 Bis zu 24 Baudrohnen je Zentrale, Umkreis 40 Felder. Sie holen Material aus Kisten, Containern und Stationen, bauen vorgemerkte Gebäude und Hallenteile, reparieren Schäden und bringen Spielern, was auf ihrer Wunschliste steht.
 
+### Abnutzung und Wartungsstation
+Maschinen und Greifarme nutzen sich im Betrieb langsam ab, sichtbar an Staub und Rost. Nach etwa vier Stunden Dauerbetrieb gelten sie als abgenutzt und arbeiten 25 % langsamer. Darüber erscheint ein Schraubenschlüssel, dazu kommt eine Meldung; das Fenster zeigt den Zustand in Prozent. Kraftwerke verlieren keine Leistung.
+
+Die **Wartungsstation** (Forschung „Wartung“, 150 kW) schickt zwei Pflegedrohnen zu den am stärksten abgenutzten Maschinen im Umkreis von 48 Feldern. Sie braucht nur Strom, kein Material. Beim Bauen und bei offenem Fenster sind der Umkreis und alle Maschinen umrandet, die Pflege brauchen.
+
 ### Störungen finden
 
 Steht eine Maschine, schwebt darüber ein Zeichen: das fehlende Teil (gelb), das gestaute Teil (blau), Brennstoff (orange), Strom (rot),

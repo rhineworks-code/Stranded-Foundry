@@ -318,6 +318,24 @@ static func particles(parent: Node3D, pos: Vector3, kind: String) -> CPUParticle
 			sc.add_point(Vector2(1, 1.9))
 			g.offsets = PackedFloat32Array([0.0, 0.06, 0.45, 1.0])
 			g.colors = PackedColorArray([Color(0.92, 0.94, 0.96, 0.0), Color(0.93, 0.95, 0.97, 0.60), Color(0.95, 0.96, 0.98, 0.26), Color(1, 1, 1, 0.0)])
+		"spruehen":
+			# feiner Reinigungsnebel einer Pflegedrohne, schräg nach vorn unten
+			p.material_override = puff()
+			p.amount = 22
+			p.lifetime = 0.75
+			p.direction = Vector3(1.0, -0.75, 0)
+			p.spread = 13.0
+			p.initial_velocity_min = 0.9
+			p.initial_velocity_max = 1.5
+			p.gravity = Vector3(0, -0.4, 0)
+			p.scale_amount_min = 0.35
+			p.scale_amount_max = 0.6
+			_puff_turn(p)
+			sc.max_value = 3.0
+			sc.add_point(Vector2(0, 0.10))
+			sc.add_point(Vector2(1, 1.1))
+			g.offsets = PackedFloat32Array([0.0, 0.10, 0.5, 1.0])
+			g.colors = PackedColorArray([Color(0.80, 0.94, 1.0, 0.0), Color(0.84, 0.95, 1.0, 0.42), Color(0.90, 0.97, 1.0, 0.18), Color(1, 1, 1, 0.0)])
 		"fire":
 			p.material_override = puff(true)
 			p.amount = 18

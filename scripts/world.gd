@@ -126,6 +126,7 @@ const SCRIPTS := {
 	"gun_turret": preload("res://scripts/buildings/turret.gd"),
 	"laser_turret": preload("res://scripts/buildings/turret.gd"),
 	"drone_hub": preload("res://scripts/buildings/drohnenzentrale.gd"),
+	"service_station": preload("res://scripts/buildings/wartung.gd"),
 	"sensor": preload("res://scripts/buildings/fuehler.gd"),
 	"logic_unit": preload("res://scripts/buildings/logik.gd"),
 	"signal_lamp": preload("res://scripts/buildings/signalleuchte.gd"),
@@ -1981,6 +1982,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 		sig.sender.append(b)
 	if type == "drone_hub":
 		zentralen.append(b)
+	if type == "service_station":
+		wartungen.append(b)
 	if Data.is_belt(type) or order_dirty:
 		order_dirty = true
 	else:
@@ -2075,6 +2078,7 @@ func _unplace(b) -> void:
 		rail_rev += 1
 	fernorte.erase(b)
 	zentralen.erase(b)
+	wartungen.erase(b)
 	sig.sender.erase(b)
 	if b.type == "container" or Data.is_vertical(b.type) or b.type in Data.SCHACHT:
 		tuerme.erase(b)
@@ -2279,6 +2283,7 @@ func tech_available(id: String) -> bool:
 
 
 var zentralen: Array = []               # Drohnenzentralen
+var wartungen: Array = []               # Wartungsstationen
 var bd_ziele := {}                      # was Baudrohnen gerade anfliegen: Schlüssel -> Zeit
 var sig = preload("res://scripts/signale.gd").new()   # Kanäle der Signaltechnik
 var station := 0                         # fertige Module der Raumstation MORGENROT
@@ -2485,7 +2490,7 @@ func to_dict() -> Dictionary:
 		if b.hp < b.max_hp():
 			sd["_hp"] = b.hp
 		if b.wear > 0.01:
-			sd["_wear"] = snappedf(b.wear, 0.001)
+			sd["_wear2"] = snappedf(b.wear, 0.001)
 		b.modul_stand(sd)
 		if b.sk != "":
 			sd["_sig"] = [b.sk, b.so, b.sw]
@@ -2546,6 +2551,7 @@ func clear_buildings() -> void:
 	alt_frei = {}
 	sig.leeren()
 	zentralen = []
+	wartungen = []
 	bd_ziele = {}
 	bau.clear()
 	tiere.clear()
@@ -2778,7 +2784,9 @@ func from_dict(d: Dictionary) -> bool:
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):
-			b.wear = float(sd["_wear"])
+			b.wear = float(sd["_wear"]) * 0.5      # früher ging es zehnmal so schnell und war nur Optik
+		if sd.has("_wear2"):
+			b.wear = float(sd["_wear2"])
 		await Lade.atem()
 	if alt_da:
 		# rund um bestehende Fabriken bleibt der Boden frei

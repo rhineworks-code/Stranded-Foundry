@@ -33,7 +33,8 @@ var fuel_max := 20
 var hp := 100.0
 var full_hp := 100.0  # max_hp(), einmal beim Aufstellen berechnet
 var stun := 0.0      # durch Blitz lahmgelegt (Sekunden)
-var wear := 0.0      # Alterung 0..1 (nur Optik): wächst mit der Betriebszeit
+var wear := 0.0      # Abnutzung 0..1: wächst mit der Betriebszeit, eine Wartungsstation macht sie rückgängig
+var nutzt := false   # Maschine, die abgenutzt langsamer arbeitet (Data.VERSCHLEISS)
 var hit_t := 0.0     # kürzlich getroffen – keine Selbstreparatur
 
 
@@ -196,6 +197,7 @@ func setup(p_type: String, p_pos: Vector2i, p_dir: int, p_world, p_size := Vecto
 	size = Data.building_size(type, dir) if p_size == Vector2i.ZERO else p_size
 	var def: Dictionary = Data.buildings[type]
 	power_kw = def.get("power", 0.0)
+	nutzt = Data.VERSCHLEISS.has(type) or Data.is_inserter(type)
 	full_hp = max_hp()
 	hp = full_hp
 	mods.resize(modul_plaetze())
@@ -456,9 +458,32 @@ func schritt(dt: float) -> void:
 		if type == "power_switch":
 			call("schalte", false)
 		return
-	tick(dt)
+	tick(dt if wear < ABGENUTZT or not nutzt else dt * (1.0 - MINDERUNG))
 	if wear < 1.0:
-		wear += dt * (0.00037 if working else 0.0000555)
+		wear += dt * (VERSCHLEISS_LAUF if working else VERSCHLEISS_RUHE)
+
+
+# ---------- Abnutzung ----------
+const ABGENUTZT := 0.8                       # ab hier gilt eine Maschine als abgenutzt
+const MINDERUNG := 0.25                      # so viel langsamer arbeitet sie dann
+const VERSCHLEISS_LAUF := 0.8 / (4.0 * 3600.0)    # abgenutzt nach vier Stunden Betrieb
+const VERSCHLEISS_RUHE := VERSCHLEISS_LAUF / 20.0
+
+
+func matt() -> bool:
+	return nutzt and wear >= ABGENUTZT
+
+
+## Arbeitstempo durch den Zustand: 1 oder 0,75
+func zustand_tempo() -> float:
+	return 1.0 - MINDERUNG if matt() else 1.0
+
+
+func zustand_text() -> String:
+	if not nutzt or wear < 0.05:
+		return ""
+	var s := "Zustand %d %%" % roundi((1.0 - wear) * 100.0)
+	return s + " – abgenutzt, arbeitet 25 % langsamer" if matt() else s
 
 
 func tick(_dt: float) -> void:
