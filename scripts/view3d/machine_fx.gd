@@ -236,7 +236,7 @@ static func night(n: float) -> void:
 	M.puff_night(n)
 	var on := smoothstep(0.35, 0.8, n)
 	for k in _cone_mats:
-		_cone_mats[k].set_shader_parameter("power", on * (0.07 if luftlicht else 0.20))
+		_cone_mats[k].set_shader_parameter("power", on * (0.17 if luftlicht else 0.20))
 	for k in _head_mats:
 		_head_mats[k].emission_energy_multiplier = on * 7.0
 
@@ -252,7 +252,7 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 	var on := smoothstep(0.35, 0.8, n)
 	if fx.has("spot"):
 		fx["spot"].light_energy = on * 3.2
-		fx["spot"].light_volumetric_fog_energy = 3.0
+		fx["spot"].light_volumetric_fog_energy = 5.0
 		fx["spot"].visible = on > 0.02
 	if fx.has("cone"):
 		fx["cone"].visible = on > 0.02

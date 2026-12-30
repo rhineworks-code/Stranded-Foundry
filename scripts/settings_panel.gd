@@ -187,6 +187,14 @@ func _build_graphics() -> void:
 	_check(v, "Leuchteffekte (Glow)", Settings.glow, func(on):
 		Settings.glow = on
 		_custom())
+	c = _check(v, "Lichtstrahlen (Volumetric Light)", Settings.strahlen, func(on):
+		Settings.strahlen = on
+		_custom())
+	if cur_compat:
+		c.disabled = true
+		c.tooltip_text = "Mit OpenGL nicht verfügbar"
+	else:
+		c.tooltip_text = "Sonnenstrahlen durch Laub und Fenster, Lichtkegel an Lampen. Kostet auf älteren Grafikkarten Bilder pro Sekunde."
 	_check(v, "Farbstimmung (Color Grading)", Settings.grading, func(on):
 		Settings.grading = on
 		Settings.save_settings())

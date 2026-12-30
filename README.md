@@ -346,6 +346,7 @@ Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebä
 Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
 
 ### Stromnetz, Speicher und Kernkraft
+- **Lichtstrahlen (Volumetric Light, nur Vulkan):** Sonnenstrahlen im Laub und im Morgennebel, klare Lichtbahnen hinter Fenstern und Glasdächern der Hallen, Lichtkegel an Lampen, Dunst in Höhlen (`scripts/view3d/strahlen.gd`, `bau_strahl.gdshader`). Ab Stufe „Hoch“ an, eigener Schalter in den Grafikeinstellungen, Konsole: `strahlen an|aus`.
 - **Farbstimmung und Leuchten:** Jede Landschaft hat eigene Farben, dazu kommen Abend, Nacht, Höhle und Wetter (`scripts/view3d/grading.gd`). Lampen, Neonkanten, Glut und Leuchtpflanzen strahlen im Dunkeln ab. Beides lässt sich in den Grafikeinstellungen abschalten.
 - **Entnehmen per Rechtsklick:** Im Maschinenfenster nimmt ein Rechtsklick auf Eingang, Brennstoff oder Ausgang die Hälfte heraus, [Strg] + Rechtsklick alles. Bei Containern gilt es je Sorte und Ebene. Bänder und Greifarme füllen das Entnommene 20 Sekunden lang nicht nach; wer selbst etwas einlegt, hebt die Pause auf.
 - **Greifarm drehen:** [R] dreht einen platzierten Greifarm unter der Maus oder im offenen Fenster, [Umschalt] + [R] andersherum.

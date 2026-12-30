@@ -706,7 +706,7 @@ func _cmd_quit(_args: Array) -> void:
 # ---------------------------------------------------------------- Einstellungen
 func _settings_keys() -> Array:
 	return ["fullscreen", "window", "resolution", "vsync", "fpslimit", "fps", "ui", "quality", "renderer", "renderscale",
-		"shadows", "aa", "vegetation", "viewdist", "ssao", "glow", "clouds", "zoomspeed", "daynight", "intro", "edgescroll",
+		"shadows", "aa", "vegetation", "viewdist", "ssao", "glow", "strahlen", "clouds", "zoomspeed", "daynight", "intro", "edgescroll",
 		"volume", "sfx", "ambient", "music"]
 
 
@@ -739,6 +739,7 @@ func _cmd_settings(_args: Array) -> void:
 		["viewdist", "%d %%" % int(Settings.view_dist * 100), "50–150"],
 		["ssao", onoff.call(Settings.ssao), "an|aus"],
 		["glow", onoff.call(Settings.glow), "an|aus"],
+		["strahlen", onoff.call(Settings.strahlen), "an|aus"],
 		["clouds", onoff.call(Settings.clouds), "an|aus"],
 		["fps", "an" if Settings.show_fps else "aus", "an|aus"],
 		["ui", "%s (%.2f)" % [ui_name, Settings.ui_scale], "klein|mittel|gross|sehrgross oder Zahl 0.5–2"],
@@ -811,7 +812,7 @@ func _cmd_set(args: Array) -> void:
 		"viewdist", "sichtweite":
 			Settings.view_dist = clampf(_num(v, 100) / 100.0, 0.5, 1.5)
 			Settings.quality = -1
-		"ssao", "glow", "clouds":
+		"ssao", "glow", "strahlen", "clouds":
 			if b == null:
 				_err("Wert: an|aus")
 				return

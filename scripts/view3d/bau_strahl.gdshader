@@ -9,7 +9,7 @@ uniform vec3 farbe = vec3(1.0, 0.9, 0.7);
 uniform float kraft = 0.0;
 uniform vec3 sonne = vec3(0.0, 1.0, 0.0);      // Richtung zur Sonne
 varying flat vec3 ro;
-varying flat vec4 inst;                          // x = Sprossen, y = Länge (Kacheln), z = Stärke
+varying flat vec4 inst;                          // x = Sprossen, y = Länge (Kacheln), z = Stärke, w = Zufall
 varying vec3 lp;
 varying vec3 wp;
 
@@ -43,13 +43,14 @@ void fragment() {
 		float weich = 0.03 + 0.07 * p.z;            // Ränder werden mit dem Weg unschärfer
 		vec2 e = smoothstep(vec2(0.0), vec2(weich), p.xy) * smoothstep(vec2(0.0), vec2(weich), 1.0 - p.xy);
 		float f = abs(fract(p.x * inst.x) - 0.5) * 2.0;
-		float spr = mix(1.0, 1.0 - smoothstep(0.72, 1.0, f) * 0.75, 1.0 - 0.6 * p.z);
+		float nr = fract(sin(floor(p.x * inst.x) * 12.9898 + inst.w * 78.233) * 43758.5453);      // jede Bahn etwas anders hell
+		float spr = (1.0 - smoothstep(0.50, 0.50 + 0.22 + 0.25 * p.z, f)) * mix(0.35, 1.25, nr);
 		vec3 w = mix(CAMERA_POSITION_WORLD, wp, t);
 		float staub = 0.45 + 1.1 * texture(macro, w.xz * 0.11 + vec2(TIME * 0.006, w.y * 0.13 - TIME * 0.004)).r;
 		s += e.x * e.y * spr * staub * (1.0 - 0.65 * p.z);
 		t += dt;
 	}
 	float blick = max(dot(normalize(wp - CAMERA_POSITION_WORLD), sonne), 0.0);
-	float k = 1.0 - exp(-s * dt * weit * 0.055 * inst.z * (1.0 + 1.6 * blick * blick * blick));
+	float k = 1.0 - exp(-s * dt * weit * 0.085 * inst.z * (1.0 + 0.7 * blick * blick * blick));
 	ALBEDO = OUT(farbe * k * kraft);
 }

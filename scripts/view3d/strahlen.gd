@@ -27,7 +27,7 @@ func _init(p_view) -> void:
 
 ## Einstellungen übernehmen
 func anwenden() -> void:
-	an = false and Settings.strahlen and not Settings.is_compat()
+	an = Settings.strahlen and not Settings.is_compat()
 	env.volumetric_fog_enabled = an
 	MFX.luftlicht = an
 	if not an:
@@ -55,12 +55,12 @@ func update(dt: float, day: float) -> void:
 	var fp: bool = view.fp
 	var sun: DirectionalLight3D = view.sun
 	# ---- Dichte in der Ich-Ansicht; von oben ist der Weg durch die Luft viel länger, also viel dünner
-	var d: float = lerpf(0.010, 0.013, day) + 0.010 * atm.dusk + 0.022 * atm.nebel
+	var d: float = lerpf(0.010, 0.0095, day) + 0.010 * atm.dusk + 0.017 * atm.nebel
 	d += 0.004 * bio.x + 0.003 * bio.y + 0.012 * bio.z + 0.010 * bio.w
 	d += {"rain": 0.006, "storm": 0.010, "sandstorm": 0.012}.get(hz.weather, 0.0) * wk
 	d = lerpf(d, 0.030, cave)
 	if atm.drin:
-		d = maxf(d, 0.014)                 # Staub in der Hallenluft
+		d = lerpf(d, 0.010, 0.8)                 # Staub in der Hallenluft
 	if not fp:
 		d *= 0.09
 	_d = d if _d <= 0.0 else lerpf(_d, d, minf(1.0, dt * 2.0))
@@ -169,4 +169,4 @@ func _scheibe(l: Array, tr: Transform3D, q: Array, d: Dictionary, z: Vector3, ba
 		a += v
 		b = Basis(u, -v, -z * lang)
 	var sprossen: float = 4.0 if d["bau"] == "glasdach" else [1.0, 1.0, 3.0, 6.0, 1.0, 1.0][clampi(int(d.get("f", 1)), 0, 5)]
-	l.append([mitte.distance_to(ort), Transform3D(b, a), Color(sprossen, lang, clampf(schein * 1.4, 0.35, 1.0), 0)])
+	l.append([mitte.distance_to(ort), Transform3D(b, a), Color(sprossen, lang, clampf(schein * 1.4, 0.35, 1.0), fposmod(a.x * 0.37 + a.z * 0.61, 1.0))])
