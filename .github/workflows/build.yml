@@ -25,6 +25,7 @@ env:
   GODOT_VERSION: "4.8-stable"
   GAME_ZIP: StrandedFoundry-Windows.zip
   GAME_SETUP: StrandedFoundry-Setup.exe
+  MANAGER: StrandedFoundry-ServerManager.exe
 
 jobs:
   version:
@@ -88,6 +89,14 @@ jobs:
           ~/godot/godot --headless --path . --export-release "Windows Desktop" "$PWD/builds/windows/StrandedFoundry.exe"
           test -s builds/windows/StrandedFoundry.exe
 
+      # Eigenes kleines Programm im Ordner manager/ zum Verwalten des Servers
+      - name: Server-Manager bauen
+        run: |
+          set -e
+          ~/godot/godot --headless --path manager --import || true
+          ~/godot/godot --headless --path manager --export-release "Windows Desktop" "$PWD/$MANAGER"
+          test -s "$MANAGER"
+
       - name: ZIP packen
         run: |
           cd builds/windows
@@ -144,6 +153,7 @@ jobs:
           path: |
             ${{ env.GAME_ZIP }}
             ${{ env.GAME_SETUP }}
+            ${{ env.MANAGER }}
 
       - name: Release "latest" aktualisieren
         if: github.ref == 'refs/heads/main'
@@ -157,24 +167,25 @@ jobs:
 
           Installer: **$GAME_SETUP** (Startmenü + Desktop, aktualisiert sich selbst)
           Ohne Installation: **$GAME_ZIP** entpacken und StrandedFoundry.exe starten.
+          Eigenen Server verwalten: **$MANAGER** (Anleitung in SERVER.md)
           Feste Links: https://github.com/${{ github.repository }}/releases/download/latest/$GAME_SETUP
           https://github.com/${{ github.repository }}/releases/download/latest/$GAME_ZIP"
           if gh release view latest >/dev/null 2>&1; then
             # erst die Pakete, zuletzt version.json – so zeigt die Versionsinfo nie auf ein fehlendes Paket
-            gh release upload latest "$GAME_ZIP" "$GAME_SETUP" "$NAME.daten" "$NAME.liste" --clobber
+            gh release upload latest "$GAME_ZIP" "$GAME_SETUP" "$MANAGER" "$NAME.daten" "$NAME.liste" --clobber
             gh release upload latest version.json --clobber
             # Update-Pakete: das neue und das davor bleiben, falls gerade jemand lädt
             gh release view latest --json assets -q '.assets | sort_by(.createdAt) | .[].name' | grep -E '\.(daten|liste)$' | head -n -4 | while read -r A; do gh release delete-asset latest "$A" -y; done
             gh release edit latest --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           else
-            gh release create latest "$GAME_ZIP" "$GAME_SETUP" "$NAME.daten" "$NAME.liste" version.json --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
+            gh release create latest "$GAME_ZIP" "$GAME_SETUP" "$MANAGER" "$NAME.daten" "$NAME.liste" version.json --title "Aktuelle Version (${{ needs.version.outputs.name }})" --notes "$NOTES" --latest
           fi
 
       - name: Release für Tag
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" "$GAME_SETUP" --title "Stranded Foundry $GITHUB_REF_NAME" --generate-notes --latest=false
+        run: gh release create "$GITHUB_REF_NAME" "$GAME_ZIP" "$GAME_SETUP" "$MANAGER" --title "Stranded Foundry $GITHUB_REF_NAME" --generate-notes --latest=false
 
   server:
     needs: version

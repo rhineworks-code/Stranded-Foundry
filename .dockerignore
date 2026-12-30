@@ -3,6 +3,7 @@
 .github/
 builds/
 tools/
+manager/
 server-data/
 Claude outputs/
 *.zip

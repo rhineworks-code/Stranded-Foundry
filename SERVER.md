@@ -8,7 +8,7 @@ Hauptmenü → **Mehrspieler**
 
 Im Spiel: **Enter** öffnet den Chat, oben links steht, wer online ist.
 Fabrik, Forschung und AURORA gehören allen; Inventar, Handwerk und Schnellleiste hat jeder selbst.
-Bis zu 4 Spieler.
+Bis zu 4 Spieler, auf dem dedizierten Server bis zu 8.
 
 ## Dedizierter Server (Docker)
 Es reicht die Datei `docker-compose.yml` (kein Projektordner nötig) – das Image kommt fertig von GitHub:
@@ -45,6 +45,7 @@ Selbst bauen statt herunterladen: im Projektordner in `docker-compose.yml` die `
 |---|---|---|
 | FG_SERVER_NAME | Stranded-Foundry-Server | Name auf der Statusseite |
 | FG_PASSWORD | (leer) | Passwort zum Beitreten |
+| FG_ADMIN_PASSWORD | (leer) | Passwort für den Server-Manager, leer = Verwaltung aus |
 | FG_MAX_PLAYERS | 4 | gleichzeitige Spieler |
 | FG_PORT | 24600 | UDP-Port des Spiels |
 | FG_HTTP_PORT | 8080 | Statusseite (0 = aus) |
@@ -56,6 +57,25 @@ Selbst bauen statt herunterladen: im Projektordner in `docker-compose.yml` die `
 | FG_MAP | endless | Kartengröße: endless (ohne Rand) oder small, medium, large |
 | FG_RESOURCES | normal | Rohstoffmenge: low, normal, high |
 | FG_DATA_DIR | /data | Speicherort im Container |
+
+### Server-Manager (Windows-Programm)
+`StrandedFoundry-ServerManager.exe` aus dem Release „latest“ herunterladen und starten, es braucht keine Installation.
+Damit verwaltest du den Server vom PC aus: Spieler (Gegenstände geben, trennen, sperren), Uhrzeit, Wetter, Schwierigkeit,
+Forschung, Sicherungen und Spielstände, neue Welt, Name, Spielpasswort und Plätze, Protokoll, Neustart und Update.
+
+Einmalig einrichten:
+1. In der `docker-compose.yml` unter `environment:` eine Zeile ergänzen: `FG_ADMIN_PASSWORD: "ein-langes-passwort"`
+2. `docker compose pull && docker compose up -d`
+3. Im Manager die Adresse des Servers (Port 8080) und dieses Passwort eintragen.
+
+- Der Manager benutzt den Port der Statusseite (`FG_HTTP_PORT`). Ist Port 8080 am Host schon belegt und z. B. auf 8081 gelegt,
+  als Adresse `192.168.1.20:8081` eintragen.
+- Das Admin-Passwort wird nie übertragen, nur eine Unterschrift. Die übrigen Daten gehen aber unverschlüsselt über die Leitung:
+  Port 8080 nur im Heimnetz oder über VPN benutzen, nicht im Router weiterleiten.
+- Geänderte Einstellungen stehen in `server-data/server.json` und gehen vor den Umgebungsvariablen. Datei löschen = wieder die Werte
+  aus der `docker-compose.yml`.
+- Update, Start und Stopp des Containers laufen über das `ssh` von Windows in einem eigenen Fenster.
+- Der Quelltext liegt im Ordner `manager/` (eigenes Godot-Projekt).
 
 ### Hinweise
 - `GODOT_VERSION` in `docker-compose.yml` muss zur Editor-Version passen (aktuell 4.8-stable).

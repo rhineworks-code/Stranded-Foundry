@@ -1,0 +1,27 @@
+; Server-Manager für Stranded Foundry: eigenes kleines Programm, gehört nicht zum Spiel.
+config_version=5
+
+[application]
+
+config/name="Stranded Foundry Server-Manager"
+config/version=""
+run/main_scene="res://main.tscn"
+run/low_processor_mode=true
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://icon.png"
+config/windows_native_icon="res://icon.ico"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.082, 0.078, 0.074, 1)
+
+[display]
+
+window/size/viewport_width=1240
+window/size/viewport_height=800
+window/dpi/allow_hidpi=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_s3tc_bptc=false
+environment/defaults/default_clear_color=Color(0.082, 0.078, 0.074, 1)

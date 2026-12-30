@@ -10,10 +10,11 @@ services:
     ports:
       - "24600:24600/udp"   # Spiel (ENet)
       - "24600:24600/tcp"   # Status für die Serverliste im Spiel
-      - "8080:8080/tcp"     # Statusseite http://<server>:8080/  (JSON: /api)
+      - "8080:8080/tcp"     # Statusseite http://<server>:8080/  (JSON: /api), auch für den Server-Manager
     environment:
       FG_SERVER_NAME: "Homelab Stranded Foundry"
       FG_PASSWORD: ""           # leer = ohne Passwort
+      FG_ADMIN_PASSWORD: ""     # für den Server-Manager (Windows-Programm); leer = Verwaltung aus
       FG_MAX_PLAYERS: "4"
       FG_AUTOSAVE_MIN: "5"      # Minuten zwischen automatischen Speicherungen
       FG_BACKUPS: "10"          # so viele ältere Stände bleiben in /data/backups

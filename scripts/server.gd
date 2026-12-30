@@ -10,6 +10,10 @@ var ship = null
 var data_dir := "user://server"
 var autosave_min := 10.0
 var backups := 10
+var spiel_passwort := ""
+var gespeichert_um := ""
+var admin = null                 # Fernverwaltung (server_admin.gd)
+var _ende := false              # beendet sich gerade: nicht noch einmal speichern
 var http_port := 8080
 var _autosave_t := 0.0
 var _launch_t := 0.0
@@ -26,6 +30,8 @@ var mining_anim := 0.0
 
 
 func _env(k: String, def: String) -> String:
+	if admin != null and admin.neue_welt.has(k):
+		return str(admin.neue_welt[k])
 	var v := OS.get_environment(k)
 	return v if v != "" else def
 
@@ -39,6 +45,11 @@ func _ready() -> void:
 	http_port = int(_env("FG_HTTP_PORT", "8080"))
 	Net.max_players = int(_env("FG_MAX_PLAYERS", "4"))
 	Net.server_name = _env("FG_SERVER_NAME", "Stranded-Foundry-Server")
+	spiel_passwort = _env("FG_PASSWORD", "")
+	admin = preload("res://scripts/server_admin.gd").new()
+	admin.setup(self)
+	admin.laden()
+	Net.sperre = admin.ist_gesperrt
 	world = WorldScript.new()
 	add_child(world)
 	world.goal_reached.connect(func(t): Net.broadcast_chat("", "Ziel erreicht: " + t, Color(0.55, 1.0, 0.55)))
@@ -46,7 +57,7 @@ func _ready() -> void:
 		_new_world(int(_env("FG_SEED", "0")))
 	Net.attach(self, world)
 	var port := int(_env("FG_PORT", str(Net.DEFAULT_PORT)))
-	var err: Error = Net.host(port, _env("FG_PASSWORD", ""), true)
+	var err: Error = Net.host(port, spiel_passwort, true)
 	if err != OK:
 		push_error("Server konnte Port %d nicht öffnen (%s)" % [port, error_string(err)])
 		get_tree().quit(1)
@@ -59,6 +70,7 @@ func _ready() -> void:
 		_http = TCPServer.new()
 		if _http.listen(http_port) == OK:
 			print("Statusseite: http://<server>:%d/" % http_port)
+			print("Server-Manager: %s" % ("bereit auf Port %d" % http_port if admin.an() else "aus (FG_ADMIN_PASSWORD setzen)"))
 		else:
 			_http = null
 	_autosave_t = autosave_min * 60.0
@@ -136,14 +148,16 @@ func _process(_delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
-		if world != null and is_inside_tree():
+		if world != null and is_inside_tree() and not _ende:
 			save()
 
 
 # ======================================================================
 # Speichern mit Backups
 # ======================================================================
-func save() -> void:
+func save() -> bool:
+	if _ende:                      # der nächste Start soll genau das finden, was jetzt daliegt
+		return true
 	var d: Dictionary = world.to_dict()
 	d.erase("inventory")
 	d["players"] = Net.save_players()
@@ -155,10 +169,28 @@ func save() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_error("Speichern fehlgeschlagen: " + path)
-		return
+		return false
 	f.store_string(JSON.stringify(d))
 	f.close()
-	print("Gespeichert (%s)" % Time.get_datetime_string_from_system())
+	gespeichert_um = Time.get_datetime_string_from_system()
+	print("Gespeichert (%s)" % gespeichert_um)
+	return true
+
+
+## Beenden und neu starten. Im Container übernimmt das Docker (restart: unless-stopped), sonst der Server selbst.
+func neustart(grund: String) -> void:
+	if _ende:
+		return
+	_ende = true
+	for id in Net.players.keys():
+		Net._kick(id, grund if grund != "" else "Der Server startet neu – gleich wieder da")
+	print("Neustart …")
+	await get_tree().create_timer(1.5).timeout
+	if not FileAccess.file_exists("/.dockerenv") and not FileAccess.file_exists("/run/.containerenv") and OS.get_environment("FG_CONTAINER") == "":
+		_http = null
+		Net.leave()
+		OS.create_process(OS.get_executable_path(), OS.get_cmdline_args())
+	get_tree().quit()
 
 
 func _prune_backups() -> void:
@@ -196,7 +228,7 @@ func status() -> Dictionary:
 	for id in Net.players:
 		var p: Dictionary = Net.players[id]
 		pl.append({"name": p["name"], "x": int(p["pos"].x / T), "y": int(p["pos"].y / T)})
-	var day: float = fmod(world.time, world.DAY_LENGTH) / world.DAY_LENGTH
+	var day: float = fmod(world.time / world.DAY_LENGTH + 0.5, 1.0)
 	return {
 		"server": Net.server_name, "version": Net.VERSION, "build": str(ProjectSettings.get_setting("application/config/version", "")), "players": pl, "max_players": Net.max_players,
 		"uptime_s": int((Time.get_ticks_msec() - Net.start_msec) / 1000.0),
@@ -210,41 +242,123 @@ func status() -> Dictionary:
 	}.merged({"heimat": {"prozent": snappedf(world.heimat.prozent(), 0.1), "bewohner": world.heimat.siedler.size()}} if world.heimat != null else {})
 
 
+const HTTP_MAX := 48 << 20         # größte Anfrage (hochgeladener Spielstand)
+
 func _poll_http() -> void:
 	if _http == null:
 		return
 	while _http.is_connection_available():
 		var c := _http.take_connection()
-		_clients.append([c, Time.get_ticks_msec(), ""])
+		if _clients.size() >= 24:
+			c.disconnect_from_host()
+			continue
+		_clients.append({"c": c, "t": Time.get_ticks_msec(), "rein": PackedByteArray(), "kopf": "", "len": 0, "raus": PackedByteArray(), "weg": 0})
 	var keep := []
 	for e in _clients:
-		var c: StreamPeerTCP = e[0]
-		c.poll()
-		var n := c.get_available_bytes()
-		if n > 0:
-			e[2] += c.get_utf8_string(n)
-		if e[2].contains("\r\n\r\n") or e[2].contains("\n\n"):
-			_respond(c, e[2])
-			c.disconnect_from_host()
-		elif Time.get_ticks_msec() - int(e[1]) < 3000 and c.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+		if _http_client(e):
 			keep.append(e)
 	_clients = keep
 
 
-func _respond(c: StreamPeerTCP, req: String) -> void:
-	var path := req.get_slice(" ", 1)
-	var body: String
-	var ctype := "text/html; charset=utf-8"
-	var st := status()
-	if path.begins_with("/api"):
-		body = JSON.stringify(st, "  ")
-		ctype = "application/json; charset=utf-8"
+## Eine Verbindung ein Stück weiterbringen; false = fertig. Weder Empfang noch Versand halten das Spiel auf.
+func _http_client(e: Dictionary) -> bool:
+	var c: StreamPeerTCP = e["c"]
+	c.poll()
+	if c.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return false
+	var jetzt := Time.get_ticks_msec()
+	if not e["raus"].is_empty():
+		var r: Array = c.put_partial_data(e["raus"].slice(e["weg"], e["weg"] + 262144))
+		if r[0] != OK:
+			return false
+		if int(r[1]) > 0:
+			e["weg"] += int(r[1])
+			e["t"] = jetzt
+		if e["weg"] < e["raus"].size():
+			return jetzt - int(e["t"]) < 15000
+		c.disconnect_from_host()
+		return false
+	var n := c.get_available_bytes()
+	if n > 0:
+		var r: Array = c.get_data(mini(n, 1 << 20))
+		if r[0] != OK:
+			return false
+		e["rein"].append_array(r[1])
+		e["t"] = jetzt
+	if e["kopf"] == "":
+		var t: String = e["rein"].slice(0, 16384).get_string_from_ascii()
+		var i := t.find("\r\n\r\n")
+		var l := 4
+		if i < 0:
+			i = t.find("\n\n")
+			l = 2
+		if i >= 0:
+			e["kopf"] = t.substr(0, i)
+			e["rein"] = e["rein"].slice(i + l)
+			e["len"] = int(_kopfzeile(e["kopf"], "content-length"))
+			# große Inhalte nur für Anfragen, die nach Verwaltung aussehen und eine gültige Einmalnummer tragen
+			if e["len"] < 0 or e["len"] > HTTP_MAX or (e["len"] > 65536 and not admin._nonces.has(_kopfzeile(e["kopf"], "x-sf-nonce"))):
+				_antwort(e, 413, "text/plain", "zu groß".to_utf8_buffer())
+				return true
+		elif e["rein"].size() >= 16384:
+			return false
+	if e["kopf"] != "" and e["rein"].size() >= e["len"]:
+		_respond(e)
+		return true
+	return jetzt - int(e["t"]) < 5000
+
+
+static func _kopfzeile(kopf: String, name_: String) -> String:
+	for z in kopf.split("\n"):
+		if z.get_slice(":", 0).strip_edges().to_lower() == name_:
+			return z.substr(z.find(":") + 1).strip_edges()
+	return ""
+
+
+func _antwort(e: Dictionary, code: int, ctype: String, bytes: PackedByteArray) -> void:
+	var text: String = {200: "OK", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 413: "Payload Too Large", 429: "Too Many Requests"}.get(code, "Error")
+	var raus := ("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n" % [code, text, ctype, bytes.size()]).to_utf8_buffer()
+	raus.append_array(bytes)
+	e["raus"] = raus
+	e["rein"] = PackedByteArray()
+
+
+func _respond(e: Dictionary) -> void:
+	var path: String = e["kopf"].get_slice("\n", 0).get_slice(" ", 1).get_slice("?", 0)
+	if path.begins_with("/admin"):
+		_verwaltung(e, path)
+	elif path.begins_with("/api"):
+		_antwort(e, 200, "application/json; charset=utf-8", JSON.stringify(status(), "  ").to_utf8_buffer())
 	else:
-		body = _html(st)
-	var bytes := body.to_utf8_buffer()
-	var head := "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n" % [ctype, bytes.size()]
-	c.put_data(head.to_utf8_buffer())
-	c.put_data(bytes)
+		_antwort(e, 200, "text/html; charset=utf-8", _html(status()).to_utf8_buffer())
+
+
+func _verwaltung(e: Dictionary, path: String) -> void:
+	var j := func(code: int, d: Dictionary): _antwort(e, code, "application/json; charset=utf-8", JSON.stringify(d).to_utf8_buffer())
+	if path == "/admin/nonce":
+		j.call(200, {"api": admin.API, "an": admin.an(), "nonce": admin.neue_nummer() if admin.an() else "", "server": Net.server_name})
+		return
+	if not admin.an():
+		j.call(403, {"fehler": "Die Verwaltung ist aus. Am Server FG_ADMIN_PASSWORD setzen.", "grund": "aus"})
+		return
+	var wer: String = e["c"].get_connected_host()
+	if admin.zu_oft(wer):
+		j.call(429, {"fehler": "Zu viele falsche Versuche. Bitte eine Minute warten.", "grund": "zu_oft"})
+		return
+	var p: String = admin.pruefen(_kopfzeile(e["kopf"], "x-sf-nonce"), _kopfzeile(e["kopf"], "x-sf-sig"), path, e["rein"], wer)
+	if p != "":
+		j.call(401, {"fehler": "Das Admin-Passwort stimmt nicht." if p == "passwort" else "Anfrage abgelaufen", "grund": p, "nonce": admin.neue_nummer()})
+		return
+	var d = JSON.parse_string(e["rein"].get_string_from_utf8())
+	if not d is Dictionary:
+		j.call(200, {"fehler": "Anfrage unlesbar"})
+		return
+	var r: Dictionary = {"fehler": "Der Server startet gerade neu"} if _ende else admin.ausfuehren(d)
+	if r.has("_roh"):
+		_antwort(e, 200, "application/octet-stream", FileAccess.get_file_as_bytes(r["_roh"]))
+		return
+	r["nonce"] = admin.neue_nummer()
+	j.call(200, r)
 
 
 func _html(st: Dictionary) -> String:
