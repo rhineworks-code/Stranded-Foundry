@@ -2784,7 +2784,7 @@ func from_dict(d: Dictionary) -> bool:
 		if sd.has("_hp"):
 			b.hp = float(sd["_hp"])
 		if sd.has("_wear"):
-			b.wear = float(sd["_wear"]) * 0.5      # früher ging es zehnmal so schnell und war nur Optik
+			b.wear = float(sd["_wear"]) * 0.5      # früher ging es knapp siebenmal so schnell und war nur Optik
 		if sd.has("_wear2"):
 			b.wear = float(sd["_wear2"])
 		await Lade.atem()

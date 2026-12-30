@@ -11,7 +11,8 @@ const BREIT := preload("res://assets/fonts/Michroma-Regular.ttf")
 const ORDNER := "res://assets/lade/"
 const BILDER := [
 	["aurora", "ABSTURZSTELLE"], ["halle", "PRODUKTIONSHALLE"], ["eis", "EISREGION"], ["vulkan", "VULKANGEBIET"],
-	["pilz", "PILZWALD"], ["wueste", "WÜSTE"], ["fabrik", "GRASLAND"], ["heimat", "NEUE HEIMAT"],
+	["pilz", "PILZWALD"], ["wueste", "WÜSTE"], ["fabrik", "MONTAGELINIE"], ["heimat", "NEUE HEIMAT"],
+	["gras", "GRASLAND"], ["rako", "RAKO"], ["wind", "WINDKRAFT"], ["tuerme", "VERTEIDIGUNG"],
 ]
 ## nur im Modus „Neue Heimat“, dort fallen die Tipps zur AURORA weg
 const TIPPS_HEIMAT := [
