@@ -23,9 +23,21 @@ void fragment() {
 	rib = mix(rib, 0.5, magnet);
 	float slope = (1.0 - magnet) * (step(ph, 0.22) - step(0.55, ph) * step(ph, 0.78)) * vis;
 	// Pfeile: zwei je Kachel
-	float cu = fract(u * 2.0 + abs(across) * 1.7) - 0.5;
+	float schraeg = abs(across) * 1.7;
+	float cu = fract(u * 2.0 + schraeg) - 0.5;
+	float quer = abs(across);
+	if (COLOR.b < 0.1 && COLOR.r > 0.9) {
+		// Kurve: jeder Pfeil liegt als gerades Zeichen auf dem Bogen, statt sich mit ihm zu verbiegen.
+		// Pfeile, deren Mitte schon auf dem Nachbarband liegt, richten sich nach diesem.
+		float mitte = UV.x - (cu - schraeg) * 0.5;
+		float bei = clamp(mitte, 0.0, 1.0);
+		float w = (UV.x - bei) * 1.5707963;
+		float r = 0.5 - across;
+		quer = abs(0.5 - r * cos(w));
+		cu = 2.0 * (r * sin(w) - (mitte - bei)) + quer * 1.7;
+	}
 	float aa = max(fwidth(UV.x) * 2.0, 0.004) + 0.01;
-	float chev = line(cu, 0.0, 0.075, aa) * (1.0 - smoothstep(0.17, 0.19, abs(across)));
+	float chev = line(cu, 0.0, 0.075, aa) * (1.0 - smoothstep(0.17, 0.19, quer));
 	// Magnetbahn: lange Lichtspuren auf zwei Schienen
 	float zug = fract(u);
 	float spur = line(abs(across), 0.27, 0.022, aa) * (0.35 + 0.65 * zug * zug);

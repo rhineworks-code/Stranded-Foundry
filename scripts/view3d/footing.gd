@@ -171,6 +171,11 @@ var view = null                  # view3d.gd: dort stehen die Modelle
 var _geb := {}                   # Gebäude -> {"rev", "root", "teile", "zellen"}
 
 
+## Das Modell sieht anders aus als eben: beim nächsten Mal neu ansehen
+func vergiss(b) -> void:
+	_geb.erase(b.get_instance_id())
+
+
 func _gebaut(b) -> Dictionary:
 	var id: int = b.get_instance_id()
 	var rev: int = int(b.get("rev")) if "rev" in b else 0

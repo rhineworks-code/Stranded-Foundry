@@ -10,7 +10,7 @@ static var _form := {}              # Bauart -> {"box", "netz", "huelle"} im MaÃ
 
 ## root: das Modell, wie es in der Welt steht
 static func form(b, root: Node3D) -> Dictionary:
-	var k := "%s_%d_%s" % [b.type, b.size.x if b.dir % 2 == 0 else b.size.y, b.form() if "rev" in b else ""]
+	var k := "%s_%d_%s" % [b.type, b.size.x if b.dir % 2 == 0 else b.size.y, b.form() if "rev" in b else str(root.get_meta("form", ""))]
 	if _form.has(k):
 		return _form[k]
 	var v := PackedVector3Array()

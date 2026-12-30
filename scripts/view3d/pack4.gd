@@ -786,18 +786,62 @@ static func centrifuge(r: Node3D, p: Dictionary) -> void:
 	lampe(r, Vector3(0, 2.7, 0), p)
 
 
-static func wall(r: Node3D, _p: Dictionary) -> void:
-	M.rbox(r, Vector3(1.0, 0.8, 0.44), M.masonry(), Vector3(0, 0.42, 0), 0.02)
-	M.rbox(r, Vector3(1.0, 0.16, 0.6), M.concrete(), Vector3(0, 0.08, 0), 0.04)
-	M.rbox(r, Vector3(1.0, 0.12, 0.54), hull(), Vector3(0, 0.87, 0), 0.045)
-	# schlanke Stahlrippen
-	for x in [-0.36, 0.36]:
-		sl(r, 0.12, 0.98, 0.58, light_hull(), Vector3(x, 0.49, 0), 0.05, 0.04)
-		for z in [-1, 1]:
-			for y in [0.25, 0.72]:
-				cy(r, 0.02, 0.02, 0.02, steel(), Vector3(x, y, z * 0.292), X90)
-	for z in [-1, 1]:
-		off(M.tube(r, [Vector3(-0.27, 0.72, z * 0.226), Vector3(0.27, 0.72, z * 0.226)], 0.011, M.emissive(CYAN, 1.7)))
+## Mauer aus Einzelteilen, die view3d je nach Nachbarn zeigt: vier Arme von der Mitte zur Kachelkante, Pfeiler für Ecken,
+## Abzweige und Enden, dazu vier Füllstücke für breite Mauern. Die Arme enden glatt an der Kante: So läuft die Mauer ohne Fuge weiter.
+const MAUER_TIEF := -0.45           # so weit reicht sie in den Boden, damit am Hang nichts frei hängt
+
+static func wall(r: Node3D, p: Dictionary) -> void:
+	var arme := []
+	var fuell := []
+	for k in 4:
+		var n := Node3D.new()
+		n.rotation.y = -k * PI * 0.5
+		n.visible = k % 2 == 0
+		r.add_child(n)
+		_strang(n, "sockel", [Vector2(0.27, MAUER_TIEF), Vector2(0.27, 0.10), Vector2(0.215, 0.16)], false, M.concrete())
+		_strang(n, "mauer", [Vector2(0.205, 0.10), Vector2(0.205, 0.80)], false, M.masonry())
+		_strang(n, "krone", [Vector2(0.20, 0.77), Vector2(0.265, 0.80), Vector2(0.265, 0.88), Vector2(0.215, 0.93)], true, M.concrete())
+		arme.append(n)
+		var q := Node3D.new()
+		q.rotation.y = -k * PI * 0.5
+		q.visible = false
+		r.add_child(q)
+		M.box(q, Vector3(0.5, 0.80 - MAUER_TIEF, 0.5), M.masonry(), Vector3(0.25, (0.80 + MAUER_TIEF) * 0.5, 0.25))
+		M.box(q, Vector3(0.5, 0.13, 0.5), M.concrete(), Vector3(0.25, 0.865, 0.25))
+		fuell.append(q)
+	var pf := Node3D.new()
+	pf.visible = false
+	r.add_child(pf)
+	M.rbox(pf, Vector3(0.66, 0.16 - MAUER_TIEF, 0.66), M.concrete(), Vector3(0, (0.16 + MAUER_TIEF) * 0.5, 0), 0.03)
+	M.rbox(pf, Vector3(0.54, 0.92, 0.54), M.masonry(), Vector3(0, 0.52, 0), 0.015)
+	M.rbox(pf, Vector3(0.66, 0.11, 0.66), M.concrete(), Vector3(0, 1.005, 0), 0.03)
+	off(M.rbox(pf, Vector3(0.52, 0.03, 0.52), M.emissive(CYAN, 1.2), Vector3(0, 1.072, 0), 0.01))
+	M.rbox(pf, Vector3(0.50, 0.07, 0.50), M.concrete(), Vector3(0, 1.115, 0), 0.03)
+	p["arme"] = arme
+	p["fuell"] = fuell
+	p["pfeiler"] = pf
+
+
+## Querschnitt (halbe Breite, Höhe) von der Kachelmitte bis zur Kante gezogen, scharfkantig
+static func _strang(n: Node3D, name: String, pr: Array, deckel: bool, mat: Material) -> void:
+	M.add(n, G.cached("mauer_" + name, func():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var viereck := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3):
+			st.set_normal((c - a).cross(b - a).normalized())
+			for v in [a, b, c, a, c, d]:
+				st.set_uv(Vector2(v.x, v.y))
+				st.add_vertex(v)
+		for i in pr.size() - 1:
+			var u: Vector2 = pr[i]
+			var o: Vector2 = pr[i + 1]
+			viereck.call(Vector3(0, u.y, u.x), Vector3(0, o.y, o.x), Vector3(0.5, o.y, o.x), Vector3(0.5, u.y, u.x))
+			viereck.call(Vector3(0.5, u.y, -u.x), Vector3(0.5, o.y, -o.x), Vector3(0, o.y, -o.x), Vector3(0, u.y, -u.x))
+			viereck.call(Vector3(0.5, u.y, u.x), Vector3(0.5, o.y, o.x), Vector3(0.5, o.y, -o.x), Vector3(0.5, u.y, -u.x))
+		if deckel:
+			var t: Vector2 = pr.back()
+			viereck.call(Vector3(0, t.y, t.x), Vector3(0, t.y, -t.x), Vector3(0.5, t.y, -t.x), Vector3(0.5, t.y, t.x))
+		return st.commit()), mat)
 
 
 static func turret(r: Node3D, p: Dictionary, laser: bool) -> void:
@@ -877,30 +921,38 @@ static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
 	return _belt_mats[k]
 
 
-## Lauffläche [0] und Rahmen [1] eines Bandstücks; Oberkante Gurt y = 0.12
-static func belt_parts(curve: bool) -> Array:
-	return [G.cached("belt_s%s" % curve, func(): return G.belt_extrude([Vector2(-0.38, 0.1), Vector2(-0.34, 0.118), Vector2(0.34, 0.118), Vector2(0.38, 0.1)], curve)),
-		G.cached("belt_f%s" % curve, func():
+## Lauffläche [0], Rahmen [1] und Zierlinie [2] eines Bandstücks; Oberkante Gurt y = 0.12
+static func belt_parts(curve: bool, links := false) -> Array:
+	var art := "%s%s" % [curve, "l" if links else ""]
+	return [G.cached("belt_s" + art, func():
+			var pr := [Vector2(-0.38, 0.1), Vector2(-0.34, 0.118), Vector2(0.34, 0.118), Vector2(0.38, 0.1)]
+			var farbe := []
+			if curve:
+				# fein unterteilt, sonst verzerren die Pfeile; die Farbe sagt dem Shader, dass es eine Kurve ist
+				pr = [Vector2(-0.38, 0.1)]
+				for i in 13:
+					pr.append(Vector2(lerpf(-0.34, 0.34, i / 12.0), 0.118))
+				pr.append(Vector2(0.38, 0.1))
+				farbe.resize(pr.size())
+				farbe.fill(Color(1, 1, 0))
+			return G.belt_extrude(pr, curve, farbe, links)),
+		G.cached("belt_f" + art, func():
 			var half := [Vector2(-0.485, 0.0), Vector2(-0.485, 0.11), Vector2(-0.478, 0.135), Vector2(-0.46, 0.15), Vector2(-0.435, 0.156), Vector2(-0.41, 0.15), Vector2(-0.395, 0.135), Vector2(-0.388, 0.09)]
 			var prof := half.duplicate()
 			for i in range(half.size() - 1, -1, -1):
 				prof.append(Vector2(-half[i].x, half[i].y))
-			return G.belt_extrude(prof, curve)),
-		G.cached("belt_l%s" % curve, func():
+			return G.belt_extrude(prof, curve, [], links)),
+		G.cached("belt_l" + art, func():
 			# farbige Zierlinie auf beiden Rahmen
-			var a := [Vector2(-0.4865, 0.05), Vector2(-0.4865, 0.085)]
-			var b := [Vector2(0.4865, 0.085), Vector2(0.4865, 0.05)]
-			var m1: ArrayMesh = G.belt_extrude(a, curve)
-			var m2: ArrayMesh = G.belt_extrude(b, curve)
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st.append_from(m1, 0, Transform3D())
-			st.append_from(m2, 0, Transform3D())
+			st.append_from(G.belt_extrude([Vector2(-0.4865, 0.05), Vector2(-0.4865, 0.085)], curve, [], links), 0, Transform3D())
+			st.append_from(G.belt_extrude([Vector2(0.4865, 0.085), Vector2(0.4865, 0.05)], curve, [], links), 0, Transform3D())
 			return st.commit())]
 
 
-static func belt_mesh(tier: int, curve: bool, moving := true) -> ArrayMesh:
-	var parts := belt_parts(curve)
+static func belt_mesh(tier: int, curve: bool, moving := true, links := false) -> ArrayMesh:
+	var parts := belt_parts(curve, links)
 	var m := ArrayMesh.new()
 	var frame := M.chrome(Color(0.36, 0.37, 0.4), 0.42) if tier < 3 else M.chrome(Color(0.16, 0.16, 0.20), 0.3)
 	var mats := [belt_mat(tier, moving), frame, M.paint(TIER_PAINT[tier], 0.4) if tier < 2 else M.emissive(Data.BELT_COL[tier], 1.1 if tier == 2 else 2.4)]

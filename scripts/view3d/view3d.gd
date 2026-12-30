@@ -1190,11 +1190,11 @@ func _on_ore_depleted(t: Vector2i) -> void:
 # ======================================================================
 func _setup_belts() -> void:
 	for bt in Data.FLAT_BELTS:
-		for kind in ["straight", "curve"]:
+		for kind in ["straight", "curve", "links"]:
 			var key: String = bt + "_" + kind
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = P4.belt_mesh(Data.tier(bt), kind == "curve")
+			mm.mesh = P4.belt_mesh(Data.tier(bt), kind != "straight", true, kind == "links")
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1243,6 +1243,54 @@ func _stand(root: Node3D, type: String, c: Vector2, sz: Vector2, dir: int, fuss 
 	root.transform = Transform3D(b, Vector3(c.x, y, c.y))
 
 
+const AN_MAUER := ["wall", "gun_turret", "laser_turret", "missile_turret"]
+
+func _an_mauer(t: Vector2i) -> bool:
+	var n = world.building_at(t)
+	return n != null and n.type in AN_MAUER
+
+
+## Mauerstück an seine Nachbarn anpassen: gerade durch, Ecke, Abzweig, Kreuzung, Ende oder Teil einer breiten Mauer.
+## Jeder Arm läuft von der Bodenhöhe der Mitte zu der an der Kante; dort setzt der Nachbar genauso hoch an.
+## Liefert, ob sich etwas geändert hat.
+func _mauer(p: Dictionary, t: Vector2i, dir: int, fuss: float) -> bool:
+	var an := 0
+	for k in 4:
+		if _an_mauer(t + Data.DIRS[k]):
+			an |= 1 << k
+	var eck := 0
+	for k in 4:
+		var l := (k + 1) % 4
+		if an & (1 << k) and an & (1 << l) and _an_mauer(t + Data.DIRS[k] + Data.DIRS[l]) and world.building_at(t + Data.DIRS[k]).type == "wall" and world.building_at(t + Data.DIRS[l]).type == "wall":
+			eck |= 1 << k
+	var arme := an if an != 0 else (5 << (dir % 2))         # allein: gerades Stück in Blickrichtung
+	var voll := arme in [5, 10] or eck != 0                 # gerade durch oder Teil einer breiten Mauer: kein Pfeiler
+	var u := Vector2(world.unten(t)) + Vector2(0.5, 0.5)
+	var root: Node3D = p["root"]
+	if not root.has_meta("grund"):
+		root.set_meta("grund", root.scale)
+	var sc: Vector3 = root.get_meta("grund")
+	var y := gy(u.x, u.y) if fuss == INF else fuss
+	root.transform = Transform3D(Basis.from_scale(sc), Vector3(u.x, y, u.y))
+	var steig := []
+	for k in 4:
+		var d := Vector2(Data.DIRS[k]) * 0.5
+		steig.append(clampf((gy(u.x + d.x, u.y + d.y) - y) * 2.0 / sc.y, -1.6, 1.6) if fuss == INF else 0.0)
+	for k in 4:
+		var a: Node3D = p["arme"][k]
+		a.visible = arme & (1 << k) != 0
+		var dr := Basis(Vector3.UP, -k * PI * 0.5)
+		a.transform.basis = Basis(dr.x + Vector3(0, steig[k], 0), dr.y, dr.z)
+		var f: Node3D = p["fuell"][k]
+		f.visible = eck & (1 << k) != 0
+		f.transform.basis = Basis(dr.x + Vector3(0, steig[k], 0), dr.y, dr.z + Vector3(0, steig[(k + 1) % 4], 0))
+	p["pfeiler"].visible = not voll
+	var form := arme | (eck << 4)
+	var neu := int(root.get_meta("form", -1)) != form
+	root.set_meta("form", form)
+	return neu
+
+
 ## Auslaufband einer Maschine an das Förderband davor anpassen: Am Hang liegt es tiefer als die Maschine, und es hat
 ## dieselbe Stufe wie dieses Band. Container haben gegenüber noch einen Einlauf, Verwerter an jeder Seite einen.
 ## b: das Gebäude (null in der Bauvorschau)
@@ -1283,7 +1331,7 @@ func _anschluss(mi: MeshInstance3D, y: float, t: Vector2i, dir: int, fuss: float
 
 ## Betonsockel bis hinunter zum tiefsten Punkt (null, wenn der Boden eben ist)
 func _fundament(type: String, c: Vector2, sz: Vector2, dir := 0) -> Node3D:
-	if world.gen < 3 or type in ["ship", "ark", "pole", "medium_pole", "lightning_rod"] or _tilts(type):
+	if world.gen < 3 or type in ["ship", "ark", "pole", "medium_pole", "lightning_rod", "wall"] or _tilts(type):
 		return null
 	var sp := _ground_span(c, sz)
 	if sp.y - sp.x <= 0.05:
@@ -1474,8 +1522,6 @@ func _band(b) -> Array:
 	var werte := PackedFloat32Array([t.x, t.y, dv.x, dv.y, roundf(cos(w)), roundf(sin(w)), b.curve, h00, h10 - h00, h01 - h00, h11 - h10 - h01 + h00, 1.0 if Data.is_tunnel(b.type) else 0.0, w])
 	# das Band selbst
 	var basis := Basis(Vector3.UP, w)
-	if b.curve == -1:
-		basis = basis * Basis.from_scale(Vector3(1, 1, -1))
 	var bp := Vector2(t) + Vector2(0.5, 0.5)
 	var y: float
 	if b.oben():
@@ -1487,7 +1533,7 @@ func _band(b) -> Array:
 			var d := Vector2(dv) * 0.5
 			var sd := Vector2(-d.y, d.x)
 			basis.x.y = gy(bp.x + d.x, bp.y + d.y) - gy(bp.x - d.x, bp.y - d.y)
-			basis.z.y = (gy(bp.x + sd.x, bp.y + sd.y) - gy(bp.x - sd.x, bp.y - sd.y)) * (-1.0 if b.curve == -1 else 1.0)
+			basis.z.y = (gy(bp.x + sd.x, bp.y + sd.y) - gy(bp.x - sd.x, bp.y - sd.y))
 	return [b.dir, b.curve, werte, PackedFloat32Array([basis.x.x, basis.y.x, basis.z.x, bp.x, basis.x.y, basis.y.y, basis.z.y, y, basis.x.z, basis.y.z, basis.z.z, bp.y]),
 		b.oben() or (r != null and bau.def(r).get("form", "") in ["aussen", "innen"])]          # Eckrampen sind in sich geknickt
 
@@ -1521,7 +1567,7 @@ func _baender_neu() -> void:
 			if b.oben():
 				_hoch.append(b)
 			if not b.oben() or not verdeckt(b):
-				puffer[typ + ("_straight" if b.curve == 0 else "_curve")].append_array(l[3])
+				puffer[typ + ("_straight" if b.curve == 0 else ("_links" if b.curve == -1 else "_curve"))].append_array(l[3])
 		if l[4]:
 			_bl_einzeln.append(b)
 			continue
@@ -1983,6 +2029,10 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 		if (p.has("auslauf") or p.has("einwurf")) and p.get("an_rev") != world.rev_bau():
 			p["an_rev"] = world.rev_bau()          # nur wenn irgendwo gebaut wurde
 			_auslauf(p, b.type, b.center_px() / T, b.size, b.dir, b.fuss_y() if b.oben() else INF, b)
+		if p.has("pfeiler") and p.get("an_rev") != world.rev_bau():
+			p["an_rev"] = world.rev_bau()
+			if _mauer(p, b.pos, b.dir, b.fuss_y() if b.oben() else INF):
+				foot.vergiss(b)
 		var mk: Array = b.marken()
 		if p.get("marken", []) != mk:
 			p["marken"] = mk
@@ -2049,6 +2099,9 @@ func _knoten(b) -> void:
 	var root: Node3D = p["root"]
 	var c: Vector2 = b.center_px() / T
 	_stand(root, b.type, c, Vector2(b.size), b.dir, b.fuss_y() if b.oben() else INF)
+	if b.type == "wall":
+		_mauer(p, b.pos, b.dir, b.fuss_y() if b.oben() else INF)
+		p["an_rev"] = world.rev_bau()
 	p["base"] = root.position
 	p["b"] = b
 	add_child(root)
@@ -3048,6 +3101,8 @@ func ov_ghost(type: String, r: Rect2, dir: int, ok: bool, form := "", hoch := 0.
 	_apply_ghost(p["root"], ghost_tint_ok if ok else ghost_tint_bad)
 	var c := r.get_center() / T
 	_stand(p["root"], art, c, r.size / T, dir, ov_y)
+	if art == "wall" and ov_y == INF:
+		_mauer(p, Vector2i(c.floor()), dir, INF)
 	_auslauf(p, art, c, Vector2i(r.size / T), dir, ov_y if hoch == 0.0 else p["root"].position.y)
 	p["root"].position.y += 0.01 + hoch
 	p["root"].visible = true

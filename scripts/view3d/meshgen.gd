@@ -790,9 +790,10 @@ static func crystal(r: float, h: float, sd: int) -> ArrayMesh:
 
 
 ## Profil [(Querversatz, Höhe), …] entlang eines Bandstücks (gerade oder Viertelkurve um (+0.5,+0.5)).
-## UV.x läuft entlang des Bandes (0..1), UV.y quer.
-static func belt_extrude(prof: Array, curve: bool, shade := []) -> ArrayMesh:
-	var st := (12 if detail > 0.6 else 6) if curve else 1
+## UV.x läuft entlang des Bandes (0..1), UV.y quer. links: Kurve gespiegelt (als eigenes Netz: ein gespiegeltes MultiMesh
+## zeigt seine Rückseiten)
+static func belt_extrude(prof: Array, curve: bool, shade := [], links := false) -> ArrayMesh:
+	var st := (24 if detail > 0.6 else 12) if curve else 1
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -826,6 +827,10 @@ static func belt_extrude(prof: Array, curve: bool, shade := []) -> ArrayMesh:
 		for j in m - 1:
 			var q0 := i * w + j * 2
 			ix.append_array([q0, q0 + w + 1, q0 + 1, q0, q0 + w, q0 + w + 1])
+	if links:
+		for i in v.size():
+			v[i].z = -v[i].z
+			n[i].z = -n[i].z
 	# Drehsinn aus der Normalen ableiten
 	for i in range(0, ix.size(), 3):
 		if (v[ix[i + 1]] - v[ix[i]]).cross(v[ix[i + 2]] - v[ix[i]]).dot(n[ix[i]]) > 0.0:
