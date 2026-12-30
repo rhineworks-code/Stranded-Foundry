@@ -2847,6 +2847,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    [H]  Tier füttern oder streicheln, sonst Partner-Fenster   ·   [Strg] halten  langsam gehen (Tiere erschrecken nicht)
    [Strg] + Z  Rückgängig   ·   [Strg] + Y  Wiederholen   ·   [Strg] + C  Fläche kopieren   ·   [Strg] + X  ausschneiden   ·   [Strg] + V  einfügen
    [Entf]  Fläche abreißen, auf einem Meteoritenfeld: Feld wegräumen   ·   [F2]  Baupläne   ·   [F3]  Rezeptbuch mit Bedarfsrechner   ·   [F4]  Fernverkehr   ·   [F6]  Logbuch   ·   [F7]  Erfolge   ·   [F8]  Fotomodus
+   Strg + Klick  Kohle oder Munition nachfüllen, gedrückt gehalten auch bei allen Gebäuden, über die du fährst
    Umschalt + Rechtsklick  Einstellungen eines Gebäudes merken   ·   Umschalt + Linksklick  auf andere übertragen
    [Y]  Hallen & Gebäude bauen   ·   [X]  Dächer: von selbst öffnen / immer zu / immer offen
    [C] oder Klick auf Kupferkabel  Stromkabel ziehen: Anfang und Ende anklicken, Rechtsklick lässt los oder nimmt ein Kabel ab
@@ -3439,6 +3440,9 @@ func _update_tip() -> void:
 		var st := _status(b)
 		if st[0] != "":
 			txt += "\n" + st[0]
+		var tk: Array = [] if Eingabe.pad else main.tank(b)
+		if not tk.is_empty() and (Input.is_key_pressed(KEY_CTRL) or int(tk[0]) < maxi(5, int(tk[1]) / 2)):
+			txt += "\n[Strg] + Klick: %s nachfüllen (%d von %d)" % ["Munition" if b.type == "gun_turret" else "Raketen" if b.type == "missile_turret" else "Brennstoff", tk[0], tk[1]]
 	elif main.planer.geist_an(t) != null:
 		var ge: Array = w.geister[main.planer.geist_an(t)]
 		txt = "Vorgemerkt: %s\n%s · Rechtsklick entfernt" % [Data.item_name(ge[0]), "Baut sich, wenn du näher kommst" if w.inv_count(ge[0]) > 0 else "Es fehlt: %s" % Data.item_name(ge[0])]

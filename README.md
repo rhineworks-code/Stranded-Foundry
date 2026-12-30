@@ -346,6 +346,7 @@ Alte Spielstände bekommen das Unterholz nachträglich; rund um bestehende Gebä
 Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten Leistung. Beim Bauen steht die Güte des Platzes gleich dabei.
 
 ### Stromnetz, Speicher und Kernkraft
+- **Nachfüllen (Strg + Klick):** Öfen, Brenner-Bohrer, Kohlegeneratoren, Kessel und Geschütztürme bekommen Brennstoff oder Munition aus dem Inventar: beim ersten Klick halb voll, beim zweiten ganz. Mit gehaltener Maustaste darübergezogen füllt es eine ganze Reihe. Controller: Bauen-Taste.
 - **Kabel ziehen (Kupferkabel in Schnellleiste oder Inventar anklicken, oder [C]):** Solange du Kabel ziehst, hängt das Kupferkabel am Mauszeiger und über der Schnellleiste steht, was als Nächstes dran ist. Mast oder Gebäude anklicken, dann das andere Ende. Ein Klick auf freien Boden setzt gleich den nächsten Mast und verbindet ihn (R wechselt die Mastart). Rechtsklick lässt das Kabel los oder nimmt ein verlegtes ab, das Kupferkabel kommt zurück. Ein Kabel kostet ein Kupferkabel je zwei Felder.
 
   | | Kabellänge | Anschlüsse |

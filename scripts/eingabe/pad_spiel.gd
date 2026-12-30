@@ -89,7 +89,12 @@ func _druck(a: String) -> void:
 			elif bau.an() or main.planer.an() or main.selected != "" or _hand():
 				_maus(MOUSE_BUTTON_LEFT, true)
 		"bauen":
-			_maus(MOUSE_BUTTON_LEFT, true)
+			var zb = main.world.building_at(main.hover_tile)
+			if not bau.an() and not main.planer.an() and main.selected == "" and main.weapon == "" and not _hand() and not main.tank(zb).is_empty():
+				main.lmb = true                    # nachfüllen, gehalten auch bei allen weiteren im Ziel
+				main._tank_beginnt(zb)
+			else:
+				_maus(MOUSE_BUTTON_LEFT, true)
 		"abbauen":
 			if bau.an() or main.planer.an() or _hand():
 				_maus(MOUSE_BUTTON_RIGHT, true)
@@ -135,6 +140,9 @@ func _loslassen(a: String, dauer: float) -> void:
 			elif not _tief and ring == "":
 				benutzen()
 		"bauen":
+			if main._tank_zug:
+				main._tank_zug = false
+				main.lmb = false
 			if _halt_maus == 1:
 				_los_maus()
 		"abbauen":
@@ -546,6 +554,8 @@ func hilfen() -> Array:
 	else:
 		if b != null:
 			o.append([A, "öffnen"])
+			if main.weapon == "" and not main.tank(b).is_empty():
+				o.append([RT_, "nachfüllen"])
 			if b.type != "ship":
 				o.append([LT_, "abbauen"])
 		elif not w.hz.feature_at(t).is_empty() and w.hz.feature_at(t)[0] == "wreck":

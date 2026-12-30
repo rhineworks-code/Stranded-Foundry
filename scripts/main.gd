@@ -216,7 +216,15 @@ func on_action_result(a: String, p: Array, r: Dictionary) -> void:
 				_pick_sum[k] = _pick_sum.get(k, 0) + int(inv[k])
 				Sfx.play("pickup", 0.7, 0.12, 0.05)
 		"insert":
-			if int(r.get("n", 0)) > 0:
+			if p.size() > 4 and int(p[4]) == -1:
+				# Strg + Klick: eine laufende Summe statt vieler Meldungen
+				if int(r.get("n", 0)) > 0:
+					_tank_zahl += 1
+					_tank_summe[p[2]] = int(_tank_summe.get(p[2], 0)) + int(r["n"])
+					var l := _tank_summe.keys().map(func(k): return "%d × %s" % [_tank_summe[k], Data.item_name(k)])
+					ui.toast("%s nachgefüllt%s" % [", ".join(l), "" if _tank_zahl < 2 else " in %d Gebäude" % _tank_zahl])
+					Sfx.play("pickup", 0.7, 0.1, 0.05)
+			elif int(r.get("n", 0)) > 0:
 				ui.toast("%d × %s eingelegt" % [r["n"], Data.item_name(p[2])])
 			ui.bw_dirty()
 		"tier_futter":
@@ -493,7 +501,7 @@ func _combat(delta: float) -> void:
 		weapon = ""
 	if weapon != "":
 		# Mit gezogener Waffe zielt der Spieler selbst (Linksklick halten)
-		if lmb and selected == "" and not riding and not ui.blocks_input():
+		if lmb and selected == "" and not _tank_zug and not riding and not ui.blocks_input():
 			_fire_weapon()
 		return
 	_shot_cd -= delta
@@ -1884,10 +1892,70 @@ func _process(delta: float) -> void:
 		var gt: Variant = view.gebaeude_an(mp, hover_tile)
 		if gt != null:
 			hover_tile = gt
-	if lmb and selected != "" and not paused and hover_tile != last_place:
+	if lmb and selected != "" and not _tank_zug and not paused and hover_tile != last_place:
 		_place_drag(_ghost_pos())
 	elif lmb and _stil_zug and not paused:
 		planer.gib_stil(world.building_at(hover_tile), true)
+	elif lmb and _tank_zug and not paused:
+		nachfuellen(world.building_at(hover_tile), true)
+
+
+# ---------------------------------------------------------------- Nachfüllen: Strg + Klick, auch über mehrere Gebäude gezogen
+const NACHFUELLEN := ["coal", "bio_brick", "mulch", "leaves", "wood", "solid_fuel", "glow_spore"]      # in dieser Reihenfolge
+var _tank_zug := false
+var _tank_schon := {}                # Gebäude, über die in diesem Zug schon gefahren wurde
+var _tank_summe := {}
+var _tank_zahl := 0
+
+
+## Was dieses Gebäude verfeuert oder verschießt: [Vorrat, Höchstmenge, mögliche Teile], leer = nichts zum Nachfüllen
+func tank(b) -> Array:
+	if b == null:
+		return []
+	if b.type in ["gun_turret", "missile_turret"]:
+		return [b.ammo, b.AMMO_MAX, ["rocket"] if b.type == "missile_turret" else ["ammo"]]
+	if Data.buildings[b.type].has("fuel_kw") or b.type in ["generator", "boiler", "bio_plant"]:
+		return [b.fuel, b.fuel_max, NACHFUELLEN]
+	return []
+
+
+func nachfuellen(b, zug := false) -> void:
+	if b == null or (zug and _tank_schon.has(b)):
+		return
+	var t := tank(b)
+	if t.is_empty():
+		return
+	_tank_schon[b] = true
+	if not in_reach(b.center_px(), BUILD_REACH + maxf(b.size.x, b.size.y) * 0.5):
+		_tank_schon.erase(b)                  # näher dran klappt es noch im selben Zug
+		if not zug:
+			ui.reach_hint()
+		return
+	var da: int = t[0]
+	# erst halb voll, damit der Vorrat für viele Gebäude reicht; der nächste Klick macht ganz voll
+	var halb: int = maxi(5, int(t[1]) / 2)
+	var bis: int = halb if da < halb else int(t[1])
+	if da >= int(t[1]):
+		if not zug:
+			ui.toast("%s ist schon voll" % Data.item_name(b.type))
+		return
+	for item in t[2]:
+		var n := mini(mini(bis, int(t[1])) - da, world.inv_count(item))
+		if n > 0 and b.accepts(item):
+			Net.request("insert", [b.pos.x, b.pos.y, item, n, -1])
+			return
+	if not zug:
+		var was := "Munition" if b.type == "gun_turret" else "Raketen" if b.type == "missile_turret" else (Data.item_name(b.fuel_item) if da > 0 else "Kohle")
+		ui.toast("Kein Nachschub dabei: %s braucht %s" % [Data.item_name(b.type), was], Color(1, 0.7, 0.4))
+		Sfx.play("error", 0.5, 0.0, 0.25)
+
+
+func _tank_beginnt(b) -> void:
+	_tank_zug = true
+	_tank_schon = {}
+	_tank_summe = {}
+	_tank_zahl = 0
+	nachfuellen(b)
 
 
 func _input(event: InputEvent) -> void:
@@ -1908,6 +1976,7 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				lmb = false
 				_stil_zug = false
+				_tank_zug = false
 				kabel.maus(MOUSE_BUTTON_LEFT, false)
 				planer.maus(MOUSE_BUTTON_LEFT, false)
 				last_belt_pos = Vector2i(-9999, -9999)
@@ -1958,7 +2027,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				mmb = true
 			MOUSE_BUTTON_LEFT:
 				lmb = true
-				if weapon != "" and selected == "":
+				if (event.ctrl_pressed or event.meta_pressed) and link_from == null and not tank(world.building_at(hover_tile)).is_empty():
+					_tank_beginnt(world.building_at(hover_tile))
+				elif weapon != "" and selected == "":
 					pass
 				elif selected == "" and link_from == null and event.shift_pressed and not planer.stil.is_empty() and world.building_at(hover_tile) != null:
 					_stil_zug = true
