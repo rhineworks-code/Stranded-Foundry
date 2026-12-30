@@ -711,7 +711,7 @@ func _send_snapshots() -> void:
 		"current": world.current_research, "queue": world.research_queue, "goals": world.goals_done, "station": world.station, "alt": world.alt_frei.keys(), "produced": world.produced,
 		"weather": [world.hz.weather, world.hz.weather_t], "evo": world.hz.evolution,
 		"pol": world.hz.pack_smog(),
-		"bots": world.sv.pack(), "fern": world.fern.packen()}
+		"bots": world.sv.pack(), "bots_auto": world.sv.auto, "fern": world.fern.packen()}
 	if world.heimat != null:
 		glob["heimat"] = world.heimat.packen()
 	if game != null and game.ship != null:
@@ -774,6 +774,7 @@ func _apply_global(g: Dictionary) -> void:
 		game.ship.load_state(g["ship"])
 	if g.has("bots"):
 		world.sv.unpack(g["bots"])
+		world.sv.auto = bool(g.get("bots_auto", false))
 	if g.has("fern"):
 		world.fern.entpacken(g["fern"])
 	if g.has("heimat") and world.heimat != null:

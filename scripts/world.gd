@@ -1170,6 +1170,19 @@ func _request(c: Vector2i) -> void:
 
 
 ## fertige Chunks einsetzen und den Spielstand nach und nach nachladen
+## Gelände rund um einen Punkt (Kacheln, Umkreis in Chunks) schon im Hintergrund entstehen lassen
+func vorausrechnen(pos_tiles: Vector2, radius: float) -> void:
+	var pc := pos_tiles / CHUNK
+	var r := int(ceil(radius))
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := Vector2i(pc.floor()) + Vector2i(dx, dy)
+			if _jobs.size() >= _job_max:
+				return
+			if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(pc) <= radius:
+				_request(c)
+
+
 func _pump_chunks(budget: int) -> void:
 	for i in range(_job_ids.size() - 1, -1, -1):
 		if WorkerThreadPool.is_task_completed(_job_ids[i]):
@@ -2543,6 +2556,7 @@ func to_dict() -> Dictionary:
 		"my_markers": my_markers,
 		"tasks": tasks,
 		"bots": sv.to_array(),
+		"bots_auto": sv.auto,
 		"bau": bau.to_dict(),
 		"tiere": tiere.to_dict(),
 		"fern": fern.to_dict(),
@@ -2719,6 +2733,7 @@ func from_dict(d: Dictionary) -> bool:
 	await generate(int(d["seed"]), false, st)
 	time = float(d.get("time", 0.0))
 	sv.from_array(d.get("bots", []))
+	sv.auto = bool(d.get("bots_auto", false))
 	# sofort nötig: alles, worauf gebaut ist; der Rest der Karte lädt im Hintergrund nach
 	var need := {}
 	for bd in d.get("buildings", []):

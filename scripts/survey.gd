@@ -11,7 +11,14 @@ const KINDS := {
 	"mk2": {"name": "Sonar-Roboter Mk2", "item": "survey_bot_mk2", "speed": 9.0, "scan": 13.0, "range": 110.0, "ping": 0.7},
 }
 
+## Danach geht es ringweise weiter nach außen, höchstens so weit; der einfache Roboter fliegt dort langsamer
+const WEIT := 400.0
+const TEMPO_WEIT := 0.7
+
 var world = null
+var auto := false           # „Selbst erkunden“: Roboter starten von allein, sobald es etwas zu suchen gibt
+var _auto_t := 0.0
+var _vorab_t := 0.0
 var bots: Array = []        # {id, kind, pos (px), state: idle|travel|scan|home, target (Kacheln), t}
 var home := Vector2.ZERO    # Ausgangspunkt (px) – Rampe der AURORA
 var _next_id := 1
@@ -23,6 +30,8 @@ func reset(home_px: Vector2) -> void:
 	home = home_px + Vector2(2.5 * T, 2.5 * T)
 	bots = []
 	_reserved = {}
+	_ring = {}
+	auto = false
 	_next_id = 1
 	add_bot("mk1")
 
@@ -71,11 +80,12 @@ func fertig() -> bool:
 
 
 func fertig_text() -> String:
-	return "Umkreis von %d Feldern vollständig erkundet." % int(KINDS["mk2" if count("mk2") > 0 else "mk1"]["range"]) + ("" if count("mk2") > 0 else " Der Sonar-Roboter Mk2 kommt doppelt so weit.")
+	return "Umkreis von %d Feldern vollständig erkundet." % int(WEIT)
 
 
 ## Rückruf: alle Roboter zur AURORA
 func recall_all() -> void:
+	auto = false
 	for b in bots:
 		if b["state"] != "idle":
 			_release(b)
@@ -88,6 +98,11 @@ func tick(dt: float) -> void:
 		return
 	if world.ship_ref != null:
 		home = world.ship_ref.center_px() + Vector2(1.2 * T, (Data.schiff_vor() - 1.7) * T)
+	_auto_t -= dt
+	if auto and _auto_t <= 0.0:
+		_auto_t = 2.0
+		send_all()
+	_vorab_t -= dt
 	for b in bots:
 		if b["state"] == "idle":
 			b["pos"] = home + Vector2((int(b["id"]) - 1) * 0.9 * T, 0)
@@ -104,7 +119,13 @@ func tick(dt: float) -> void:
 					b["target"] = tg
 					_reserved[tg] = b["id"]
 				var dest: Vector2 = (b["target"] + Vector2(0.5, 0.5)) * T
-				if _move(b, dest, float(k["speed"]) * T * dt):
+				var v: float = k["speed"]
+				if b["kind"] == "mk1" and dest.distance_to(home) > float(k["range"]) * T:
+					v *= TEMPO_WEIT
+				if _vorab_t <= 0.0:
+					# das Gelände am Ziel entsteht schon unterwegs im Hintergrund, damit der Ping nicht hakt
+					world.vorausrechnen(b["target"] + Vector2(0.5, 0.5), _aufdecken(k["scan"]))
+				if _move(b, dest, v * T * dt):
 					b["state"] = "scan"
 					b["t"] = float(k["ping"])
 			"scan":
@@ -118,6 +139,8 @@ func tick(dt: float) -> void:
 			"home":
 				if _move(b, home, float(k["speed"]) * T * dt):
 					b["state"] = "idle"
+	if _vorab_t <= 0.0:
+		_vorab_t = 0.25
 
 
 func _move(b: Dictionary, dest: Vector2, step: float) -> bool:
@@ -160,7 +183,36 @@ func _pick_target(b: Dictionary) -> Vector2:
 			if d < best_d:
 				best_d = d
 				best = p
-	return best
+	return best if best != Vector2.INF else _pick_aussen(b, h, step, scan)
+
+
+## Der nahe Umkreis ist erkundet: Ring für Ring weiter nach außen, bis WEIT
+var _ring := {}             # Roboter-Typ -> innerster Ring, in dem noch etwas offen ist
+
+func _pick_aussen(b: Dictionary, h: Vector2, step: float, scan: float) -> Vector2:
+	var art: String = b["kind"]
+	var bp: Vector2 = b["pos"] / T
+	var k: int = _ring.get(art, int(float(KINDS[art]["range"]) / step * 0.7))
+	while k * step <= WEIT:
+		var best := Vector2.INF
+		var best_d := INF
+		var offen := false
+		for i in range(-k, k + 1):
+			for g in [Vector2(i, -k), Vector2(i, k), Vector2(-k, i), Vector2(k, i)]:
+				var p: Vector2 = (h + g * step).floor()
+				if p.distance_to(h) > WEIT or not world.in_bounds(Vector2i(p)) or _covered(Vector2i(p), scan * 0.6):
+					continue
+				offen = true
+				var d := p.distance_to(bp)
+				if not _reserved.has(p) and d < best_d:
+					best_d = d
+					best = p
+		if not offen:
+			_ring[art] = k + 1
+		elif best != Vector2.INF:
+			return best
+		k += 1
+	return Vector2.INF
 
 
 ## Ist die Umgebung einer Stelle schon (größtenteils) erkundet?
@@ -179,14 +231,19 @@ func _covered(t: Vector2i, r: float) -> bool:
 	return n > 0 and ok * 10 >= n * 8
 
 
-func _done_message(b: Dictionary) -> void:
+func _done_message(_b: Dictionary) -> void:
 	if busy() <= 1:
-		world.message.emit("%s: Umkreis von %d Feldern um die %s ist erkundet – mehr Reichweite mit dem Sonar-Roboter Mk2." % [KINDS[b["kind"]]["name"], int(KINDS[b["kind"]]["range"]), Data.schiff] if b["kind"] == "mk1" else "Sonar-Roboter: Umkreis vollständig erkundet.")
+		world.message.emit("Sonar-Roboter: " + fertig_text())
+
+
+## So viele Chunks rund um einen Ping werden auf der Karte sichtbar
+func _aufdecken(r: float) -> float:
+	return r / float(world.CHUNK) + 0.8
 
 
 ## Ping ausführen (Einzelspiel, Server und Clients über Actions "survey")
 func ping(c_tiles: Vector2, r: float, bot_id: int) -> Dictionary:
-	world.chart_around(c_tiles, r / float(world.CHUNK) + 0.8, true)
+	world.chart_around(c_tiles, _aufdecken(r), true)
 	var found: Dictionary = world.survey_circle(c_tiles, r)
 	world.hz.fx.emit("sonar", c_tiles * T, r)
 	if not found.is_empty():

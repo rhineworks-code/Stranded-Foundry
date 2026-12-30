@@ -100,6 +100,7 @@ var bw_sonar: VBoxContainer
 var bw_sonar_lbl: Label
 var bw_sonar_go: Button
 var bw_sonar_add: HBoxContainer
+var bw_sonar_auto: CheckBox
 var bw_sonar_sig := ""
 var research_win
 var res_label: Label
@@ -2103,6 +2104,12 @@ func _build_building_window() -> void:
 	bw_sonar_go.custom_minimum_size = Vector2(0, 38)
 	bw_sonar_go.pressed.connect(func(): main.survey_command())
 	bw_sonar.add_child(bw_sonar_go)
+	bw_sonar_auto = CheckBox.new()
+	bw_sonar_auto.text = "Selbst erkunden"
+	bw_sonar_auto.tooltip_text = "Die Roboter starten von allein und suchen Ring für Ring weiter nach außen"
+	bw_sonar_auto.focus_mode = Control.FOCUS_NONE
+	bw_sonar_auto.toggled.connect(func(an: bool): Net.request("bots_auto", [an]); Sfx.play("ui_click"))
+	bw_sonar.add_child(bw_sonar_auto)
 	bw_sonar_add = HBoxContainer.new()
 	bw_sonar.add_child(bw_sonar_add)
 	v.add_child(bw_sonar)
@@ -2482,7 +2489,8 @@ func _update_sonar_box() -> void:
 	if mk2 > 0:
 		t += " (davon %d Mk2)" % mk2
 	t += " · %s" % ("%d unterwegs" % out if out > 0 else "alle bereit")
-	t += "\nSucht im Umkreis von %d Feldern um die %s nach Bodenschätzen. Gefundenes bleibt auf der Karte." % [int(sv.KINDS["mk2" if mk2 > 0 else "mk1"]["range"]), Data.schiff]
+	t += "\nSucht erst rund um die %s nach Bodenschätzen, dann Ring für Ring weiter draußen (bis %d Felder)." % [Data.schiff, int(sv.WEIT)]
+	bw_sonar_auto.set_pressed_no_signal(sv.auto)
 	bw_sonar_lbl.text = t
 	var idle: int = sv.bots.size() - out
 	bw_sonar_go.text = ("Umgebung erkunden  [J]" if idle > 0 else "Alle zurückrufen  [J]")

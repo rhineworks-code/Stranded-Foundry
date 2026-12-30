@@ -79,6 +79,8 @@ Erze, Öl, Uran und Alien-Kristall liegen verborgen unter der Erde. Nur rund um 
 der AURORA schon gesucht. An Bord ist ein **Sonar-Roboter**: AURORA anklicken → „Umgebung erkunden“ (oder **J**).
 Er fliegt den Umkreis der AURORA ab, sendet Sonar-Pings und deckt dabei Bodenschätze dauerhaft auf – erst danach
 kann man sie abbauen oder Bohrer daraufstellen.
+Ist der nahe Umkreis fertig (55 Felder, beim Mk2 110), geht es Ring für Ring weiter nach außen, bis 400 Felder; der einfache Roboter fliegt dort langsamer.
+Mit dem Häkchen **„Selbst erkunden“** im AURORA-Fenster starten die Roboter von allein und machen auch nach dem Laden weiter. „Alle zurückrufen“ schaltet es aus.
 Weitere Roboter: Forschung **Geologie** → „Sonar-Roboter“ bauen und im AURORA-Fenster einsetzen.
 **Tiefensonar** → „Sonar-Roboter Mk2“: doppelt so schnell, größerer Suchradius, doppelte Reichweite.
 Spielstände von vor dem Sonar behalten ihre sichtbaren Bodenschätze.

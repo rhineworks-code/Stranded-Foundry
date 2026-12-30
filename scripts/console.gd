@@ -33,7 +33,7 @@ const HELP := [
 	["pos", "Eigene Position anzeigen"],
 	["reveal [radius]", "Karte aufdecken (Radius in Chunks, Standard 12)"],
 	["survey [radius|all]", "Bodenschätze aufdecken (Radius in Feldern, Standard 40; all = ganze bekannte Karte)"],
-	["bots [go|home|add mk1|add mk2]", "Sonar-Roboter anzeigen, losschicken, zurückrufen, hinzufügen"],
+	["bots [go|home|auto|add mk1|add mk2]", "Sonar-Roboter anzeigen, losschicken, zurückrufen, hinzufügen"],
 	["leistung [an|aus|links|rechts]", "Leistungsanzeige unten in der Ecke: FPS, CPU, GPU, RAM"],
 	["music [next|list|stop|play <nr>]", "Musik: aktuellen Titel zeigen, weiter, Liste, stoppen, Titel wählen"],
 	["set <einstellung> <wert>", "Einstellung ändern (siehe „settings“)"],
@@ -659,6 +659,8 @@ func _cmd_bots(args: Array) -> void:
 			main.survey_command()
 		"home", "zurück", "zurueck":
 			Net.request("bots_recall", [])
+		"auto", "selbst":
+			Net.request("bots_auto", [not sv.auto])
 		"add":
 			if Net.is_client():
 				_err("Nur der Host kann Roboter hinzufügen.")

@@ -489,6 +489,13 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			else:
 				world.message.emit("Sonar: " + world.sv.fertig_text())
 			return {}
+		"bots_auto":
+			world.sv.auto = bool(p[0])
+			world.sv._auto_t = 0.0
+			world.message.emit("Sonar-Roboter erkunden jetzt selbst" if world.sv.auto else "Sonar-Roboter warten auf deinen Auftrag")
+			if world.sv.auto:
+				world.on_produced("survey_start", 1)
+			return {}
 		"bots_recall":
 			world.sv.recall_all()
 			world.message.emit("Sonar-Roboter kehren zur %s zurück" % Data.schiff)
