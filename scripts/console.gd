@@ -706,7 +706,7 @@ func _cmd_quit(_args: Array) -> void:
 # ---------------------------------------------------------------- Einstellungen
 func _settings_keys() -> Array:
 	return ["fullscreen", "window", "resolution", "vsync", "fpslimit", "fps", "ui", "quality", "renderer", "renderscale",
-		"shadows", "aa", "vegetation", "viewdist", "ssao", "glow", "strahlen", "clouds", "zoomspeed", "daynight", "intro", "edgescroll",
+		"fsr2", "shadows", "aa", "vegetation", "viewdist", "ssao", "glow", "strahlen", "clouds", "zoomspeed", "daynight", "intro", "edgescroll",
 		"volume", "sfx", "ambient", "music"]
 
 
@@ -732,6 +732,7 @@ func _cmd_settings(_args: Array) -> void:
 		["fpslimit", "unbegrenzt" if Settings.max_fps == 0 else str(Settings.max_fps), "0 = unbegrenzt, z. B. 60"],
 		["quality", Settings.QUALITY_NAMES[Settings.quality] if Settings.quality >= 0 else "Benutzerdefiniert", "niedrig|mittel|hoch|ultra"],
 		["renderer", "OpenGL" if Settings.renderer == "gl_compatibility" else "Vulkan", "vulkan|opengl (Neustart)"],
+		["fsr2", Settings.FSR2_NAMES[Settings.fsr2], "0–3 (aus|qualitaet|ausgewogen|leistung)"],
 		["renderscale", "%d %%" % int(Settings.render_scale * 100), "50–100"],
 		["shadows", Settings.SHADOW_NAMES[Settings.shadows], "0–3 (aus|niedrig|mittel|hoch)"],
 		["aa", Settings.AA_NAMES[Settings.aa], "0–3 (aus|fxaa|msaa2|msaa4)"],
@@ -812,6 +813,9 @@ func _cmd_set(args: Array) -> void:
 		"viewdist", "sichtweite":
 			Settings.view_dist = clampf(_num(v, 100) / 100.0, 0.5, 1.5)
 			Settings.quality = -1
+		"fsr2":
+			var fn := {"aus": 0, "off": 0, "qualitaet": 1, "qualität": 1, "ausgewogen": 2, "leistung": 3}
+			Settings.fsr2 = fn[v] if fn.has(v) else clampi(int(_num(v, 0)), 0, 3)
 		"ssao", "glow", "strahlen", "clouds":
 			if b == null:
 				_err("Wert: an|aus")

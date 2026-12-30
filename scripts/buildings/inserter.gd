@@ -27,6 +27,7 @@ var reach := 1
 var hand_base := 1
 var stacks := false
 var _wait := 0.0
+var _schub := {}          # zwischen Laboren: diese Sorten gibt er gerade weiter
 var filter := ["", "", "", ""]
 var art := 0              # 0 = nimmt alles, 1 = nur die Teile im Filter, 2 = alles außer diesen
 
@@ -74,7 +75,7 @@ func wants_power() -> bool:
 ## ein Greifarm nicht mehr als nötig: So kommt auch am Ende einer Reihe noch etwas an.
 func _angebot(s, t) -> Array:
 	if s.type == "lab":
-		return s.ueberschuss(t, hand, hand_n) if t != null and t.type == "lab" else []
+		return s.ueberschuss(t, hand, hand_n, _schub) if t != null and t.type == "lab" else []
 	if t != null and t.type == "lab":
 		var l: Array = s.outputs().filter(func(i): return t.braucht_nachschub(i))
 		if l.size() > 1:                       # aus einer Kiste reihum statt erst alle roten

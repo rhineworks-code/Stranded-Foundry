@@ -163,9 +163,18 @@ func _build_graphics() -> void:
 		rb.pressed.connect(func(): Settings.restart_game())
 		hb.add_child(rb)
 		v.add_child(hb)
-	_slider(v, "Render-Auflösung", 0.5, 1.0, 0.05, Settings.render_scale, func(x):
-		Settings.render_scale = x
-		_custom(), "%d %%", 100.0)
+	if not cur_compat:
+		_option(v, "Hochskalierung (FSR 2)", Settings.FSR2_NAMES, Settings.fsr2, func(i):
+			Settings.fsr2 = i
+			Settings.apply_graphics()
+			Settings.save_settings()
+			_rebuild())
+	if cur_compat or Settings.fsr2 == 0:
+		_slider(v, "Render-Auflösung", 0.5, 1.0, 0.05, Settings.render_scale, func(x):
+			Settings.render_scale = x
+			_custom(), "%d %%", 100.0)
+	else:
+		_hint(v, "FSR 2 rechnet das Bild mit %d %% und macht daraus ein scharfes, geglättetes Bild. Render-Auflösung und Kantenglättung sind so lange fest eingestellt." % roundi(Settings.FSR2_SCALE[Settings.fsr2] * 100.0))
 	_option(v, "Schatten", Settings.SHADOW_NAMES, Settings.shadows, func(i):
 		Settings.shadows = i
 		_custom())

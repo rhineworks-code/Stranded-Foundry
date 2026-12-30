@@ -113,6 +113,7 @@ Welche Titel in der Dauerschleife laufen, wählst du unter Einstellungen → Ton
 | `viewdist` | 50–150 | Sichtweite für Bäume, Steine, Gras in % |
 | `ssao` | `an` / `aus` | Umgebungsverdeckung (nur Vulkan) |
 | `glow` | `an` / `aus` | Leuchteffekte |
+| `fsr2` | `0`–`3` (`aus`, `qualitaet`, `ausgewogen`, `leistung`) | Hochskalierung FSR 2 (nur Vulkan) |
 | `strahlen` | `an` / `aus` | Lichtstrahlen und Dunst (nur Vulkan) |
 | `clouds` | `an` / `aus` | Wolkenschatten |
 | `zoomspeed` | 0.5–2 | Zoom-Geschwindigkeit |

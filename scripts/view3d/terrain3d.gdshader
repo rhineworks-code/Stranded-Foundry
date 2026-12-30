@@ -440,6 +440,11 @@ void fragment() {
 		metal *= 1.0 - wm;
 	}
 
+	// ungültige Werte abfangen: Ein einziger solcher Bildpunkt würde im Leuchteffekt zum hellen Ball
+	if (!(dot(nm, nm) < 100.0)) nm = vec2(0.5);
+	if (!(dot(col, vec3(1.0)) < 1000.0)) col = vec3(0.05);
+	if (!(dot(emit, vec3(1.0)) < 10000.0)) emit = vec3(0.0);
+	rough = clamp(rough, 0.02, 1.0);
 	// Nebel des Krieges: unerforschte Chunks dunkel
 	vec2 fwarp = (texture(macro, tp / 70.0).rg - 0.5) * 14.0;
 	vec2 rand = abs(tp - win_c);

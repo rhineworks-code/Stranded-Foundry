@@ -35,6 +35,9 @@ var aa := 1
 var vegetation := 2
 var ssao := true
 var glow := true
+const FSR2_NAMES := ["Aus", "Qualität", "Ausgewogen", "Leistung"]
+const FSR2_SCALE := [1.0, 0.67, 0.59, 0.5]
+var fsr2 := 0                    # FSR 2 (nur Vulkan): Stufe, bestimmt dann auch die Render-Auflösung
 var strahlen := true             # Licht in der Luft: Strahlen, Lichtkegel, Dunst (nur Vulkan)
 var grading := true              # Farbstimmung je Landschaft, Tageszeit und Wetter
 var clouds := true
@@ -131,6 +134,7 @@ func load_settings() -> void:
 	ssao = cf.get_value("graphics", "ssao", ssao)
 	glow = cf.get_value("graphics", "glow", glow)
 	grading = cf.get_value("graphics", "grading", grading)
+	fsr2 = clampi(int(cf.get_value("graphics", "fsr2", fsr2)), 0, 3)
 	strahlen = cf.get_value("graphics", "strahlen", quality >= 2)
 	clouds = cf.get_value("graphics", "clouds", clouds)
 	view_dist = cf.get_value("graphics", "view_dist", view_dist)
@@ -181,6 +185,7 @@ func save_settings() -> void:
 	cf.set_value("graphics", "glow", glow)
 	cf.set_value("graphics", "grading", grading)
 	cf.set_value("graphics", "strahlen", strahlen)
+	cf.set_value("graphics", "fsr2", fsr2)
 	cf.set_value("graphics", "clouds", clouds)
 	cf.set_value("graphics", "view_dist", view_dist)
 	cf.set_value("graphics", "renderer", renderer)
@@ -269,14 +274,18 @@ func apply_graphics() -> void:
 	if _headless() or get_tree() == null:
 		return
 	var vp := get_tree().root
-	vp.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
-	if render_scale < 0.99 and not is_compat():
+	var fsr := fsr2 > 0 and not is_compat()
+	vp.scaling_3d_scale = FSR2_SCALE[fsr2] if fsr else clampf(render_scale, 0.5, 1.0)
+	if fsr:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2      # glättet selbst, weitere Kantenglättung wäre doppelt
+		vp.fsr_sharpness = 0.6
+	elif render_scale < 0.99 and not is_compat():
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 		vp.fsr_sharpness = 0.3
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 and not is_compat() else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(aa, 0, 3)]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == 1 and not is_compat() and not fsr else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][0 if fsr else clampi(aa, 0, 3)]
 	graphics_changed.emit()
 
 

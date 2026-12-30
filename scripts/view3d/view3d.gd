@@ -1057,6 +1057,7 @@ func apply_graphics() -> void:
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.3
 	strahlen.anwenden()
+	preload("res://scripts/view3d/pack4.gd").band_fsr(Settings.fsr2 > 0 and not Settings.is_compat())
 	if sh >= 3:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	if clouds != null:

@@ -2,6 +2,8 @@ extends "res://scripts/buildings/building.gd"
 ## Labor: verbraucht Forschungspakete und erforscht die gewählte Technologie.
 
 const PACK_MAX := 200
+const KNAPP := 2              # so wenige Pakete im Nachbarlabor rufen den Greifarm …
+const SCHUB := 8              # … oder so viel Unterschied zwischen beiden
 const PACK_ARM := 30          # ab so vielen Paketen einer Sorte legen Greifarme nichts mehr nach
 
 var packs := {}
@@ -44,19 +46,23 @@ func insert(item: String) -> bool:
 	return true
 
 
-## Pakete, die ein Greifarm ins nächste Labor weitergibt. Beide gleichen sich an: Es wandert nur, wovon hier mindestens
-## zwei mehr liegen als dort (was der Greifarm schon in der Hand hat, zählt dort mit). So hortet kein Labor, keines
-## wird leer geräumt, und zwei Labore tauschen nicht endlos hin und her. Zuerst kommt, was die laufende Forschung braucht.
-func ueberschuss(ziel, hand := "", hand_n := 0) -> Array:
+## Pakete, die ein Greifarm ins nächste Labor weitergibt. Er springt an, wenn dort eine Sorte knapp wird oder hier deutlich
+## mehr liegt, und gleicht dann in einem Zug aus (schub merkt sich je Greifarm, welche Sorten gerade laufen). So hortet kein
+## Labor, keines wird leer geräumt, und der Greifarm schaufelt nicht ununterbrochen einzelne Pakete.
+## Was er schon in der Hand hat, zählt drüben mit. Zuerst kommt, was die laufende Forschung braucht.
+func ueberschuss(ziel, hand := "", hand_n := 0, schub := {}) -> Array:
 	var braucht: Array = _tech().get("packs", [])
 	var l := []
 	for p in Data.PACKS:
 		var hier := int(packs.get(p, 0))
 		var dort := int(ziel.packs.get(p, 0)) + (hand_n if p == hand else 0)
-		if hier <= 0 or dort >= PACK_ARM:
-			continue
+		var mehr := hier - dort
+		if hier <= 0 or dort >= PACK_ARM or mehr < 2:
+			schub.erase(p)
+		elif dort <= KNAPP or mehr >= SCHUB:
+			schub[p] = true
 		# das letzte Paket geht weiter, wenn dieses Labor gerade arbeitet und das andere darauf wartet
-		if hier - dort >= 2 or (dort == 0 and unit_active and not ziel.unit_active and p in braucht):
+		if schub.has(p) or (hier > 0 and dort == 0 and unit_active and not ziel.unit_active and p in braucht):
 			l.append(p)
 	if l.size() > 1:
 		l.sort_custom(func(x, y):

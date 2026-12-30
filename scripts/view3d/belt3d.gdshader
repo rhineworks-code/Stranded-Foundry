@@ -51,6 +51,6 @@ void fragment() {
 	ROUGHNESS = mix(mix(0.72, 0.4, chev), 0.28, magnet * 0.8);
 	METALLIC = 0.0;
 	SPECULAR = 0.4;
-	vec3 t = normalize(TANGENT);
+	vec3 t = TANGENT / max(length(TANGENT), 0.0001);
 	NORMAL = normalize(NORMAL - t * slope * 0.45);
 }

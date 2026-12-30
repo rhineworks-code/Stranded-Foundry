@@ -44,7 +44,7 @@ void fragment() {
 	vec3 mac = texture(macro, UV2 * 0.31 * korn + vc.b * 3.7).rgb;
 	vec3 mf = texture(macro, UV2 * 1.1 * korn + vc.b * 1.9).rgb;
 	float pulse = 0.75 + 0.25 * sin(TIME * 0.9 + vc.b * 40.0);
-	vec3 n = normalize(NORMAL) * (FRONT_FACING ? 1.0 : -1.0);
+	vec3 n = NORMAL / max(length(NORMAL), 0.0001) * (FRONT_FACING ? 1.0 : -1.0);
 	vec3 col; vec3 em = vec3(0.0); float rough = 0.55; vec3 through = vec3(0.0); float ao = vc.g;
 	if (part < 0.25) {
 		// Stiel: faserige Haut, unten erdig und bemoost, oben in der Farbe des Huts

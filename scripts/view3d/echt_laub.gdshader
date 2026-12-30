@@ -48,7 +48,8 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vc = COLOR;
 	w2 = UV2;
-	hoch = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
+	vec3 hn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	hoch = hn.y / max(length(hn), 0.0001);
 }
 
 void fragment() {
@@ -70,8 +71,9 @@ void fragment() {
 	ALBEDO = OUT(c * mix(0.75, 1.12, ao));
 	// Die Normale zeigt aus der Krone heraus und gilt für beide Blattseiten (die Rückseite kippt nur leicht)
 	vec2 nm = (n.rg * 2.0 - 1.0) * 0.8;
-	vec3 aus = normalize(NORMAL) * (FRONT_FACING ? 1.0 : -1.0);
+	vec3 aus = NORMAL / max(length(NORMAL), 0.0001) * (FRONT_FACING ? 1.0 : -1.0);
 	NORMAL = normalize(TANGENT * nm.x + BINORMAL * nm.y + aus * sqrt(max(0.05, 1.0 - dot(nm, nm))));
+	if (!(dot(NORMAL, NORMAL) > 0.5)) NORMAL = VIEW;            // ungültig (winziges Blatt): sonst bläht der Leuchteffekt den Punkt auf
 	ROUGHNESS = clamp(n.b * 1.15, 0.48, 1.0);
 	SPECULAR = 0.28 * ao;
 	AO = mix(0.50, 1.0, ao);
@@ -81,7 +83,7 @@ void fragment() {
 		float puls = 0.72 + 0.28 * sin(TIME * 0.9 + vc.b * 40.0 + w2.y * 6.0);
 		float k;
 		if (licht_art == 0) {
-			k = pow(w2.x, 4.0) * smoothstep(0.02, 0.16, lum) + 0.03;
+			k = pow(max(w2.x, 0.0), 4.0) * smoothstep(0.02, 0.16, lum) + 0.03;
 		} else if (licht_art == 1) {
 			k = smoothstep(0.07, 0.17, lum);
 		} else if (licht_art == 2) {
@@ -90,7 +92,7 @@ void fragment() {
 			float z = fract(sin(floor(weg) * 12.9898 + floor(w2.y * 977.0)) * 43758.5453);
 			k = smoothstep(0.42, 0.05, abs(fract(weg) - 0.5)) * step(0.74 - 0.34 * (1.0 - vc.a), z) * smoothstep(0.03, 0.12, lum) * 2.0 + 0.03;
 		} else {
-			k = (0.10 + 0.90 * pow(w2.x, 3.0)) * smoothstep(0.55, 0.95, fract(w2.y * 7.31 + vc.g * 3.1)) * smoothstep(0.01, 0.07, lum);
+			k = (0.10 + 0.90 * pow(max(w2.x, 0.0), 3.0)) * smoothstep(0.55, 0.95, fract(w2.y * 7.31 + vc.g * 3.1)) * smoothstep(0.01, 0.07, lum);
 		}
 		EMISSION = OUT(licht_f * k * licht * puls * mix(licht_tag, 1.7, night));
 	}

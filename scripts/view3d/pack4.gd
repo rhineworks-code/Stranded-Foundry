@@ -917,6 +917,38 @@ static func band_leuchten(f: float) -> void:
 	_band_leucht = f
 	for m in _belt_mats.values():
 		m.set_shader_parameter("leucht", f)
+		if m.next_pass != null:
+			m.next_pass.set_shader_parameter("leucht", f)
+
+
+static var _band_fsr := false
+static var _pfeil_shader: Shader
+
+## FSR 2 mischt mehrere Bilder und verwischt dabei Muster, die nur im Shader wandern. Die Pfeile liegen dann zusätzlich als
+## durchsichtige Schicht auf dem Band: Solche Bildpunkte nimmt FSR 2 immer aus dem neuesten Bild.
+static func band_fsr(an: bool) -> void:
+	_band_fsr = an
+	for m in _belt_mats.values():
+		_pfeilschicht(m)
+
+
+static func _pfeilschicht(m: ShaderMaterial) -> void:
+	if not _band_fsr:
+		m.next_pass = null
+		return
+	if m.next_pass != null:
+		return
+	if _pfeil_shader == null:
+		var c: String = BeltShader.code.replace("render_mode cull_disabled;", "render_mode cull_disabled, blend_mix, depth_draw_never;")
+		_pfeil_shader = Shader.new()
+		_pfeil_shader.code = c.substr(0, c.rfind("}")) + "\tALPHA = clamp(chev, 0.0, 1.0);\n}\n"
+	var p := ShaderMaterial.new()
+	p.shader = _pfeil_shader
+	for k in ["speed", "arrow", "leucht", "moving", "magnet"]:
+		var w = m.get_shader_parameter(k)
+		if w != null:
+			p.set_shader_parameter(k, w)
+	m.next_pass = p
 
 
 static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
@@ -930,6 +962,7 @@ static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
 		m.set_shader_parameter("magnet", 1.0 if tier == 3 else 0.0)
 		m.set_shader_parameter("leucht", _band_leucht)
 		_belt_mats[k] = m
+		_pfeilschicht(m)
 	return _belt_mats[k]
 
 
