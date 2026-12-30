@@ -36,8 +36,7 @@ static func hazard() -> StandardMaterial3D:
 		m.albedo_texture = M.tex("res://assets/tex3d/hazard.png")
 		m.albedo_color = Color(0.75, 0.72, 0.68)
 		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		m.uv1_scale = Vector3(2.2, 2.2, 2.2)         # am Teil fest: auf Fahrzeugen und Greifern wandern die Streifen sonst
 		m.roughness = 0.6
 		m.metallic = 0.2
 		_c["hz"] = m

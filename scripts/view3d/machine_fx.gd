@@ -217,14 +217,15 @@ static func _steam(root: Node3D, pos: Vector3) -> CPUParticles3D:
 	return p
 
 
-static func _overlay(level: int, dust: Vector3) -> ShaderMaterial:
-	var key := "%d_%s" % [level, dust]
+static func _overlay(level: int, dust: Vector3, fest := false) -> ShaderMaterial:
+	var key := "%d_%s_%s" % [level, dust, fest]
 	if not _wear_mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = WearShader
 		m.set_shader_parameter("macro", Gfx.terrain("macro"))
 		m.set_shader_parameter("k", level / 6.0)
 		m.set_shader_parameter("dust", dust)
+		m.set_shader_parameter("fest", fest)
 		_wear_mats[key] = m
 	return _wear_mats[key]
 
@@ -278,7 +279,37 @@ static func abnutzung(p: Dictionary, b, near: bool) -> void:
 		var lv := clampi(int(b.wear * 6.0 + 0.2), 0, 6)
 		if lv != fx["wear"]:
 			fx["wear"] = lv
-			var o: ShaderMaterial = _overlay(lv, DUST[b.world.biome_at(b.pos)]) if lv > 0 else null
-			for mi in p["root"].find_children("*", "MeshInstance3D", true, false):
-				if not mi.has_meta("nowear"):
-					mi.material_overlay = o
+			var staub: Vector3 = DUST[b.world.biome_at(b.pos)]
+			var alle: Array = p["root"].find_children("*", "MeshInstance3D", true, false)
+			for i in alle.size():
+				if not alle[i].has_meta("nowear"):
+					alle[i].material_overlay = _overlay(lv, staub, _bewegt.get(b.type, {}).has(i)) if lv > 0 else null
+		if lv > 0:
+			_lernen(p, fx, b, lv)
+
+
+# Welche Teile einer Bauart sich bewegen, merkt sich das Spiel beim Zusehen: Bauart -> {Nummer des Teils: true}
+static var _bewegt := {}
+static var _gesehen := {}           # Bauart -> so oft hat jemand hingesehen, während sie lief
+
+static func _lernen(p: Dictionary, fx: Dictionary, b, lv: int) -> void:
+	if not (b.working or "aim" in b) or int(_gesehen.get(b.type, 0)) > 400:
+		return
+	_gesehen[b.type] = int(_gesehen.get(b.type, 0)) + 1
+	var root: Node3D = p["root"]
+	var zu := root.global_transform.affine_inverse()
+	var alle := root.find_children("*", "MeshInstance3D", true, false)
+	var lage := alle.map(func(n): return zu * n.global_transform)
+	var alt: Array = fx.get("lage", [])
+	fx["lage"] = lage
+	if alt.size() != lage.size():
+		return
+	var neu := false
+	for i in lage.size():
+		if not (lage[i] as Transform3D).is_equal_approx(alt[i]) and not _bewegt.get(b.type, {}).has(i):
+			if not _bewegt.has(b.type):
+				_bewegt[b.type] = {}
+			_bewegt[b.type][i] = true
+			neu = true
+	if neu:
+		fx["wear"] = -1            # gleich noch einmal mit haftendem Muster belegen

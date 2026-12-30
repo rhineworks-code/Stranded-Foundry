@@ -4,12 +4,18 @@ render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
 // Alterung über den Maschinen: Staub von unten, Ruß und Rostläufer. k = Abnutzung 0..1.
 uniform sampler2D macro : repeat_enable, filter_linear_mipmap;
 uniform float k = 0.0;
+uniform bool fest = false;      // bewegte Teile: Das Muster haftet am Teil, sonst wandert es beim Drehen über das Blech
 uniform vec3 dust = vec3(0.20, 0.15, 0.10);
 varying vec3 op;
 varying vec3 on;
 void vertex() {
 	op = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 q = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	if (fest) {
+		vec3 m = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+		op = VERTEX * m + vec3(3.7, 1.3, 7.1);
+		q = NORMAL;
+	}
 	float ql = length(q);
 	on = ql > 0.0001 ? q / ql : vec3(0.0, 1.0, 0.0);
 	if (ql > 0.0001) { VERTEX += NORMAL * 0.0012; }
