@@ -272,6 +272,28 @@ static func update(p: Dictionary, b, dt: float, n: float, near: bool) -> void:
 			fx["steam"][i].emitting = b.working and near and k == i * 2 and fposmod(b.anim * 0.45 + b.pos.x * 0.37, 1.0) < 0.45
 
 
+## Rost und Staub gehören nur auf feste Flächen. Auf Glas, Lichtscheinen und Hologrammen schwebten sie sonst in der Luft
+static func _rostet(mi: MeshInstance3D) -> bool:
+	if mi.has_meta("nowear") or mi.mesh == null:
+		return false
+	for i in mi.mesh.get_surface_count():
+		var m: Material = mi.get_active_material(i)
+		if m == null:
+			return false
+		if m is BaseMaterial3D and (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or m.blend_mode != BaseMaterial3D.BLEND_MODE_MIX or m.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED):
+			return false
+		if m is ShaderMaterial and m.shader != null:
+			var sh: Shader = m.shader
+			if not _durchsichtig.has(sh):
+				_durchsichtig[sh] = "ALPHA" in sh.code or "blend_add" in sh.code
+			if _durchsichtig[sh]:
+				return false
+	return true
+
+
+static var _durchsichtig := {}
+
+
 ## Staub und Abnutzung: ändert sich langsam, ab und zu nachsehen genügt
 static func abnutzung(p: Dictionary, b, near: bool) -> void:
 	var fx: Dictionary = p["fx"]
@@ -282,7 +304,7 @@ static func abnutzung(p: Dictionary, b, near: bool) -> void:
 			var staub: Vector3 = DUST[b.world.biome_at(b.pos)]
 			var alle: Array = p["root"].find_children("*", "MeshInstance3D", true, false)
 			for i in alle.size():
-				if not alle[i].has_meta("nowear"):
+				if _rostet(alle[i]):
 					alle[i].material_overlay = _overlay(lv, staub, _bewegt.get(b.type, {}).has(i)) if lv > 0 else null
 		if lv > 0:
 			_lernen(p, fx, b, lv)

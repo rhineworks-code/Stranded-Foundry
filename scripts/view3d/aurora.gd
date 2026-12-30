@@ -239,7 +239,40 @@ static func wreck(r: Node3D, dust := DUST) -> Dictionary:
 	_add(lu, _mesh("aurora_luke.glb", "Luke"), h2)
 	_add(lu, _mesh("aurora_luke.glb", "Luke_i"), t2)
 	root.add_child(lu)
+	_schott(root)
 	return {"root": root, "hull_mat": h, "part_mat": t, "luke": lu}
+
+
+## Hinter dem abgerissenen rechten Triebwerk schließt ein Schott den Rumpf ab: Druckplatte, Bolzen und die Stümpfe
+## der Treibstoffleitungen. Ohne sieht man durch die Öffnung in den leeren Rumpf.
+static func _schott(root: Node3D) -> void:
+	var n := Node3D.new()
+	n.name = "Schott"
+	n.position = Vector3(-2.795, 0.183, -0.165)
+	n.basis = Basis(Vector3.UP, -0.20) * Basis(Vector3.BACK, PI * 0.5)      # Y zeigt nach hinten aus dem Rumpf heraus
+	root.add_child(n)
+	var platte := M.paint(Color(0.075, 0.072, 0.070), 0.72)
+	var stahl := M.chrome(Color(0.26, 0.25, 0.25), 0.50)
+	var messing := M.chrome(Color(0.42, 0.30, 0.16), 0.48)
+	M.turned(n, "schott_p", [[0.128, 0.0], [0.128, 0.006], [0.098, 0.006], [0.094, 0.001], [0.058, 0.001], [0.054, 0.012], [0.0, 0.012]], platte, Vector3.ZERO)
+	for i in 10:
+		var a := i * TAU / 10.0
+		M.sphere(n, 0.0055, stahl, Vector3(cos(a) * 0.084, 0.003, sin(a) * 0.084), Vector3(1, 0.7, 1))
+	# Hauptleitung, abgerissen, und drei kleinere daneben
+	M.turned(n, "schott_r", [[0.030, 0.0], [0.030, 0.034], [0.034, 0.036], [0.033, 0.041], [0.024, 0.040], [0.022, 0.014], [0.0, 0.014]], stahl, Vector3(0, 0.010, 0))
+	for i in 3:
+		var a := 0.6 + i * TAU / 3.0
+		M.turned(n, "schott_k", [[0.0095, 0.0], [0.0095, 0.024], [0.0065, 0.025], [0.006, 0.008], [0.0, 0.008]], messing, Vector3(cos(a) * 0.064, 0.0, sin(a) * 0.064))
+	# Einspritzplatten im Hals der beiden Düsen, in die man von hinten hineinsieht
+	for e in [[Vector3(-2.768, 0.430, -0.366), 1.0], [Vector3(-2.714, 0.170, -0.534), 0.86]]:
+		var d := Node3D.new()
+		d.position = e[0]
+		d.basis = n.basis.scaled_local(Vector3.ONE * float(e[1]))
+		root.add_child(d)
+		M.turned(d, "schott_e", [[0.098, 0.0], [0.060, 0.0], [0.056, 0.005], [0.044, 0.005], [0.041, 0.001], [0.030, 0.001], [0.027, 0.006], [0.013, 0.006], [0.011, 0.014], [0.0, 0.015]], stahl, Vector3.ZERO)
+		for i in 12:
+			var a := i * TAU / 12.0
+			M.sphere(d, 0.0032, platte, Vector3(cos(a) * 0.050, 0.005, sin(a) * 0.050))
 
 
 ## Einzelnes Trümmerstück der Außenhaut (0..9)

@@ -441,7 +441,7 @@ func _maschinen_vorwaermen() -> void:
 				_apply_ghost(p["root"], ghost_tint_ok)
 			elif i % 2 == 0:
 				for mi in p["root"].find_children("*", "MeshInstance3D", true, false):
-					if not mi.has_meta("nowear"):
+					if MFX._rostet(mi):
 						mi.material_overlay = MFX._overlay(3, Vector3(0.3, 0.25, 0.2))
 		Lade.teil(i / float(arten.size()), 0.90, 0.91)
 		await Lade.atem()
