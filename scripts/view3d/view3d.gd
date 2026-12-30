@@ -2159,6 +2159,11 @@ func _knoten_weg(id: int) -> void:
 	bnodes.erase(id)
 
 
+## Bauarten, die ohne Arbeit ganz stillstehen (geprüft, siehe _haus)
+static func _ruhig(b) -> bool:
+	return b.nutzt and b.type != "recycler" or b.type in ["chest", "container"] or Data.is_pole(b.type)
+
+
 ## ein Gebäude bewegen und beleuchten
 func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -> void:
 	var b = p["b"]
@@ -2174,14 +2179,13 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	var weit: float = (p["kachel"] as Vector2).distance_to(center)
 	if not schiff and weit >= vr:
 		return
-	# Maschinen, die seit einer Weile stillstehen, führt die Ansicht nur jedes sechste Bild nach, laufende in großer
-	# Entfernung jedes zweite. Zu sehen ist davon nichts, bei großen Fabriken spart es viel
-	if p.has("fx") and not schiff and p.get("dir", b.dir) == b.dir and not "aim" in b:
+	# Maschinen, die seit einer Weile stillstehen, führt die Ansicht nur jedes sechste Bild nach. Das gilt nur für Bauarten,
+	# an denen sich im Stillstand nichts bewegt: Windräder, Pumpen und Fahnen ruckeln sonst
+	if p.has("fx") and p.get("dir", b.dir) == b.dir and _ruhig(b):
 		p["ruhe"] = 0 if b.working or b.hit_t > 0.0 else int(p.get("ruhe", 0)) + 1
-		var takt := 6 if p["ruhe"] > 60 else 2 if weit > 48.0 else 1
-		if takt > 1:
+		if p["ruhe"] > 60:
 			p["dt"] = float(p.get("dt", 0.0)) + dt
-			if (_marken_n + int(p["kachel"].x) * 7 + int(p["kachel"].y) * 3) % takt != 0:
+			if (_marken_n + int(p["kachel"].x) * 7 + int(p["kachel"].y) * 3) % 6 != 0:
 				return
 			dt = p["dt"]
 		p["dt"] = 0.0
