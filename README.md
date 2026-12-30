@@ -98,7 +98,7 @@ Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf. Am Hang 
 Förderbänder, Bandteiler und Rohre folgen der Neigung.
 Durch Seen kann man schwimmen (langsamer als laufen, nicht mit dem Rover), zugefrorene Seen der Eisregion tragen Figur und Rover.
 Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm mit ziehenden Staubschwaden, Gewitter, Meteoriten.
-Meteoriten hinterlassen kleine Erzfelder. Sie zerfallen nach fünf Minuten (Alien-Kristall nach zehn), wenn sie niemand abbaut; ein Bohrer auf dem Feld hält sie.
+Meteoriten hinterlassen kleine Erzfelder. Sie zerfallen nach fünf Minuten (Alien-Kristall nach zehn), wenn sie niemand abbaut; ein Bohrer auf dem Feld hält sie. Ein Hallendach fängt sie ab (Blitze ebenso): Maschinen darunter bleiben heil.
 Wegräumen geht sofort: auf das Feld zeigen und Entf drücken, oder mit „Fläche abreißen“ mehrere auf einmal. Auf Beton und in Hallen entstehen keine.
 
 Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Landschaft und ihre Gebäudegrößen.
@@ -347,6 +347,9 @@ Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten
 
 ### Stromnetz, Speicher und Kernkraft
 - **Farbstimmung und Leuchten:** Jede Landschaft hat eigene Farben, dazu kommen Abend, Nacht, Höhle und Wetter (`scripts/view3d/grading.gd`). Lampen, Neonkanten, Glut und Leuchtpflanzen strahlen im Dunkeln ab. Beides lässt sich in den Grafikeinstellungen abschalten.
+- **Entnehmen per Rechtsklick:** Im Maschinenfenster nimmt ein Rechtsklick auf Eingang, Brennstoff oder Ausgang die Hälfte heraus, [Strg] + Rechtsklick alles. Bei Containern gilt es je Sorte und Ebene.
+- **Greifarm drehen:** [R] dreht einen platzierten Greifarm unter der Maus oder im offenen Fenster, [Umschalt] + [R] andersherum.
+- **Bildschirm:** Ziele links und Minikarte rechts neben der Schnellleiste, Maschinenfenster oben rechts. Die Minikarte ist zu 35 % sichtbar und unter der Maus ganz; der Wert steht in den Einstellungen unter „Spiel“.
 - **Nachfüllen (Strg + Klick):** Öfen, Brenner-Bohrer, Kohlegeneratoren, Kessel und Geschütztürme bekommen Brennstoff oder Munition aus dem Inventar: beim ersten Klick halb voll, beim zweiten ganz. Mit gehaltener Maustaste darübergezogen füllt es eine ganze Reihe. Controller: Bauen-Taste.
 - **Kabel ziehen (Kupferkabel in Schnellleiste oder Inventar anklicken, oder [C]):** Solange du Kabel ziehst, hängt das Kupferkabel am Mauszeiger und über der Schnellleiste steht, was als Nächstes dran ist. Mast oder Gebäude anklicken, dann das andere Ende. Ein Klick auf freien Boden setzt gleich den nächsten Mast und verbindet ihn (R wechselt die Mastart). Rechtsklick lässt das Kabel los oder nimmt ein verlegtes ab, das Kupferkabel kommt zurück. Ein Kabel kostet ein Kupferkabel je zwei Felder.
 

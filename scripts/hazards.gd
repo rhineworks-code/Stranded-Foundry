@@ -788,6 +788,7 @@ func lightning(at: Vector2) -> Dictionary:
 
 func meteor(t: Vector2i, kind: int) -> void:
 	# kleiner Krater mit Erz; Gebäude im Umkreis werden beschädigt
+	var dach: float = world.bau.dach(t)
 	for y in range(t.y - 1, t.y + 2):
 		for x in range(t.x - 1, t.x + 2):
 			var q := Vector2i(x, y)
@@ -796,15 +797,15 @@ func meteor(t: Vector2i, kind: int) -> void:
 			var b = world.building_at(q)
 			if hostile():
 				for g in world.alle_an(q).duplicate():
-					if g.type == "ship":
-						continue
+					if g.type == "ship" or g.fuss_y() < dach - 0.5 or world.bau.roof_over(q, g.fuss_y()) < INF:
+						continue                   # der Brocken zerplatzt am Hallendach, darunter bleibt alles heil
 					g.hp -= 90.0 * mode_mult()
 					g.hit_t = 3.0
 					if g.hp <= 0.0 and not Net.is_client():
 						Net.server_event("destroy", [g.pos.x, g.pos.y])
 			if b == null and feature_at(q).is_empty() and (abs(x - t.x) + abs(y - t.y) <= 1):
 				var i: int = world.ixt(q)
-				if world.bau.belegt(q) or world.bau.roof_over(q, world.height_at(Vector2(q) + Vector2(0.5, 0.5))) < INF:
+				if dach > -INF or world.bau.belegt(q) or world.bau.roof_over(q, world.height_at(Vector2(q) + Vector2(0.5, 0.5))) < INF:
 					continue                   # auf Beton und unter Dächern bleibt nichts liegen
 				world.touch(q)
 				if world.res_type[i] != 0 and world.res_amount[i] > 0 and not _krater_an.has(q):

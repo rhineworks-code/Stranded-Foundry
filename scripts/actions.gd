@@ -300,6 +300,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if b != null and Data.is_belt(b.type):
 				b.dir = int(p[2])
 				world.belts_dirty = true
+			elif b != null and Data.is_inserter(b.type):
+				b.dir = posmod(int(p[2]), 4)
 			return {}
 		"remove":
 			var b = world.building_at(Vector2i(p[0], p[1]))
@@ -371,6 +373,14 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 					break
 				got[outs[0]] = got.get(outs[0], 0) + 1
 			return {"inv": got}
+		"nimm":
+			# aus einem Platz im Fenster entnehmen: [x, y, Gegenstand, Anzahl, Platz, Ebene]
+			var b = world.building_at(Vector2i(p[0], p[1]))
+			if b == null or b.type == "ship" or str(p[2]) == "":
+				return {}
+			var zahl := clampi(int(p[3]), 0, 5000)
+			var nm: int = b.raus(clampi(int(p[5]), 0, b.ebenen() - 1), str(p[2]), zahl) if b.type == "container" else b.entnehmen(str(p[2]), zahl, str(p[4]))
+			return {"inv": {p[2]: nm}} if nm > 0 else {}
 		"tausch":
 			# Wertmarken gegen Ware: p = [x, y, Nummer im Angebot]; die Marken sind schon bezahlt
 			var ang: Array = Data.TAUSCH[int(p[2])] if int(p[2]) >= 0 and int(p[2]) < Data.TAUSCH.size() else []

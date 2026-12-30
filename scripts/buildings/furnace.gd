@@ -142,3 +142,16 @@ func load_state(d: Dictionary) -> void:
 	out_item = str(d.get("out", ""))
 	out_count = int(d.get("outn", 0))
 	progress = float(d.get("progress", 0.0))
+
+
+func entnehmen(item: String, n: int, fach: String) -> int:
+	if fach != "Eingang":
+		return super(item, n, fach)
+	if item != src_item:
+		return 0
+	var m := clampi(n, 0, src_count)
+	src_count -= m
+	if src_count == 0:
+		src_item = ""
+		progress = 0.0
+	return m

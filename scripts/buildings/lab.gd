@@ -143,3 +143,7 @@ func load_state(d: Dictionary) -> void:
 	unit_active = bool(d.get("active", false))
 	unit_tech = ""
 	progress = float(d.get("progress", 0.0))
+
+
+func entnehmen(item: String, n: int, _fach: String) -> int:
+	return _aus(packs, item, n)

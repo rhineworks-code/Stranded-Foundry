@@ -400,6 +400,28 @@ func contents() -> Dictionary:
 	return {}
 
 
+## Von Hand aus einem Platz im Fenster nehmen. fach = Beschriftung des Platzes; liefert, wie viele es wurden
+func entnehmen(item: String, n: int, fach: String) -> int:
+	if fach == "Brennstoff":
+		if item != fuel_item:
+			return 0
+		var m := clampi(n, 0, fuel)
+		fuel -= m
+		return m
+	var k := 0
+	while k < n and take(item):
+		k += 1
+	return k
+
+
+## Hilfe für entnehmen(): aus einem Vorrat (Gegenstand -> Anzahl)
+func _aus(d: Dictionary, item: String, n: int) -> int:
+	var m := clampi(n, 0, int(d.get(item, 0)))
+	if m > 0:
+		add_to(d, item, -m)
+	return m
+
+
 # ---------- Simulation / Anzeige ----------
 ## Ein Simulationsschritt: Lähmung, Selbstreparatur, Signalsteuerung, Arbeit (tick) und Abnutzung
 func schritt(dt: float) -> void:

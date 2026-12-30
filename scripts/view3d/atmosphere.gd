@@ -66,6 +66,7 @@ func _drift(col: Color, sz: float, n: int, dir: Vector3, speed: float, turb: flo
 	return p
 
 
+var nebel := 0.0             # Bodennebel 0..1
 var dusk := 0.0              # Dämmerung 0..1
 var drin := false            # Ich-Ansicht unter einem Hallendach
 
@@ -109,6 +110,7 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 	var mist := smoothstep(0.62, 0.70, ph) * smoothstep(0.90, 0.78, ph) * (1.0 - bio.x) * (1.0 - bio.z) * (1.0 - cave)
 	mist = maxf(mist, wet * 0.25 * (1.0 - cave))
 	mist = maxf(mist, bio.w * 0.55 * (1.0 - cave))
+	nebel = mist
 	env.fog_height = view.gy(center.x, center.z) + 1.1
 	env.fog_height_density = mist * (0.34 if fp else 0.12)
 	if mist > 0.01:

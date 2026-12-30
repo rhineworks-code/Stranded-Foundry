@@ -4,6 +4,7 @@ extends Node
 const PATH := "user://settings.cfg"
 const Saves := preload("res://scripts/saves.gd")
 var load_id := ""                # Spielstand, der beim Start geladen wird ("" = neuester)
+var mini_sicht := 0.35           # Minikarte: Sichtbarkeit, solange die Maus nicht darauf zeigt
 var autosave_min := 5            # Minuten, 0 = aus
 
 var fullscreen := false          # veraltet, wird zu window_mode übernommen
@@ -34,6 +35,7 @@ var aa := 1
 var vegetation := 2
 var ssao := true
 var glow := true
+var strahlen := true             # Licht in der Luft: Strahlen, Lichtkegel, Dunst (nur Vulkan)
 var grading := true              # Farbstimmung je Landschaft, Tageszeit und Wetter
 var clouds := true
 var view_dist := 1.0             # Sichtweite für Bäume, Steine, Gras
@@ -129,6 +131,7 @@ func load_settings() -> void:
 	ssao = cf.get_value("graphics", "ssao", ssao)
 	glow = cf.get_value("graphics", "glow", glow)
 	grading = cf.get_value("graphics", "grading", grading)
+	strahlen = cf.get_value("graphics", "strahlen", quality >= 2)
 	clouds = cf.get_value("graphics", "clouds", clouds)
 	view_dist = cf.get_value("graphics", "view_dist", view_dist)
 	renderer = cf.get_value("graphics", "renderer", _current_renderer())
@@ -159,6 +162,7 @@ func load_settings() -> void:
 	music_off = cf.get_value("audio", "music_off", music_off)
 	vol_sfx = cf.get_value("audio", "sfx", vol_sfx)
 	vol_ambient = cf.get_value("audio", "ambient", vol_ambient)
+	mini_sicht = clampf(float(cf.get_value("game", "mini_sicht", mini_sicht)), 0.1, 1.0)
 	autosave_min = int(cf.get_value("game", "autosave_min", autosave_min))
 
 
@@ -176,6 +180,7 @@ func save_settings() -> void:
 	cf.set_value("graphics", "ssao", ssao)
 	cf.set_value("graphics", "glow", glow)
 	cf.set_value("graphics", "grading", grading)
+	cf.set_value("graphics", "strahlen", strahlen)
 	cf.set_value("graphics", "clouds", clouds)
 	cf.set_value("graphics", "view_dist", view_dist)
 	cf.set_value("graphics", "renderer", renderer)
@@ -203,6 +208,7 @@ func save_settings() -> void:
 	cf.set_value("audio", "music_off", music_off)
 	cf.set_value("audio", "sfx", vol_sfx)
 	cf.set_value("audio", "ambient", vol_ambient)
+	cf.set_value("game", "mini_sicht", mini_sicht)
 	cf.set_value("game", "autosave_min", autosave_min)
 	cf.save(PATH)
 
@@ -290,6 +296,7 @@ func set_quality(q: int) -> void:
 	ssao = p["ssao"]
 	glow = p["glow"]
 	clouds = p["clouds"]
+	strahlen = quality >= 2
 	view_dist = p["view_dist"]
 	apply_graphics()
 

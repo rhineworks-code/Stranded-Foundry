@@ -106,3 +106,10 @@ func load_state(d: Dictionary) -> void:
 	for k in waren:
 		waren[k] = clampi(int(w.get(k, 0)), 0, platz(k))
 	load_fluids(d)
+
+
+func entnehmen(item: String, n: int, _fach: String) -> int:
+	var m := clampi(n, 0, int(waren.get(item, 0)))
+	if m > 0:
+		waren[item] -= m
+	return m

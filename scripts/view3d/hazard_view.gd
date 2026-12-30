@@ -17,6 +17,7 @@ var bot_nodes := {}       # Sonar-Roboter: id -> {root, body, light, vis}
 var fx: Array = []        # [{node, life, max, kind, ...}]
 var rain                          # regen.gd
 var sand                          # sandsturm.gd
+var _oben := false             # Explosion auf dem Dach statt am Boden
 var flash := 0.0
 var hurt_rect: ColorRect
 var hurt_a := 0.0
@@ -616,6 +617,8 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 				staubring(Vector3(q.x + 0.5, view.gy(q.x + 0.5, q.y + 0.5), q.y + 0.5), 0.75)
 			Sfx.play_at("rock_break", pos, 0.45, 0.15)
 		"explosion", "nest_die":
+			if _oben:
+				p3.y = maxf(p3.y, _dach(pos) + 0.3)
 			var big: float = 1.6 if kind == "nest_die" else clampf(float(extra if extra != null else 1) * 0.7, 0.8, 2.0)
 			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(1.0, 0.75, 0.3), int(30 * big), 0.6 * big, 5.0 * big), "life": 1.0, "kind": "burst"})
 			fx.append({"node": _smoke_burst(p3 + Vector3(0, 0.5, 0), int(10 * big), 1.6 * big), "life": 3.5, "kind": "burst"})
@@ -630,9 +633,11 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 			fx.append({"node": _burst(p3 + Vector3(0, 0.3, 0), Color(0.6, 0.9, 0.3), 14, 0.25, 3.0), "life": 0.8, "kind": "burst"})
 			Sfx.play_at({"spitter": "speier_stirbt", "wasp": "schwirrer_stirbt", "titan": "titan_stirbt"}.get(str(extra), "creature_die"), pos, 1.0 if str(extra) == "titan" else 0.8, 0.0 if str(extra) == "titan" else 0.15)
 		"lightning":
+			p3.y = maxf(p3.y, _dach(pos))
 			_bolt(p3, bool(extra))
 			Sfx.play_at("thunder", pos, 1.0, 0.1)
 		"meteor":
+			p3.y = maxf(p3.y, _dach(pos) + 0.3)
 			var start := p3 + Vector3(14.0, 32.0, -6.0)
 			var mi := MeshInstance3D.new()
 			var sm := SphereMesh.new()
@@ -653,6 +658,11 @@ func _on_fx(kind: String, pos: Vector2, extra) -> void:
 			ml.light_energy = 3.0
 			fx.append({"node": mi, "life": 1.1, "max": 1.1, "kind": "meteor", "from": start, "to": p3, "px": pos})
 			Sfx.play_at("meteor", pos, 1.0, 0.1)
+
+
+## Höhe des Hallendachs über einer Stelle (Pixel), -INF im Freien
+func _dach(px: Vector2) -> float:
+	return world.bau.dach(Vector2i((px / 32.0).floor()))
 
 
 func _bolt(at: Vector3, rod: bool) -> void:
@@ -762,7 +772,9 @@ func _update_fx(dt: float) -> void:
 				var f: float = 1.0 - maxf(0.0, float(e["life"])) / float(e["max"])
 				n.position = (e["from"] as Vector3).lerp(e["to"], f * f)
 				if e["life"] <= 0.0:
+					_oben = true
 					_on_fx("explosion", e["px"], 2)
+					_oben = false          # auf einem Hallendach zerplatzt er dort oben
 		if e["life"] <= 0.0:
 			n.queue_free()
 			fx.erase(e)

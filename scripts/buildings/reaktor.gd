@@ -137,3 +137,11 @@ func load_state(d: Dictionary) -> void:
 	energy = float(d.get("energy", 0.0))
 	alt = int(d.get("alt", 0))
 	load_fluids(d)
+
+
+func entnehmen(item: String, n: int, fach: String) -> int:
+	if item != "fuel_rod":
+		return super(item, n, fach)
+	var m := clampi(n, 0, fuel)
+	fuel -= m
+	return m

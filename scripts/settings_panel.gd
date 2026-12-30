@@ -212,6 +212,7 @@ func _build_game() -> void:
 	_check(v, "Erste Schritte: Führung zu Beginn eines Spiels", Settings.fuehrung, func(on): Settings.fuehrung = on)
 	_check(v, "Tag-/Nacht-Wechsel", Settings.day_night, func(on): Settings.day_night = on)
 	_check(v, "Kamera am Bildschirmrand verschieben", Settings.edge_scroll, func(on): Settings.edge_scroll = on)
+	_slider(v, "Minikarte: Sichtbarkeit (mit der Maus darauf immer 100 %)", 0.1, 1.0, 0.05, Settings.mini_sicht, func(x): Settings.mini_sicht = x, "%d %%", 100.0)
 	_slider(v, "Zoom-Geschwindigkeit", 0.5, 2.0, 0.1, Settings.zoom_speed, func(x): Settings.zoom_speed = x, "%.1f ×", 1.0)
 	_slider(v, "Maus-Empfindlichkeit (Ego-Ansicht)", 0.3, 3.0, 0.1, Settings.mouse_sens, func(x): Settings.mouse_sens = x, "%.1f ×", 1.0)
 	_slider(v, "Automatisch speichern alle (0 = aus)", 0.0, 30.0, 1.0, float(Settings.autosave_min), func(x): Settings.autosave_min = int(x), "%d min", 1.0)

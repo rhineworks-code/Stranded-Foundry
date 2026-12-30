@@ -533,6 +533,17 @@ func ladder(x: float, z: float, foot: float, dir: Vector2) -> float:
 	return best
 
 
+
+## Höhe des obersten Dachs oder Bodens über einer Kachel, -INF ohne
+func dach(t: Vector2i) -> float:
+	var y := -INF
+	var z: float = roof_over(t, world.height_at(Vector2(t) + Vector2(0.5, 0.5)))
+	while z < INF:
+		y = z
+		z = roof_over(t, z)
+	return y
+
+
 ## Dach oder Decke über einer Stelle: Unterkante (INF = freier Himmel)
 func roof_over(t: Vector2i, y: float) -> float:
 	t = world.unten(t)

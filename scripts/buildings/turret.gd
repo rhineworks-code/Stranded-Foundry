@@ -132,3 +132,14 @@ func save_state() -> Dictionary:
 func load_state(d: Dictionary) -> void:
 	ammo = int(d.get("ammo", 0))
 	titan = int(d.get("titan", 0))
+
+
+func entnehmen(item: String, n: int, _fach: String) -> int:
+	var m := 0
+	if item == "titan_ammo":
+		m = clampi(n, 0, titan)
+		titan -= m
+	elif item == ("rocket" if rakete else "ammo"):
+		m = clampi(n, 0, ammo)
+		ammo -= m
+	return m

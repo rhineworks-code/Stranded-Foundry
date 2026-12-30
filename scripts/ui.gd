@@ -23,6 +23,12 @@ var fps_label: Label
 var goal_title: Label
 var goal_bar: ProgressBar
 var goal_label: Label
+var goal_zahl: Label
+var ziel_panel: PanelContainer
+const BW_MASS := 0.86          # Maschinenfenster etwas kleiner als die übrigen
+var _bw_wer = null
+var _bw_eng := false           # Maschinenfenster steht links neben der Minikarte
+var hotbar_panel: PanelContainer
 var hotbar_slots: Array = []
 var hotbar_sig := ""
 var tip_panel: PanelContainer
@@ -74,6 +80,7 @@ var bw_insert: GridContainer
 var bw_recipes_box: VBoxContainer
 var bw_recipes: GridContainer
 var bw_take: Button
+var bw_dreh: Button
 var bw_sig := ""
 var bw_slot_sig := ""
 # Menüs
@@ -151,6 +158,7 @@ func _ready() -> void:
 	root.add_child(einstieg_karte)
 	_build_minimap()
 	_build_hotbar()
+	_build_ziel()
 	_build_hp_bar()
 	for c in root.get_children():
 		c.set_meta("pad_hud", true)          # ständige Anzeige: beim Controller nie der erste Halt
@@ -510,9 +518,10 @@ func _build_minimap() -> void:
 	minimap_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap_panel.anchor_left = 1.0
 	minimap_panel.anchor_right = 1.0
+	minimap_panel.anchor_top = 1.0
+	minimap_panel.anchor_bottom = 1.0
 	minimap_panel.offset_left = -248
 	minimap_panel.offset_right = -12
-	minimap_panel.offset_top = 12
 	var v := VBoxContainer.new()
 	minimap_panel.add_child(v)
 	minimap_rect = TextureRect.new()
@@ -551,64 +560,102 @@ func _build_minimap() -> void:
 	br.custom_minimum_size = Vector2(34, 24)
 	br.pressed.connect(func(): main.view.rotate_view(1))
 	rot.add_child(br)
-	# Ziel
-	var sep := ColorRect.new()
-	sep.color = Color(0.05, 0.05, 0.05)
-	sep.custom_minimum_size = Vector2(0, 2)
-	v.add_child(sep)
+	root.add_child(minimap_panel)
+	minimap_panel.modulate.a = Settings.mini_sicht
+
+
+## Ziel, Schiff und Forschung: flache Tafel links neben der Schnellleiste (bei wenig Platz darüber)
+func _build_ziel() -> void:
+	ziel_panel = PanelContainer.new()
+	ziel_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	ziel_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ziel_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	ziel_panel.add_child(v)
+	var kopf := HBoxContainer.new()
+	v.add_child(kopf)
 	goal_title = Label.new()
 	goal_title.theme_type_variation = "Title"
-	goal_title.add_theme_font_size_override("font_size", 14)
-	v.add_child(goal_title)
+	goal_title.add_theme_font_size_override("font_size", 13)
+	goal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kopf.add_child(goal_title)
+	goal_zahl = Label.new()
+	goal_zahl.add_theme_font_size_override("font_size", 13)
+	kopf.add_child(goal_zahl)
 	goal_label = Label.new()
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	goal_label.custom_minimum_size = Vector2(212, 0)
+	goal_label.add_theme_font_size_override("font_size", 14)
+	goal_label.add_theme_constant_override("line_spacing", -2)
 	v.add_child(goal_label)
-	goal_bar = ProgressBar.new()
-	goal_bar.custom_minimum_size = Vector2(0, 8)
-	goal_bar.show_percentage = false
-	goal_bar.max_value = 1.0
+	goal_bar = _duenn(null)
 	v.add_child(goal_bar)
-	var sep2 := ColorRect.new()
-	sep2.color = Color(0.05, 0.05, 0.05)
-	sep2.custom_minimum_size = Vector2(0, 2)
-	v.add_child(sep2)
-	var sh := HBoxContainer.new()
-	var si := TextureRect.new()
-	si.texture = Gfx.icon("ship")
-	si.custom_minimum_size = Vector2(28, 28)
-	si.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	si.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	sh.add_child(si)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	v.add_child(h)
+	var l := VBoxContainer.new()
+	var r := VBoxContainer.new()
+	for q in [l, r]:
+		q.add_theme_constant_override("separation", 2)
+		q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(q)
 	ship_label = Label.new()
-	ship_label.theme_type_variation = "Title"
-	ship_label.add_theme_font_size_override("font_size", 14)
-	ship_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	ship_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(ship_label)
-	v.add_child(sh)
-	ship_bar = ProgressBar.new()
-	ship_bar.custom_minimum_size = Vector2(0, 10)
-	ship_bar.show_percentage = false
-	ship_bar.max_value = 1.0
-	ship_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.35, 0.7, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0))
-	v.add_child(ship_bar)
-	var sep3 := ColorRect.new()
-	sep3.color = Color(0.05, 0.05, 0.05)
-	sep3.custom_minimum_size = Vector2(0, 2)
-	v.add_child(sep3)
 	res_label = Label.new()
-	res_label.theme_type_variation = "Small"
-	res_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	res_label.custom_minimum_size = Vector2(212, 0)
-	v.add_child(res_label)
-	res_bar = ProgressBar.new()
-	res_bar.custom_minimum_size = Vector2(0, 8)
-	res_bar.show_percentage = false
-	res_bar.max_value = 1.0
-	res_bar.add_theme_stylebox_override("fill", UITheme.box(Color(0.45, 0.85, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0))
-	v.add_child(res_bar)
-	root.add_child(minimap_panel)
+	for q in [[ship_label, l], [res_label, r]]:
+		q[0].add_theme_font_size_override("font_size", 12)
+		q[0].clip_text = true
+		q[0].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		q[0].mouse_filter = Control.MOUSE_FILTER_PASS
+		q[1].add_child(q[0])
+	ship_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.6))
+	ship_bar = _duenn(Color(0.35, 0.7, 1.0))
+	l.add_child(ship_bar)
+	res_bar = _duenn(Color(0.45, 0.85, 1.0))
+	r.add_child(res_bar)
+	root.add_child(ziel_panel)
+
+
+func _duenn(col) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.custom_minimum_size = Vector2(0, 5)
+	b.show_percentage = false
+	b.max_value = 1.0
+	b.add_theme_font_size_override("font_size", 1)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if col != null:
+		b.add_theme_stylebox_override("fill", UITheme.box(col, Color(0, 0, 0, 0), 0, 2, 0.0))
+	return b
+
+
+## Ziele links und Minikarte rechts neben der Schnellleiste (bei wenig Platz darüber), Chat über den Zielen
+func _tafeln(dt: float) -> void:
+	var frei: float = hotbar_panel.global_position.x - 22.0
+	var daneben := frei >= 250.0
+	var br := clampf(frei, 250.0, 400.0) if daneben else 340.0
+	ziel_panel.custom_minimum_size.x = br
+	ziel_panel.offset_left = 12.0
+	ziel_panel.offset_right = 12.0 + br
+	ziel_panel.offset_bottom = -10.0 if daneben else -94.0
+	ziel_panel.offset_top = ziel_panel.offset_bottom - ziel_panel.get_combined_minimum_size().y
+	chat_input.offset_bottom = ziel_panel.offset_top - 6.0
+	chat_input.offset_top = chat_input.offset_bottom - 32.0
+	chat_box.offset_bottom = chat_input.offset_top - 6.0
+	chat_box.offset_top = chat_box.offset_bottom - 220.0
+	minimap_panel.offset_bottom = -10.0 if frei >= 244.0 else -94.0
+	minimap_panel.offset_top = minimap_panel.offset_bottom - minimap_panel.get_combined_minimum_size().y
+	# Maschinenfenster oben rechts; reicht es bis zur Minikarte hinunter, rückt es daneben
+	if bwin.visible:
+		if _bw_wer != open_b:
+			_bw_wer = open_b
+			_bw_eng = false
+		if minimap_panel.visible and bwin.offset_top + bwin.size.y * BW_MASS > root.size.y + minimap_panel.offset_top - 6.0:
+			_bw_eng = true
+		bwin.offset_right = -262.0 if _bw_eng else -12.0
+		bwin.offset_left = bwin.offset_right - 358.0
+		bwin.pivot_offset = Vector2(bwin.size.x, 0.0)
+		bwin.scale = Vector2(BW_MASS, BW_MASS)
+	var drauf: bool = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and minimap_panel.get_global_rect().has_point(root.get_global_mouse_position())
+	minimap_panel.modulate.a = move_toward(minimap_panel.modulate.a, 1.0 if drauf else Settings.mini_sicht, dt * 5.0)
 
 
 func on_new_world() -> void:
@@ -1054,7 +1101,7 @@ func toggle_map() -> void:
 
 
 func toggle_minimap() -> void:
-	minimap_rect.visible = not minimap_rect.visible
+	minimap_panel.visible = not minimap_panel.visible
 
 
 # ======================================================================
@@ -1141,6 +1188,7 @@ func _build_hotbar() -> void:
 	wrap.offset_bottom = -10
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var p := PanelContainer.new()
+	hotbar_panel = p
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	p.add_child(h)
@@ -1859,6 +1907,7 @@ func _build_building_window() -> void:
 	v.add_child(bw_mod)
 	bw_info = Label.new()
 	bw_info.theme_type_variation = "Small"
+	bw_info.add_theme_font_size_override("font_size", 15)
 	bw_info.autowrap_mode = TextServer.AUTOWRAP_WORD
 	bw_info.custom_minimum_size = Vector2(320, 0)
 	v.add_child(bw_info)
@@ -1917,6 +1966,11 @@ func _build_building_window() -> void:
 	bw_take.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	bw_take.pressed.connect(_take_all)
 	v.add_child(bw_take)
+	bw_dreh = Button.new()
+	bw_dreh.text = "[R]  Greifarm drehen"
+	bw_dreh.focus_mode = Control.FOCUS_NONE
+	bw_dreh.pressed.connect(func(): main.greifarm_drehen(1, open_b))
+	v.add_child(bw_dreh)
 	bw_stil = HBoxContainer.new()
 	bw_stil.add_theme_constant_override("separation", 6)
 	for e in [["Einstellungen merken", func(): main.planer.merke_stil(open_b, bw_ebene); _refresh_building()], ["Übernehmen", func(): main.planer.gib_stil(open_b, false, bw_ebene); bw_dirty()]]:
@@ -2597,6 +2651,17 @@ func _status(b) -> Array:
 	return ["● Bereit", Color(0.75, 0.85, 0.75)]
 
 
+## Rechtsklick auf einen Platz im Maschinenfenster: die Hälfte ins Inventar, mit Strg alles
+func _platz_rechts(ev: InputEvent, s: Array) -> void:
+	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT) or open_b == null:
+		return
+	get_viewport().set_input_as_handled()
+	var n: int = int(s[2]) if ev.ctrl_pressed else ceili(int(s[2]) * 0.5)
+	Net.request("nimm", [open_b.pos.x, open_b.pos.y, str(s[1]), n, str(s[0]), bw_ebene])
+	Sfx.play("pickup", 0.6)
+	_refresh_building()
+
+
 func _refresh_building() -> void:
 	if open_b == null:
 		return
@@ -2645,6 +2710,9 @@ func _refresh_building() -> void:
 					if open_b != null and open_b.type == "container":
 						Net.request("take", [open_b.pos.x, open_b.pos.y, bw_ebene, s[1]])
 						_refresh_building())
+			if int(s[2]) > 0 and not open_b.type in ["ship", "recycler", "drone_hub"]:
+				b.tooltip_text += "\nRechtsklick: Hälfte entnehmen\n[Strg] + Rechtsklick: alles entnehmen"
+				b.gui_input.connect(_platz_rechts.bind(s))
 			col.add_child(b)
 			if str(s[0]) != "":
 				var l := Label.new()
@@ -2700,6 +2768,7 @@ func _refresh_building() -> void:
 	var mein: Dictionary = open_b.einstellung_ebene(bw_ebene) if ist_c else open_b.einstellung()
 	var passt: bool = not main.planer.stil.is_empty() and open_b.nimmt_einstellung(main.planer.stil["type"], main.planer.stil["s"]) and mein != main.planer.stil["s"]
 	bw_stil.visible = not mein.is_empty() or passt
+	bw_dreh.visible = Data.is_inserter(open_b.type)
 	bw_stil.get_child(0).disabled = mein.is_empty()
 	bw_stil.get_child(1).disabled = not passt
 	bw_stil.get_child(1).tooltip_text = "Gemerkt: " + open_b.einstellung_text(main.planer.stil["s"]) if passt else "Noch nichts Passendes gemerkt"
@@ -2829,7 +2898,7 @@ const HILFE_TASTEN := """   [W] [A] [S] [D] oder Pfeiltasten  Spielfigur bewegen
    Rechtsklick halten  Erz abbauen, Bäume fällen (nur in der Nähe), Gebäude abreißen
    1 – 0  Gebäude aus der Schnellleiste nehmen
    Linksklick  Bauen (halten und ziehen für Förderbänder)
-   [R]  Gebäude drehen   ·   [P]  Ablegen, Gebäude unter der Maus kopieren
+   [R]  Gebäude drehen, auch einen platzierten Greifarm unter der Maus   ·   [P]  Ablegen, Gebäude unter der Maus kopieren
    Linksklick auf Gebäude  Gebäudefenster (befüllen, entnehmen, Rezept)
    [Tab]  Inventar & Handwerk   ·   [T]  Forschung   ·   [G]  Statistik   ·   [Esc]  Menü
    Im Handwerk: Klick auf ein Rezept stellt 1 her   ·   Rechtsklick 5   ·   Umschalt + Klick so viele wie möglich   ·   Klick auf einen laufenden Auftrag bricht ihn ab
@@ -3145,6 +3214,7 @@ func _process(delta: float) -> void:
 	reach_cool -= delta
 	fps_label.visible = Settings.show_fps
 	_update_tip()
+	_tafeln(delta)
 	_kabel_anzeige()
 	minimap_overlay.queue_redraw()
 	minimap_timer -= delta
@@ -3194,17 +3264,19 @@ func refresh(force: bool) -> void:
 		var g: Dictionary = Data.ziele[w.goals_done]
 		var have: int = w.produced.get(g["item"], 0)
 		goal_title.text = "ZIEL %d / %d" % [w.goals_done + 1, Data.ziele.size()]
-		goal_label.text = "%s\n%d / %d" % [g["text"].replace("AURORA", Data.schiff), mini(have, int(g["count"])), int(g["count"])]
+		goal_label.text = g["text"].replace("AURORA", Data.schiff)
+		goal_zahl.text = "%d / %d" % [mini(have, int(g["count"])), int(g["count"])]
 		goal_bar.value = clampf(float(have) / float(g["count"]), 0.0, 1.0)
 	else:
 		goal_title.text = "ALLE ZIELE ERREICHT"
 		goal_label.text = "Du bist ein Fabrik-Meister!"
+		goal_zahl.text = ""
 		goal_bar.value = 1.0
 	if w.current_research != "":
 		res_label.text = "Forschung: " + Data.TECHS[w.current_research]["name"]
 		res_bar.value = w.research_progress(w.current_research)
 	else:
-		res_label.text = "Keine Forschung aktiv – [T] öffnen"
+		res_label.text = "Keine Forschung  [T]"
 		res_bar.value = 0.0
 	if research_win.visible:
 		research_win.refresh()
@@ -3214,7 +3286,7 @@ func refresh(force: bool) -> void:
 		ship_label.text = "AURORA  %d %%" % int(pf * 100)
 		if w.heimat != null:
 			ship_bar.value = w.heimat.prozent() / 100.0
-			ship_label.text = "%s\n%d Bewohner  [F10]" % [("Bewohnbar: %.1f %%" % w.heimat.prozent()).replace(".", ",") if w.heimat.planet == "" else w.heimat.planet, w.heimat.siedler.size()]
+			ship_label.text = "%s · %d Bew. [F10]" % [("Bewohnbar: %.1f %%" % w.heimat.prozent()).replace(".", ",") if w.heimat.planet == "" else w.heimat.planet, w.heimat.siedler.size()]
 	if compass_label != null and main.view != null:
 		var hd: String = main.view.heading()
 		compass_label.text = "▲ %s  oben" % {"N": "Norden", "W": "Westen", "S": "Süden", "O": "Osten"}[hd]
@@ -3440,6 +3512,8 @@ func _update_tip() -> void:
 		var st := _status(b)
 		if st[0] != "":
 			txt += "\n" + st[0]
+		if Data.is_inserter(b.type) and not Eingabe.pad:
+			txt += "\n[R] drehen"
 		var tk: Array = [] if Eingabe.pad else main.tank(b)
 		if not tk.is_empty() and (Input.is_key_pressed(KEY_CTRL) or int(tk[0]) < maxi(5, int(tk[1]) / 2)):
 			txt += "\n[Strg] + Klick: %s nachfüllen (%d von %d)" % ["Munition" if b.type == "gun_turret" else "Raketen" if b.type == "missile_turret" else "Brennstoff", tk[0], tk[1]]

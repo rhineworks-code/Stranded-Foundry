@@ -214,3 +214,7 @@ func load_state(d: Dictionary) -> void:
 	out_count = int(d.get("out", 0))
 	progress = float(d.get("progress", 0.0))
 	load_fluids(d)
+
+
+func entnehmen(item: String, n: int, fach: String) -> int:
+	return _aus(inputs, item, n) if fach == "Zutat" else super(item, n, fach)

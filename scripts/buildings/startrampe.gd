@@ -216,3 +216,11 @@ func load_state(d: Dictionary) -> void:
 	z = str(d.get("z", "bereit"))
 	t = float(d.get("t", 0.0))
 	fracht = int(d.get("f", 0))
+
+
+func entnehmen(item: String, n: int, fach: String) -> int:
+	if fach == "Sonden":
+		var m := clampi(n, 0, sonden)
+		sonden -= m
+		return m
+	return _aus(lager, item, n) if fach == "" else super(item, n, fach)

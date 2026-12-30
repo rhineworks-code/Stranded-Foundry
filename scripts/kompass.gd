@@ -72,7 +72,7 @@ func _halb(fs: float) -> float:
 	for t in [main.ui.strom_tafel, main.ui.tier_win.tafel if main.ui.tier_win != null else null]:
 		if t != null and t.visible:
 			links = maxf(links, t.position.x + t.size.x)
-	var rechts: float = main.ui.minimap_panel.position.x if main.ui.minimap_panel != null and main.ui.minimap_panel.visible else size.x
+	var rechts := size.x
 	return clampf(minf(size.x * 0.5 - links, rechts - size.x * 0.5) - 34.0 * fs, 170.0 * fs, 400.0 * fs)
 
 

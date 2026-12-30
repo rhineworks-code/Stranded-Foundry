@@ -53,6 +53,7 @@ var fp_ground := 0.0           # geglättete Bodenhöhe unter den Füßen
 var atm = null                 # Himmel, Nebel, Nässe, Luft der Landschaften
 
 var sun: DirectionalLight3D
+var strahlen                   # Licht in der Luft (strahlen.gd)
 var grading                    # Farbstimmung und Leuchthöfe (grading.gd)
 var env: Environment
 var terrain: MeshInstance3D
@@ -126,6 +127,7 @@ func setup(p_main) -> void:
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
 	grading = preload("res://scripts/view3d/grading.gd").new(self)
+	strahlen = preload("res://scripts/view3d/strahlen.gd").new(self)
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.6, 0.7, 0.8)
 	env.fog_density = 0.0018
@@ -1054,13 +1056,7 @@ func apply_graphics() -> void:
 	env.ssr_fade_in = 0.2
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.3
-	env.volumetric_fog_enabled = fwd and sh >= 3 and Settings.clouds
-	env.volumetric_fog_density = 0.0035
-	env.volumetric_fog_albedo = Color(0.9, 0.85, 0.78)
-	env.volumetric_fog_anisotropy = 0.6
-	env.volumetric_fog_length = 90.0
-	env.volumetric_fog_ambient_inject = 0.25
-	env.volumetric_fog_sky_affect = 0.0
+	strahlen.anwenden()
 	if sh >= 3:
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	if clouds != null:
@@ -1824,6 +1820,7 @@ func update(dt: float) -> void:
 	if main.has_method("has_module") and main.has_module("night_vision") and night > 0.05:
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.55, 0.85, 0.6), night * 0.7)
 		env.ambient_light_energy += night * 1.1
+	strahlen.update(dt, world.daylight())
 	grading.update(dt, world.daylight())
 	cloud_mat.set_shader_parameter("light", lerpf(1.0, 0.15, night))
 	var pv3: Vector2 = main.player_vis() / T
@@ -2012,8 +2009,8 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 		p["wer"] = hmv.schlaeft
 	Models.update(p, b, dt, night)
 	S3.update(p, b)
-	if b.type == "hypertube" and int(p.get("dir", b.dir)) != b.dir:
-		_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir)
+	if int(p.get("dir", b.dir)) != b.dir and (b.type == "hypertube" or Data.is_inserter(b.type)):
+		_stand(p["root"], b.type, b.center_px() / T, Vector2(b.size), b.dir, b.fuss_y() if b.oben() else INF)
 	p["dir"] = b.dir
 	if b.type == "wind_turbine":
 		_kamera_frei(p, dt)

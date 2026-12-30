@@ -288,3 +288,15 @@ func load_state(d: Dictionary) -> void:
 	einstellen(d.get("e", ohne_einstellung()))
 	if burner:
 		load_fuel(d)
+
+
+func entnehmen(item: String, n: int, fach: String) -> int:
+	if fach != "Hand":
+		return super(item, n, fach)
+	if item != hand:
+		return 0
+	var m := clampi(n, 0, hand_n)
+	hand_n -= m
+	if hand_n == 0:
+		hand = ""
+	return m

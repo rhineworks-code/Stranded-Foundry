@@ -520,6 +520,28 @@ func _combat(delta: float) -> void:
 	Sfx.play_at("shot", player_pos, 0.7, 0.15)
 
 
+## Greifarm zum Drehen: der unter der Maus, sonst der im offenen Fenster
+func dreh_greifarm():
+	if not Eingabe.ueber_ui(get_viewport()):
+		var b = world.building_at(hover_tile)
+		if b != null and Data.is_inserter(b.type):
+			return b
+	if ui.bwin.visible and ui.open_b != null and Data.is_inserter(ui.open_b.type):
+		return ui.open_b
+	return null
+
+
+## Platzierten Greifarm um 90° drehen
+func greifarm_drehen(um := 1, b = null) -> bool:
+	if b == null:
+		b = dreh_greifarm()
+	if b == null:
+		return false
+	Net.request("orient", [b.pos.x, b.pos.y, (b.dir + um) % 4])
+	Sfx.play("rotate")
+	return true
+
+
 func on_building_destroyed(b) -> void:
 	if ui.open_b == b:
 		ui.close_building()
@@ -2135,6 +2157,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_Q, KEY_E:
 				pass
 			KEY_R:
+				if selected == "" and greifarm_drehen(3 if event.shift_pressed else 1):
+					return
 				if _stapel() != null:
 					stapel_gleich = not stapel_gleich
 				elif selected in Data.VERTICALS and VertikalBand.an_oeffnung(world, hover_tile):
