@@ -486,6 +486,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if n > 0:
 				world.message.emit("%d Sonar-Roboter %s los" % [n, "fliegt" if n == 1 else "fliegen"])
 				world.on_produced("survey_start", 1)
+			else:
+				world.message.emit("Sonar: " + world.sv.fertig_text())
 			return {}
 		"bots_recall":
 			world.sv.recall_all()

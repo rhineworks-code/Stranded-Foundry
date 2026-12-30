@@ -2486,6 +2486,10 @@ func _update_sonar_box() -> void:
 	bw_sonar_lbl.text = t
 	var idle: int = sv.bots.size() - out
 	bw_sonar_go.text = ("Umgebung erkunden  [J]" if idle > 0 else "Alle zurückrufen  [J]")
+	bw_sonar_go.disabled = sv.fertig()
+	if bw_sonar_go.disabled:
+		bw_sonar_lbl.text = "%d Roboter an Bord · %s" % [mk1 + mk2, sv.fertig_text()]
+		bw_sonar_go.text = "Alles erkundet"
 	# Knöpfe zum Einsetzen gebauter Roboter
 	var sig := "%d,%d" % [main.world.inv_count("survey_bot"), main.world.inv_count("survey_bot_mk2")]
 	if sig == bw_sonar_sig:

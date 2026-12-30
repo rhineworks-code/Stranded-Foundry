@@ -52,11 +52,26 @@ func busy() -> int:
 func send_all() -> int:
 	var n := 0
 	for b in bots:
-		if b["state"] == "idle":
+		if b["state"] == "idle" and _pick_target(b) != Vector2.INF:
 			b["state"] = "travel"
 			b["target"] = Vector2.INF
 			n += 1
 	return n
+
+
+var _fertig := false
+var _fertig_t := -9.0
+
+## Gibt es für keinen der Roboter an Bord noch etwas zu erkunden? (für die Anzeige, höchstens einmal je Sekunde geprüft)
+func fertig() -> bool:
+	if absf(world.time - _fertig_t) > 1.0:
+		_fertig_t = world.time
+		_fertig = busy() == 0 and bots.all(func(b): return _pick_target(b) == Vector2.INF)
+	return _fertig
+
+
+func fertig_text() -> String:
+	return "Umkreis von %d Feldern vollständig erkundet." % int(KINDS["mk2" if count("mk2") > 0 else "mk1"]["range"]) + ("" if count("mk2") > 0 else " Der Sonar-Roboter Mk2 kommt doppelt so weit.")
 
 
 ## Rückruf: alle Roboter zur AURORA
