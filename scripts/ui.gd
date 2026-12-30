@@ -11,7 +11,7 @@ var main = null
 var root: Control
 var bw_tp: HBoxContainer
 var bw_ht: HBoxContainer
-var bw_strom: HBoxContainer
+var bw_strom: HFlowContainer
 var bw_strom_t: Label
 var open_b = null
 
@@ -25,8 +25,9 @@ var goal_bar: ProgressBar
 var goal_label: Label
 var goal_zahl: Label
 var ziel_panel: PanelContainer
-const BW_MASS := 0.86          # Maschinenfenster etwas kleiner als die übrigen
+const BW_BREIT := 312.0        # Breite des Maschinenfensters
 var _bw_wer = null
+var _bw_neu := 0
 var _bw_eng := false           # Maschinenfenster steht links neben der Minikarte
 var hotbar_panel: PanelContainer
 var hotbar_slots: Array = []
@@ -647,13 +648,22 @@ func _tafeln(dt: float) -> void:
 	if bwin.visible:
 		if _bw_wer != open_b:
 			_bw_wer = open_b
+			_bw_neu = 6
+		if _bw_neu > 0:                    # die ersten Bilder steht noch der Inhalt des vorigen Gebäudes darin
+			_bw_neu -= 1
 			_bw_eng = false
-		if minimap_panel.visible and bwin.offset_top + bwin.size.y * BW_MASS > root.size.y + minimap_panel.offset_top - 6.0:
+		if minimap_panel.visible and bwin.offset_top + bwin.size.y > root.size.y + minimap_panel.offset_top - 6.0:
 			_bw_eng = true
 		bwin.offset_right = -262.0 if _bw_eng else -12.0
-		bwin.offset_left = bwin.offset_right - 358.0
+		bwin.offset_left = bwin.offset_right - BW_BREIT
+		# die Rezeptliste gibt nach, damit das Fenster auch bei großer Oberfläche ganz zu sehen ist
+		var rest: float = root.size.y - 24.0 - (bwin.get_combined_minimum_size().y - bw_rollen.custom_minimum_size.y)
+		bw_rollen.custom_minimum_size.y = clampf(rest, 90.0, 226.0)
+		bwin.custom_minimum_size.x = BW_BREIT
+		bwin.size = Vector2(BW_BREIT, 0.0)
+		var eng := minf(1.0, (root.size.y - 24.0) / maxf(bwin.size.y, 1.0))
 		bwin.pivot_offset = Vector2(bwin.size.x, 0.0)
-		bwin.scale = Vector2(BW_MASS, BW_MASS)
+		bwin.scale = Vector2(eng, eng)
 	var drauf: bool = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and minimap_panel.get_global_rect().has_point(root.get_global_mouse_position())
 	minimap_panel.modulate.a = move_toward(minimap_panel.modulate.a, 1.0 if drauf else Settings.mini_sicht, dt * 5.0)
 
@@ -1876,7 +1886,7 @@ func _build_building_window() -> void:
 	var ip := PanelContainer.new()
 	ip.theme_type_variation = "Inner"
 	bw_icon = TextureRect.new()
-	bw_icon.custom_minimum_size = Vector2(56, 56)
+	bw_icon.custom_minimum_size = Vector2(46, 46)
 	bw_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bw_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ip.add_child(bw_icon)
@@ -1885,11 +1895,11 @@ func _build_building_window() -> void:
 	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bw_status = Label.new()
 	bw_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bw_status.custom_minimum_size = Vector2(250, 0)
+	bw_status.custom_minimum_size = Vector2(200, 0)
 	bw_status.add_theme_font_size_override("font_size", 15)
 	sv.add_child(bw_status)
 	bw_bar = ProgressBar.new()
-	bw_bar.custom_minimum_size = Vector2(220, 10)
+	bw_bar.custom_minimum_size = Vector2(200, 8)
 	bw_bar.show_percentage = false
 	bw_bar.max_value = 1.0
 	sv.add_child(bw_bar)
@@ -1907,9 +1917,9 @@ func _build_building_window() -> void:
 	v.add_child(bw_mod)
 	bw_info = Label.new()
 	bw_info.theme_type_variation = "Small"
-	bw_info.add_theme_font_size_override("font_size", 15)
+	bw_info.add_theme_font_size_override("font_size", 14)
 	bw_info.autowrap_mode = TextServer.AUTOWRAP_WORD
-	bw_info.custom_minimum_size = Vector2(320, 0)
+	bw_info.custom_minimum_size = Vector2(280, 0)
 	v.add_child(bw_info)
 	bw_recipes_box = VBoxContainer.new()
 	var rl := Label.new()
@@ -1934,7 +1944,7 @@ func _build_building_window() -> void:
 	for m in ["oil_refinery", "chemical_plant", "centrifuge", "fermenter", "greenhouse", "field"]:
 		all_r += Data.machine_recipes(m)
 	for rid in all_r:
-		var b := slot(Data.recipe_icon(rid), 0, 42, false)
+		var b := slot(Data.recipe_icon(rid), 0, 36, false)
 		b.tooltip_text = Data.recipe_name(rid) + ("\nAlternatives Rezept" if Data.ALT.has(rid) else "")
 		if Data.ALT.has(rid):
 			var am := Label.new()
@@ -2015,11 +2025,13 @@ func _build_building_window() -> void:
 		bw_ht.add_child(hbtn)
 	v.add_child(bw_ht)
 	# Strom: Versorgung wie an der Statuslampe, Kabel ziehen und abnehmen
-	bw_strom = HBoxContainer.new()
+	bw_strom = HFlowContainer.new()
 	bw_strom.add_theme_constant_override("separation", 6)
 	bw_strom_t = Label.new()
 	bw_strom_t.theme_type_variation = "Small"
 	bw_strom_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bw_strom_t.clip_text = true
+	bw_strom_t.custom_minimum_size = Vector2(270, 0)
 	bw_strom.add_child(bw_strom_t)
 	for e in [["Kabel ziehen", func():
 				var sb = open_b
@@ -2679,6 +2691,8 @@ func _refresh_building() -> void:
 	if has_prog:
 		bw_bar.value = open_b.progress
 	bw_info.text = open_b.info_at(bw_ebene) if ist_c else open_b.info()
+	for k in open_b.pause:
+		bw_info.text += "\nNachschub pausiert: %s, noch %d s" % [Data.item_name(k), ceili(open_b.pause[k])]
 	bw_strom.visible = main.world.Kabel.strom(open_b)
 	if bw_strom.visible:
 		var nk: int = main.world.Kabel.belegt(main.world, open_b.pos)
@@ -2702,7 +2716,7 @@ func _refresh_building() -> void:
 		for s in sl:
 			var col := VBoxContainer.new()
 			col.add_theme_constant_override("separation", 1)
-			var b := slot(str(s[1]) if int(s[2]) > 0 else "", int(s[2]), 48)
+			var b := slot(str(s[1]) if int(s[2]) > 0 else "", int(s[2]), 42)
 			b.mouse_filter = Control.MOUSE_FILTER_PASS
 			if ist_c:
 				b.tooltip_text = "%s entnehmen (Klick)" % Data.item_name(s[1])
@@ -2748,7 +2762,7 @@ func _refresh_building() -> void:
 		for ch in bw_insert.get_children():
 			ch.queue_free()
 		for k in ins:
-			var b := slot(k, main.world.inv_count(k), 42)
+			var b := slot(k, main.world.inv_count(k), 36)
 			b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			b.tooltip_text = "%s einlegen" % Data.item_name(k)
 			if Data.MODULE.has(k) and not ist_c:

@@ -407,6 +407,7 @@ func _licht(night: float) -> void:
 		o.light_specular = 0.35
 		o.omni_attenuation = 1.1
 		add_child(o)
+		o.light_volumetric_fog_energy = 0.25          # Deckenlampen hellen die Luft nur leicht auf
 		_lichter.append(o)
 	for i in _lichter.size():
 		var o: OmniLight3D = _lichter[i]

@@ -351,6 +351,7 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 			if b != null and b.type == "container":
 				n = b.rein(int(p[4]) if p.size() > 4 else 0, item, int(p[3]))
 			elif b != null:
+				b.pause.erase(item)
 				while n < int(p[3]) and b.accepts(item) and b.insert(item):
 					n += 1
 			return {"inv": {item: int(p[3]) - n}, "n": n}
@@ -380,6 +381,8 @@ static func exec(world, game, a: String, p: Array) -> Dictionary:
 				return {}
 			var zahl := clampi(int(p[3]), 0, 5000)
 			var nm: int = b.raus(clampi(int(p[5]), 0, b.ebenen() - 1), str(p[2]), zahl) if b.type == "container" else b.entnehmen(str(p[2]), zahl, str(p[4]))
+			if nm > 0 and str(p[4]) != "Ausgang" and not b.type in ["container", "chest"]:
+				b.pause[str(p[2])] = b.PAUSE           # sonst legen Band und Greifarm es gleich wieder hinein
 			return {"inv": {p[2]: nm}} if nm > 0 else {}
 		"tausch":
 			# Wertmarken gegen Ware: p = [x, y, Nummer im Angebot]; die Marken sind schon bezahlt

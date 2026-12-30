@@ -65,7 +65,7 @@ func wants_power() -> bool:
 	if s == null or t == null:
 		return false
 	for it in _angebot(s, t):
-		if darf(it) and t.accepts(it):
+		if darf(it) and t.nimmt(it):
 			return true
 	return false
 
@@ -74,7 +74,7 @@ func wants_power() -> bool:
 ## ein Greifarm nicht mehr als nötig: So kommt auch am Ende einer Reihe noch etwas an.
 func _angebot(s, t) -> Array:
 	if s.type == "lab":
-		return s.ueberschuss(t) if t != null and t.type == "lab" else []
+		return s.ueberschuss(t, hand, hand_n) if t != null and t.type == "lab" else []
 	if t != null and t.type == "lab":
 		var l: Array = s.outputs().filter(func(i): return t.braucht_nachschub(i))
 		if l.size() > 1:                       # aus einer Kiste reihum statt erst alle roten
@@ -142,7 +142,7 @@ func tick(dt: float) -> void:
 		if s == null or t == null:
 			return
 		for it in _angebot(s, t):
-			if darf(it) and t.accepts(it) and s.take(it):
+			if darf(it) and t.nimmt(it) and s.take(it):
 				hand = it
 				hand_n = 1
 				grab = GRAB_TIME
@@ -184,7 +184,7 @@ func _release() -> void:
 		elif stacks and n > 1 and t.drop(hand, 1, true):
 			hand_n -= 1
 	else:
-		while hand_n > 0 and t.accepts(hand) and t.insert(hand):
+		while hand_n > 0 and t.nimmt(hand) and t.insert(hand):
 			hand_n -= 1
 	if hand_n <= 0:
 		hand = ""

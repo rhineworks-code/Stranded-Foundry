@@ -2,7 +2,6 @@ extends "res://scripts/buildings/building.gd"
 ## Labor: verbraucht Forschungspakete und erforscht die gewählte Technologie.
 
 const PACK_MAX := 200
-const PACK_REST := 15         # so viele Pakete je Sorte bleiben im Labor, den Rest geben Greifarme ans nächste weiter
 const PACK_ARM := 30          # ab so vielen Paketen einer Sorte legen Greifarme nichts mehr nach
 
 var packs := {}
@@ -45,14 +44,26 @@ func insert(item: String) -> bool:
 	return true
 
 
-## Pakete, die ein Greifarm ins nächste Labor weitergeben darf: zuerst die, von denen dort am wenigsten liegt
-func ueberschuss(ziel) -> Array:
+## Pakete, die ein Greifarm ins nächste Labor weitergibt. Beide gleichen sich an: Es wandert nur, wovon hier mindestens
+## zwei mehr liegen als dort (was der Greifarm schon in der Hand hat, zählt dort mit). So hortet kein Labor, keines
+## wird leer geräumt, und zwei Labore tauschen nicht endlos hin und her. Zuerst kommt, was die laufende Forschung braucht.
+func ueberschuss(ziel, hand := "", hand_n := 0) -> Array:
+	var braucht: Array = _tech().get("packs", [])
 	var l := []
 	for p in Data.PACKS:
-		if int(packs.get(p, 0)) > PACK_REST and ziel.braucht_nachschub(p):
+		var hier := int(packs.get(p, 0))
+		var dort := int(ziel.packs.get(p, 0)) + (hand_n if p == hand else 0)
+		if hier <= 0 or dort >= PACK_ARM:
+			continue
+		# das letzte Paket geht weiter, wenn dieses Labor gerade arbeitet und das andere darauf wartet
+		if hier - dort >= 2 or (dort == 0 and unit_active and not ziel.unit_active and p in braucht):
 			l.append(p)
 	if l.size() > 1:
-		l.sort_custom(func(a, b): return int(ziel.packs.get(a, 0)) < int(ziel.packs.get(b, 0)))
+		l.sort_custom(func(x, y):
+			var bx: bool = x in braucht
+			if bx != (y in braucht):
+				return bx
+			return int(ziel.packs.get(x, 0)) < int(ziel.packs.get(y, 0)))
 	return l
 
 
@@ -61,7 +72,7 @@ func braucht_nachschub(item: String) -> bool:
 
 
 func take(item: String) -> bool:
-	if int(packs.get(item, 0)) <= PACK_REST:
+	if int(packs.get(item, 0)) <= 0:
 		return false
 	add_to(packs, item, -1)
 	return true
@@ -119,7 +130,7 @@ func info() -> String:
 		s = "Forscht: %s\nBenötigt je Einheit: %s\n" % [t["name"], ", ".join(names)]
 		if not unit_active and not _has_packs(t):
 			s += "⚠ Es fehlen Forschungspakete!\n"
-	s += "Tempo dieses Labors: %d %%\nEin Greifarm zum nächsten Labor gibt alles über %d Pakete je Sorte weiter" % [int(speed_factor() * 100), PACK_REST]
+	s += "Tempo dieses Labors: %d %%\nGreifarme zwischen Laboren verteilen die Pakete gleichmäßig" % int(speed_factor() * 100)
 	return s
 
 

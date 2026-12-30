@@ -11,6 +11,7 @@ static var _cache := {}
 var v := PackedVector3Array()
 var n := PackedVector3Array()
 var c := PackedColorArray()
+var gq := []                         # Glasscheiben als Vierecke (für die Lichtbündel)
 var gv := PackedVector3Array()          # Glas
 var gn := PackedVector3Array()
 var shade := 1.0
@@ -28,7 +29,7 @@ static func holen(k: String, m: String, muster := "") -> Dictionary:
 
 
 func _fertig() -> Dictionary:
-	return {"o": _mesh(v, n, c), "g": _mesh(gv, gn, PackedColorArray()) if not gv.is_empty() else null}
+	return {"o": _mesh(v, n, c), "g": _mesh(gv, gn, PackedColorArray()) if not gv.is_empty() else null, "s": gq}
 
 
 static func _mesh(a: PackedVector3Array, nn: PackedVector3Array, cc: PackedColorArray) -> ArrayMesh:
@@ -177,6 +178,7 @@ func scheibe(p: Vector3, nrm: Vector3, r: float, m: int, seg := 10) -> void:
 
 
 func glas(a: Vector3, b: Vector3, d: Vector3, e: Vector3) -> void:
+	gq.append([tf * a, tf * b, tf * d, tf * e])
 	var nrm := (b - a).cross(d - a).normalized()
 	for q in [a, b, d, a, d, e]:
 		gv.append(tf * q)

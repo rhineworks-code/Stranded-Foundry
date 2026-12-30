@@ -60,7 +60,7 @@ func _try_output() -> void:
 	if Data.is_belt(t.type):
 		if push_to_belt(out_item, 0.0, 0.0):
 			_weiter()
-	elif t.accepts(out_item) and t.insert(out_item):
+	elif t.nimmt(out_item) and t.insert(out_item):
 		_weiter()
 
 

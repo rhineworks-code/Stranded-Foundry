@@ -257,7 +257,7 @@ func _give(over: float) -> void:
 			items.remove_at(0)
 	elif nb.type == "chest" or nb.type in Data.EINWURF:
 		var it: Dictionary = items[0]
-		while int(it["n"]) > 0 and nb.accepts(it["item"]) and nb.insert(it["item"]):
+		while int(it["n"]) > 0 and nb.nimmt(it["item"]) and nb.insert(it["item"]):
 			it["n"] = int(it["n"]) - 1
 		if int(it["n"]) <= 0:
 			items.remove_at(0)

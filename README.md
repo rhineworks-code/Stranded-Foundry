@@ -206,7 +206,7 @@ Labore (3×3, Strom) verbrauchen Forschungspakete: rot (Kupfer + Zahnrad), grün
 blau (⚙ 2 erw. Schaltkreise + Motoreinheit + Batterie). Der Technologiebaum hat 4 Stufen und
 schaltet Gebäude, Rezepte, Stahl und Boni frei (Fenster mit **T**). Eine fünfte Stufe und die Endlos-Forschung folgen nach dem Start der AURORA.
 Schneller forschen: mehr Labore · Forschungstempo 1–3 · Module im Labor (3 Plätze) ·
-Labore in einer Reihe: Ein Greifarm zwischen zwei Laboren gibt Pakete weiter, 15 je Sorte bleiben im Labor. ·
+Labore in einer Reihe: Greifarme zwischen den Laboren verteilen die Pakete gleichmäßig; zuerst kommt, was die laufende Forschung braucht. ·
 Bordcomputer-Bonus +20 % sobald das Schiff zu 50 % repariert ist.
 
 ### Nach dem Start: Orbit und Endlos-Forschung
@@ -347,7 +347,7 @@ Bäume im Umkreis von 5 Feldern und andere Windräder näher als 9 Felder kosten
 
 ### Stromnetz, Speicher und Kernkraft
 - **Farbstimmung und Leuchten:** Jede Landschaft hat eigene Farben, dazu kommen Abend, Nacht, Höhle und Wetter (`scripts/view3d/grading.gd`). Lampen, Neonkanten, Glut und Leuchtpflanzen strahlen im Dunkeln ab. Beides lässt sich in den Grafikeinstellungen abschalten.
-- **Entnehmen per Rechtsklick:** Im Maschinenfenster nimmt ein Rechtsklick auf Eingang, Brennstoff oder Ausgang die Hälfte heraus, [Strg] + Rechtsklick alles. Bei Containern gilt es je Sorte und Ebene.
+- **Entnehmen per Rechtsklick:** Im Maschinenfenster nimmt ein Rechtsklick auf Eingang, Brennstoff oder Ausgang die Hälfte heraus, [Strg] + Rechtsklick alles. Bei Containern gilt es je Sorte und Ebene. Bänder und Greifarme füllen das Entnommene 20 Sekunden lang nicht nach; wer selbst etwas einlegt, hebt die Pause auf.
 - **Greifarm drehen:** [R] dreht einen platzierten Greifarm unter der Maus oder im offenen Fenster, [Umschalt] + [R] andersherum.
 - **Bildschirm:** Ziele links und Minikarte rechts neben der Schnellleiste, Maschinenfenster oben rechts. Die Minikarte ist zu 35 % sichtbar und unter der Maus ganz; der Wert steht in den Einstellungen unter „Spiel“.
 - **Nachfüllen (Strg + Klick):** Öfen, Brenner-Bohrer, Kohlegeneratoren, Kessel und Geschütztürme bekommen Brennstoff oder Munition aus dem Inventar: beim ersten Klick halb voll, beim zweiten ganz. Mit gehaltener Maustaste darübergezogen füllt es eine ganze Reihe. Controller: Bauen-Taste.

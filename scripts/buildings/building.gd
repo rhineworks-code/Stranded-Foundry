@@ -388,6 +388,22 @@ func insert(_item: String) -> bool:
 	return false
 
 
+const PAUSE := 20.0             # so lange (Sekunden) füllen Bänder und Greifarme nichts nach, was man von Hand entnommen hat
+var pause := {}                 # Gegenstand -> Restzeit
+
+
+## Wie accepts(), aber für Bänder, Greifarme und Bohrer
+func nimmt(item: String) -> bool:
+	return accepts(item) and (pause.is_empty() or not pause.has(item))
+
+
+func _pausen(dt: float) -> void:
+	for k in pause.keys():
+		pause[k] -= dt
+		if pause[k] <= 0.0:
+			pause.erase(k)
+
+
 func outputs() -> Array:
 	return []
 
@@ -425,6 +441,8 @@ func _aus(d: Dictionary, item: String, n: int) -> int:
 # ---------- Simulation / Anzeige ----------
 ## Ein Simulationsschritt: Lähmung, Selbstreparatur, Signalsteuerung, Arbeit (tick) und Abnutzung
 func schritt(dt: float) -> void:
+	if not pause.is_empty():
+		_pausen(dt)
 	if stun > 0.0:
 		stun -= dt
 		working = false
