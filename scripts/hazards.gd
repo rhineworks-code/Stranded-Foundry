@@ -723,7 +723,7 @@ func _weather_step(dt: float) -> void:
 			# Blitz schlägt bevorzugt in Gebäude ein
 			var cand := []
 			for b in world.buildings:
-				if not b.type in Data.UNANTASTBAR and b.center_px().distance_to(pp) < 30.0 * T and not world.bau.gedeckt(b.kachel(), b.fuss_y()):
+				if not b.type in Data.UNANTASTBAR and b.center_px().distance_to(pp) < 30.0 * T and not _geschuetzt(b, b.kachel()):
 					cand.append(b)
 			var at := pp + Vector2(randf_range(-20, 20), randf_range(-20, 20)) * T
 			if not cand.is_empty() and randf() < 0.75:
@@ -748,6 +748,11 @@ func _weather_step(dt: float) -> void:
 ## Wie weit ein Wert in „Neue Heimat“ schon ist, 0 … 1 (sonst immer 0)
 func _ruhe(wert: String) -> float:
 	return float(world.heimat.werte[wert]) if world.heimat != null else 0.0
+
+
+## Schützt ein Dach dieses Gebäude? Es genügt, dass die getroffene Kachel oder die Mitte darunter liegt
+func _geschuetzt(b, t: Vector2i) -> bool:
+	return world.bau.gedeckt(t, b.fuss_y()) or world.bau.gedeckt(b.pos + b.size / 2, b.fuss_y())
 
 
 ## Kommt ein Meteorit hier herunter, ohne ein Dach zu streifen? Er fliegt schräg an (hazard_view.gd), darum zählt der Umkreis
@@ -795,7 +800,7 @@ func lightning(at: Vector2) -> Dictionary:
 	var dort: Array = world.alle_an(t)
 	dort.sort_custom(func(a, b): return a.fuss_y() < b.fuss_y())
 	var b2 = dort.back() if not dort.is_empty() else null          # der Blitz trifft das oberste
-	if b2 != null and not b2.type in Data.UNANTASTBAR and hostile() and not world.bau.gedeckt(t, b2.fuss_y()):
+	if b2 != null and not b2.type in Data.UNANTASTBAR and hostile() and not _geschuetzt(b2, t):
 		b2.stun = 25.0
 		if world.mode() == "survival":
 			b2.hp -= 120.0
@@ -815,7 +820,7 @@ func meteor(t: Vector2i, kind: int) -> void:
 			var b = world.building_at(q)
 			if hostile():
 				for g in world.alle_an(q).duplicate():
-					if g.type == "ship" or g.fuss_y() < dach - 0.5 or world.bau.gedeckt(q, g.fuss_y()) or world.bau.gedeckt(Vector2i((g.center_px() / T).floor()), g.fuss_y()):
+					if g.type == "ship" or g.fuss_y() < dach - 0.5 or _geschuetzt(g, q):
 						continue                   # der Brocken zerplatzt am Hallendach, darunter bleibt alles heil
 					g.hp -= 90.0 * mode_mult()
 					g.hit_t = 3.0
