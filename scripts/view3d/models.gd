@@ -37,6 +37,8 @@ static func vis_scale(type: String, b = null) -> Vector3:
 		return Vector3.ONE * ROVER_K
 	if type == "container" or Data.is_vertical(type) or type == "pipe_riser" or type in Data.WIE_GEBAUT:
 		return Vector3.ONE
+	if type == "ship":
+		return Vector3.ONE * Data.schiff_k()
 	if not Data.big:
 		return Vector3.ONE
 	if Data.is_drill(type):
@@ -44,8 +46,6 @@ static func vis_scale(type: String, b = null) -> Vector3:
 		return Vector3.ONE * (float(b.size.x if b != null else Data.buildings[type]["size"].x) / Data.orig_size(type).x)
 	if type == "chest":
 		return Vector3(1.08, 1.04, 1.18)         # füllt die Kachel, damit Bänder ohne Lücke heranreichen
-	if type == "ship":
-		return Vector3.ONE * Data.schiff_k()
 	if type in ["pole", "medium_pole", "lightning_rod"]:
 		return Vector3(1.15, POLE_K, 1.15)
 	if type == "wall":

@@ -2828,7 +2828,7 @@ func _bheight(type: String) -> float:
 		"burner_drill", "electric_drill", "electric_drill_2":
 			return 2.5
 		"ship":
-			return 2.85 * Data.schiff_k() if Data.big else 3.0
+			return 2.85 * Data.schiff_k()
 	return 3.6 if Data.big else 2.5
 
 

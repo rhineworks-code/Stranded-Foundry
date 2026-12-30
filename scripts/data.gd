@@ -1025,13 +1025,14 @@ var _orig_size := {}
 
 
 ## Maßstab der AURORA. Das Wrack ragt weit über seine eigentliche Stellfläche hinaus: SCHIFF_FELD ist der Platz, den es
-## wirklich einnimmt, gemessen ab der Kachel in seiner Mitte. Die HELIOS aus „Neue Heimat“ bleibt kleiner.
-const SCHIFF_K := 3.5
-const SCHIFF_FELD := Rect2i(-13, -7, 24, 16)
+## wirklich einnimmt, gemessen ab der Kachel in seiner Mitte. Gilt in allen Welten, auch in denen der ersten
+## Kartenfassungen. Nur die HELIOS aus „Neue Heimat“ bleibt etwas kleiner.
+const SCHIFF_K := 2.0
+const SCHIFF_FELD := Rect2i(-8, -4, 14, 9)
 
 
 func schiff_gross() -> bool:
-	return big and not heimat
+	return not heimat
 
 
 func schiff_k() -> float:
@@ -1040,7 +1041,7 @@ func schiff_k() -> float:
 
 ## So viele Kacheln vor der Schiffsmitte steht man davor
 func schiff_vor() -> float:
-	return 10.2 if schiff_gross() else 4.9 if big else 3.4
+	return 6.0 if schiff_gross() else 4.9
 
 
 func schiff_feld(mitte: Vector2) -> Rect2i:
