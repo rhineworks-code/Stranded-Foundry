@@ -554,7 +554,7 @@ func _cmd_tp(args: Array) -> void:
 	var T: float = Data.TILE
 	var p := Vector2.ZERO
 	if args.size() == 1 and str(args[0]).to_lower() in ["ship", "aurora", "home"]:
-		p = main.ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+		p = main.ship.center_px() + Vector2(0, Data.schiff_vor() * T)
 	elif args.size() >= 2 and str(args[0]).is_valid_float() and str(args[1]).is_valid_float():
 		p = Vector2(float(args[0]) + 0.5, float(args[1]) + 0.5) * T
 	else:

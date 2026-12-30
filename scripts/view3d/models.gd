@@ -45,7 +45,7 @@ static func vis_scale(type: String, b = null) -> Vector3:
 	if type == "chest":
 		return Vector3(1.08, 1.04, 1.18)         # füllt die Kachel, damit Bänder ohne Lücke heranreichen
 	if type == "ship":
-		return Vector3.ONE * 1.75
+		return Vector3.ONE * Data.schiff_k()
 	if type in ["pole", "medium_pole", "lightning_rod"]:
 		return Vector3(1.15, POLE_K, 1.15)
 	if type == "wall":
@@ -403,9 +403,10 @@ static func _ship(r: Node3D, p: Dictionary) -> void:
 	var low := Settings.stufe() <= 0
 	p["mound_mat"] = AUR.ground_mat(1)
 	AUR.mound(p["wreck"]["root"], p["mound_mat"], low)
-	p["fires"] = AUR.flames(r, Vector3(-0.62, 0.40, 0.06), 0.62, 1 if low else 3) + AUR.flames(r, Vector3(-1.95, 0.44, -0.42), 0.42, 1 if low else 2)
-	p["smokes"] = [AUR.smoke(r, Vector3(-0.60, 1.0, 0.05), 0.9), AUR.smoke(r, Vector3(-1.95, 0.85, -0.42), 0.65)]
-	p["light"] = M.light(r, Vector3(-0.2, 2.0, 0), Color(1.0, 0.45, 0.12), 7.0)
+	var gr: float = Data.schiff_k() / 1.75      # Flammen und Rauch wachsen nicht von selbst mit dem Modell
+	p["fires"] = AUR.flames(r, Vector3(-0.62, 0.40, 0.06), 0.62 * gr, 1 if low else 3) + AUR.flames(r, Vector3(-1.95, 0.44, -0.42), 0.42 * gr, 1 if low else 2)
+	p["smokes"] = [AUR.smoke(r, Vector3(-0.60, 1.0, 0.05), 0.9 * gr), AUR.smoke(r, Vector3(-1.95, 0.85, -0.42), 0.65 * gr)]
+	p["light"] = M.light(r, Vector3(-0.2, 2.0, 0), Color(1.0, 0.45, 0.12), 4.0 * Data.schiff_k())
 
 
 static func update_ship(p: Dictionary, s, dt: float, night: float) -> void:

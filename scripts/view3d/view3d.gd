@@ -2824,7 +2824,7 @@ func _bheight(type: String) -> float:
 		"burner_drill", "electric_drill", "electric_drill_2":
 			return 2.5
 		"ship":
-			return 5.0 if Data.big else 3.0
+			return 2.85 * Data.schiff_k() if Data.big else 3.0
 	return 3.6 if Data.big else 2.5
 
 
@@ -3101,7 +3101,11 @@ func _oy(x: float, z: float) -> float:
 func ov_geb(b, rand: float, col: Color, w := 0.07, h := 0.06) -> void:
 	var alt := ov_y
 	ov_y = b.fuss_y() if b.oben() else INF
-	ov_frame(b.rect_px().grow(rand), col, w, h)
+	var r: Rect2 = b.rect_px()
+	if b.type == "ship" and Data.schiff_gross():
+		var f := Data.schiff_feld(b.center_px() / T)
+		r = Rect2(Vector2(f.position) * T, Vector2(f.size) * T)
+	ov_frame(r.grow(rand), col, w, h)
 	ov_y = alt
 
 

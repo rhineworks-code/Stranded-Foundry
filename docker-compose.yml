@@ -18,7 +18,7 @@ services:
       FG_AUTOSAVE_MIN: "5"      # Minuten zwischen automatischen Speicherungen
       FG_BACKUPS: "10"          # so viele ältere Stände bleiben in /data/backups
       FG_SEED: "0"              # 0 = zufällige neue Welt
-      FG_SPIEL: "classic"       # classic = Bruchlandung | heimat = Neue Heimat  (nur für neue Welten)
+      FG_SPIEL: "classic"       # classic = Bruchlandung (heimat ist zurzeit abgeschaltet)
       FG_MODE: "normal"         # peaceful | normal | survival  (nur für neue Welten)
       FG_MAP: "endless"         # endless | small | medium | large
       FG_RESOURCES: "normal"    # low | normal | high

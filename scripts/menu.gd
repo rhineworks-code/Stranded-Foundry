@@ -318,6 +318,10 @@ func _build_new() -> void:
 	spiel_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	spiel_desc.custom_minimum_size = Vector2(440, 62)
 	v.add_child(spiel_desc)
+	if not Settings.HEIMAT_AN:
+		opt_spiel.select(0)
+		opt_spiel.get_parent().visible = false
+		spiel_desc.visible = false
 	opt_mode = _option(v, "Schwierigkeit", MODES, o.get("mode", "normal"))
 	new_desc = Label.new()
 	new_desc.theme_type_variation = "Small"

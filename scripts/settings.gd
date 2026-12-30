@@ -377,6 +377,10 @@ func to_menu() -> void:
 	Lade.wechsel("res://menu.tscn", "Zurück zum Hauptmenü …")
 
 
+## Der Modus „Neue Heimat“ wird überarbeitet: Neue Welten gibt es damit vorerst nicht, vorhandene lassen sich weiter laden
+const HEIMAT_AN := false
+
+
 ## Startet jetzt eine Welt im Modus „Neue Heimat“? Die Oberfläche richtet sich beim Aufbau danach
 func heimat_kommt() -> bool:
 	if Net.is_client():

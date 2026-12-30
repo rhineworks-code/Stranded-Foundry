@@ -178,7 +178,7 @@ func _start_from_net() -> bool:
 	if bau.an():
 		bau.aus()
 	_ensure_ship()
-	player_pos = pd.get("pos", ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T))
+	player_pos = pd.get("pos", ship.center_px() + Vector2(0, Data.schiff_vor() * T))
 	player_prev = player_pos
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
@@ -200,7 +200,7 @@ func _on_net_failed(reason: String) -> void:
 
 ## Spawnpunkt für neue Mitspieler (Host)
 func spawn_pos(i: int) -> Vector2:
-	var base: Vector2 = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+	var base: Vector2 = ship.center_px() + Vector2(0, Data.schiff_vor() * T)
 	return base + Vector2((i % 4) * 1.2 - 1.8, (i / 4) * 1.2) * T
 
 
@@ -267,6 +267,20 @@ var spot := {}                 # aus der Störungsliste gezeigte Maschine: {"b",
 
 
 ## Wegweiser und Rahmen zu einer Maschine zeigen
+## Stand die Figur in einem älteren Spielstand dort, wo jetzt das größere Wrack liegt? Dann davor stellen
+func _aus_dem_wrack() -> void:
+	var c: Vector2 = ship.center_px() / T
+	var p := player_pos / T
+	if not Data.schiff_feld(c).has_point(Vector2i(p.floor())):
+		return
+	for r in range(0, 24):
+		for s in ([0] if r == 0 else [-r, r]):
+			var q := c + Vector2(s, Data.schiff_vor())
+			if not world.grid.has(Vector2i(q.floor())) and not world.is_water(Vector2i(q.floor())):
+				player_pos = q * T
+				return
+
+
 ## Umkreis einer Wartungsstation; Maschinen, die Pflege brauchen, sind umrandet
 func _wartungskreis(ctr: Vector2, st) -> void:
 	var r: float = world.SCRIPTS["service_station"].RADIUS * T
@@ -395,7 +409,7 @@ func hurt(dmg: float) -> void:
 		luft = false
 		auf = false
 		jet_an = false
-		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+		player_pos = ship.center_px() + Vector2(0, Data.schiff_vor() * T)
 		player_prev = player_pos
 		view_center = player_pos
 		ui.toast("Du wurdest überwältigt und bist zur AURORA zurückgekrochen …".replace("AURORA", Data.schiff), Color(1, 0.45, 0.4))
@@ -587,7 +601,7 @@ func new_game() -> void:
 	play_time = 0.0
 	ui.close_building()
 	_ensure_ship()
-	player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+	player_pos = ship.center_px() + Vector2(0, Data.schiff_vor() * T)
 	player_prev = player_pos
 	world.chart_around(player_pos / T, world.CHART_R + 0.4, true)
 	facing = -PI * 0.5
@@ -681,6 +695,9 @@ func _ensure_ship() -> void:
 			world.ship_ref = ship
 			return
 	world.clear_area(world.ship_pos() - Vector2i(3, 3), Data.building_size("ship", 0) + Vector2i(6, 6))
+	if Data.schiff_gross():
+		var f := Data.schiff_feld(Vector2(world.ship_pos()) + Vector2(Data.building_size("ship", 0)) * 0.5).grow(2)
+		world.clear_area(f.position, f.size)
 	ship = world.place("ship", world.ship_pos(), 0)
 	world.ship_ref = ship
 
@@ -3013,7 +3030,9 @@ func load_game(id := "") -> void:
 	if d.has("player_x"):
 		player_pos = Vector2(float(d["player_x"]), float(d["player_y"]))
 	else:
-		player_pos = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+		player_pos = ship.center_px() + Vector2(0, Data.schiff_vor() * T)
+	if Data.schiff_gross() and not ship.is_repaired():
+		_aus_dem_wrack()
 	player_prev = player_pos
 	play_time = float(d.get("play_time", 0.0))
 	view_center = player_pos

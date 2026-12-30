@@ -1024,6 +1024,29 @@ var big := false
 var _orig_size := {}
 
 
+## Maßstab der AURORA. Das Wrack ragt weit über seine eigentliche Stellfläche hinaus: SCHIFF_FELD ist der Platz, den es
+## wirklich einnimmt, gemessen ab der Kachel in seiner Mitte. Die HELIOS aus „Neue Heimat“ bleibt kleiner.
+const SCHIFF_K := 3.5
+const SCHIFF_FELD := Rect2i(-13, -7, 24, 16)
+
+
+func schiff_gross() -> bool:
+	return big and not heimat
+
+
+func schiff_k() -> float:
+	return SCHIFF_K if schiff_gross() else 1.75
+
+
+## So viele Kacheln vor der Schiffsmitte steht man davor
+func schiff_vor() -> float:
+	return 10.2 if schiff_gross() else 4.9 if big else 3.4
+
+
+func schiff_feld(mitte: Vector2) -> Rect2i:
+	return Rect2i(Vector2i(mitte.floor()) + SCHIFF_FELD.position, SCHIFF_FELD.size)
+
+
 func set_scale(gen: int) -> void:
 	if _orig_size.is_empty():
 		for id in buildings:

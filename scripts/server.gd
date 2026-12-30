@@ -71,7 +71,7 @@ func _ready() -> void:
 func _new_world(seed_v: int) -> void:
 	world.clear_buildings()
 	world.opts = {"mode": _env("FG_MODE", "normal"), "map": "large" if _env("FG_MAP", "endless") == "endless" else _env("FG_MAP", "endless"), "res": _env("FG_RESOURCES", "normal"), "gen": 5, "endless": _env("FG_MAP", "endless") == "endless"}
-	if _env("FG_SPIEL", "") == "heimat":
+	if _env("FG_SPIEL", "") == "heimat" and Settings.HEIMAT_AN:
 		world.opts["spiel"] = "heimat"
 	world.generate(seed_v if seed_v != 0 else randi())
 	world.time = 30.0
@@ -92,12 +92,15 @@ func _ensure_ship() -> void:
 			world.ship_ref = ship
 			return
 	world.clear_area(world.ship_pos() - Vector2i(3, 3), Vector2i(12, 10))
+	if Data.schiff_gross():
+		var f := Data.schiff_feld(Vector2(world.ship_pos()) + Vector2(Data.building_size("ship", 0)) * 0.5).grow(2)
+		world.clear_area(f.position, f.size)
 	ship = world.place("ship", world.ship_pos(), 0)
 	world.ship_ref = ship
 
 
 func spawn_pos(i: int) -> Vector2:
-	var base: Vector2 = ship.center_px() + Vector2(0, (4.9 if Data.big else 3.4) * T)
+	var base: Vector2 = ship.center_px() + Vector2(0, Data.schiff_vor() * T)
 	return base + Vector2((i % 4) * 1.2 - 1.8, (i / 4) * 1.2) * T
 
 

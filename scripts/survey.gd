@@ -72,7 +72,7 @@ func tick(dt: float) -> void:
 	if Net.is_client() or bots.is_empty():
 		return
 	if world.ship_ref != null:
-		home = world.ship_ref.center_px() + Vector2(1.2 * T, 3.2 * T)
+		home = world.ship_ref.center_px() + Vector2(1.2 * T, (Data.schiff_vor() - 1.7) * T)
 	for b in bots:
 		if b["state"] == "idle":
 			b["pos"] = home + Vector2((int(b["id"]) - 1) * 0.9 * T, 0)

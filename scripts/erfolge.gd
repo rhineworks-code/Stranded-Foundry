@@ -3,6 +3,11 @@ extends RefCounted
 
 const DATEI := "user://erfolge.json"
 ## [Kennung, Name, Beschreibung, Symbol, Zielwert]
+## Erfolge für die Anzeige: Die aus „Neue Heimat“ (h_…) fehlen, solange der Modus abgeschaltet ist, außer man hat sie schon
+static func sichtbar(hat) -> Array:
+	return LISTE.filter(func(e): return Settings.HEIMAT_AN or Data.heimat or not str(e[0]).begins_with("h_") or hat.has(e[0]))
+
+
 const LISTE := [
 	["erz", "Erste Schläge", "Baue dein erstes Erz ab", "iron_ore", 1],
 	["strom", "Es werde Licht", "Bring ein Stromnetz zum Laufen", "pole", 1],

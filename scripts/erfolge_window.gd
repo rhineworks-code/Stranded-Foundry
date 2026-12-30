@@ -54,11 +54,11 @@ func _process(dt: float) -> void:
 func refresh() -> void:
 	_t = 2.0
 	var er = main.erfolge
-	_titel.text = "Erfolge   %d / %d" % [er.hat.size(), Erfolge.LISTE.size()]
+	_titel.text = "Erfolge   %d / %d" % [er.hat.size(), Erfolge.sichtbar(er.hat).size()]
 	for c in _gitter.get_children():
 		_gitter.remove_child(c)
 		c.queue_free()
-	var l: Array = Erfolge.LISTE.duplicate()
+	var l: Array = Erfolge.sichtbar(er.hat)
 	l.sort_custom(func(a, b): return er.hat.has(a[0]) and not er.hat.has(b[0]))
 	for e in l:
 		_gitter.add_child(karte(e, er))

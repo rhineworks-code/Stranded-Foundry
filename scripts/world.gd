@@ -495,6 +495,18 @@ func alle_an(t: Vector2i) -> Array:
 	return ([g] if g != null and not g in oben_an[t] else []) + oben_an[t]
 
 
+## Das Wrack belegt den ganzen Platz, den es einnimmt. Was in älteren Spielständen schon dort steht, bleibt stehen: es
+## wird nach dem Schiff geladen und nimmt sich seine Kacheln zurück.
+func _schiff_platz(b) -> void:
+	var f: Rect2i = Data.schiff_feld(b.center_px() / 32.0)
+	for y in range(f.position.y, f.end.y):
+		for x in range(f.position.x, f.end.x):
+			var t := Vector2i(x, y)
+			if in_bounds(t) and not grid.has(t) and not is_water(t):
+				grid[t] = b
+				remove_deco(t)
+
+
 func _eintragen(b) -> void:
 	for t in b.tiles():
 		grid[t] = b
@@ -1989,6 +2001,8 @@ func place(type: String, p: Vector2i, d: int, p_size := Vector2i.ZERO):
 	else:
 		tick_order = tick_order + [b]      # nach den Bändern in Baureihenfolge, siehe _order_buildings()
 	_eintragen(b)
+	if type == "ship" and Data.schiff_gross():
+		_schiff_platz(b)
 	for t in b.tiles():
 		if Data.deco_is_busch(deco_at(t)):
 			remove_deco(t)
