@@ -534,6 +534,17 @@ func ladder(x: float, z: float, foot: float, dir: Vector2) -> float:
 
 
 
+## Liegt über dieser Höhe irgendetwas, das einen Einschlag abfängt? Dach, Decke, aber auch Rampe oder Treppe
+func gedeckt(t: Vector2i, y: float) -> bool:
+	if roof_over(t, y) < INF:
+		return true
+	t = world.unten(t)
+	for p in tiles.get(t, []):
+		if def(p)["art"] == "schraeg" and top_at(p, t.x + 0.5, t.y + 0.5) > y + 0.9:
+			return true
+	return false
+
+
 ## Höhe des obersten Dachs oder Bodens über einer Kachel, -INF ohne
 func dach(t: Vector2i) -> float:
 	var y := -INF

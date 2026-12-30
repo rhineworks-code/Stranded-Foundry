@@ -98,7 +98,7 @@ Klippen halten Rover und Gebäude auf, Figuren klettern langsam hinauf. Am Hang 
 Förderbänder, Bandteiler und Rohre folgen der Neigung.
 Durch Seen kann man schwimmen (langsamer als laufen, nicht mit dem Rover), zugefrorene Seen der Eisregion tragen Figur und Rover.
 Wetter: Regen mit Pfützen und nassem Metall, Bodennebel am Morgen, Polarlichter in der Nacht, Sandsturm mit ziehenden Staubschwaden, Gewitter, Meteoriten.
-Meteoriten hinterlassen kleine Erzfelder. Sie zerfallen nach fünf Minuten (Alien-Kristall nach zehn), wenn sie niemand abbaut; ein Bohrer auf dem Feld hält sie. Ein Hallendach fängt sie ab (Blitze ebenso): Maschinen darunter bleiben heil.
+Meteoriten hinterlassen kleine Erzfelder. Sie zerfallen nach fünf Minuten (Alien-Kristall nach zehn), wenn sie niemand abbaut; ein Bohrer auf dem Feld hält sie. In der Nähe von Hallen gehen keine nieder, und jedes Dach (auch eine Rampe) schützt die Maschinen darunter vor Meteoriten und Blitzen.
 Wegräumen geht sofort: auf das Feld zeigen und Entf drücken, oder mit „Fläche abreißen“ mehrere auf einmal. Auf Beton und in Hallen entstehen keine.
 
 Diese Dinge gibt es nur in **neu gestarteten Welten**; ältere Spielstände behalten ihre Landschaft und ihre Gebäudegrößen.

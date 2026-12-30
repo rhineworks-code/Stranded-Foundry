@@ -723,7 +723,7 @@ func _weather_step(dt: float) -> void:
 			# Blitz schlägt bevorzugt in Gebäude ein
 			var cand := []
 			for b in world.buildings:
-				if not b.type in Data.UNANTASTBAR and b.center_px().distance_to(pp) < 30.0 * T:
+				if not b.type in Data.UNANTASTBAR and b.center_px().distance_to(pp) < 30.0 * T and not world.bau.gedeckt(b.kachel(), b.fuss_y()):
 					cand.append(b)
 			var at := pp + Vector2(randf_range(-20, 20), randf_range(-20, 20)) * T
 			if not cand.is_empty() and randf() < 0.75:
@@ -731,9 +731,15 @@ func _weather_step(dt: float) -> void:
 			Net.server_event("strike", [int(at.x), int(at.y)])
 		"meteors":
 			_event_t = randf_range(4.0, 9.0) / mode_mult()
-			var at2 := pp + Vector2(randf_range(-22, 22), randf_range(-16, 16)) * T
-			var t := Vector2i(floori(at2.x / T), floori(at2.y / T))
-			if world.is_water(t) or not world.is_charted(t):
+			var t := Vector2i.ZERO
+			var gut := false
+			for v in 12:
+				var at2 := pp + Vector2(randf_range(-22, 22), randf_range(-16, 16)) * T
+				t = Vector2i(floori(at2.x / T), floori(at2.y / T))
+				if _himmel_frei(t):
+					gut = true
+					break
+			if not gut or world.is_water(t) or not world.is_charted(t):
 				return
 			var kind := Data.RES_CRYSTAL if randf() < 0.18 else Data.RES_IRON
 			Net.server_event("meteor", [t.x, t.y, kind])
@@ -742,6 +748,18 @@ func _weather_step(dt: float) -> void:
 ## Wie weit ein Wert in „Neue Heimat“ schon ist, 0 … 1 (sonst immer 0)
 func _ruhe(wert: String) -> float:
 	return float(world.heimat.werte[wert]) if world.heimat != null else 0.0
+
+
+## Kommt ein Meteorit hier herunter, ohne ein Dach zu streifen? Er fliegt schräg an (hazard_view.gd), darum zählt der Umkreis
+func _himmel_frei(t: Vector2i) -> bool:
+	if world.bau.list.is_empty():
+		return true
+	for y in range(-5, 6):
+		for x in range(-3, 8):
+			var q := t + Vector2i(x, y)
+			if world.bau.tiles.has(q) and world.bau.gedeckt(q, world.height_at(Vector2(q) + Vector2(0.5, 0.5))):
+				return false
+	return true
 
 
 func set_weather(w: String, dur: float) -> void:
@@ -777,7 +795,7 @@ func lightning(at: Vector2) -> Dictionary:
 	var dort: Array = world.alle_an(t)
 	dort.sort_custom(func(a, b): return a.fuss_y() < b.fuss_y())
 	var b2 = dort.back() if not dort.is_empty() else null          # der Blitz trifft das oberste
-	if b2 != null and not b2.type in Data.UNANTASTBAR and hostile() and world.bau.roof_over(t, b2.fuss_y()) == INF:
+	if b2 != null and not b2.type in Data.UNANTASTBAR and hostile() and not world.bau.gedeckt(t, b2.fuss_y()):
 		b2.stun = 25.0
 		if world.mode() == "survival":
 			b2.hp -= 120.0
@@ -797,7 +815,7 @@ func meteor(t: Vector2i, kind: int) -> void:
 			var b = world.building_at(q)
 			if hostile():
 				for g in world.alle_an(q).duplicate():
-					if g.type == "ship" or g.fuss_y() < dach - 0.5 or world.bau.roof_over(q, g.fuss_y()) < INF:
+					if g.type == "ship" or g.fuss_y() < dach - 0.5 or world.bau.gedeckt(q, g.fuss_y()) or world.bau.gedeckt(Vector2i((g.center_px() / T).floor()), g.fuss_y()):
 						continue                   # der Brocken zerplatzt am Hallendach, darunter bleibt alles heil
 					g.hp -= 90.0 * mode_mult()
 					g.hit_t = 3.0
