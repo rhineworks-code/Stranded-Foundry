@@ -34,6 +34,7 @@ var aa := 1
 var vegetation := 2
 var ssao := true
 var glow := true
+var grading := true              # Farbstimmung je Landschaft, Tageszeit und Wetter
 var clouds := true
 var view_dist := 1.0             # Sichtweite für Bäume, Steine, Gras
 var renderer := "forward_plus"   # forward_plus (Vulkan) oder gl_compatibility (OpenGL, für ältere PCs)
@@ -127,6 +128,7 @@ func load_settings() -> void:
 	vegetation = cf.get_value("graphics", "vegetation", vegetation)
 	ssao = cf.get_value("graphics", "ssao", ssao)
 	glow = cf.get_value("graphics", "glow", glow)
+	grading = cf.get_value("graphics", "grading", grading)
 	clouds = cf.get_value("graphics", "clouds", clouds)
 	view_dist = cf.get_value("graphics", "view_dist", view_dist)
 	renderer = cf.get_value("graphics", "renderer", _current_renderer())
@@ -173,6 +175,7 @@ func save_settings() -> void:
 	cf.set_value("graphics", "vegetation", vegetation)
 	cf.set_value("graphics", "ssao", ssao)
 	cf.set_value("graphics", "glow", glow)
+	cf.set_value("graphics", "grading", grading)
 	cf.set_value("graphics", "clouds", clouds)
 	cf.set_value("graphics", "view_dist", view_dist)
 	cf.set_value("graphics", "renderer", renderer)

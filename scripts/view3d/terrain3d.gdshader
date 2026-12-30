@@ -449,7 +449,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = mix(spec, 0.5, max(vm * ot, wet));
 	METALLIC = metal * fv;
-	EMISSION = OUT((emit + o_vein * glow + mix(a.rgb, vec3(0.05, 0.06, 0.08), 0.12) * ot * night * 0.16) * fv);
+	EMISSION = OUT((emit * (1.0 + 0.9 * night) + o_vein * glow + mix(a.rgb, vec3(0.05, 0.06, 0.08), 0.12) * ot * night * 0.16) * fv);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	NORMAL_MAP = vec3(nm, 1.0);

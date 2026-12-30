@@ -908,6 +908,17 @@ static var _belt_mats := {}
 const TIER_PAINT := [Color(0.92, 0.58, 0.05), Color(0.85, 0.10, 0.06), Color(0.07, 0.28, 0.78), Color(0.40, 0.12, 0.72)]
 
 
+static var _band_leucht := 1.0
+
+## Pfeile auf den Bändern im Dunkeln kräftiger
+static func band_leuchten(f: float) -> void:
+	if absf(f - _band_leucht) < 0.02:
+		return
+	_band_leucht = f
+	for m in _belt_mats.values():
+		m.set_shader_parameter("leucht", f)
+
+
 static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
 	var k := "%d%s" % [tier, moving]
 	if not _belt_mats.has(k):
@@ -917,6 +928,7 @@ static func belt_mat(tier: int, moving := true) -> ShaderMaterial:
 		m.set_shader_parameter("moving", 1.0 if moving else 0.0)
 		m.set_shader_parameter("arrow", Data.BELT_COL[tier])
 		m.set_shader_parameter("magnet", 1.0 if tier == 3 else 0.0)
+		m.set_shader_parameter("leucht", _band_leucht)
 		_belt_mats[k] = m
 	return _belt_mats[k]
 

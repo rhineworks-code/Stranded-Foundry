@@ -5,6 +5,7 @@ render_mode cull_disabled;
 
 uniform float speed = 1.0;                                   // Kacheln pro Sekunde
 uniform vec3 arrow : source_color = vec3(1.0, 0.62, 0.08);
+uniform float leucht = 1.0;                                  // nachts kräftiger (pack4.band_leuchten)
 uniform float moving = 1.0;
 uniform float magnet = 0.0;                                  // 1 = Hyperspeed: glatte Magnetbahn mit Lichtspuren
 
@@ -46,7 +47,7 @@ void fragment() {
 	// Randabnutzung
 	rubber *= mix(1.25, 0.8, smoothstep(0.1, 0.4, abs(across)));
 	ALBEDO = mix(rubber, arrow * 0.6, chev * 0.9);
-	EMISSION = arrow * chev * mix(0.35, 1.5, magnet);
+	EMISSION = arrow * chev * mix(0.35, 1.5, magnet) * leucht;
 	ROUGHNESS = mix(mix(0.72, 0.4, chev), 0.28, magnet * 0.8);
 	METALLIC = 0.0;
 	SPECULAR = 0.4;

@@ -187,6 +187,9 @@ func _build_graphics() -> void:
 	_check(v, "Leuchteffekte (Glow)", Settings.glow, func(on):
 		Settings.glow = on
 		_custom())
+	_check(v, "Farbstimmung (Color Grading)", Settings.grading, func(on):
+		Settings.grading = on
+		Settings.save_settings())
 	_check(v, "Wolkenschatten", Settings.clouds, func(on):
 		Settings.clouds = on
 		_custom())

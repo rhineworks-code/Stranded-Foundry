@@ -91,11 +91,26 @@ static func paint(col: Color, rough := 0.6) -> StandardMaterial3D:
 	return _cache[key]
 
 
+static var _leuchten := []         # alle gemeinsamen Leuchtmaterialien: [Material, Grundstärke]
+static var _leucht := 1.0
+
+
+## Lichtleisten und Lämpchen im Dunkeln kräftiger leuchten lassen
+static func leuchten(f: float) -> void:
+	if absf(f - _leucht) < 0.02:
+		return
+	_leucht = f
+	for e in _leuchten:
+		e[0].emission_energy_multiplier = e[1] * f
+
+
 static func emissive(col: Color, energy := 2.0) -> StandardMaterial3D:
 	var key := "em_%s_%f" % [col.to_html(), energy]
 	if not _cache.has(key):
-		var m := emissive_unique(col, minf(energy, 3.0) * 0.55)
+		var e := minf(energy, 3.0) * 0.55
+		var m := emissive_unique(col, e * _leucht)
 		_cache[key] = m
+		_leuchten.append([m, e])
 	return _cache[key]
 
 

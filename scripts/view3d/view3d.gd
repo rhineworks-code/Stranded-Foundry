@@ -53,6 +53,7 @@ var fp_ground := 0.0           # geglättete Bodenhöhe unter den Füßen
 var atm = null                 # Himmel, Nebel, Nässe, Luft der Landschaften
 
 var sun: DirectionalLight3D
+var grading                    # Farbstimmung und Leuchthöfe (grading.gd)
 var env: Environment
 var terrain: MeshInstance3D
 var terrain_mat: ShaderMaterial
@@ -123,14 +124,8 @@ func setup(p_main) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.95
 	env.tonemap_white = 6.0
-	# leicht entsättigt, etwas mehr Kontrast: weniger „Spielzeug-Look“
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.82
-	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.2
+	grading = preload("res://scripts/view3d/grading.gd").new(self)
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.6, 0.7, 0.8)
 	env.fog_density = 0.0018
@@ -1829,6 +1824,7 @@ func update(dt: float) -> void:
 	if main.has_method("has_module") and main.has_module("night_vision") and night > 0.05:
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.55, 0.85, 0.6), night * 0.7)
 		env.ambient_light_energy += night * 1.1
+	grading.update(dt, world.daylight())
 	cloud_mat.set_shader_parameter("light", lerpf(1.0, 0.15, night))
 	var pv3: Vector2 = main.player_vis() / T
 	var gust: float = {"storm": 2.6, "sandstorm": 3.2}.get(world.hz.weather, 1.0)

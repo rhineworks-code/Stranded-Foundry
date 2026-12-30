@@ -102,6 +102,6 @@ void fragment() {
 	BACKLIGHT = through;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
-	EMISSION = OUT(em * 1.5);
+	EMISSION = OUT(em * mix(1.5, 3.2, night));
 	NORMAL = n;
 }

@@ -66,6 +66,7 @@ func _drift(col: Color, sz: float, n: int, dir: Vector3, speed: float, turb: flo
 	return p
 
 
+var dusk := 0.0              # Dämmerung 0..1
 var drin := false            # Ich-Ansicht unter einem Hallendach
 
 
@@ -101,7 +102,7 @@ func update(dt: float, day: float, fp: bool, center: Vector3) -> void:
 	if absf(wet - _wet_set) > 0.03 or (wet == 0.0 and _wet_set != 0.0):
 		_apply_wet()
 	# ---- Dämmerung: warmes, flaches Licht
-	var dusk := clampf(1.0 - absf(day - 0.45) * 2.4, 0.0, 1.0) if Settings.day_night else 0.0
+	dusk = clampf(1.0 - absf(day - 0.45) * 2.4, 0.0, 1.0) if Settings.day_night else 0.0
 	sun.light_color = sun.light_color.lerp(Color(1.0, 0.58, 0.32), dusk * 0.75)
 	var ph: float = fmod(world.time, world.DAY_LENGTH) / world.DAY_LENGTH
 	# ---- Bodennebel am Morgen

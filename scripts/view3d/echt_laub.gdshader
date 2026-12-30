@@ -92,6 +92,6 @@ void fragment() {
 		} else {
 			k = (0.10 + 0.90 * pow(w2.x, 3.0)) * smoothstep(0.55, 0.95, fract(w2.y * 7.31 + vc.g * 3.1)) * smoothstep(0.01, 0.07, lum);
 		}
-		EMISSION = OUT(licht_f * k * licht * puls * mix(licht_tag, 1.0, night));
+		EMISSION = OUT(licht_f * k * licht * puls * mix(licht_tag, 1.7, night));
 	}
 }
