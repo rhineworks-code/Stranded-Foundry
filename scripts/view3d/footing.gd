@@ -39,20 +39,33 @@ func add_land(c: Vector2i, m: Array) -> void:
 	if m.is_empty():
 		_land.erase(c)
 	else:
-		_land[c] = [m[0], m[2]]
+		_land[c] = m[-1] if m[-1] is TriangleMesh else [m[0], m[2]]
 
 
 func drop_land(c: Vector2i) -> void:
 	_land.erase(c)
 
 
+## Kollisionsnetz einer Form (entsteht einmal und liest dafür von der Grafikkarte zurück)
+func netz(mesh: Mesh) -> TriangleMesh:
+	if not _tm.has(mesh):
+		_tm[mesh] = [mesh.generate_triangle_mesh(), mesh.get_aabb()]
+	return _tm[mesh][0]
+
+
+## Kollisionsnetze eines Modells vorab anlegen
+func vorrat(root: Node3D) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh != null and not mi.mesh is ImmediateMesh and not _nur_schein(mi):
+			if netz(mi.mesh) != null and _tm[mi.mesh].size() < 3:
+				_tm[mi.mesh].append(_tm[mi.mesh][0].get_faces())
+
+
 ## Felsblöcke eines Chunks anmelden; climb: darf erklettert werden (Klippenfuß), sonst Hindernis
 func add_rocks(c: Vector2i, mesh: Mesh, tfs: Array, climb: bool) -> void:
 	if tfs.is_empty():
 		return
-	if not _tm.has(mesh):
-		_tm[mesh] = [mesh.generate_triangle_mesh(), mesh.get_aabb()]
-	var tm: TriangleMesh = _tm[mesh][0]
+	var tm: TriangleMesh = netz(mesh)
 	if tm == null:
 		return
 	var bb: AABB = _tm[mesh][1]
@@ -100,18 +113,21 @@ static func _down(tm: TriangleMesh, inv: Transform3D, tf: Transform3D, x: float,
 	return -99.0 if hit.is_empty() else (tf * (hit["position"] as Vector3)).y
 
 
-func _land_tm(c: Vector2i) -> TriangleMesh:
-	var e = _land.get(c)
-	if e == null or e is TriangleMesh:
-		return e
-	var vs: PackedVector3Array = e[0]
-	var ix: PackedInt32Array = e[1]
+static func dreiecke(vs: PackedVector3Array, ix: PackedInt32Array) -> TriangleMesh:
 	var f := PackedVector3Array()
 	f.resize(ix.size())
 	for i in ix.size():
 		f[i] = vs[ix[i]]
 	var tm := TriangleMesh.new()
 	tm.create_from_faces(f)
+	return tm
+
+
+func _land_tm(c: Vector2i) -> TriangleMesh:
+	var e = _land.get(c)
+	if e == null or e is TriangleMesh:
+		return e
+	var tm := dreiecke(e[0], e[1])
 	_land[c] = tm
 	return tm
 
@@ -203,9 +219,7 @@ func _teile(n: Dictionary) -> Array:
 	for mi: MeshInstance3D in netze:
 		if mi.mesh == null or not mi.is_visible_in_tree() or mi.mesh is ImmediateMesh or _nur_schein(mi):
 			continue
-		if not _tm.has(mi.mesh):
-			_tm[mi.mesh] = [mi.mesh.generate_triangle_mesh(), mi.mesh.get_aabb()]
-		var tm: TriangleMesh = _tm[mi.mesh][0]
+		var tm: TriangleMesh = netz(mi.mesh)
 		if tm == null:
 			continue
 		if _tm[mi.mesh].size() < 3:

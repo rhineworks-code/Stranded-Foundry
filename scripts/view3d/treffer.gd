@@ -5,6 +5,7 @@ extends RefCounted
 const RICHTUNG := [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 1, 0), Vector3(1, -1, 0), Vector3(1, 0, 1), Vector3(1, 0, -1),
 	Vector3(0, 1, 1), Vector3(0, 1, -1), Vector3(1, 1, 1), Vector3(1, 1, -1), Vector3(1, -1, 1), Vector3(-1, 1, 1)]
 
+const KLEIN := 0.0006              # doppelte Dreiecksfläche in Kacheln² (etwa 3 × 8 cm)
 static var _form := {}              # Bauart -> {"box", "netz", "huelle"} im Maß der Welt, Blick nach Osten
 
 
@@ -25,8 +26,15 @@ static func form(b, root: Node3D) -> Dictionary:
 
 
 static func _rechnen(e: Dictionary, v: PackedVector3Array) -> void:
+	# winzige Dreiecke (Schrauben, Fasen, Rundungen) braucht die Maus nicht, sie füllen aber den Speicher
+	var grob := PackedVector3Array()
+	for i in range(0, v.size() - 2, 3):
+		if (v[i + 1] - v[i]).cross(v[i + 2] - v[i]).length_squared() > KLEIN * KLEIN:
+			grob.append(v[i])
+			grob.append(v[i + 1])
+			grob.append(v[i + 2])
 	var netz := TriangleMesh.new()
-	netz.create_from_faces(v)
+	netz.create_from_faces(grob if grob.size() >= 12 else v)
 	# Hülle: das Modell zwischen Ebenen aus 13 Richtungen eingespannt
 	var ebenen: Array[Plane] = []
 	var schritt := maxi(1, v.size() / 9000)

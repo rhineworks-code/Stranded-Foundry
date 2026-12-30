@@ -75,11 +75,15 @@ static func xray(p: Dictionary, on: bool, col := Color(0.45, 0.90, 1.0)) -> void
 	if p.get("xray", false) == on:
 		return
 	p["xray"] = on
-	var m: ShaderMaterial = null
-	if on:
-		m = ShaderMaterial.new()
-		m.shader = load("res://scripts/view3d/umriss.gdshader")
-		m.set_shader_parameter("ton", col)
+	# Das Material bleibt für immer im Speicher: Würde es beim Umschalten frei, wartete das Spiel erst auf die
+	# Übersetzung seines Shaders (mehrere Sekunden Stillstand) und müsste sie beim nächsten Mal wiederholen
+	var key := "umriss" + col.to_html()
+	if on and not _mats.has(key):
+		var u := ShaderMaterial.new()
+		u.shader = preload("res://scripts/view3d/umriss.gdshader")
+		u.set_shader_parameter("ton", col)
+		_mats[key] = u
+	var m: Material = _mats[key] if on else null
 	for mi: MeshInstance3D in p["meshes"]:
 		mi.material_overlay = m
 

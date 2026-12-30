@@ -159,6 +159,28 @@ func _bauen(c: Vector2i) -> void:
 		_dazu(e, mm, mat, o)
 
 
+## Ein paar Hallenteile einmal zeichnen, damit ihre Shader übersetzt sind, bevor die erste Halle steht
+func vorwaermen(wurzel: Node3D) -> void:
+	for k in ["fl4", "wa4", "fe2", "da0", "dg0", "gitter4"]:
+		var ne := BM.holen(k, "", "")
+		for q in [["o", mat], ["g", gmat]]:
+			if ne[q[0]] == null:
+				continue
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = ne[q[0]]
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D())
+			mm.set_instance_color(0, Color.WHITE)
+			mm.set_instance_custom_data(0, Color(1, 1, 1, 1e6))
+			var mi := MultiMeshInstance3D.new()
+			mi.multimesh = mm
+			mi.material_override = q[1]
+			wurzel.add_child(mi)
+
+
 func _dazu(e: Dictionary, mm: MultiMesh, m: Material, o: Vector3) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm

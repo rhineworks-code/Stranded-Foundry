@@ -296,10 +296,12 @@ func _near_target(cr: Dictionary) -> bool:
 
 
 func _sync_features(src: Dictionary, nodes: Dictionary, center: Vector2, vr: float, is_wreck: bool) -> void:
+	var neu := false
 	for p in src:
 		var c := Vector2(p) + (Vector2(1, 1) if is_wreck else Vector2(1.5, 1.5))
 		var near: bool = c.distance_to(center) < vr and world.is_charted(p)
-		if near and not nodes.has(p):
+		if near and not nodes.has(p) and not neu:
+			neu = true                                # höchstens eins je Bild
 			var n: Node3D = HM.wreck(p.x * 7 + p.y) if is_wreck else HM.nest(p.x + p.y * 3)
 			n.position = Vector3(c.x, view.gy(c.x, c.y), c.y)
 			add_child(n)

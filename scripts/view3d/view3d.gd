@@ -364,6 +364,7 @@ func sanft_aufbauen() -> void:
 			_knoten(b)
 			Lade.teil(i / float(world.buildings.size()), 0.83, 0.90)
 			await Lade.atem()
+	await _maschinen_vorwaermen()
 	await Lade.schritt("Licht und Farben", 0.91)
 	_warmup()
 	update(0.016)
@@ -378,9 +379,107 @@ func sanft_aufbauen() -> void:
 		for j in range(e, kinder.size(), etappen):
 			if is_instance_valid(kinder[j]):
 				kinder[j].visible = true
-		Lade.teil((e + 1) / float(etappen), 0.91, 0.99)
+		Lade.teil((e + 1) / float(etappen), 0.91, 0.97)
 		await get_tree().process_frame
+	await _ich_vorwaermen()
+
+
+## Jede Maschine einmal bauen und winzig unter dem Boden zeichnen: normal, abgenutzt und als Bauvorschau, dazu je ein
+## Hallenteil. Formen und Shader liegen danach bereit, und das erste Aufstellen hakt nicht mehr.
+var _vorrat: Node3D = null
+static var _gehalten := {}          # Materialien und Shader, die nie frei werden
+
+## Wird das letzte Material eines Shaders frei, wirft Godot auch dessen fertige Übersetzung weg, und beim nächsten Mal hakt
+## es wieder. Diese Materialien bleiben deshalb im Speicher (es sind wenige, die Maschinen teilen sie sich).
+static func _halten(n: Node) -> void:
+	if _gehalten.is_empty():
+		for f in ResourceLoader.list_directory("res://scripts/view3d"):
+			if f.ends_with(".gdshader"):
+				_gehalten[load("res://scripts/view3d/" + f)] = true
+	for g in n.find_children("*", "GeometryInstance3D", true, false):
+		for m in [g.material_override, g.material_overlay]:
+			if m != null:
+				_gehalten[m] = true
+		var me: Mesh = g.mesh if g is MeshInstance3D else g.multimesh.mesh if g is MultiMeshInstance3D and g.multimesh != null else null
+		if me != null:
+			for i in me.get_surface_count():
+				var m2: Material = me.surface_get_material(i)
+				if m2 != null:
+					_gehalten[m2] = true
+				if g is MeshInstance3D and g.get_surface_override_material(i) != null:
+					_gehalten[g.get_surface_override_material(i)] = true
+
+
+func _maschinen_vorwaermen() -> void:
+	_vorrat = Node3D.new()
+	_vorrat.position = Vector3(target.x, gy(target.x, target.z) - 6.0, target.z)
+	_vorrat.scale = Vector3.ONE * 0.05
+	add_child(_vorrat)
+	var arten: Array = world.SCRIPTS.keys()
+	var da := {}
+	for ty in ["burner_drill", "furnace", "chest", "assembler", "burner_inserter", "inserter", "pole", "lab", "generator", "electric_drill"]:
+		da[ty] = true
+	for b in world.buildings:
+		da[b.type] = true
+	for i in arten.size():
+		var ty: String = arten[i]
+		# nur was schon steht oder gebaut werden kann: alle Modelle zusammen brauchen über 300 MB
+		if ty in ["ship", "ark", "monument", "road"] or not (da.has(ty) or world.is_unlocked(ty)):
+			continue
+		var b = world.SCRIPTS[ty].new()
+		b.setup(ty, Vector2i(floori(target.x), floori(target.z)), 0, world, Vector2i.ZERO)
+		for geist in 2:
+			var p = Models.build(ty, b if geist == 0 else null)
+			if not p is Dictionary or not p.has("root"):
+				break
+			_vorrat.add_child(p["root"])
+			if geist == 0 and da.has(ty):              # für alle wäre das zu viel Arbeitsspeicher
+				# beides liest Formen von der Grafikkarte zurück; mitten im Spiel müsste sie dafür jedes Mal anhalten
+				TREFFER.form(b, p["root"])
+				foot.vorrat(p["root"])
+			if geist == 1:
+				_apply_ghost(p["root"], ghost_tint_ok)
+			elif i % 2 == 0:
+				for mi in p["root"].find_children("*", "MeshInstance3D", true, false):
+					if not mi.has_meta("nowear"):
+						mi.material_overlay = MFX._overlay(3, Vector3(0.3, 0.25, 0.2))
+		Lade.teil(i / float(arten.size()), 0.90, 0.91)
+		await Lade.atem()
+	for i in 4:
+		_vorrat.add_child(HazardModels.nest(i))
+		_vorrat.add_child(HazardModels.wreck(i))
+	await Lade.atem()
+	bv.vorwaermen(_vorrat)
+
+
+## Die Ich-Ansicht einmal hinter dem Ladebildschirm zeichnen: Arme, Werkzeug, Waffen und alles, was nur dort zu sehen ist.
+## Sonst übersetzt die Grafikkarte das alles beim ersten [V], und das Bild steht mehrere Sekunden.
+func _ich_vorwaermen() -> void:
+	if vm == null:
+		_build_viewmodel()
+	var gier := yaw
+	set_fp(true)
+	for i in 4:
+		yaw = gier + i * PI * 0.5
+		update(0.016)
+		vm.visible = true
+		for k in vm_arms:
+			if k == "pick" or str(k).begins_with("gun_"):
+				var n: Node3D = vm_arms[k] if vm_arms[k] is Node3D else vm_arms[k]["root"]
+				n.visible = true
+				if vm_arms[k] is Dictionary:
+					vm_arms[k]["flash"].visible = true
+		Lade.teil((i + 1) / 4.0, 0.97, 0.99)
+		await get_tree().process_frame
+	yaw = gier
+	set_fp(false)
+	PILOT.arms_pose(vm_arms, "fp_mine", 0.0)
+	update(0.016)
 	await get_tree().process_frame
+	if _vorrat != null:
+		_halten(_vorrat)
+		_vorrat.queue_free()
+		_vorrat = null
 
 
 # ---------------- Ursprung der Ansicht ----------------
@@ -452,7 +551,16 @@ func _stream_chunks(budget: int, us := 3000) -> int:
 	cand.sort_custom(func(a, b): return a[0] < b[0])
 	var t0 := Time.get_ticks_usec()
 	var timed := budget < 1000
-	var rest := cand.size()
+	var rest := cand.size() + _v_rest.size()
+	if timed and not _v_rest.is_empty():
+		_v_weiter(us)
+		if not _v_rest.is_empty():
+			cand.clear()                       # erst die angefangenen, dann neue
+	if timed and not _c_lauf.is_empty():
+		for i in cand.size():
+			if cand[i][2] == 1 and cand[i][1] == _c_lauf["c"]:
+				cand.push_front(cand.pop_at(i))      # erst den angefangenen zu Ende bringen
+				break
 	for e in cand:
 		if budget <= 0 or (timed and Time.get_ticks_usec() - t0 > us):
 			break
@@ -463,11 +571,18 @@ func _stream_chunks(budget: int, us := 3000) -> int:
 				for k in _alt_v[c]["tiles"]:
 					deco_inst.erase(k)
 					ore_inst.erase(k)
-			_build_vchunk(c)
+			_build_vchunk(c, not timed or _alt_v.has(c))
 			if _alt_v.has(c):
 				_alt_v_weg(c)
 		else:
-			_build_cchunk(c)
+			if timed:
+				var fertig := false
+				while not fertig and Time.get_ticks_usec() - t0 <= us:
+					fertig = _c_weiter(c, 2)
+				if not fertig:
+					break
+			else:
+				_build_cchunk(c)
 			if _alt_c.has(c):
 				_alt_c_weg(c)
 		budget -= 1
@@ -545,6 +660,9 @@ func _warmup() -> void:
 				var mi := MeshInstance3D.new()
 				mi.mesh = st[1]
 				root.add_child(mi)
+				if v in Data.DECO_ROCKS:
+					foot.netz(st[1])
+	_halten(root)
 	get_tree().create_timer(1.5).timeout.connect(root.queue_free)
 
 
@@ -587,7 +705,7 @@ func baum_stamm(t: Vector2i, v: int) -> Vector3:
 	return Vector3(t.x + 0.5 + (_h(t.x, t.y, 7) - 0.5) * 0.3, minf(0.42, r), t.y + 0.5 + (_h(t.x, t.y, 8) - 0.5) * 0.3)
 
 
-func _build_vchunk(c: Vector2i) -> void:
+func _build_vchunk(c: Vector2i, sofort := true) -> void:
 	var e := {"nodes": [], "tiles": []}
 	vchunks[c] = e
 	# Bäume & Felsen
@@ -651,9 +769,29 @@ func _build_vchunk(c: Vector2i) -> void:
 			e["nodes"].append(_mmi(satz[0], 160.0, true))
 		if v in Data.DECO_ROCKS:
 			foot.add_rocks(c, st[1] if echt else tree_meshes[v], tfs, false)
-	_unterholz(c, e)
-	_cliff_rocks(c, e)
-	# Erzvorkommen
+	# der Rest folgt in den nächsten Bildern, damit kein einzelnes zu lang wird
+	_v_rest.append([c, e, _erze])
+	_v_rest.append([c, e, _unterholz])
+	_v_rest.append([c, e, _cliff_rocks])
+	if sofort:
+		_v_weiter(1 << 30)
+
+
+var _v_rest := []
+
+## Angefangene Chunks fertig bauen; höchstens us Mikrosekunden, mindestens einen Schritt
+func _v_weiter(us: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _v_rest.is_empty():
+		var r: Array = _v_rest.pop_front()
+		if is_same(vchunks.get(r[0]), r[1]):          # inzwischen verworfen oder neu gebaut?
+			r[2].call(r[0], r[1])
+			if Time.get_ticks_usec() - t0 > us:
+				return
+
+
+## Erzvorkommen eines Chunks
+func _erze(c: Vector2i, e: Dictionary) -> void:
 	var by_k := {}
 	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
@@ -890,10 +1028,30 @@ const HERB0 := 4
 const PEB0 := 9
 
 func _build_cchunk(c: Vector2i) -> void:
-	var turf := [PackedFloat32Array(), PackedFloat32Array()]
+	while not _c_weiter(c, CHUNK):
+		pass
+
+
+var _c_lauf := {}                # angefangener Chunk: {"c", "y", "turf", "lists"}
+
+## Bodenbewuchs eines Chunks zeilenweise aufbauen; true, sobald er steht
+func _c_weiter(c: Vector2i, zeilen: int) -> bool:
+	if _c_lauf.get("c") != c or _c_lauf["rev"] != world.rev_bau():
+		_c_lauf = {"c": c, "y": 0, "turf": [PackedFloat32Array(), PackedFloat32Array()], "lists": {}, "rev": world.rev_bau()}
+	var y0: int = _c_lauf["y"]
+	_c_lauf["y"] = mini(CHUNK, y0 + zeilen)
+	_c_zeilen(c, y0, _c_lauf["y"], _c_lauf["turf"], _c_lauf["lists"])
+	if _c_lauf["y"] < CHUNK:
+		return false
+	_c_fertig(c, _c_lauf["turf"], _c_lauf["lists"])
+	_c_lauf = {}
+	return true
+
+
+## lists: Mesh-Nummer -> Puffer, je Teil 12 Werte Lage und 4 Werte Farbe
+func _c_zeilen(c: Vector2i, von: int, bis: int, turf: Array, lists: Dictionary) -> void:
 	var kreis: Array = world.heimat.gruen_kreis() if world.heimat != null else []
-	var lists := {}                 # Mesh-Nummer -> Puffer: je Teil 12 Werte Lage und 4 Werte Farbe
-	for y in range(c.y * CHUNK, c.y * CHUNK + CHUNK):
+	for y in range(c.y * CHUNK + von, c.y * CHUNK + bis):
 		for x in range(c.x * CHUNK, c.x * CHUNK + CHUNK):
 			var ti: int = world.ix(x, y)
 			if world.water[ti] == 1 or world.grid.has(Vector2i(x, y)) or world.bau.belegt(Vector2i(x, y)):
@@ -985,6 +1143,9 @@ func _build_cchunk(c: Vector2i) -> void:
 				elif g.z > 0.4 or shore > 0.4:
 					col = col.lerp(Color(0.95, 0.86, 0.70), 0.4)
 				_put(lists, PEB0 + v, Vector3(x + p.x, -0.006 * sz, y + p.y), _h(x, y, 350 + k) * TAU, Vector3(sz, sz * (0.75 + _h(x, y, 355 + k) * 0.4), sz), col)
+
+
+func _c_fertig(c: Vector2i, turf: Array, lists: Dictionary) -> void:
 	var nodes := []
 	for v in 2:
 		var n: int = turf[v].size() / 16
@@ -2006,6 +2167,17 @@ func _haus(p: Dictionary, dt: float, night: float, center: Vector2, vr: float) -
 	var weit: float = (p["kachel"] as Vector2).distance_to(center)
 	if not schiff and weit >= vr:
 		return
+	# Maschinen, die seit einer Weile stillstehen, führt die Ansicht nur jedes sechste Bild nach, laufende in großer
+	# Entfernung jedes zweite. Zu sehen ist davon nichts, bei großen Fabriken spart es viel
+	if p.has("fx") and not schiff and p.get("dir", b.dir) == b.dir and not "aim" in b:
+		p["ruhe"] = 0 if b.working or b.hit_t > 0.0 else int(p.get("ruhe", 0)) + 1
+		var takt := 6 if p["ruhe"] > 60 else 2 if weit > 48.0 else 1
+		if takt > 1:
+			p["dt"] = float(p.get("dt", 0.0)) + dt
+			if (_marken_n + int(p["kachel"].x) * 7 + int(p["kachel"].y) * 3) % takt != 0:
+				return
+			dt = p["dt"]
+		p["dt"] = 0.0
 	if b.type == "bed":
 		p["wer"] = hmv.schlaeft
 	Models.update(p, b, dt, night)
@@ -2864,11 +3036,28 @@ func gebaeude_an(mp: Vector2, t: Vector2i) -> Variant:
 	if unten != null and ("rev" in unten or fp):
 		return null                      # Stapel und die Ich-Ansicht sind schon genau
 	var weit := 40.0 if fp and fp_leer else ro.distance_to(Vector3(g.x, world.et_y(t) if world.etage(t) != 0 else gy(g.x, g.y), g.y))
-	var h := TREFFER.strahl(self, ro, rn, weit, unten)
-	if h.is_empty():
+	# Alle Gebäude gegen den Strahl zu prüfen ist teuer. Hat sich nichts bewegt, gilt das letzte Ergebnis weiter
+	# (alle paar Bilder wird trotzdem nachgesehen), in Bewegung genügt jedes zweite Bild
+	var lage := [ro, rn, unten, world.rev_bau()]
+	_an_alt += 1
+	if (lage == _an_lage and _an_alt < 10) or (_an_alt < 2 and unten == _an_lage[2] and _an_lage[3] == lage[3]):
+		if _an_h.is_empty() or is_instance_valid(_an_h[0]) and world.buildings.has(_an_h[0]):
+			if _an_h.is_empty():
+				return null
+			fp_leer = false
+			return TREFFER.kachel(_an_h[0], _an_h[1])
+	_an_alt = 0
+	_an_lage = lage
+	_an_h = TREFFER.strahl(self, ro, rn, weit, unten)
+	if _an_h.is_empty():
 		return null
 	fp_leer = false
-	return TREFFER.kachel(h[0], h[1])
+	return TREFFER.kachel(_an_h[0], _an_h[1])
+
+
+var _an_lage := [null, null, null, -1]
+var _an_h := []
+var _an_alt := 99
 
 
 func screen_pos(world_px: Vector2, h := 0.0) -> Vector2:

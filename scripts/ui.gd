@@ -28,6 +28,7 @@ var ziel_panel: PanelContainer
 const BW_BREIT := 312.0        # Breite des Maschinenfensters
 var _bw_wer = null
 var _bw_neu := 0
+var _tafel_n := 7
 var _bw_eng := false           # Maschinenfenster steht links neben der Minikarte
 var hotbar_panel: PanelContainer
 var hotbar_slots: Array = []
@@ -630,6 +631,11 @@ func _duenn(col) -> ProgressBar:
 
 ## Ziele links und Minikarte rechts neben der Schnellleiste (bei wenig Platz darüber), Chat über den Zielen
 func _tafeln(dt: float) -> void:
+	var drauf: bool = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and minimap_panel.get_global_rect().has_point(root.get_global_mouse_position())
+	minimap_panel.modulate.a = move_toward(minimap_panel.modulate.a, 1.0 if drauf else Settings.mini_sicht, dt * 5.0)
+	_tafel_n += 1
+	if _tafel_n % 8 != 0 and not bwin.visible:
+		return                              # die Plätze ändern sich selten
 	var frei: float = hotbar_panel.global_position.x - 22.0
 	var daneben := frei >= 250.0
 	var br := clampf(frei, 250.0, 400.0) if daneben else 340.0
@@ -664,8 +670,6 @@ func _tafeln(dt: float) -> void:
 		var eng := minf(1.0, (root.size.y - 24.0) / maxf(bwin.size.y, 1.0))
 		bwin.pivot_offset = Vector2(bwin.size.x, 0.0)
 		bwin.scale = Vector2(eng, eng)
-	var drauf: bool = Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and minimap_panel.get_global_rect().has_point(root.get_global_mouse_position())
-	minimap_panel.modulate.a = move_toward(minimap_panel.modulate.a, 1.0 if drauf else Settings.mini_sicht, dt * 5.0)
 
 
 func on_new_world() -> void:

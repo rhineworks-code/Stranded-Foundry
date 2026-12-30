@@ -4,6 +4,7 @@ extends Node3D
 
 const CHUNK := 16
 
+const FOOTING := preload("res://scripts/view3d/footing.gd")
 var world = null
 var view = null
 var chunks := {}            # Vector2i -> MeshInstance3D
@@ -75,6 +76,8 @@ func stream(ctr: Vector2, rad: float, all_now := false) -> void:
 		var land = world.land
 		_tasks.append(WorkerThreadPool.add_task(func():
 			var m: Array = land.build_chunk(c.x * CHUNK, c.y * CHUNK, CHUNK)
+			if not m.is_empty():
+				m.append(FOOTING.dreiecke(m[0], m[2]))
 			_lock.lock()
 			_done.append([g, c, m])
 			_lock.unlock()))
@@ -120,6 +123,8 @@ func redo(c: Vector2i) -> void:
 	var land = world.land
 	_tasks.append(WorkerThreadPool.add_task(func():
 		var m: Array = land.build_chunk(c.x * CHUNK, c.y * CHUNK, CHUNK)
+		if not m.is_empty():
+			m.append(FOOTING.dreiecke(m[0], m[2]))          # Kollisionsnetz gleich hier im Hintergrund
 		_lock.lock()
 		_done.append([g, c, m])
 		_lock.unlock()))

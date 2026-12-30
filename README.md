@@ -506,6 +506,9 @@ Gebäude stehen in `scripts/view3d/pack4.gd` bis `pack7.gd`, Gegenstände in `it
 - **Nur rechnen, was im Bild liegt:** `view3d.gd` prüft Blöcke von 8 × 8 Kacheln mit `im_bild()`. Was daneben liegt, wird nur jedes achte Mal nachgeführt.
 - **Viele gleiche Dinge** gehören in ein MultiMesh; den Puffer als `PackedFloat32Array` in einem Stück übergeben, nicht Teil für Teil.
 - **Alles, was beim ersten Auftauchen gebaut wird,** kommt in `_warmup()`, damit es hinter dem Ladebildschirm passiert.
+- **Nichts von der Grafikkarte zurücklesen, solange gespielt wird** (`get_faces()`, `generate_triangle_mesh()`, `surface_get_arrays()`): Das Bild steht, bis sie fertig ist. Netze für Maus und Kollision entstehen in `_maschinen_vorwaermen()` oder im Hintergrund.
+- **Das letzte Material eines Shaders nie freigeben:** Godot verwirft sonst dessen Übersetzung und das nächste Mal hakt es. `_halten()` in `view3d.gd` behält sie.
+- **Umgebung in Etappen:** Bäume, Erz und Bewuchs eines Chunks entstehen über mehrere Bilder (`_v_weiter`, `_c_weiter`), nie in einem Stück.
 - **Leuchten mit Energie 0** unsichtbar schalten, sonst rechnet die Grafikkarte sie in jedem Bildpunkt mit.
 
 ## Projektstruktur
