@@ -36,7 +36,7 @@ class Protokoll extends Logger:
 		_m.lock()
 		for z in text.strip_edges().split("\n", false):
 			nr += 1
-			zeilen.append([nr, Time.get_time_string_from_system(), art, z.left(400)])
+			zeilen.append([nr, Time.get_time_string_from_system(), art, z.left(400), int(Time.get_unix_time_from_system())])
 		while zeilen.size() > LOG_MAX:
 			zeilen.pop_front()
 		_m.unlock()
@@ -288,7 +288,7 @@ func _info(ab: int) -> Dictionary:
 			sp.append({"name": n, "online": false, "x": int(o.x / 32.0), "y": int(o.y / 32.0), "rolle": "", "teile": _teile(n)})
 	return {"ok": true, "api": API, "status": server.status(), "spieler": sp, "gesperrt": gesperrt, "einstellungen": einstellungen(),
 		"welt": {"seed": w.seed_value, "opts": w.opts, "tag": int(w.time / w.DAY_LENGTH + 0.5) + 1, "wetter": w.hz.weather, "evolution": w.hz.evolution, "schiff": Data.schiff},
-		"speicher": {"zuletzt": server.gespeichert_um, "naechstes_s": int(server._autosave_t)},
+		"speicher": {"zuletzt": server.gespeichert_um, "unix": server.gespeichert_unix, "naechstes_s": int(server._autosave_t)},
 		"fps": Engine.get_frames_per_second(), "tick_ms": snappedf(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, 0.1),
 		"ram_mb": int(OS.get_static_memory_usage() / 1048576.0), "log": protokoll.ab(ab) if protokoll != null else []}
 

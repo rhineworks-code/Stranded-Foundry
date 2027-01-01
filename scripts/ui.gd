@@ -2126,6 +2126,7 @@ const RECIPE_MACHINES := Data.REZEPTER
 
 func open_building(b) -> void:
 	if open_b != b:
+		main.Spur.z("Fenster %s" % b.type)
 		Sfx.play("ui_open", 0.7)
 	open_b = b
 	bw_sig = ""

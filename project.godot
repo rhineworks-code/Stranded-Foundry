@@ -14,6 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
+run/flush_stdout_on_print=true
 config/name="Stranded Foundry"
 config/description="Stranded Foundry – ein Fabrik-Abenteuer auf einem fremden Planeten"
 run/main_scene="res://splash.tscn"
@@ -35,6 +36,10 @@ Net="*res://scripts/net.gd"
 Music="*res://scripts/music.gd"
 Lade="*res://scripts/lade.gd"
 Eingabe="*res://scripts/eingabe/eingabe.gd"
+
+[debug]
+
+file_logging/max_log_files=12
 
 [display]
 

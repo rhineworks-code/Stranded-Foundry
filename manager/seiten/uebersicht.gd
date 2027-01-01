@@ -77,6 +77,8 @@ func neu(i: Dictionary) -> void:
 	_werte["last"].text = "%s ms" % str(ms).replace(".", ",")
 	_werte["last"].add_theme_color_override("font_color", Stil.ROT if ms > 16.0 else Stil.TEXT)
 	var z := str(i["speicher"]["zuletzt"])
+	if z != "" and i["speicher"].has("unix"):
+		z = "T" + ortszeit(int(i["speicher"]["unix"]))
 	_werte["gespeichert"].text = "%s, wieder in %s" % ["Seit dem Start noch nicht gespeichert" if z == "" else "Gespeichert um " + z.get_slice("T", 1).left(5), dauer(int(i["speicher"]["naechstes_s"]))] if st["players"].size() > 0 or z == "" else "Gespeichert um " + z.get_slice("T", 1).left(5)
 	leeren(_spieler)
 	for p in i["spieler"]:
@@ -87,7 +89,7 @@ func neu(i: Dictionary) -> void:
 	_log.clear()
 	for zl in haupt.protokoll.slice(-40):
 		_log.push_color(Stil.LEISE)
-		_log.add_text(str(zl[1]).left(5) + "  ")
+		_log.add_text(uhr(zl).left(5) + "  ")
 		_log.pop()
 		_log.push_color(Stil.ROT if zl[2] == "fehler" else Color("e8c47a") if zl[2] == "chat" else Stil.TEXT)
 		_log.add_text(str(zl[3]).trim_prefix("[Chat] ") + "\n")

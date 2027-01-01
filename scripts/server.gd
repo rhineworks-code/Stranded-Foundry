@@ -12,6 +12,7 @@ var autosave_min := 10.0
 var backups := 10
 var spiel_passwort := ""
 var gespeichert_um := ""
+var gespeichert_unix := 0
 var admin = null                 # Fernverwaltung (server_admin.gd)
 var _ende := false              # beendet sich gerade: nicht noch einmal speichern
 var http_port := 8080
@@ -173,7 +174,8 @@ func save() -> bool:
 	f.store_string(JSON.stringify(d))
 	f.close()
 	gespeichert_um = Time.get_datetime_string_from_system()
-	print("Gespeichert (%s)" % gespeichert_um)
+	gespeichert_unix = int(Time.get_unix_time_from_system())
+	print("Gespeichert")
 	return true
 
 

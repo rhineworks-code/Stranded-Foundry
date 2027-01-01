@@ -16,7 +16,7 @@ func aufbauen() -> void:
 	_suche = eingabe("", "Suchen", h)
 	_suche.text_changed.connect(func(_t): _zeigen())
 	knopf("Kopieren", func():
-		DisplayServer.clipboard_set("\n".join(_zeilen().map(func(z): return "%s  %s" % [z[1], z[3]])))
+		DisplayServer.clipboard_set("\n".join(_zeilen().map(func(z): return "%s  %s" % [uhr(z), z[3]])))
 		haupt.melden("In die Zwischenablage kopiert"), "", h)
 	var p := PanelContainer.new()
 	p.size_flags_vertical = SIZE_EXPAND_FILL
@@ -56,7 +56,7 @@ func _zeigen() -> void:
 	_text.clear()
 	for z in l:
 		_text.push_color(Stil.LEISE)
-		_text.add_text("%-10s" % z[1])
+		_text.add_text("%-10s" % uhr(z))
 		_text.pop()
 		_text.push_color(Stil.ROT if z[2] == "fehler" else Color("c9b18a") if z[2] == "warnung" else Color("ffce85") if z[2] == "chat" else Stil.TEXT)
 		_text.add_text(str(z[3]).trim_prefix("[Chat] ") + "\n")

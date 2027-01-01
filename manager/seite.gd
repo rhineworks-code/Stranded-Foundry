@@ -151,6 +151,15 @@ static func groesse(b: int) -> String:
 	return "%.1f MB" % (b / 1048576.0) if b >= 1048576 else "%d KB" % maxi(b / 1024, 1)
 
 
+## Uhrzeit einer Protokollzeile in der Zeit dieses PCs (der Server läuft im Container meist in Weltzeit)
+static func uhr(z: Array) -> String:
+	return ortszeit(int(z[4])) if z.size() > 4 else str(z[1])
+
+
+static func ortszeit(unix: int) -> String:
+	return Time.get_time_string_from_unix_time(unix + Time.get_time_zone_from_system()["bias"] * 60)
+
+
 static func datum(unix: int) -> String:
 	var o: int = Time.get_time_zone_from_system()["bias"] * 60
 	var d := Time.get_datetime_dict_from_unix_time(unix + o)

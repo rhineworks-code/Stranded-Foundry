@@ -145,6 +145,7 @@ func _los() -> void:
 	player_prev = player_pos
 	_ui_ruht(false)
 	bereit = true
+	WorkerThreadPool.add_task(Spur.start)      # die Treiberabfrage dauert unter Windows manchmal lange
 	Eingabe.spiel = preload("res://scripts/eingabe/pad_spiel.gd").new(self)
 
 
@@ -1902,6 +1903,7 @@ func _process(delta: float) -> void:
 	if not bereit:
 		return
 	_update_sound(delta)
+	Spur.puls(self)
 	zoom = lerpf(zoom, zoom_target, minf(1.0, delta * 12.0))
 	var target := player_vis()
 	if outro and ship != null:
@@ -2536,6 +2538,9 @@ func _ray_enemy(from: Vector2, dir: Vector2, rng: float) -> Dictionary:
 
 ## Ego-Ansicht ein/aus (Taste V)
 func toggle_first_person() -> void:
+	Spur.z("Ich-Ansicht %s" % ("aus" if view.fp else "an"))
+	if not view.fp:
+		ui.close_windows()           # ein offenes Fenster hielte den Mauszeiger fest, umsehen ginge erst nach dem Schließen
 	view.set_fp(not view.fp)
 	if view.fp:
 		ui.toast("Ich-Ansicht – Maus schaut · Linksklick bauen/öffnen · Rechtsklick abbauen · [V] zurück", Color(0.8, 0.9, 1.0))
@@ -2544,12 +2549,17 @@ func toggle_first_person() -> void:
 	ui.set_crosshair(view.fp)
 
 
+var _maus_soll := -1
+
 func _update_fp_mouse() -> void:
 	if not view.fp:
 		return
 	var want_cursor: bool = paused or outro or ui.pointer_needed()
 	var mode := Input.MOUSE_MODE_HIDDEN if Eingabe.pad else (Input.MOUSE_MODE_VISIBLE if want_cursor else Input.MOUSE_MODE_CAPTURED)
 	if Input.mouse_mode != mode:
+		if _maus_soll != mode:
+			Spur.z("Mauszeiger %s" % ("gefangen" if mode == Input.MOUSE_MODE_CAPTURED else "frei"))
+		_maus_soll = mode
 		Input.mouse_mode = mode
 	ui.set_crosshair(not want_cursor)
 
@@ -2898,6 +2908,7 @@ func can_craft(rid: String) -> bool:
 # Speichern / Laden / Menü / Finale
 # ======================================================================
 const Saves := preload("res://scripts/saves.gd")
+const Spur := preload("res://scripts/spur.gd")
 var save_id := ""              # Stand, in den F5 speichert ("" = noch keiner)
 var _auto_t := 0.0
 
